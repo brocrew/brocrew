@@ -3,7 +3,7 @@ import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Provider } from '@brobot2/shared'
-import { PROVIDER_NAME, theMessagesOf } from '../../../shared/runtime-ipc'
+import { PROVIDER_NAME, theMessagesOf, type SignInWait } from '../../../shared/runtime-ipc'
 import { theDriveOfTheTurn, thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import type { HostedSession } from './hosted-session'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
@@ -16,10 +16,7 @@ type WhatAReopenWaitsFor = 'its-turn' | 'a-person' | 'its-background-work' | 'it
 const REOPEN_LOOP_GUARD_MS = 10 * 60_000
 
 const A_REOPEN_WAITS_FOR: Readonly<
-  Record<
-    WhatAReopenWaitsFor | 'nothing' | 'a-person-to-reopen-it',
-    { readonly reopens: string; readonly then?: string; readonly sooner?: string }
-  >
+  Record<SignInWait, { readonly reopens: string; readonly then?: string; readonly sooner?: string }>
 > = {
   nothing: {
     reopens: 'This app is reopening it on the current one',
@@ -70,8 +67,10 @@ const A_TURN_THAT_DID_NOTHING_HOLDS: ReadonlySet<TranscriptEvent['type']> = new 
   'session',
 ])
 
+/** `error`: a program can warn about its settings as it starts, and says so each time. */
 const WHAT_A_REOPEN_ADDS: ReadonlySet<TranscriptEvent['type']> = new Set([
   'status',
+  'error',
   'provider_usage',
   'provider_limit_clear',
   'context_reading',
@@ -176,8 +175,8 @@ interface BringingBack {
  * Whether a task of this conversation's own that the turn names was closed or taken back. Words can
  * also name another conversation's task, or one this conversation has answered: those go on.
  */
-function itsTaskWasEnded(
-  store: SessionStore,
+export function itsTaskWasEnded(
+  store: Pick<SessionStore, 'piecesOwnedBy'>,
   sessionId: string,
   named: readonly string[],
 ): boolean {

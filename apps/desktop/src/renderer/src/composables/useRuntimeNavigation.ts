@@ -21,10 +21,12 @@ import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
 import { platformHere } from '../lib/this-computer'
-import { provideMainTab, type MainTab } from './useMainTab'
+import { provideGraphPlaces } from './useGraphPlaces'
+import { provideMainTab, provideTeamTab, type MainTab, type TeamTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
 import type { AgentStore } from '../lib/agent-store'
 import type { SessionStore } from '../lib/session-store'
+import type { DrawerTab } from '../lib/drawer'
 import type { SettingsTab } from '../components/SettingsScreen.vue'
 import type { Surface } from './useSurface'
 
@@ -36,6 +38,7 @@ export function useRuntimeNavigation({
   view,
   showConversation,
   settingsTab,
+  drawerTab,
   openSettings,
   onScreenNow,
   runtime,
@@ -49,6 +52,7 @@ export function useRuntimeNavigation({
   view: Surface['view']
   showConversation: Surface['showConversation']
   settingsTab: Ref<SettingsTab>
+  drawerTab: Ref<DrawerTab>
   openSettings: (tab?: SettingsTab) => void
   onScreenNow: ComputedRef<string | null>
   runtime: () => ClientScreenApi
@@ -265,6 +269,9 @@ export function useRuntimeNavigation({
    */
   const mainTab = ref<MainTab>('conversation')
   provideMainTab(mainTab)
+  provideGraphPlaces()
+  const teamTab = ref<TeamTab>('roster')
+  provideTeamTab(teamTab)
   const places = createPlaceHistory()
   /** Set while Back or Forward puts a place on screen, so nothing reads that as a move of its own. */
   let showingFromHistory = false
@@ -281,15 +288,25 @@ export function useRuntimeNavigation({
     away: 'Recent activity',
     new: 'New conversation',
     sessions: 'All conversations',
+    files: 'Files',
     team: 'Team',
     settings: 'Settings',
   }
 
+  // Every row of a long list asks for its conversation, so none of them walks through all of these.
+  const listedById = computed(
+    () =>
+      new Map(
+        (useWhoCalledWhom().listedConversations.value ?? []).map((one) => [one.sessionId, one]),
+      ),
+  )
+  const listedOne = (sessionId: string) => listedById.value.get(sessionId)
+
+  const agentIn = (sessionId: string): string | null => listedOne(sessionId)?.label ?? null
+
   // The name Back says: the conversation's saved title, as the listing carries it.
   function conversationName(sessionId: string): string {
-    const row = useWhoCalledWhom().listedConversations.value?.find(
-      (one) => one.sessionId === sessionId,
-    )
+    const row = listedOne(sessionId)
     if (row === undefined) return 'a conversation'
     const listed = listedConversationRow(row, null, null)
     return savedTitleOr(listed, listed.initialIdentity)
@@ -339,7 +356,7 @@ export function useRuntimeNavigation({
           SCREEN_NAME[where] ?? (where === 'tools' || where === 'providers' ? 'Settings' : where),
         conversation: null,
         identity: null,
-        tab: where === 'settings' ? settingsTab.value : null,
+        tab: where === 'settings' ? settingsTab.value : where === 'team' ? teamTab.value : null,
       }
     }
     const id = activeId.value
@@ -350,6 +367,7 @@ export function useRuntimeNavigation({
       conversation: id,
       identity: null,
       tab: mainTab.value,
+      panel: drawerTab.value,
     }
   }
 
@@ -392,14 +410,16 @@ export function useRuntimeNavigation({
     { flush: 'sync' },
   )
 
-  const backTo = computed(() => {
+  /** What an arrow calls the place it leads to: a listed conversation by the name it has now. */
+  function nameAhead(step: -1 | 1): string | null {
     void historyMoved.value
-    return places.next(-1)?.place.name ?? null
-  })
-  const forwardTo = computed(() => {
-    void historyMoved.value
-    return places.next(1)?.place.name ?? null
-  })
+    const to = places.next(step)?.place
+    if (to === undefined) return null
+    const id = to.conversation
+    return id !== null && listedOne(id) !== undefined ? conversationName(id) : to.name
+  }
+  const backTo = computed(() => nameAhead(-1))
+  const forwardTo = computed(() => nameAhead(1))
 
   async function archiveReading(sessionId: string, title: string): Promise<LinkedHistoryReading> {
     const page = await runtime().latestHistory({ sessionId })
@@ -466,6 +486,7 @@ export function useRuntimeNavigation({
         activeId.value = target.conversation
         place.value = null
         mainTab.value = (target.tab as MainTab | null) ?? 'conversation'
+        if (target.panel) drawerTab.value = target.panel
         return
       }
       if (target.key.startsWith('profile:')) {
@@ -480,6 +501,7 @@ export function useRuntimeNavigation({
       }
       linkedIdentity.value = null
       const screen = target.key.slice('screen:'.length)
+      if (screen === 'team') teamTab.value = (target.tab as TeamTab | null) ?? 'roster'
       if (screen === 'settings') openSettings((target.tab as SettingsTab | null) ?? 'providers')
       else place.value = screen
     } finally {
@@ -649,6 +671,7 @@ export function useRuntimeNavigation({
     archiveKey,
     closeReading,
     conversationName,
+    agentIn,
     conversationOpenerFromHere,
     go,
     historyKey,

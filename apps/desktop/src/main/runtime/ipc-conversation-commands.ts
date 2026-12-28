@@ -324,6 +324,9 @@ export const conversationCommands = [
     kind: z.literal('revealResource'),
     resourceId: z.string().min(1).max(200),
   }),
+  z.strictObject({ kind: z.literal('openDocument'), id: z.string().min(1).max(200) }),
+  z.strictObject({ kind: z.literal('documentNow'), id: z.string().min(1).max(200) }),
+  z.strictObject({ kind: z.literal('documents') }),
   // Paths as a message wrote them; main resolves each.
   z.strictObject({
     kind: z.literal('resolveMessagePaths'),
@@ -334,6 +337,7 @@ export const conversationCommands = [
     kind: z.literal('openMessagePath'),
     sessionId: sessionId.nullable(),
     text: z.string().min(1).max(MAX_MESSAGE_PATH_LENGTH),
+    panel: z.boolean().optional(),
   }),
   z.strictObject({
     kind: z.literal('revealMessagePath'),

@@ -146,6 +146,7 @@ export function workGivenOut(row: PieceRow, givenToProfile: string | null): Work
     ...(row.needsUserAction ? { needsUserAction: true as const } : {}),
     ...(row.stalledBecause === null ? {} : { stalledBecause: row.stalledBecause }),
     givenToProfile,
+    holder: row.owner,
     givenAt: row.givenAt,
     ...(row.givenFolder === undefined ? {} : { givenFolder: row.givenFolder }),
   }
@@ -314,6 +315,13 @@ export function theOwnerOf(named: WorkThatNamesIt): string {
  */
 export function theConversationCalled(agent: string, named: WorkThatNamesIt | null): string {
   return named === null ? agent : `${agent} (${theOwnerOf(named)})`
+}
+
+const ITS_NUMBER = new RegExp(` \\(${OWNER_OF}(W[\\d.]+)`)
+
+/** The number alone of what {@link theConversationCalled} says, or the agent's name without one. */
+export function numberCalled(called: string): string {
+  return ITS_NUMBER.exec(called)?.[1] ?? called
 }
 
 /**

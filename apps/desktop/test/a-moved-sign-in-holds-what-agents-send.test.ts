@@ -73,6 +73,8 @@ class Watch {
   movesOnInterrupt = false
   /** Set to have every life after the move hold a moved sign-in too, as one renewed again would. */
   movesAgainAtEachStart = false
+  /** Set to have the sign-in that came be of the account every life started on. */
+  sameAccount = false
 
   async check(): Promise<boolean> {
     this.looks++
@@ -118,6 +120,10 @@ class WatchedRuntime extends FakeRuntime {
     })
     Object.defineProperty(handle, 'checkSignIn', {
       value: async () => life.check(),
+      configurable: true,
+    })
+    Object.defineProperty(handle, 'signInIsTheSameAccount', {
+      value: async () => this.watch.sameAccount,
       configurable: true,
     })
     // The 148 M1 fixture: `sendInterrupting` checks, then awaits an interrupt — for at most the
@@ -227,6 +233,13 @@ describe.each(['claude', 'codex'] as const)(
     const reopenedFor = (id: string): TranscriptEvent[] =>
       ledger(id).filter((event) => event.type === 'reopened')
 
+    /** What the window is told each held message waits for, as last said. */
+    const waitsFor = (id: string) =>
+      window.livenessMessages
+        .filter((message) => message.sessionId === id)
+        .at(-1)
+        ?.liveness.queued?.map((held) => held.waitsForItsSignIn)
+
     const reportBackgroundWork = (sink: RecordingSink, id: string, handle: FakeSessionHandle) =>
       observeTranscript(sink, id, 'background_work', () => handle.simulateBackgroundWork())
 
@@ -283,6 +296,7 @@ describe.each(['claude', 'codex'] as const)(
         'once its turn ends',
       )
       await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-turn'])
       expect(reopenedFor(receiver.id), 'a running turn was cut for a reopen').toEqual([])
       expect(ledger(receiver.id).some((event) => event.type === 'message_queued')).toBe(true)
     })
@@ -298,6 +312,7 @@ describe.each(['claude', 'codex'] as const)(
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once the question or permission it is waiting on is answered')
       await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['a-person'])
       expect(reopenedFor(receiver.id)).toEqual([])
     })
 
@@ -311,11 +326,39 @@ describe.each(['claude', 'codex'] as const)(
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once the work it runs in the background has finished')
       await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-background-work'])
       expect(reopenedFor(receiver.id), 'a reopen stopped the background work').toEqual([])
 
       await observeTranscript(window, receiver.id, 'reopened', () =>
         receiver.handle.simulateBackgroundWork({ running: [] }),
       )
+    })
+
+    it('the window hears each time what a held message waits for changes', async () => {
+      const sender = await open({ approvalMode: 'auto' })
+      const receiver = await open()
+      receiver.handle.holdNextTurn()
+      await host.send(receiver.id, 'work on something long', window)
+      await reportBackgroundWork(window, receiver.id, receiver.handle)
+      watch.moved = true
+      await send(sender.id, receiver.id, 'a note for later')
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-turn'])
+
+      const { machine } = receiver.handle as unknown as {
+        machine: { beginWait(): void; endWait(): void }
+      }
+      machine.beginWait()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['a-person'])
+      machine.endWait()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-turn'])
+
+      await receiver.handle.interrupt()
+      await vi.advanceTimersByTimeAsync(150)
+      expect(waitsFor(receiver.id)).toEqual(['its-background-work'])
+      expect(reopenedFor(receiver.id)).toEqual([])
     })
 
     it('🔴 …but an agent that interrupts it reopens it now, and it is told who and why', async () => {
@@ -505,6 +548,46 @@ describe.each(['claude', 'codex'] as const)(
         )
         expect(sentOnce(id, 'when that is done')).toBe(true)
         expect(afterTheReopen(id, 'when that is done')).toBe(true)
+      })
+
+      // A Codex on the sign-in before may still work once its account signs in again; a Claude whose
+      // login was renewed is on one about to end.
+      it('the same account signed in again: where a reopen would stop background work, Codex’s goes in as ever', async () => {
+        const { id, handle } = await opened({ approvalMode: 'auto' })
+        await reportBackgroundWork(person, id, handle)
+        watch.moved = watch.sameAccount = true
+
+        await host.send(id, 'carry on', person)
+        await vi.advanceTimersByTimeAsync(150)
+        expect(reopens(id)).toEqual([])
+        expect(turnsOf(id)).toHaveLength(provider === 'codex' ? 1 : 0)
+      })
+
+      it('…and so it does while it plans', async () => {
+        const { id } = await opened({ planMode: true, approvalMode: 'auto' })
+        watch.moved = watch.sameAccount = true
+        await host.send(id, 'a thought for the plan', person)
+        await vi.advanceTimersByTimeAsync(150)
+        expect(reopens(id)).toEqual([])
+        expect(turnsOf(id)).toHaveLength(provider === 'codex' ? 1 : 0)
+      })
+
+      it('…with nothing to end it reopens first, whichever account it is', async () => {
+        const { id } = await opened({ approvalMode: 'auto' })
+        watch.moved = watch.sameAccount = true
+        await observeTurn(id, 'carry on', () => host.send(id, 'carry on', person))
+        expect(sentOnce(id, 'carry on')).toBe(true)
+        expect(afterTheReopen(id, 'carry on')).toBe(true)
+      })
+
+      it('…and a compaction, which cannot wait for a reopen, is not refused for it', async () => {
+        const { id } = await opened({ approvalMode: 'auto' })
+        await observeTurn(id, 'carry on', () => host.send(id, 'carry on', person))
+        await vi.advanceTimersByTimeAsync(150)
+        watch.moved = watch.sameAccount = true
+        const said = await host.compactConversation({ conversation: id, agent: 'sess_fictional' })
+        const refused = !said.ok && said.refusal === 'compaction-request-failed'
+        expect(refused).toBe(provider === 'claude')
       })
 
       it('⛔ planning holds it, because a reopen would end the plan; leaving planning releases it', async () => {

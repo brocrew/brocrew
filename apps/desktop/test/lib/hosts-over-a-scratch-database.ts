@@ -10,6 +10,7 @@ import { createSessionStore, type SessionStore } from '../../src/main/db/session
 import { RuntimeHost, type TestHostDeps as RuntimeHostDeps } from '../helpers/test-host'
 import { homesUnder } from '../helpers/scratch-host'
 import { closeHostFixture, fixtureProviderConfig, neutralHostDeps } from './host-fixture'
+import { theFirstFreeName } from './the-first-free-name'
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '../../src/main/db/migrations')
 
@@ -121,7 +122,7 @@ export function hostsOverAScratchDatabase(
     dir = mkdtempSync(join(tmpdir(), prefix))
     db = openDatabase(join(dir, 'brobot2.sqlite'))
     applyMigrations(db, MIGRATIONS)
-    store = createSessionStore(db, options.now)
+    store = createSessionStore(db, options.now, undefined, theFirstFreeName)
   })
   afterEach(async () => {
     const theOthers = {

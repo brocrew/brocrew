@@ -286,7 +286,6 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         // Rebuilt rather than forwarded, so the preload gets only a literal this store built.
         const created = await bridge.createAgent({
           slug: said.slug,
-          displayName: said.displayName,
           provider: said.provider,
           ...(said.asAService === true
             ? {

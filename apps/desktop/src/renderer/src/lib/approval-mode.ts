@@ -19,10 +19,8 @@
 
 import type { Provider, ProviderCapabilities } from '@brobot2/shared'
 import type { ProviderCapabilityMap } from '../../../shared/runtime-ipc'
+import { ASKS_FIRST, ASKS_WHEN_NEEDED, askMeansIn } from '../../../shared/what-ask-does'
 import { platformHere } from './this-computer'
-
-const ASKS_FIRST = 'Asks before acting.'
-const ASKS_OUTSIDE = 'Works in this folder without asking. Asks before most changes outside it.'
 
 const PLACES = { mac: 'a Mac', windows: 'Windows', server: 'a Linux server' } as const
 
@@ -31,16 +29,22 @@ export function askMeansByDefault(
   capabilities: Partial<ProviderCapabilityMap> | null,
   nameOf: (provider: Provider) => string | undefined,
 ): string {
-  const exceptions = Object.entries(capabilities ?? {}).flatMap(([provider, declared]) => {
+  const providers = Object.entries(capabilities ?? {})
+  const exceptions = providers.flatMap(([provider, declared]) => {
     const name = nameOf(provider as Provider)
     const places = declared?.approvals.worksInItsFoldersUnasked
       ?.map((place) => PLACES[place])
       .join(' or ')
-    return name && places
-      ? [`On ${places}, ${name} works in the conversation's folder without asking.`]
-      : []
+    if (!name || !places) return []
+    const elsewhere = `On ${places}, ${name} edits files and runs most commands in the conversation's folder without asking.`
+    return declared?.approvals.mayWorkUnaskedOnWindows
+      ? [elsewhere, `${name} may do this on Windows too.`]
+      : [elsewhere]
   })
-  return [ASKS_FIRST, ...exceptions].join(' ')
+  const summary = providers.some(([, declared]) => declared?.approvals.mayWorkUnaskedOnWindows)
+    ? ASKS_WHEN_NEEDED
+    : ASKS_FIRST
+  return [summary, ...exceptions].join(' ')
 }
 
 /** What Ask does for one provider's agent, which runs on this computer or on a server. */
@@ -48,8 +52,10 @@ export function askMeans(
   approvals: ProviderCapabilities['approvals'] | undefined,
   onServer: boolean,
 ): string {
-  const where = onServer ? 'server' : /mac/i.test(platformHere()) ? 'mac' : 'windows'
-  return approvals?.worksInItsFoldersUnasked?.includes(where) ? ASKS_OUTSIDE : ASKS_FIRST
+  return askMeansIn(
+    approvals,
+    onServer ? 'server' : /mac/i.test(platformHere()) ? 'mac' : 'windows',
+  )
 }
 
 /** Describes the selected mode without adding another permission rule. */

@@ -47,6 +47,20 @@ import {
  * one reads the same database. Accounts are fictional.
  */
 
+/** How often a conversation says that it waits for a message after several cuts in a row. */
+const saysItWaits = (id: string): number =>
+  ledger(id).filter(
+    (event) =>
+      event.type === 'error' &&
+      event.message === 'Cut off several times in a row. Send a message to go on.',
+  ).length
+
+/** The words of each turn as its provider got them, newest last. */
+const said = (id: string): string[] =>
+  ledger(id).flatMap((event) =>
+    event.type === 'user_turn' ? [(event as { sent?: string }).sent ?? event.text] : [],
+  )
+
 describe('a turn the app cut is continued once, on the account it ran on', () => {
   installCutFixture()
 
@@ -274,6 +288,64 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
         expect(continuations(a)).toHaveLength(1)
       },
     )
+
+    it.each(['a person', 'an agent'] as const)(
+      'with a message of %s waiting, that turn says once that the quit cut the last one',
+      async (who) => {
+        const a = await aTurnRunsIn()
+        if (who === 'a person') await now.host.queueMessage(a, 'Water the beds', window)
+        else await callAs(now.host, a, 'message_agent', { agent: a, text: 'Water the beds' })
+        await settle()
+        await now.host.closeAll()
+        starts(SOON)
+        await waitFor(() => said(a).some((one) => one.includes('Water the beds')), 'the message')
+        await settle()
+        const cut = aTurnTheAppCutText('quit', CUT, clock, 'claude')
+        expect(said(a).filter((one) => one.includes(cut))).toEqual([
+          expect.stringContaining('Water the beds'),
+        ])
+        expect(
+          ledger(a)
+            .filter((event) => event.type === 'user_turn')
+            .at(-1),
+        ).toMatchObject({
+          text: 'Water the beds',
+        })
+        expect(continuations(a)).toEqual([])
+        await now.host.send(a, 'thanks', window)
+        await waitFor(() => said(a).at(-1)!.includes('thanks'), 'the turn after it')
+        expect(said(a).at(-1)).not.toContain('during your turn')
+      },
+    )
+
+    it.each(['quit', 'crash'] as const)(
+      'a person who writes before the continuation after a %s has the agent told in that turn',
+      async (how) => {
+        const a = await aTurnRunsIn()
+        if (how === 'quit') await now.host.closeAll()
+        starts(SOON, { account: 'never' })
+        await now.host.startAndSend(a, 'where were we?', window)
+        await waitFor(() => said(a).at(-1)!.includes('where were we?'), 'the words')
+        await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+        expect(said(a).at(-1)).toContain('during your turn')
+        expect(continuations(a)).toEqual([])
+      },
+    )
+
+    it('⛔ a conversation a person closed before its continuation went is not told to go on', async () => {
+      const a = await aTurnRunsIn()
+      await now.host.closeAll()
+      const gate = aGate()
+      starts(SOON, { signInGate: gate })
+      await waitFor(() => stateOf(a) === 'queued', 'the words to be held')
+      await now.host.close(a, window)
+      gate.open()
+      await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+      expect(stateOf(a)).toEqual({ ended: 'stopped' })
+      await now.host.startAndSend(a, 'something else', window)
+      await waitFor(() => said(a).at(-1)!.includes('something else'), 'the new words')
+      expect(said(a).at(-1)).not.toContain('during your turn')
+    })
 
     it('an idle conversation at the quit has no cut', async () => {
       starts(CUT - 60_000)
@@ -689,6 +761,9 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(askedFor(now, a)).toBe(0)
       expect(stateOf(a)).toEqual({ ended: 'not-cut' })
+      await now.host.startAndSend(a, 'something else', window)
+      await waitFor(() => said(a).at(-1)!.includes('something else'), 'the new words')
+      expect(said(a).at(-1)).not.toContain('during your turn')
     })
 
     it('⛔ a turn waiting on a person is not continued, though the repair cleared its block', async () => {
@@ -718,7 +793,62 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(askedFor(now, a)).toBe(0)
       expect(continuations(a)).toHaveLength(2)
       expect(stateOf(a)).toEqual({ ended: 'continued-twice' })
+      expect(saysItWaits(a)).toBe(1)
+      const waiting = async () => {
+        const { workReconciler } = now.host as unknown as {
+          workReconciler: { run(): Promise<void> }
+        }
+        await workReconciler.run()
+        return now.host.workIncidentsForAPerson().rows.map(({ kind, cause }) => [kind, cause])
+      }
+      expect(await waiting()).toEqual([['recovery-declined', 'cut_off_in_a_row']])
+      // A build that doesn't know this cause refuses a record that names it.
+      const kept = ledger(a).filter(({ type }) => type === 'work_reconciliation')
+      expect(kept.at(-1)).toMatchObject({ cause: 'app_restarted', inARow: true })
+      expect(JSON.stringify(ledger(a))).not.toContain('cut_off_in_a_row')
+      // Said once, not at every start after it, and what a person writes lets it go on.
+      starts(SOON + 15 * 60_000)
+      await settle()
+      expect(saysItWaits(a)).toBe(1)
+      await now.host.startAndSend(a, 'go on', window)
+      await waitFor(() => said(a).at(-1)!.includes('go on'), 'the words')
+      expect(saysItWaits(a)).toBe(1)
+      expect((await waiting()).flat()).not.toContain('cut_off_in_a_row')
     })
+
+    it.each([
+      ['a message waiting', 'Water the beds'],
+      ['background work it stopped', 'stopped your background work'],
+      ['a job of its own due', ''],
+    ])(
+      '⛔ a third cut with %s: the app starts it, so it says nothing of waiting',
+      async (what, reads) => {
+        const a = await aTurnRunsIn()
+        for (const minutes of [0, 5]) {
+          await now.host.closeAll()
+          starts(SOON + minutes * 60_000, { turnsStayOpen: true })
+          await waitFor(() => continuations(a).length === (minutes === 0 ? 1 : 2), 'going on')
+          await settle()
+          expect(saysItWaits(a)).toBe(0)
+        }
+        if (what === 'a message waiting') await now.host.queueMessage(a, reads, window)
+        await now.host.closeAll()
+        const add = (event: object): void =>
+          now.store.append(a, now.store.nextOrdinal(a), event as TranscriptEvent, clock)
+        if (what === 'background work it stopped')
+          add({ type: 'background_work', running: [{ id: 't0', description: 'A test' }] })
+        if (what === 'a job of its own due') {
+          const job = { id: 'j1', schedule: '*/5 * * * *', recurring: true, prompt: 'look' }
+          add({ type: 'scheduled_work', jobs: [job], source: 'hook/Stop' })
+        }
+        starts(SOON + 20 * 60_000)
+        await waitFor(() => running(now, a), 'the app to start it')
+        if (reads !== '') await waitFor(() => said(a).at(-1)!.includes(reads), 'its words')
+        await settle()
+        expect(stateOf(a)).toEqual({ ended: 'continued-twice' })
+        expect(saysItWaits(a)).toBe(0)
+      },
+    )
 
     it('⛔ a start kept as begun, then a crash before its provider is up: never started again', async () => {
       const a = await aTurnRunsIn()

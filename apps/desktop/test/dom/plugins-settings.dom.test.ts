@@ -79,6 +79,17 @@ it('says an install is starting while it waits, and not as an error', async () =
   m.q('plugin-close').click()
   await vi.waitFor(() => expect(m.q('plugin-state').textContent).toBe('Installed'))
 })
+it('says a plugin that updates itself is updating, without a button or a fault', async () => {
+  const f = fictionalPlugins()
+  const card = { id: 'fictional-fir', name: 'Fictional Fir', installed: true }
+  f.set([{ ...card, state: 'Unavailable', unavailableReason: 'updating' }])
+  const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
+  await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(1))
+  expect(m.q('plugin-starting').textContent?.trim()).toBe('Updating…')
+  expect(m.q('plugin-card').querySelectorAll('button')).toHaveLength(0)
+  expect(m.q('plugin-card').textContent).not.toContain('Unavailable')
+  expect(m.all('plugin-start-error')).toHaveLength(0)
+})
 it('hides Plugins without an injected or available real controller', async () => {
   const m = mount(settingsWindow('plugins', 'classic'), {}, { width: 1180, height: 900 })
   await vi.waitFor(() =>

@@ -217,7 +217,7 @@ describe('what the row says', () => {
     )
 
   it.each<[HeldMessageFate | undefined, string]>([
-    ['waiting', 'held · goes when its turn ends'],
+    ['waiting', 'held'],
     ['sent', 'sent'],
     ['not-sent', 'not sent'],
     ['maybe-sent', 'maybe sent'],

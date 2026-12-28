@@ -204,6 +204,8 @@ export interface StartOptions extends ProviderRuntimeContext {
 }
 
 export interface ResumeOptions extends ProviderRuntimeContext {
+  /** The folder as it was given, where the provider may have noted its real path. */
+  cwd?: string
   /** As {@link StartOptions.replaces}. */
   replaces?: SessionHandle
   /**
@@ -298,8 +300,8 @@ export interface SessionHandle {
   /** Identify the sign-in copy used at launch only when the provider keeps per-profile copies. */
   signInCopyAtLaunch?(): unknown
 
-  /** Whether the login now is the launch's own, renewed by this app: so certainly the same account. */
-  signInRenewedHere?(): Promise<boolean>
+  /** Whether the login now is certainly of the launch's account; no whenever that is not known. */
+  signInIsTheSameAccount?(): Promise<boolean>
 
   /** The launch account's tag, read at launch, or null. */
   signInTag?(): string | null

@@ -267,9 +267,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
 
   /** An identity a person made, with its own provider or none — and NO folder: it has never run. */
   const anAgent = (slug: string, provider: Provider | null = null): void => {
-    expect(
-      store.createAgentIdentity({ slug, displayName: null, provider }, { by: 'a-person' }),
-    ).not.toBeNull()
+    expect(store.createAgentIdentity({ slug, provider }, { by: 'a-person' })).not.toBeNull()
   }
 
   /**
@@ -482,6 +480,14 @@ describe('682 · a person’s choice holds the whole launch', () => {
     it('⚑ `R31c` · the live-change door STAMPS the row — the control below it carries none', async () => {
       const { worker } = await anEndedWorker('claude', { model: 'hand-picked' })
       expect(rowOf(worker).setLive).toEqual(expect.any(Number))
+    })
+
+    it('a wake is told the folder as it was given, beside the one the provider noted', async () => {
+      const { pm, worker } = await anEndedWorker('claude', { model: 'hand-picked' })
+      await wake(pm, worker)
+      const given = db.prepare('SELECT cwd FROM provider_session WHERE id = ?').get(worker)
+      expect(given).toEqual({ cwd: expect.any(String) })
+      expect({ cwd: lastResume().cwd }).toEqual(given)
     })
 
     it('🔴 `R31c` · a model a PERSON set live survives a wake', async () => {

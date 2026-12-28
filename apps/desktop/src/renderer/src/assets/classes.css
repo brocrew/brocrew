@@ -172,6 +172,21 @@
 :root[data-accent-style='solid'] .bb-button--primary:hover {
   background: var(--accent-solid-hover);
 }
+/* An answer that says in a second line what it does. */
+.bb-says {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  text-align: left;
+}
+.bb-says small {
+  font-size: var(--type-caption);
+  font-weight: var(--fw-normal);
+  line-height: var(--leading-tight);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .bb-button--quiet {
   border-color: transparent;
   background: transparent;
@@ -438,32 +453,6 @@
   background: var(--accent-fill);
   color: var(--accent-text);
 }
-.bb-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  background: var(--panel-2);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius);
-}
-.bb-tab {
-  min-height: var(--control-h);
-  flex: 1 1 auto;
-  padding: var(--space-3) var(--space-6);
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-sm);
-  background: none;
-  font-size: var(--type-small);
-  color: var(--muted);
-}
-.bb-tab[aria-selected='true'],
-.bb-tab[aria-pressed='true'] {
-  background: var(--panel);
-  border-color: var(--line);
-  color: var(--accent-text);
-  box-shadow: var(--shadow-card);
-}
 .bb-disclosure {
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius);
@@ -561,6 +550,7 @@
 .library.bb-conversation-ground,
 .tools-surface.bb-conversation-ground,
 .scheduled-surface.bb-conversation-ground,
+.files-page.bb-conversation-ground,
 .waiting-surface.bb-conversation-ground {
   background-color: var(--conversation-bg-color, var(--chat-bg));
   background-image: var(--conversation-bg-image, var(--paper-wash));
@@ -579,6 +569,7 @@
 .library.bb-conversation-ground > *,
 .tools-surface.bb-conversation-ground > *,
 .scheduled-surface.bb-conversation-ground > *,
+.files-page.bb-conversation-ground > *,
 .waiting-surface.bb-conversation-ground > * {
   image-rendering: auto;
 }
@@ -655,6 +646,7 @@
 .reading-pane.bb-conversation-ground,
 .library.bb-conversation-ground,
 .scheduled-surface.bb-conversation-ground,
+.files-page.bb-conversation-ground,
 .waiting-surface.bb-conversation-ground {
   display: flex;
   min-width: 0;
@@ -696,11 +688,4 @@
   line-height: var(--leading-normal);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.rail-copy small.says {
-  display: -webkit-box;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 4;
-  overflow: hidden;
 }

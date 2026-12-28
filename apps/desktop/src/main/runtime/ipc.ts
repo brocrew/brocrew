@@ -1,5 +1,6 @@
 import { executeForestCommand } from './forest-command'
 import { MOVE_WORDS } from '../../shared/move-request'
+import { namesADocument } from '../../shared/person-documents'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   RUNTIME_COMMAND_CHANNEL,
@@ -12,6 +13,7 @@ import { DISCONNECTED_BLOCK } from '../../shared/runtime-ipc-parts/session-state
 import { startFailureOf } from '@brobot2/runtime'
 import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
+import { askedTwice } from '../asked-twice'
 import type { MainThreadWork } from '../stall-watch'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import { whyALaunchWasRefused } from './launch-refusal'
@@ -319,6 +321,8 @@ export async function executeRuntimeCommand(
     case 'forestReading':
     case 'forestNodes':
       return executeForestCommand(host, command)
+    case 'workUnder':
+      return host.workUnder(command) satisfies Answer<'workUnder'>
     case 'processMemory':
       return host.processMemory() satisfies Answer<'processMemory'>
     case 'claim':
@@ -369,17 +373,41 @@ export async function executeRuntimeCommand(
         command.toolCallId,
       )) satisfies Answer<'readToolAnswer'>
     case 'readResource':
-      return host.readResourceForAPerson(command.resourceId) satisfies Answer<'readResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.read(command.resourceId))
+          : host.readResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'readResource'>
     case 'drawResource':
-      return host.drawResourceForAPerson(command.resourceId) satisfies Answer<'drawResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.draw(command.resourceId))
+          : host.drawResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'drawResource'>
     case 'revealResource':
-      return host.revealResource(command.resourceId) satisfies Answer<'revealResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.reveal(command.resourceId))
+          : host.revealResource(command.resourceId)
+      ) satisfies Answer<'revealResource'>
+    case 'openDocument':
+      return (await askedTwice(() =>
+        host.openDocument(command.id),
+      )) satisfies Answer<'openDocument'>
+    case 'documents':
+      return (await host.listDocuments()) satisfies Answer<'documents'>
+    case 'documentNow':
+      return (await host.documentNow(command.id)) satisfies Answer<'documentNow'>
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
-      return (await host.openMessagePath(command)) satisfies Answer<'openMessagePath'>
+      return (await askedTwice(() =>
+        host.openMessagePath(command),
+      )) satisfies Answer<'openMessagePath'>
     case 'revealMessagePath':
-      return (await host.revealMessagePath(command)) satisfies Answer<'revealMessagePath'>
+      return (await askedTwice(() =>
+        host.revealMessagePath(command),
+      )) satisfies Answer<'revealMessagePath'>
     case 'filesKept':
       if (command.scope === 'tree' && command.withAdded === true)
         return (await host.filesKeptForWindow(
@@ -457,11 +485,6 @@ export async function executeRuntimeCommand(
     case 'connectionKinds':
     case 'connectionViews':
       return executeConnectionCommand(host, command)
-    case 'reprovisionProviderHomes':
-      return (await host.reprovisionProviderHomes(
-        command.provider,
-        command.statusOnly,
-      )) satisfies Answer<'reprovisionProviderHomes'>
     case 'cancelProviderSignIn':
       return (await host.cancelProviderSignIn(
         command.provider,
@@ -598,7 +621,6 @@ export async function executeRuntimeCommand(
       const created = await host.createAgent(
         {
           slug: command.slug,
-          displayName: command.displayName,
           provider: command.provider,
           ...(command.asAService === true ? { asAService: true as const } : {}),
           ...(command.connectionId === undefined ? {} : { connectionId: command.connectionId }),

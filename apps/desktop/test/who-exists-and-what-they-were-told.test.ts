@@ -11,7 +11,7 @@ import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 // ⚑ **584 · the list this app assigns from first** (`HO-078` §5) — imported so §4 can say *the app
 // named it* rather than spelling the handle, which would pin the list's order at a door about what
 // crosses.
-import { HUMAN_NAMES } from '../src/shared/human-names'
+import { namesThatCanBeGiven } from '../src/shared/human-names'
 
 /**
  * ⚑ **584 · a LOCAL constant** (`HO-078` §1). ⛔ `PROJECT_MANAGER_PROFILE_ID` named the one other
@@ -76,9 +76,9 @@ describe('488 · who exists, and what they were told', () => {
       // app rather than of the fixture.
       await world.host.createAgent({
         slug: 'builder',
-        displayName: 'The Builder',
         provider: 'codex',
       })
+      await world.host.setAgentDisplayName('builder', 'The Builder')
       const me = await anAgentRunning('lead')
 
       const said = await toolsOf(me).call('list_profiles')
@@ -219,10 +219,10 @@ describe('488 · who exists, and what they were told', () => {
       // ⚑ **D-042 moved the spelling, not the fact** — `a_person_chose` is now `default_model` (R6:
       // the agent's DEFAULT, still spread only when it has one in force).
       expect(Object.keys(row ?? {}).sort()).toEqual(['display_name', 'profile', 'provider'])
-      // ⛔ **And the name came out of BroBot's own list, given first**, so *present* here is `584`'s
-      // assignment and not a value some fixture left behind — the difference between a fold and a
-      // coincidence, asked one field over from where it is claimed.
-      expect(HUMAN_NAMES as readonly string[]).toContain(String(row?.['display_name']))
+      // ⛔ **And the name is one the app has**, so *present* here is the app's own assignment and
+      // not a value some fixture left behind — the difference between a fold and a coincidence,
+      // asked one field over from where it is claimed.
+      expect(namesThatCanBeGiven()).toContain(String(row?.['display_name']))
     })
 
     it('🔴 the HOST’s reading is bounded too, and not only the payload built from it', async () => {
@@ -277,7 +277,7 @@ describe('488 · who exists, and what they were told', () => {
       const me = await anAgentRunning('lead')
       for (let index = 51; index >= 0; index -= 1) {
         const slug = `roster-${String(index).padStart(2, '0')}`
-        world.store.createAgentIdentity({ slug, displayName: slug, provider: 'codex' }, null)
+        world.store.createAgentIdentity({ slug, provider: 'codex' }, null)
       }
       const expected = world.store.agentIdentities().map((identity) => identity.slug)
       const tools = toolsOf(me)
@@ -356,12 +356,11 @@ describe('488 · who exists, and what they were told', () => {
       await bringIdentityIntoBeing(DEFAULT_PROFILE_ID)
       await world.host.createAgent({
         slug: 'freeze-clock-worker',
-        displayName: 'Freeze Clock Worker',
         provider: 'codex',
       })
+      await world.host.setAgentDisplayName('freeze-clock-worker', 'Freeze Clock Worker')
       await world.host.createAgent({
         slug: PROJECT_MANAGER_PROFILE_ID,
-        displayName: null,
         provider: null,
       })
       const me = await anAgentRunning(PROJECT_MANAGER_PROFILE_ID)

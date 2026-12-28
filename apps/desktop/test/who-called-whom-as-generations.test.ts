@@ -61,7 +61,7 @@ const nodeOf = (nodes: readonly GraphNode[], id: string): GraphNode => {
 
 // The sizes TeamForest passes to the layout: a card's width, the gap between generations, the
 // gutter between siblings, and the height a card has before it is measured.
-const CARD = 192
+const CARD = 312
 const BAND = 48
 const GUTTER = 16
 const UNMEASURED = 96
@@ -84,8 +84,9 @@ describe('§1 · generations, left to right, each parent before its children', (
     const cards = forestNodes(viewOf(FAMILY))
     expect(generationsOf(cards)).toEqual([
       ['sess_b1', 'sess_b2'],
-      ['sess_ana', 'sess_anh', 'sess_ada'],
-      ['sess_amara', 'sess_ali'],
+      // All started in the same moment, so their ids order them.
+      ['sess_ada', 'sess_ana', 'sess_anh'],
+      ['sess_ali', 'sess_amara'],
     ])
     // ⚑ each node knows its parent, and the parent is one generation earlier
     for (const node of cards) {

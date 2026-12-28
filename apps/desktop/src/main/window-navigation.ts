@@ -1,3 +1,4 @@
+import { isPageUrl, pageFile } from '../shared/page-url'
 import { normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { WebContents } from 'electron'
@@ -90,10 +91,11 @@ function isOwnBlob(document: AppDocument, candidate: string): boolean {
 }
 
 /**
- * The only subframes this window loads: a kept PDF in Chromium's viewer, which cannot be sandboxed
- * (it never loads with any `sandbox` value).
+ * The only subframes this window loads: a saved web page, sandboxed by its own policy, directly under
+ * the window; and a kept PDF in Chromium's viewer, which cannot be sandboxed (it never loads with any
+ * `sandbox` value).
  *
- * Two navigations are admitted: the app's own `blob:` in a frame directly under the window, and the
+ * For a PDF two navigations are admitted: the app's own `blob:` in a frame directly under the window, and the
  * viewer's URL under a viewer page that sits under that blob frame.
  *
  * It must stay this narrow. A `blob:` frame has the app's origin, so script in it reaches the
@@ -110,7 +112,7 @@ export function permitsSubframe(
   candidate: string,
   ancestors: readonly string[],
 ): boolean {
-  if (isOwnBlob(document, candidate)) return ancestors.length === 0
+  if (isPageUrl(candidate) || isOwnBlob(document, candidate)) return ancestors.length === 0
   if (!isTheViewer(candidate)) return false
   const [viewer, blob, ...beyond] = ancestors
   return (
@@ -154,7 +156,19 @@ export function installNavigationGuard(
   contents: WebContents,
   document: AppDocument,
   openExternal: (url: string) => void,
+  /**
+   * Opens a page or another file that a saved page links to. True where only the frame itself can
+   * show it: a page on a server.
+   */
+  openBeside: (document: string, path: string) => boolean = () => false,
 ): void {
+  /** True where nothing outside the frame can show it. */
+  const handOver = (url: string): boolean => {
+    const outside = externalTarget(url)
+    if (outside) openExternal(outside)
+    const beside = isPageUrl(url) ? pageFile(url) : null
+    return beside !== null && openBeside(beside.document, beside.path)
+  }
   /**
    * Electron stops a gesture once cancelled, so its first navigation event hands it to the browser.
    * Only the redirect event can carry the app's own programmatic load.
@@ -176,7 +190,12 @@ export function installNavigationGuard(
         // A frame whose process is gone throws on read, and is refused below.
         try {
           const ancestors = ancestorsOf(details.frame)
-          if (ancestors !== null && permitsSubframe(document, details.url, ancestors)) return
+          if (ancestors !== null && permitsSubframe(document, details.url, ancestors)) {
+            // A link in a saved page leaves its frame: title and source around it are that page's.
+            const isALink = isPageUrl(details.frame?.url ?? '')
+            if (isALink && !handOver(details.url)) details.preventDefault()
+            return
+          }
         } catch {
           // refused below
         }
@@ -188,9 +207,7 @@ export function installNavigationGuard(
         return
       }
       details.preventDefault()
-      if (!policy.isAGesture) return
-      const outside = externalTarget(details.url)
-      if (outside) openExternal(outside)
+      if (policy.isAGesture) handOver(details.url)
     }
 
   // One `on` call per event: Electron types it as one overload per name. A test holds these to
@@ -210,8 +227,7 @@ export function installNavigationGuard(
 
   contents.setWindowOpenHandler(({ url }) => {
     // Denied for every URL, the app's own included: a second window would be a second preload.
-    const outside = externalTarget(url)
-    if (outside) openExternal(outside)
+    handOver(url)
     return { action: 'deny' }
   })
 

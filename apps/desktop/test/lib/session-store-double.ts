@@ -657,13 +657,6 @@ function fakeBridge() {
       login: 'account' as const,
       expiresAt: null,
     }),
-    reprovisionProviderHomes: async () => ({
-      replaced: 0,
-      pending: 0,
-      skipped: 0,
-      failed: 0,
-      profiles: [],
-    }),
     reprovisionProviderAuth: async () => 'unchanged' as const,
     signInProvider: async () => ({
       success: false,
@@ -686,6 +679,9 @@ function fakeBridge() {
     teamProfileGraph: async () => ({ type: 'released' }),
     drawResource: async () => ({ ok: false, reason: 'no-store' }),
     revealResource: async () => ({ ok: false, reason: 'no-store' }),
+    documents: async () => [],
+    openDocument: async () => ({ ok: false, reason: 'gone' }),
+    documentNow: async () => ({ ok: false, reason: 'no-such-resource', at: 0 }),
     resolveMessagePaths: async () => [],
     openMessagePath: async () => ({ ok: false, reason: 'no-path' }),
     revealMessagePath: async () => ({ ok: false, reason: 'no-path' }),

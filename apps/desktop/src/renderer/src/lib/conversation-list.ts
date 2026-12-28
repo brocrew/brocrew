@@ -1,6 +1,7 @@
 import type { ConversationCardFacts } from '../../../shared/conversation-listing-contracts'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { HeldWork } from '../../../shared/task-contracts'
+import { standingOf, standingWord, type AgentFacets, type Standing } from './agent-state'
 import { readsIdle } from './who-is-idle'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -21,7 +22,11 @@ import {
 } from '../../../shared/runtime-ipc'
 
 import { theWorkThatNamesItSaid, type WorkThatNamesIt } from '../../../shared/piece-called'
-import { mergeProviderBlock, type ProviderBlockFacts } from './provider-limit-status'
+import {
+  mergeProviderBlock,
+  type ProviderBlockFacts,
+  type ProviderLimitDisplay,
+} from './provider-limit-status'
 import { basenameOf } from './paths'
 import { waitOnSays } from './work-waits'
 
@@ -216,18 +221,41 @@ function waitSaid(mark: PieceWaitingOnPurpose): string {
 /** What a conversation the host reads as idle says while it holds a piece waiting on purpose. */
 const WAITING_ON_PURPOSE = WORK_STATE_WORD['waiting-on-purpose']
 
-/**
- * The word and its detail for a conversation that would read idle but holds a piece waiting on
- * purpose: its wait, and the piece's status line. `null` when it is not idle or holds no such piece,
- * and the row says what it said.
- */
-export function onPurposeSaid(
-  idle: boolean,
-  mark: PieceWaitingOnPurpose | undefined,
-): { readonly word: string; readonly detail: string } | null {
-  if (!idle || mark === undefined) return null
+/** A word on a conversation's row, and what its hover adds. */
+interface Said {
+  readonly word: string
+  readonly detail?: string
+}
+
+/** A wait on purpose as a row says it: the wait, and the status line of the piece that waits. */
+function onPurposeSaid(mark: PieceWaitingOnPurpose): Required<Said> {
   const word = waitSaid(mark)
   return { word, detail: `${word}: ${mark.status}` }
+}
+
+/**
+ * What a list says of a conversation, in this order: a usage limit, then the wait on purpose of an
+ * idle one, then its ordinary word. The left menu, the Team page and the phone take their rows'
+ * words from here, and the Work tab says what the left menu says.
+ */
+export function saidInAList(
+  one: Partial<Pick<ListedConversation, 'state' | 'waitingOnPurpose'>>,
+  facets: AgentFacets,
+  limit: ProviderLimitDisplay | null,
+): Said & { readonly standing: Standing } {
+  const standing = standingOf(facets)
+  if (limit) return { standing, word: limit.short, detail: limit.detail }
+  if (standing === 'idle' && one.waitingOnPurpose)
+    return { standing, ...onPurposeSaid(one.waitingOnPurpose) }
+  return { standing, word: standingWord(facets, one.state) }
+}
+
+/** The wait on purpose of a listed conversation; `null` when it isn't idle or has none. */
+export function waitOnPurposeOf(
+  listed: Pick<ListedConversation, 'state' | 'work' | 'waitingOnPurpose'> | undefined,
+): Required<Said> | null {
+  if (listed?.waitingOnPurpose === undefined || !readsIdle(listed)) return null
+  return onPurposeSaid(listed.waitingOnPurpose)
 }
 
 /** What a holder's own page says of the piece it holds waiting on purpose. */
@@ -236,6 +264,8 @@ export interface OwnWait {
   readonly label: string
   /** The wait in words: "waiting until 02:00", "waiting on Noor", "waiting on you". */
   readonly word: string
+  /** The same, with only the number of whom it waits on, for a line with little room. */
+  readonly brief: string
   /** The word and the piece's status line, whole. */
   readonly detail: string
 }
@@ -247,10 +277,12 @@ export interface OwnWait {
 export function ownWaitSaid(
   listed: Pick<ListedConversation, 'state' | 'work' | 'waitingOnPurpose'> | undefined,
 ): OwnWait | null {
-  const said = onPurposeSaid(listed !== undefined && readsIdle(listed), listed?.waitingOnPurpose)
-  return said === null || listed?.waitingOnPurpose?.on === undefined
-    ? null
-    : { label: listed.waitingOnPurpose.label, ...said }
+  const said = waitOnPurposeOf(listed)
+  const mark = listed?.waitingOnPurpose
+  if (said === null || mark?.on === undefined) return null
+  // A piece it waits on has a number; an answer to a question has only whose it is.
+  const brief = 'label' in mark.on ? waitOnSays(mark.on) : said.word
+  return { label: mark.label, brief, ...said }
 }
 
 /** A status line's first sentence: up to its first full stop, question or exclamation mark, or "…". */

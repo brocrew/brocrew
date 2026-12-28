@@ -55,6 +55,16 @@ const changeListeners = new Set<Parameters<RuntimeBridge['onChanged']>[0]>()
 export const changed: Parameters<RuntimeBridge['onChanged']>[0] = (change) => {
   for (const listener of [...changeListeners]) listener(change)
 }
+/** Changes the agents made, and the second after which the graph is read again for them. */
+export async function changedInItsTurn(...changes: Parameters<typeof changed>[0][]): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    for (const change of changes) changed(change)
+    await vi.advanceTimersByTimeAsync(1_000)
+  } finally {
+    vi.useRealTimers()
+  }
+}
 vi.mock('../../src/renderer/src/composables/useSessionStore', () => ({
   useSessionStore: () => sessions,
 }))
@@ -202,6 +212,12 @@ export const runtime = {
   mcpServerRequestsForAPerson: vi.fn(async () => []),
   readLimitsDisplay: vi.fn(async () => null),
   readWorkspace: vi.fn(async () => null),
+  documents: vi.fn<RuntimeBridge['documents']>(async () => []),
+  documentNow: vi.fn<RuntimeBridge['documentNow']>(async () => ({
+    ok: false,
+    reason: 'no-such-resource',
+    at: 0,
+  })),
   filesKept: vi.fn<RuntimeBridge['filesKept']>(async () => ({ ok: true, files: [], added: [] })),
   whatEachConversationIsWaitingOn: vi.fn(async () => null),
   whoCalledWhom: vi.fn<RuntimeBridge['whoCalledWhom']>(),

@@ -1,5 +1,4 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
-import { sessionSignInKey } from './sign-ins'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import {
   PROVIDER_NAME,
@@ -61,7 +60,6 @@ interface EventDeliveryHost {
   aScheduleRowWasKept: ServiceStarts['aScheduleRowWasKept']
   aWindowSeesIt(session: HostedSession): boolean
   compactBeforeTheNextInput(session: HostedSession): void
-  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   emit(session: HostedSession, message: RuntimeEventMessage): void
   endItsOwnWordsAfterAStop(session: HostedSession): void
   endOnAMovedSignIn(session: HostedSession, wasFor: WhatAFailedTurnWasFor): Promise<void>
@@ -101,6 +99,7 @@ interface EventDeliveryHost {
   refusedLoginOfSession(session: HostedSession): string | null
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   reopenForWhatWaits(session: HostedSession): void
+  publishStateIfChanged(session: HostedSession): void
   retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean
   routeRequest: QuestionDelivery['routeRequest']
   sayWhatIsScheduled(
@@ -430,6 +429,8 @@ export class EventDelivery {
           ? session.promptStartBaseline.updates
           : promptUpdatesFor(this.deps.store, session.id, session.promptStartBaseline, true),
         currentWork: null,
+        shown: null,
+        dueReminders: null,
       }
     }
     if (event.type === 'compaction' || rejected) {
@@ -609,9 +610,12 @@ export class EventDelivery {
           this.host.stopNowIfIdle(session.id, 'its server’s sign-in was refused')
       }
     }
-    if (event.type === 'background_work') {
-      void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
-      this.host.reopenForWhatWaits(session)
-    }
+    if (event.type === 'background_work') this.host.reopenForWhatWaits(session)
+    // What words held for a changed sign-in wait for can have moved with it.
+    if (
+      session.itsSignInMovedOn === true &&
+      (event.type === 'status' || event.type === 'background_work')
+    )
+      this.host.publishStateIfChanged(session)
   }
 }

@@ -21,6 +21,7 @@ import { recentActivity } from './recent-activity'
 import { createSessionStore, type SessionStore } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import { readTheForestFirst } from '../database/forest-first-read'
+import { readWorkUnder } from './work-under'
 import type { PieceRow, StatusLine } from '../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import { countedBy, howAPieceEnded, listedOf } from '../../shared/listed-work'
@@ -726,7 +727,9 @@ export class WindowReadEngine {
           ? (read(() => counted((unread) => store.workThatNames(query.sessionId, unread)))?.value ??
             null)
           : null
-        result = { kind: 'link-state', ledgers, given, routedTo, named }
+        const asks = store.instructionAsksWaitingIn(query.sessionId, rowsUnreadOnce())
+        const asking = asks === null ? null : [...new Set(asks.map((one) => one.conversation))]
+        result = { kind: 'link-state', asking, ledgers, given, routedTo, named }
       } else if (query.kind === 'work-given') {
         // Each small read says what its statements were bound to, so the host can tell whether a
         // write since its sample touched it (card 1378).
@@ -735,6 +738,20 @@ export class WindowReadEngine {
       } else if (query.kind === 'work-given-edges') {
         const { value: work, deps } = this.bound(() => store.workThisOneGaveOut(query.sessionId))
         result = { kind: 'work-given-edges', work, ...(deps === undefined ? {} : { deps }) }
+      } else if (query.kind === 'work-under') {
+        const { value: level, deps } = this.bound(() =>
+          readWorkUnder(store, query, rowsUnreadOnce()),
+        )
+        // A piece given to a conversation new to the level touches only the asked piece's holder of
+        // all the ids this read can name.
+        const holder = query.level === 'under' ? store.workById(query.of)?.owner : query.of
+        result = {
+          kind: 'work-under',
+          level,
+          ...(deps === undefined || holder === undefined
+            ? {}
+            : { deps: [...new Set([...deps, holder])] }),
+        }
       } else if (query.kind === 'pieces-given') {
         // Each giver's pieces fold every owner it gave to: here, not on the main thread. Open
         // work only, without briefs, as the start notice reads it.

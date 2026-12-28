@@ -28,7 +28,8 @@ export function buildVoiceHelper(arch = process.arch) {
       '-target',
       `${arch === 'x64' ? 'x86_64' : 'arm64'}-apple-macos12.0`,
       '-module-cache-path',
-      join(ROOT, 'apps/desktop/out/voice-module-cache'),
+      // Outside `out/`, which is packaged whole.
+      join(ROOT, 'node_modules/.cache/voice-module-cache'),
       ...voiceHelperSources(),
       '-o',
       temporary,

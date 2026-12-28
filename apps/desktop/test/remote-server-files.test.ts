@@ -302,7 +302,7 @@ describe.skipIf(process.platform === 'win32')('a BroCrew tool call from the serv
       )
       const path = (asked.structured as { content: { path: string } }).content.path
       expect(path).not.toBe(local)
-      expect(path.startsWith(`${server}/.brocrew/c/c1/files/`)).toBe(true)
+      expect(path.startsWith(`${server}/.brocrew/c/c1/documents/`)).toBe(true)
       expect(readFileSync(path, 'utf8')).toBe('# kept')
       expect(asked.text).toBe(said(path))
       expect(asked.text).not.toContain(mac)
@@ -464,7 +464,9 @@ describe.skipIf(process.platform === 'win32')('a plugin call from the server', (
     }
     const answered = await calls().returned('whatsapp', 'get_media', result)
     const told = JSON.parse((answered.content![1] as { text: string }).text) as { saved: string }
-    expect(told).toEqual({ saved: expect.stringContaining(server + '/'), kind: 'image', bytes: 9 })
+    // Beside the documents agents look up, which Claude reads there without asking.
+    const files = expect.stringContaining(`${server}/.brocrew/c/c1/files/`)
+    expect(told).toEqual({ saved: files, kind: 'image', bytes: 9 })
     expect(told.saved.endsWith('/a "quoted" photo.jpg')).toBe(true)
     expect(readFileSync(told.saved, 'utf8')).toBe('the photo')
     expect(answered.content![0]).toEqual(result.content[0])

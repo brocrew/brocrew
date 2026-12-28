@@ -40,7 +40,7 @@ function fixture(hasLastPick: boolean, cannotWork = new Set<string>()) {
   const createAgent = vi.fn<ClientApi['agents']['createAgent']>(async (input) => ({
     id: `aid:${input.slug}`,
     slug: input.slug,
-    displayName: input.displayName,
+    displayName: null,
     provider: input.provider,
     createdAt: 1,
     createdBy: null,
@@ -247,7 +247,6 @@ it('service creation waits for a model and connection when there is no last pick
   await settle()
   expect(createAgent).toHaveBeenCalledExactlyOnceWith({
     slug: 'draft-reader',
-    displayName: null,
     provider: PROVIDER,
     asAService: true,
     connectionId: OTHER_CONNECTION,
@@ -263,7 +262,6 @@ it('service creation shows and sends the last pick', async () => {
   await settle()
   expect(createAgent).toHaveBeenCalledExactlyOnceWith({
     slug: 'draft-reader',
-    displayName: null,
     provider: PROVIDER,
     asAService: true,
     connectionId: CONNECTION,

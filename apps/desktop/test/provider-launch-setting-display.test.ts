@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { given as claude } from '../src/main/providers/claude/given'
 import { given as codex } from '../src/main/providers/codex/given'
 import {
@@ -31,6 +31,43 @@ describe('provider launch-setting display at the read', () => {
     ])
     expect(settingRows(read.launchSettingDisplay)).toBe(read.launchSettingDisplay?.rows)
   })
+  it.each([
+    ['codex', 'darwin', 'Edits this folder without asking. Asks before most other changes.'],
+    ['codex', 'win32', 'Asks when needed. May edit files or run commands without asking.'],
+    ['claude', 'darwin', 'Asks before acting.'],
+  ] as const)('says what Ask does for %s on %s', async (provider, platform, words) => {
+    world = new F093World()
+    const host = world.buildHost()
+    const session = await world.open(host, provider, 'fern', { approvalMode: 'ask' })
+    const own = Object.getOwnPropertyDescriptor(process, 'platform')!
+    Object.defineProperty(process, 'platform', { ...own, value: platform })
+    try {
+      const read = await host.whatThisAgentWasGiven(session)
+      expect(read.launchSettingDisplay?.rows.find((row) => row.key === 'approval')).toEqual({
+        key: 'approval',
+        label: 'Approval',
+        words,
+        lines: [],
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', own)
+    }
+  })
+
+  it('says what Ask does for an agent on a server, whatever this computer is', async () => {
+    world = new F093World()
+    const host = world.buildHost()
+    const session = await world.open(host, 'codex', 'fern', { approvalMode: 'ask' })
+    vi.spyOn(
+      host as unknown as { runsOnAServer(id: string): boolean },
+      'runsOnAServer',
+    ).mockReturnValue(true)
+    const read = await host.whatThisAgentWasGiven(session)
+    expect(read.launchSettingDisplay?.rows.find((row) => row.key === 'approval')?.words).toBe(
+      'Edits this folder without asking. Asks before most other changes.',
+    )
+  })
+
   it.each([
     [
       claude,
@@ -125,7 +162,7 @@ describe('provider launch-setting display at the read', () => {
         {
           key: 'approval',
           label: 'Approval',
-          words: 'At launch: Runs without asking. Now: Asks first.',
+          words: 'At launch: Runs without asking. Now: Asks before acting.',
           lines: [],
         },
         { key: 'mode', label: 'Plan', words: 'At launch: Off. Now: Plan mode.', lines: [] },
@@ -156,8 +193,13 @@ describe('provider launch-setting display at the read', () => {
 
   it('retains raw unknown values and absent optional policy facts without native guesses', () => {
     expect(
-      launchSettingsAtRead(undefined, claude, { approval: null, planning: null }, undefined)
-        .launchSettings,
+      launchSettingsAtRead(
+        undefined,
+        claude,
+        { approval: null, planning: null },
+        undefined,
+        'Asks before acting.',
+      ).launchSettings,
     ).toEqual({
       recorded: false,
       settings: [

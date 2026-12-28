@@ -3,6 +3,24 @@
   gap: var(--space-4);
 }
 
+.first-approval-buttons strong {
+  font-weight: inherit;
+}
+
+/* Alike in size, with room for the longest answer, so another provider's words move nothing. */
+.first-approval-buttons > .bb-says {
+  flex: 1 1 0;
+  justify-content: flex-start;
+}
+
+.first-approval-buttons > .bb-says strong {
+  font-weight: var(--fw-semibold);
+}
+
+.first-approval-buttons > .bb-says small {
+  min-height: 2lh;
+}
+
 .empty-stage {
   display: flex;
   min-width: 0;

@@ -1,0 +1,107 @@
+/* The header of an opened conversation in a desktop window: one low line for its name and state. */
+@media (min-width: 800px) {
+  .session-header.has-conversation:not(.compact) {
+    padding: var(--space-4) var(--space-10);
+    row-gap: var(--border-width);
+  }
+
+  /* The first line has its own height, so the state word stands on the title's baseline. */
+  .session-header.has-conversation:not(.compact) .agent-standing {
+    min-height: 0;
+    max-height: 1lh;
+    align-items: baseline;
+    flex-wrap: wrap;
+    overflow: clip;
+  }
+
+  .session-header.has-conversation:not(.compact) .agent-standing::before {
+    width: 0;
+    margin-right: calc(-1 * var(--space-4));
+    content: '\200b';
+  }
+
+  .session-header.has-conversation:not(.compact) .standing-word {
+    min-width: 0;
+    min-width: calc-size(max-content, min(size, 7em));
+    max-width: calc-size(max-content, min(size, 52ch));
+    flex: 1 1 0;
+  }
+
+  /* Its line is clipped, so the ring stands inside. */
+  .session-header.has-conversation:not(.compact) .standing-word:focus-visible {
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  /* In a narrow header a long wait without room for its first words wraps out of sight, and the
+     title takes the room. The avatar still says that the agent waits. That it waits on
+     the person is always said. */
+  @container (max-width: 450px) {
+    .session-header.has-conversation:not(.compact) .agent-standing.long:not(:has(:focus-visible)) {
+      min-width: 0;
+    }
+
+    /* Beside the picture and "Check again" the closer row leaves the start of the provider's name. */
+    .session-header.has-conversation:not(.compact) > .header-state:has(.bb-button) {
+      column-gap: var(--space-2);
+    }
+
+    .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
+      padding-inline: var(--space-3);
+    }
+
+    .session-header.has-conversation:not(.compact)
+      > .header-state:has(.bb-button)
+      > :is(.provider-chip, .liveness) {
+      gap: var(--space-2);
+    }
+
+    .session-header.has-conversation:not(.compact) > .header-state:has(.bb-button) ~ .header-acts {
+      gap: var(--space-2);
+    }
+  }
+
+  /* A long activity is cut first. The last report stands whole or not at all: without room it
+     wraps out of sight, and so does an activity with no room for its first words. */
+  .session-header.has-conversation:not(.compact) .now {
+    max-height: 1lh;
+    margin-left: calc(-1 * var(--space-4));
+    overflow: clip;
+    flex-wrap: wrap;
+  }
+
+  .session-header.has-conversation:not(.compact) .now > :first-child {
+    margin-left: var(--space-4);
+  }
+
+  .session-header.has-conversation:not(.compact) .now::before {
+    width: 0;
+    margin-right: calc(-1 * var(--space-3));
+    content: '\200b';
+  }
+
+  .session-header.has-conversation:not(.compact) .now :deep(.shelf) {
+    display: flex;
+    min-width: 0;
+    max-width: max-content;
+    align-items: center;
+    flex: 1 1 6em;
+    gap: var(--space-3);
+  }
+
+  .session-header.has-conversation:not(.compact) .now-at {
+    flex: none;
+  }
+
+  /* Reserve the retry button's line while the server is connected or checking. */
+  .session-header.has-conversation:not(.compact) > .header-state.single {
+    min-block-size: var(--space-12);
+    padding-block: 0;
+    margin-block: 0;
+  }
+
+  .session-header.has-conversation:not(.compact) > .header-state > .bb-button {
+    min-block-size: var(--space-12);
+    padding-block: 0;
+    margin-block: 0;
+  }
+}

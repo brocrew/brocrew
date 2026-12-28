@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { filesNamedIn, TOOL_PATH_FIELDS, TOOL_PATH_LISTS } from '@brobot2/runtime'
 import { listEveryTool } from '@brobot2/runtime/external-mcp'
 import type { ForwardedServer, PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
-import { lastLineOf, agentHostFolder } from '@brobot2/shared/remote-server'
+import { lastLineOf, agentHostFolder, LOOKED_UP_DOCUMENTS } from '@brobot2/shared/remote-server'
 import { FILE_FIELDS_META } from '../../../../../plugins/shared/tool-dispatch'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
@@ -40,10 +41,6 @@ export interface BroughtFile {
   readonly path: string
   release(): void
 }
-
-/** The argument fields a BroCrew tool names files in. */
-const PATH_LISTS = ['resources', 'resource_paths', 'inputs'] as const
-const PATH_FIELDS = ['result_document'] as const
 
 /** Every string in a value, however deep. */
 function stringsIn(value: unknown, found: Set<string> = new Set()): Set<string> {
@@ -113,12 +110,12 @@ export function serverFiles(
   const seams = options.ssh ?? {}
   const { host, connection, cwd } = target
 
-  async function put(localPath: string, signal = options.signal): Promise<string> {
+  async function put(localPath: string, signal = options.signal, into = 'files'): Promise<string> {
     const name = basename(localPath)
     try {
       // Each put has a folder of its own, so a copy that dies half-way is never named to anyone.
       // Relative to where sftp starts, which is the account's home folder.
-      const folder = `${agentHostFolder('.', connection).slice(2)}/files/${randomBytes(6).toString('hex')}`
+      const folder = `${agentHostFolder('.', connection).slice(2)}/${into}/${randomBytes(6).toString('hex')}`
       const parents = folder.split('/').map((_, i, all) => all.slice(0, i + 1).join('/'))
       const result = await runSftp(
         host,
@@ -183,24 +180,10 @@ export function serverFiles(
     args: Readonly<Record<string, unknown>>,
     run: (args: Readonly<Record<string, unknown>>) => Promise<T>,
   ): Promise<T> {
-    const assets = toolName === 'save_theme' && Array.isArray(args['assets']) ? args['assets'] : []
-    const named = new Set<string>()
-    for (const asset of assets) {
-      if (typeof asset === 'object' && asset !== null && typeof asset.path === 'string') {
-        named.add(asset.path)
-      }
-    }
-    for (const field of PATH_LISTS) {
-      const list = args[field]
-      if (Array.isArray(list)) for (const one of list) if (typeof one === 'string') named.add(one)
-    }
-    for (const field of PATH_FIELDS) {
-      const one = args[field]
-      if (typeof one === 'string') named.add(one)
-    }
+    const assets = Array.isArray(args['assets']) ? args['assets'] : []
     const brought = new Map<string, BroughtFile>()
     try {
-      for (const one of named) brought.set(one, await bring(one))
+      for (const one of filesNamedIn(args)) brought.set(one, await bring(one))
       const swap = (one: unknown): unknown =>
         typeof one === 'string' ? (brought.get(one)?.path ?? one) : one
       const inside: Record<string, unknown> = { ...args }
@@ -211,10 +194,10 @@ export function serverFiles(
             : asset,
         )
       }
-      for (const field of PATH_LISTS) {
+      for (const field of TOOL_PATH_LISTS) {
         if (Array.isArray(args[field])) inside[field] = (args[field] as unknown[]).map(swap)
       }
-      for (const field of PATH_FIELDS) if (field in args) inside[field] = swap(args[field])
+      for (const field of TOOL_PATH_FIELDS) if (field in args) inside[field] = swap(args[field])
       const answer = await run(inside)
       return toolName === 'read_document' ? await withServerPath(answer) : answer
     } finally {
@@ -229,7 +212,7 @@ export function serverFiles(
         ? (content as { path?: unknown }).path
         : undefined
     if (typeof local !== 'string') return answer
-    const remote = await put(local)
+    const remote = await put(local, undefined, LOOKED_UP_DOCUMENTS)
     return {
       ...answer,
       text: answer.text.split(pathSaid(local)).join(pathSaid(remote)),

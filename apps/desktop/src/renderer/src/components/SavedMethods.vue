@@ -63,7 +63,7 @@ let historySequence = 0
 let bodySequence = 0
 
 const problems: Record<MethodProblem, string> = {
-  missing: 'The file is missing.',
+  missing: 'File not found.',
   link: 'This is a link. It is read-only here.',
   'not-a-file': "This isn't a regular file. It is read-only here.",
   'too-large': 'This file is too large to read here.',
@@ -386,7 +386,7 @@ function titleOf(item: MethodLibraryItem): string {
 }
 function metaOf(item: MethodLibraryItem): string {
   if (item.kind === 'index') return ''
-  if (item.kind === 'missing-reference') return 'File missing'
+  if (item.kind === 'missing-reference') return 'File not found'
   const verified = item.references[0]?.verified
   if (!verified) return 'Not in the index'
   const day = shortDay(Date.parse(`${verified}T12:00:00`))

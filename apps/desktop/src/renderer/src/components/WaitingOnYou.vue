@@ -14,6 +14,7 @@ import { usePersonsQueue } from '../lib/persons-queue'
 import { bandSays, usageTitle } from '../lib/usage-limit'
 import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
 import { moveHorizontalTab } from '../lib/tab-stops'
+import { useFocusThatStays } from '../composables/useFocusThatStays'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
 import LoadingCards from './LoadingCards.vue'
@@ -311,11 +312,16 @@ const noticed = computed(
   () =>
     !!(props.sinceLastHere || limitsDisplay.value || walls.value.length > 0 || wallsUnread.value),
 )
+
+const page = ref<HTMLElement | null>(null)
+useFocusThatStays(() => page.value, '.one-card')
 </script>
 
 <template>
   <section
+    ref="page"
     class="waiting-surface bb-conversation-ground"
+    :class="{ 'in-a-tab': props.within }"
     data-wired="true"
     data-cy="waiting-on-you"
     data-chat-theme="light"
@@ -470,6 +476,7 @@ const noticed = computed(
             v-for="one in drawn[pill.id]"
             :key="`${one.from}:${one.key}`"
             class="one-card"
+            tabindex="-1"
             :data-at="one.at ?? ''"
           >
             <WaitingCard
@@ -489,6 +496,12 @@ const noticed = computed(
 </template>
 
 <style scoped>
+/* The keyboard is left on the card itself when what it was on has gone. */
+.one-card:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .page-head {
   flex: 0 0 auto;
   padding: var(--space-9) var(--space-12) var(--space-8);
@@ -650,6 +663,11 @@ const noticed = computed(
 
 .attention-list[data-list='all'] {
   padding-inline: var(--space-3);
+}
+
+/* In a conversation's tab it has the room the tabs beside it have. */
+.in-a-tab > .attention-list {
+  padding: var(--space-6) var(--space-11) 0;
 }
 
 .attention-list > * {

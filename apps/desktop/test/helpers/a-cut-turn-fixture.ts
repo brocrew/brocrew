@@ -28,6 +28,7 @@ import {
 } from '../../src/main/providers/claude/account-record'
 import { usageKeptIn } from '../../src/main/provider-usage-file'
 import { turnsTheAppCutIn, type CutState } from '../../src/main/turns-the-app-cut-file'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 /**
  * The one fixture a turn-the-app-cut file stands on: each life of the app is a host over one data
@@ -135,7 +136,7 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
       JSON.stringify({ setAt: stops.savedKeyRevision }),
     )
     const keyHandle = new CodexSessionHandle({} as CodexTransport, root, 0, home)
-    keyHandle.noteLaunchAccount('api-key')
+    keyHandle.noteLaunchLogin({ account: 'api-key', signIn: null })
     Object.defineProperty(handle, 'signInTag', { value: () => keyHandle.signInTag() })
   }
   if (stops.turnsStayOpen === true) {
@@ -201,7 +202,7 @@ export const starts = (
   clock = moment
   const folder = userData
   const db = fixtureDatabase(folder)
-  const store = createSessionStore(db, tick)
+  const store = createSessionStore(db, tick, undefined, theFirstFreeName)
   const asked: string[] = []
   const startedAt: number[] = []
   const life: Life = {

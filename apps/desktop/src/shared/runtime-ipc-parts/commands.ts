@@ -22,6 +22,7 @@ import type { MethodDeleteSelection } from '../saved-method-library'
 import type { SkillsRequest } from '../skills-window'
 import type { ScheduledOccurrence, ScheduledWorkCancellation } from '../scheduled-work-contract'
 import type { ForestScope } from '../the-whole-forest'
+import type { WorkUnderAsked } from '../work-under'
 import type { NewAgent } from './identity'
 import type { ExportAsked, LibraryQuery, SetStarredConversation } from './library'
 import type { CheckProviderAuthInput, ProgramToTry, ProviderProfileInput } from './providers'
@@ -29,6 +30,7 @@ import type {
   ChildWorkInput,
   FilesKeptScope,
   MessagePathAsk,
+  MessagePathPress,
   MessagePathTarget,
   SessionPathTarget,
 } from './resources'
@@ -153,6 +155,7 @@ export type RuntimeCommand =
    * conversation the reading lists, so the page names parents and givers as the reading does.
    */
   | { kind: 'forestNodes'; drawn: string[]; conversations: string[] }
+  | ({ kind: 'workUnder' } & WorkUnderAsked)
   /**
    * No arguments: main reads the pids its own adapters hold, so the renderer never names a process.
    */
@@ -184,9 +187,12 @@ export type RuntimeCommand =
   // its row.
   | { kind: 'drawResource'; resourceId: string }
   | { kind: 'revealResource'; resourceId: string }
+  | { kind: 'documents' }
+  | { kind: 'openDocument'; id: string }
+  | { kind: 'documentNow'; id: string }
   // Each takes the message's text, not a path; main resolves it on every call.
   | ({ kind: 'resolveMessagePaths' } & MessagePathAsk)
-  | ({ kind: 'openMessagePath' } & MessagePathTarget)
+  | ({ kind: 'openMessagePath' } & MessagePathPress)
   | ({ kind: 'revealMessagePath' } & MessagePathTarget)
   | ({ kind: 'filesKept' } & FilesKeptScope)
   | { kind: 'filesLibrary'; request: import('../files-library').FilesLibraryRequest }
@@ -251,7 +257,6 @@ export type RuntimeCommand =
   // Keyed by profile, because a credential belongs to a provider home.
   | ({ kind: 'checkProviderAuth' } & CheckProviderAuthInput)
   | ({ kind: 'reprovisionProviderAuth' } & ProviderProfileInput & { connectionId?: string })
-  | { kind: 'reprovisionProviderHomes'; provider: Provider; statusOnly?: boolean }
   | ({ kind: 'signInProvider' } & ProviderProfileInput & { connectionId?: string })
   | ({ kind: 'cancelProviderSignIn' } & ProviderProfileInput)
   | { kind: 'agentIdentities' }

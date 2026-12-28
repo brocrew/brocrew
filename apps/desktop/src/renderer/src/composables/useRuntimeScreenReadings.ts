@@ -25,7 +25,13 @@ import { LOOK_EVERY_MS, type PersonsQueue } from '../lib/persons-queue'
 import { pickInAConversation } from '../lib/model-lists'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
-import { readForestPages, type ForestSnapshot } from '../lib/forest-reading'
+import {
+  aGraphStands,
+  aWholeGraphStands,
+  type ForestSnapshot,
+  oneQuietRetry,
+  readForestPages,
+} from '../lib/forest-reading'
 import { foldGraphReading } from '../lib/forest-graph-reading'
 import { ROSTER_EVERY_MS } from '../lib/team-roster'
 import type { WorkGivenOutReading } from '../lib/work-given-out'
@@ -53,10 +59,14 @@ import type { SessionStore } from '../lib/session-store'
 import type SessionLibrary from '../components/SessionLibrary.vue'
 import type SideRail from '../components/SideRail.vue'
 import type { FilesLibraryController } from './useFilesLibrary'
+import type { PersonDocuments } from './usePersonDocuments'
 import type { MainTab } from './useMainTab'
 import type { Surface } from './useSurface'
 import type { TeamProfileGraphController } from './useTeamProfileGraph'
 import type { useRuntimeAttention } from './useRuntimeAttention'
+
+/** While agents work, an open graph is read again after this many milliseconds at the earliest. */
+const GRAPH_SPACE_MS = 1_000
 
 export function useRuntimeScreenReadings({
   attention,
@@ -68,6 +78,7 @@ export function useRuntimeScreenReadings({
   library,
   teamProfileGraph,
   filesLibrary,
+  personDocuments,
   modelLists,
   agentStore,
   persons,
@@ -81,7 +92,7 @@ export function useRuntimeScreenReadings({
   authChangedFor,
   invalidatePrograms,
   readPrograms,
-  goToTheWork,
+  openConversation,
   store,
 }: {
   attention: ReturnType<typeof useRuntimeAttention>
@@ -93,6 +104,7 @@ export function useRuntimeScreenReadings({
   library: Ref<InstanceType<typeof SessionLibrary> | null>
   teamProfileGraph: TeamProfileGraphController
   filesLibrary: FilesLibraryController
+  personDocuments: PersonDocuments
   modelLists: ModelLists
   agentStore: AgentStore
   persons: PersonsQueue
@@ -107,7 +119,8 @@ export function useRuntimeScreenReadings({
   authChangedFor: (profileId: string, changedProvider?: Provider) => void
   invalidatePrograms: () => void
   readPrograms: () => Promise<void>
-  goToTheWork: (sessionId: string) => Promise<void>
+  /** Whether the conversation is on screen now. */
+  openConversation: (sessionId: string) => Promise<boolean>
   store: SessionStore
 }) {
   const { active, activeId, surface } = screen
@@ -201,6 +214,7 @@ export function useRuntimeScreenReadings({
   const forestPending = ref(false)
   const forestError = ref<string | null>(null)
   let forestEpoch = 0
+  const teamRetry = oneQuietRetry()
   const theForestView = computed(() =>
     foldGraphReading(theForest.value, beingDone.value, forestFacts()),
   )
@@ -211,6 +225,7 @@ export function useRuntimeScreenReadings({
   const ownForestCounts = computed(() => ownForest.value?.reading.counts ?? null)
   const ownForestError = ref<string | null>(null)
   let ownForestEpoch = 0
+  const ownRetry = oneQuietRetry()
   const conversationForestView = computed(() =>
     ownForestFor.value === activeId.value
       ? foldGraphReading(ownForest.value, cast.reading.value?.atWork ?? null, forestFacts())
@@ -222,35 +237,41 @@ export function useRuntimeScreenReadings({
   async function readWhoIsWorkingOnce(): Promise<void> {
     if (surface.value !== 'team') return
     const window = forestWindow.value
+    const scope = { is: 'the-workspace', window } as const
     const epoch = forestEpoch
     const current = () =>
       surface.value === 'team' && epoch === forestEpoch && window === forestWindow.value
     forestPending.value = true
-    forestError.value = null
-    let received = false
+    // What a failed refresh said stays until one has worked.
+    if (!aGraphStands(theForest.value, scope)) forestError.value = null
     const doing = atWorkNow()
-    const complete = await readForestPages(
-      store,
-      { is: 'the-workspace', window },
-      current,
-      (snapshot) => {
-        received = true
+    const complete = await readForestPages(store, scope, current, (snapshot) => {
+      if (snapshot.complete || !aWholeGraphStands(theForest.value, scope))
         theForest.value = snapshot
-      },
-    )
+    })
     const atWork = await doing
     if (!current()) return
     beingDone.value = atWork
-    forestPending.value = false
-    if (!complete) {
-      forestError.value = 'Could not finish reading the graph.'
-      if (!received) theForest.value = null
+    if (complete) teamRetry.reset()
+    else if (aWholeGraphStands(theForest.value, scope) && teamRetry.mayTryAgain()) {
+      void readWhoIsWorking(true)
+      return
     }
+    forestPending.value = false
+    forestError.value = complete ? null : 'Could not finish reading the graph.'
+    if (!complete && !aGraphStands(theForest.value, scope)) theForest.value = null
   }
-  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce)
+  /**
+   * What agents do has the graph read again in its turn, {@link GRAPH_SPACE_MS} after the last time
+   * at the earliest: with several at work that is more than twice a second otherwise. What a person
+   * chooses reads now.
+   */
+  const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: GRAPH_SPACE_MS })
   function chooseForestWindow(window: ForestWindow): void {
     forestEpoch += 1
     forestWindow.value = window
+    forestError.value = null
+    teamRetry.reset()
     void readWhoIsWorking()
   }
   watch(surface, (now) => {
@@ -258,12 +279,13 @@ export function useRuntimeScreenReadings({
     if (now === 'team') void readWhoIsWorking()
   })
 
-  const readOwnForest = oneReadAtATime(async () => {
+  async function readOwnForestOnce(): Promise<void> {
     const asked =
       surface.value === 'conversation' && mainTab.value === 'graph' ? activeId.value : null
     if (asked === null) return
     const epoch = ownForestEpoch
     const window = ownForestWindow.value
+    const scope = { is: 'the-tree-of', conversation: asked, window } as const
     const current = () =>
       epoch === ownForestEpoch &&
       window === ownForestWindow.value &&
@@ -273,28 +295,30 @@ export function useRuntimeScreenReadings({
     if (ownForestFor.value !== asked) ownForest.value = null
     ownForestFor.value = asked
     ownForestPending.value = true
-    ownForestError.value = null
-    let received = false
-    const complete = await readForestPages(
-      store,
-      { is: 'the-tree-of', conversation: asked, window },
-      current,
-      (snapshot) => {
-        received = true
-        ownForest.value = snapshot
-        castFacts.update({ forest: snapshot.forest })
-      },
-    )
+    // What a failed refresh said stays until one has worked.
+    if (!aGraphStands(ownForest.value, scope)) ownForestError.value = null
+    const complete = await readForestPages(store, scope, current, (snapshot) => {
+      if (!snapshot.complete && aWholeGraphStands(ownForest.value, scope)) return
+      ownForest.value = snapshot
+      castFacts.update({ forest: snapshot.forest })
+    })
     if (!current()) return
-    ownForestPending.value = false
-    if (!complete) {
-      ownForestError.value = 'Could not finish reading the graph.'
-      if (!received) ownForest.value = null
+    if (complete) ownRetry.reset()
+    else if (aWholeGraphStands(ownForest.value, scope) && ownRetry.mayTryAgain()) {
+      void readOwnForest(true)
+      return
     }
-  })
+    ownForestPending.value = false
+    ownForestError.value = complete ? null : 'Could not finish reading the graph.'
+    if (!complete && !aGraphStands(ownForest.value, scope)) ownForest.value = null
+  }
+  const readOwnForest = oneReadAtATime(readOwnForestOnce, { spaced: GRAPH_SPACE_MS })
+  /** Also the way to try again: the window that is chosen already. */
   function chooseOwnForestWindow(window: ForestWindow): void {
     ownForestEpoch += 1
     ownForestWindow.value = window
+    ownForestError.value = null
+    ownRetry.reset()
     void readOwnForest()
   }
   /** What the conversation pane draws its graph from: the tree, its state and its time window. */
@@ -458,7 +482,7 @@ export function useRuntimeScreenReadings({
     void readProcessMemory()
     if (surface.value === 'team') {
       // The Team graph's time window rolls, so it is re-read on this clock.
-      void readWhoIsWorking()
+      void readWhoIsWorking(true)
       return
     }
     const asked = surface.value === 'conversation' ? activeId.value : null
@@ -716,7 +740,7 @@ export function useRuntimeScreenReadings({
     stopHearingIdentityEvents = runtime().onEvent(savedTitles.heardEvent)
     stopHearingStates = listenProviderStates(runtime(), store, (message) => {
       rail.value?.hearStates(message)
-      void readWhoIsWorking()
+      void readWhoIsWorking(true)
       if (message.kept.length > 0) void readTheFiles()
     })
     // Files have no clock of their own, so a remount on an open conversation reads them here.
@@ -729,12 +753,13 @@ export function useRuntimeScreenReadings({
     stopListening = whenTheWorldMoves(titlesHear, {
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
+      documents: () => void personDocuments.refresh(),
       conversations: () => {
         void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
         void rereadTheCast()
-        void readOwnForest()
-        void readWhoIsWorking()
+        void readOwnForest(true)
+        void readWhoIsWorking(true)
         // A deleted conversation lowers its agent's count.
         refreshAgents()
         lookAfterAQueueNotice()
@@ -742,10 +767,10 @@ export function useRuntimeScreenReadings({
       work: () => {
         workRevision.value += 1
         void rereadTheCast()
-        void readOwnForest()
+        void readOwnForest(true)
         // The rail's rows name each conversation's work.
         void rail.value?.refreshResumable()
-        void readWhoIsWorking()
+        void readWhoIsWorking(true)
         void readTheWork()
         // File rows show each piece's current title, so a retitle re-reads them.
         void readTheFiles()
@@ -764,8 +789,12 @@ export function useRuntimeScreenReadings({
       },
       // An open All conversations page follows each turn that ends, without a read.
       'turn-endings': (message) => library.value?.noteEndings(message.endings ?? []),
-      // Marks the shown page out of date rather than re-reading it.
-      files: () => filesLibrary.markStale(),
+      files: () => {
+        // Marks the shown page out of date rather than re-reading it.
+        filesLibrary.markStale()
+        // The conversation's graph counts each task's files.
+        void readOwnForest()
+      },
       // Marks the shown graph out of date rather than re-reading it.
       'team-graph': () => teamProfileGraph.markStale(),
     })
@@ -793,7 +822,9 @@ export function useRuntimeScreenReadings({
     document.addEventListener('visibilitychange', glanceOnReturn)
     castFacts.update({
       heldMessages: store.heldMessages,
-      goTo: (conversation) => void goToTheWork(conversation),
+      goTo: async (conversation, tab) => {
+        if ((await openConversation(conversation)) && tab !== undefined) mainTab.value = tab
+      },
       compact: (conversation) => store.compact(conversation),
       pickModel: (conversation, pick) =>
         askOr(async () => {
@@ -854,7 +885,6 @@ export function useRuntimeScreenReadings({
     chooseOwnForestWindow,
     ownGraph,
     chooseForestWindow,
-    readOwnForest,
     work,
     castFacts,
     readTheCast,

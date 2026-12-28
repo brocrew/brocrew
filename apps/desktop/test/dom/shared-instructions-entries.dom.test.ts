@@ -10,6 +10,8 @@ import {
   runtime,
   sessions,
 } from './runtime-screen-fixture'
+import { aQuestionInWords, standInForMainsCount, walk } from './a-card-on-the-screen.fixture'
+import { openPanel } from './conversation-panel-screen'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
 
 const { default: RuntimeScreen } =
@@ -41,7 +43,7 @@ const events: TranscriptEvent[] = [
   },
 ]
 
-it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-note-open-store'])(
+it.each(['told-index', 'memory-loaded-open-store', 'memory-note-open-store'])(
   'opens the shared instructions reader through %s',
   async (entry) => {
     const readDisk = async () => ({
@@ -85,10 +87,10 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
     await expect.poll(() => view.all('reading-surface').length).toBe(1)
     const transcript = view.q('reading-surface')
 
-    if (entry === 'told-index' || entry === 'card-open-inputs') {
+    if (entry === 'told-index') {
       if (!view.all('session-drawer').length) view.q('toggle-session-panel').click()
       await nextTick()
-      view.q(entry === 'told-index' ? 'drawer-tab-info' : 'drawer-tab-open').click()
+      view.q('drawer-tab-info').click()
     } else {
       view.q(entry).click()
     }
@@ -103,8 +105,11 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
       expect(missing.textContent).toContain('settings.json — not present')
       expect(filePath.getBoundingClientRect().width).toBeGreaterThan(0)
       expect(left(filePath)).toBeCloseTo(left(missing), 0)
-      expect(left(filePath)).toBeCloseTo(left(view.q('info-why-config')), 0)
-      expect(left(filePath)).toBeCloseTo(left(view.q('refresh-config')), 0)
+      const refresh = view.q('refresh-config').getBoundingClientRect()
+      const details = view.q('info-why-config').getBoundingClientRect()
+      expect(refresh.right).toBeLessThanOrEqual(details.left)
+      expect(refresh.bottom).toBeLessThanOrEqual(filePath.getBoundingClientRect().top)
+      expect(details.bottom).toBeLessThanOrEqual(filePath.getBoundingClientRect().top)
       expect(open.getBoundingClientRect().top).toBeGreaterThan(filePath.getBoundingClientRect().top)
       open.click()
       await expect.poll(() => readConfig.mock.calls.length).toBe(1)
@@ -120,7 +125,7 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
       })
       reveal.mockClear()
     }
-    const door = view.q(entry === 'card-open-inputs' ? entry : 'told-index')
+    const door = view.q('told-index')
     door.focus()
     door.click()
     await expect.poll(() => view.all('input-popup').length).toBe(1)
@@ -165,3 +170,51 @@ it.each(['told-index', 'card-open-inputs', 'memory-loaded-open-store', 'memory-n
     expect(document.activeElement).toBe(door)
   },
 )
+
+it('opens a waiting question’s PDF above Instructions and returns to it on Escape', async () => {
+  const resource = 'res_' + 'a'.repeat(32)
+  const name = 'bakery.pdf'
+  const row = aQuestionInWords('sess_source', 'Is the menu ready?')
+  const asked = { ...row.asked!, files: [{ resource, name }] }
+  runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [{ ...row, asked }] })
+  standInForMainsCount(1)
+  const bytes = new TextEncoder().encode('%PDF-1.4\n%%EOF\n')
+  window.api.runtime.readResource = async ({ resourceId }) => ({
+    ok: true,
+    resourceId,
+    name,
+    path: '/fictional/bakery.pdf',
+    form: 'pdf',
+    bytes: bytes.length,
+    text: null,
+  })
+  window.api.runtime.drawResource = async ({ resourceId }) => ({
+    ok: true,
+    resourceId,
+    name,
+    drawnAs: 'application/pdf',
+    bytes,
+  })
+  const view = await openPanel(RuntimeScreen)
+  await expect.poll(() => view.all('drawer-tab-info').length).toBe(1)
+  view.q('drawer-tab-info').click()
+  await nextTick()
+  view.q('told-index').click()
+  await expect.poll(() => view.all('input-popup').length).toBe(1)
+  const instructions = view.q('overlay-host')
+  const toggle = instructions.querySelector<HTMLButtonElement>('[data-cy="persons-queue-toggle"]')!
+  if (toggle.getAttribute('aria-expanded') === 'false') toggle.click()
+  await nextTick()
+  const file = instructions.querySelector<HTMLButtonElement>('[data-cy="file-row"]')!
+  expect(file.textContent).toContain(name)
+  file.focus()
+  file.click()
+  await expect.poll(() => view.all('kept-file-pdf').length).toBe(1)
+  expect(view.all('panel-preview')).toHaveLength(0)
+  expect(view.all('overlay-host')).toHaveLength(2)
+  expect(view.all('overlay-host')[1]!.contains(view.q('kept-file-pdf'))).toBe(true)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await expect.poll(() => view.all('overlay-host').length).toBe(1)
+  expect(view.q('overlay-host')).toBe(instructions)
+  expect(document.activeElement).toBe(file)
+})

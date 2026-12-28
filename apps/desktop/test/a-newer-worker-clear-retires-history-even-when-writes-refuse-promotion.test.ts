@@ -206,7 +206,10 @@ describe('canonical history withdrawal and current preparation are distinct host
     clock = AT + 60_000
     handle.simulateError('fictional transient diagnostic', false)
     await drain()
-    expect(latest()).toMatchObject({ providerBlockStatus: 'unavailable' })
+    expect(latest()).toMatchObject({
+      providerBlockStatus: 'current',
+      providerBlock: { provider: 'claude', resetsAt: RESET },
+    })
     expect(history()).toEqual(original)
     expect(latest()?.providerBlockLastKnown).toEqual(original)
     const gate = boundary.providerLimitFacts.hold('claude', false, clock)
@@ -275,7 +278,8 @@ describe('canonical history withdrawal and current preparation are distinct host
     expect(prepare).not.toHaveBeenCalled()
     expect(history()).toEqual(original)
     expect(latest()).toMatchObject({
-      providerBlockStatus: 'unavailable',
+      providerBlockStatus: 'current',
+      providerBlock: { provider: 'claude', resetsAt: RESET },
       providerBlockLastKnown: original,
     })
   })
@@ -302,9 +306,20 @@ describe('canonical history withdrawal and current preparation are distinct host
       )
       expect(await request).toMatchObject({ is: 'read' })
       expect(latest()).toMatchObject({
-        providerBlockStatus: 'unavailable',
+        providerBlockStatus: 'current',
+        providerBlock: { provider: 'claude', resetsAt: reset },
         providerBlockLastKnown: original,
       })
+      // Past an end that was named nobody knows; where none was, the provider's word stands.
+      const ended = {
+        ...(reset === null
+          ? {
+              providerBlockStatus: 'current',
+              providerBlock: { provider: 'claude', resetsAt: null },
+            }
+          : { providerBlockStatus: 'unavailable' }),
+        providerBlockLastKnown: null,
+      }
       const gate = boundary.providerLimitFacts.hold('claude', false, clock)
       const reads = reader.calls.length
       const before = clock
@@ -317,18 +332,15 @@ describe('canonical history withdrawal and current preparation are distinct host
       await vi.advanceTimersByTimeAsync(101)
       await drain()
       expect(reader.calls).toHaveLength(reads)
-      expect(latest()).toMatchObject({
-        providerBlockStatus: 'unavailable',
-        providerBlockLastKnown: null,
-      })
-      expect(latest()).not.toHaveProperty('providerBlock')
+      expect(latest()).toMatchObject(ended)
+      if (reset !== null) expect(latest()).not.toHaveProperty('providerBlock')
       expect(boundary.providerLimitFacts.hold('claude', false, clock)).toEqual(gate)
       expect(
         states
           .flatMap((message) => message.moved)
           .filter((row) => row.conversation === id)
           .at(-1),
-      ).toMatchObject({ providerBlockStatus: 'unavailable', providerBlockLastKnown: null })
+      ).toMatchObject(ended)
     },
   )
 
@@ -395,14 +407,16 @@ describe('canonical history withdrawal and current preparation are distinct host
     await drain()
     const gate = boundary.providerLimitFacts.hold('claude', false, clock)
     expect(latest()).toMatchObject({
-      providerBlockStatus: 'unavailable',
+      providerBlockStatus: 'current',
+      providerBlock: { provider: 'claude', resetsAt: RESET },
       providerBlockLastKnown: original,
     })
     reader.died()
     await drain()
     expect(history()).toEqual(original)
     expect(latest()).toMatchObject({
-      providerBlockStatus: 'unavailable',
+      providerBlockStatus: 'current',
+      providerBlock: { provider: 'claude', resetsAt: RESET },
       providerBlockLastKnown: original,
     })
     expect(boundary.providerLimitFacts.hold('claude', false, clock)).toEqual(gate)
@@ -422,10 +436,10 @@ describe('canonical history withdrawal and current preparation are distinct host
     await vi.advanceTimersByTimeAsync(deadline - before + 100)
     await drain()
     expect(latest()).toMatchObject({
-      providerBlockStatus: 'unavailable',
+      providerBlockStatus: 'current',
+      providerBlock: { provider: 'claude', resetsAt: null },
       providerBlockLastKnown: null,
     })
-    expect(latest()).not.toHaveProperty('providerBlock')
     expect(history()).toBeNull()
   })
 
@@ -444,10 +458,10 @@ describe('canonical history withdrawal and current preparation are distinct host
     await vi.advanceTimersByTimeAsync(deadline - before - 2 * 60_000 + 100)
     await drain()
     expect(latest()).toMatchObject({
-      providerBlockStatus: 'unavailable',
+      providerBlockStatus: 'current',
+      providerBlock: { provider: 'claude', resetsAt: null },
       providerBlockLastKnown: null,
     })
-    expect(latest()).not.toHaveProperty('providerBlock')
     expect(history()).toBeNull()
   })
 
@@ -488,7 +502,8 @@ describe('canonical history withdrawal and current preparation are distinct host
     await drain()
     expect(history()).toEqual(replacement)
     expect(latest()).toMatchObject({
-      providerBlockStatus: 'unavailable',
+      providerBlockStatus: 'current',
+      providerBlock: { provider: 'claude', resetsAt: null },
       providerBlockLastKnown: replacement,
     })
   })

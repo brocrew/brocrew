@@ -8,21 +8,20 @@ export type AgentIdentityName = Pick<AgentIdentity, 'id' | 'slug' | 'displayName
 /**
  * 🔴 **What a person or an agent supplies to bring an identity into existence** (419, HO-023 §2.4).
  *
- * ⛔ **A slug, and two facts that are each optional and each *nobody has said* when absent.** It
+ * ⛔ **A slug, and one fact that is optional and *nobody has said* when absent.** It
  * takes no project, no provider home, no capabilities and no cwd: HO-010 ruling 6 is global-only
  * identity, capabilities are granted afterwards through the surface that already exists for them,
  * and a home is laid down by the first LAUNCH — see `RuntimeHost.createAgent` for what creation
  * deliberately does NOT write.
  *
- * ⚠️ **`null` rather than absent on both optional fields**, which is 339's `.nullable()` ruling:
+ * ⚠️ **`null` rather than absent on the optional field**, which is 339's `.nullable()` ruling:
  * an absent key and an explicit null are the same value to a `Partial` and are not the same intent,
- * so every caller says what it means about all three.
+ * so every caller says what it means about both. ⚑ **It takes no display name**: the app draws one
+ * at random (`human-names.ts`), and a person renames the agent afterwards.
  */
 export interface NewAgent {
   /** The name. Folded before it is written (`agent_identity_slug_folded_ck`), and globally unique (`agent_identity_slug_uq`). */
   readonly slug: string
-  /** A human name for it, or null — nobody has named it. */
-  readonly displayName: string | null
   /** Which provider its next conversation runs on, or null — nobody has said. */
   readonly provider: Provider | null
   /**

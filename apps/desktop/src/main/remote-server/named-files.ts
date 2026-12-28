@@ -1,28 +1,26 @@
 import { posix } from 'node:path'
 import type { ProviderConnection } from '@brobot2/shared'
+import { isStanding, type Standing } from '../documents-here'
+import { heard, SAY } from './documents-there'
 import { serverFiles, type BroughtFile } from './files'
-import { linkFailureOf, runSsh, type SshSeams } from './ssh'
+import { asALine, askServer, FROM_HOME, type SshSeams } from './ssh'
 
-/** What the server says before its answers, after whatever its login greeting said. */
-const ANSWERS = 'brocrew-files'
-
-/** Reads one path a line, and answers each with the file's full path, or with an empty line. */
+/**
+ * Says what each path is, and the path as it was asked, which a link in it does not change. Most
+ * names in a message are no file, so the server starts no program to say that of one.
+ */
 const LOOK =
-  `echo ${ANSWERS}; while IFS= read -r p; do case $p in "~/"*) p=$HOME/\${p#??} ;; esac; ` +
-  'if [ -f "$p" ]; then printf "%s\\n" "$p"; else echo; fi; done'
+  `${SAY}; while IFS= read -r p; do ${FROM_HOME}; ` +
+  'if [ -f "$p" ]; then say; else echo g; fi; printf "%s\\n" "$p"; done'
 
-type Found = readonly (string | null)[]
+type Found = readonly (Pick<Standing, 'path' | 'bytes'> | null)[]
 
 async function look(host: string, paths: readonly string[], ssh: SshSeams): Promise<Found> {
-  const said = await runSsh(host, `sh -c '${LOOK}'`, ssh, {
-    stdin: Buffer.from(paths.map((path) => `${path}\n`).join('')),
+  const lines = (await askServer(host, LOOK, paths, ssh)).toString('utf8').split('\n')
+  return paths.map((_, at) => {
+    const found = heard(lines[2 * at])
+    return isStanding(found) ? { path: lines[2 * at + 1]!, bytes: found.bytes } : null
   })
-  const lost = linkFailureOf(said.code, said.stderr)
-  if (lost !== null) throw lost
-  const lines = said.stdout.split('\n')
-  const from = lines.lastIndexOf(ANSWERS) + 1
-  if (from === 0) throw new Error('The server did not answer.')
-  return paths.map((_, at) => lines[from + at] || null)
 }
 
 /** For each server: what is asked while a look is out, which the next one answers together. */
@@ -30,8 +28,8 @@ const next = new Map<string, { readonly paths: string[]; readonly answer: Promis
 const out = new Map<string, Promise<unknown>>()
 
 /**
- * The files of a server that texts of a conversation there name: the full path of each, or null
- * where there is none. One look at a time, however many messages ask. Throws while the server
+ * The files of a server that texts of a conversation there name: the full path and size of each,
+ * or null where there is none. One look at a time, however many messages ask. Throws while the server
  * can't be reached.
  */
 export async function namedFiles(
@@ -56,9 +54,7 @@ export async function namedFiles(
   }
   const from = round.paths.length
   for (const text of texts) {
-    const said = posix.normalize(text.trim())
-    // A line break would answer for the next path.
-    const path = /[\r\n\0]/.test(said) ? '' : said
+    const path = asALine(posix.normalize(text.trim()))
     round.paths.push(/^(\/|~\/)/.test(path) || path === '' ? path : posix.join(cwd, path))
   }
   return (await round.answer).slice(from, from + texts.length)

@@ -4,6 +4,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   ASKS_A_PERSON_STEPS,
   GRANTS_MAY_MOVE,
+  ASKS_A_PERSON_ITSELF,
   MOVES_A_LIVE_FACT,
   MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE,
   MOVES_ITS_GIVERS_WAIT,
@@ -60,6 +61,7 @@ interface ChangeTrackingHost {
   aRowWasWritten(conversation: string, event: CommittedRow): void
   aServiceMayTakeItsNext(conversation: string): void
   cardReads(): CardReads
+  countWhatWaitsNow(): void
   filesWereKept(piece: string, kept: readonly { readonly resource: string }[]): void
   itsNameMayHaveMoved(conversation: string): void
   ledgerAsKept(read: (id: string) => ItsLedger): (id: string) => ItsLedger
@@ -82,6 +84,7 @@ interface ChangeTrackingHost {
   refreshWorkerReadings(recheck?: boolean): void
   stateMayHaveMoved(conversation: string): void
   stateOf: WorkCardReads['stateOf']
+  stateReadAlone(conversation: string): Promise<(() => AgentState) | null>
   statesThatMoved(asked: readonly string[]): readonly AgentStateMoved[]
   theAnswersItOwesMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
@@ -122,6 +125,12 @@ interface ChangeTrackingHost {
   workOutAsLastRead(): Map<string, readonly PieceRow[]>
 }
 
+/** Between two announcements of states, so a window that draws each isn't kept busy by them. */
+const STATES_APART_MS = 400
+const STATES_READ_ALONE_AT_MOST = 24
+/** Half of what the reader lets wait, so the others' reads find room beside them. */
+const STATES_READ_TOGETHER = 8
+
 /**
  * Noticing what changed: the commits and ledger writes the host hears, which conversations' states,
  * names and files may have moved, and the flush that announces them.
@@ -130,6 +139,7 @@ export class ChangeTracking {
   private flushAsked = false
   private flushInFlight: Promise<void> | undefined
   private flushAgain = false
+  private flushedFrom = Number.NEGATIVE_INFINITY
 
   constructor(
     private readonly readDeps: () => ChangeTrackingDeps,
@@ -184,7 +194,7 @@ export class ChangeTracking {
   }
 
   theWorldMoved(what: RuntimeChangeMessage['what']): void {
-    if (what !== 'starred-conversations' && what !== 'scheduled-work') {
+    if (!['starred-conversations', 'scheduled-work', 'documents'].includes(what)) {
       this.host.linkAnswers().invalidate()
       this.host.moveTheListing()
       this.host.moveThePersons()
@@ -231,7 +241,12 @@ export class ChangeTracking {
       return
     }
     this.flushAsked = true
-    setImmediate(() => {
+    const left =
+      this.deps.windowReader === undefined
+        ? 0
+        : this.flushedFrom + STATES_APART_MS - performance.now()
+    const flush = (): void => {
+      this.flushedFrom = performance.now()
       this.flushInFlight = Promise.resolve()
         .then(() => this.sayWhatMoved())
         .catch((error: unknown) => {
@@ -245,7 +260,9 @@ export class ChangeTracking {
             this.askTheFlush()
           }
         })
-    })
+    }
+    if (left > 0) setTimeout(flush, left)
+    else setImmediate(flush)
   }
 
   private refreshRelatedNames(
@@ -313,6 +330,12 @@ export class ChangeTracking {
         )
       )
         this.theWorldMoved('persons')
+      if (
+        change.rows.some(
+          (row) => aWaitReads(row.rowType, row.state) || ASKS_A_PERSON_ITSELF.has(row.rowType),
+        )
+      )
+        this.host.countWhatWaitsNow()
       const kept = new Map<string, { resource: string }[]>()
       for (const { piece, resource } of change.kept) {
         const resources = kept.get(piece)
@@ -483,9 +506,24 @@ export class ChangeTracking {
     if (asked.length === 0 && keptOn.length === 0) return
     try {
       if (keptOn.length === 0) {
-        await askingAs('state publish', () =>
-          this.host.readForWindow(() => publish(this.host.statesThatMoved(asked), [])),
-        )
+        await askingAs('state publish', async () => {
+          for (let from = 0; from < asked.length; from += STATES_READ_TOGETHER) {
+            const left = asked.slice(from)
+            const alone =
+              asked.length > STATES_READ_ALONE_AT_MOST
+                ? null
+                : await this.statesReadAlone(left.slice(0, STATES_READ_TOGETHER))
+            if (this.host.launches().closed) return
+            if (alone === null) {
+              await this.host.readForWindow(() => publish(this.host.statesThatMoved(left), []))
+              return
+            }
+            publish(
+              alone.flatMap(([id, state]) => this.asMoved(id, state)),
+              [],
+            )
+          }
+        })
         return
       }
       await this.host.windowReads().query(
@@ -515,6 +553,39 @@ export class ChangeTracking {
       this.filesToSay.push(...keptOn)
       console.warn(`runtime host could not read changed states: ${errorMessage(error)}`)
     }
+  }
+
+  /**
+   * The states of a few conversations, each from a small read of its own instead of one of the whole
+   * workspace, and all worked out once the last is in; null when one can't be read this way. They
+   * are asked together, so that a longer read asked meanwhile doesn't come between them.
+   */
+  private async statesReadAlone(
+    conversations: readonly string[],
+  ): Promise<readonly (readonly [string, AgentState])[] | null> {
+    const reads = await Promise.all(
+      conversations.map(async (id) => [id, await this.host.stateReadAlone(id)] as const),
+    )
+    try {
+      const states: (readonly [string, AgentState])[] = []
+      for (const [id, stateNow] of reads) {
+        if (stateNow === null) return null
+        states.push([id, stateNow()])
+      }
+      return states
+    } catch {
+      return null
+    }
+  }
+
+  /** The state to say of a conversation, noted as said; none when it is what was last said. */
+  private asMoved(conversation: string, state: AgentState): AgentStateMoved[] {
+    const limits = this.host.providerBlockDisclosure(conversation)
+    const said = JSON.stringify({ state, ...limits })
+    if (this.stateSaid.get(conversation)?.key === said) return []
+    this.stateSaid.set(conversation, { key: said, state })
+    this.host.providerBlockSaid().set(conversation, JSON.stringify(limits))
+    return [{ conversation, state, ...limits }]
   }
 
   statesThatMoved(asked: readonly string[]): readonly AgentStateMoved[] {
@@ -552,12 +623,7 @@ export class ChangeTracking {
         if (runs && fullLedger !== undefined)
           this.host.waitAsLastRead().set(conversation, fullLedger)
         const state = this.host.stateOf(conversation, reads, unread, ledger, workOut, owed)
-        const limits = this.host.providerBlockDisclosure(conversation)
-        const said = JSON.stringify({ state, ...limits })
-        if (this.stateSaid.get(conversation)?.key === said) continue
-        this.stateSaid.set(conversation, { key: said, state })
-        this.host.providerBlockSaid().set(conversation, JSON.stringify(limits))
-        moved.push({ conversation, state, ...limits })
+        moved.push(...this.asMoved(conversation, state))
       } catch (error) {
         this.host.statesToAsk().add(conversation)
         console.warn(

@@ -10,6 +10,7 @@ import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contr
 import { chordKeys, chordSaid, platformHere } from '../lib/this-computer'
 import BrandLockup from './BrandLockup.vue'
 import { computed, ref } from 'vue'
+import { PARTIAL_WAITING_COUNT } from '../lib/live-signal'
 import type { ListedConversation } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
 import {
@@ -17,11 +18,7 @@ import {
   type ConversationIdentityBatchInput,
 } from '../../../shared/conversation-title'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
-import {
-  allConversationsHolds,
-  type PaletteAgent,
-  type PaletteNavigation,
-} from '../lib/command-palette'
+import type { PaletteAgent, PaletteNavigation } from '../lib/command-palette'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { providerStopNotice } from '../lib/live-signal'
 import WaitingBadge from './WaitingBadge.vue'
@@ -54,7 +51,6 @@ import {
 
 const client = useClientApi()
 const nameOfProvider = useProviderNames(client)
-const conversationsHeld = computed(() => allConversationsHolds(nameOfProvider))
 const providerLabel = useProviderLabel()
 const props = withDefaults(
   defineProps<{
@@ -120,7 +116,16 @@ const emit = defineEmits<{
    */
   go: [
     place:
-      'waiting' | 'scheduled' | 'away' | 'sessions' | 'tools' | 'team' | 'providers' | 'settings',
+      | 'waiting'
+      | 'scheduled'
+      | 'away'
+      | 'sessions'
+      | 'files'
+      | 'tools'
+      | 'team'
+      | 'plugins'
+      | 'providers'
+      | 'settings',
   ]
   /** A person pressed the toggle that collapses or expands the menu. */
   fold: []
@@ -172,7 +177,7 @@ type Destination = {
   glyph: string
   label: string
   /** Absent for Find a conversation, which toggles the palette: no active state, no wired marker. */
-  go?: 'scheduled' | 'away' | 'sessions' | 'team' | 'settings'
+  go?: 'scheduled' | 'away' | 'sessions' | 'files' | 'team' | 'plugins' | 'settings'
 }
 const destinations: readonly Destination[] = [
   { go: 'scheduled', cy: 'rail-scheduled', glyph: 'clock', label: 'Scheduled' },
@@ -183,6 +188,8 @@ const destinations: readonly Destination[] = [
   // every row it shows is a conversation that exists.
   // Use All conversations because `session-library.ts` includes both `user-home` and `ours` origins. Origin is a filter, not the page's name. Match the rail's conversation vocabulary so one population does not appear to be two different things.
   { go: 'sessions', cy: 'rail-sessions', glyph: 'archive', label: 'All conversations' },
+  // The files agents showed the person, from all conversations.
+  { go: 'files', cy: 'rail-files', glyph: 'file', label: 'Files' },
   // 🔴 **570 · the Team destination**, and the section that used to sit lower in this file
   // is gone in the same commit — `EXT-008` §4.4: *"The rail says zero and then names three
   // agents… the Agents page is where it gets explained, not the rail."*
@@ -202,10 +209,10 @@ const destinations: readonly Destination[] = [
   //
   // ⚑ **`#i-bot` is the app's own glyph for an agent** — `AssistantMessage`, `DigestCard`
   // and the titlebar draw it for exactly that — and reusing it keeps `IconSprite`'s count
-  // where it is. ⛔ **No `small.says` sub-line**, for the reason `566` wrote beside the
-  // row above: `EXT-008` §5 is *"no counts, no `+`, no lists, no explanatory sentences"*,
-  // and trading a deleted sentence for a new one is not a removal.
+  // where it is.
   { go: 'team', cy: 'rail-team', glyph: 'bot', label: 'Team' },
+  // Settings keeps its Plugins tab; this row opens it in one press.
+  { go: 'plugins', cy: 'rail-plugins', glyph: 'tool', label: 'Plugins' },
   { go: 'settings', cy: 'rail-settings', glyph: 'gear', label: 'Settings' },
 ]
 /** Only a conversation surface has an on-screen identity; destinations keep activeId too. */
@@ -281,6 +288,7 @@ const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string,
     return keptIfSame(was?.get(row.sessionId), {
       facets: row.facets,
       word: row.word,
+      title: rowTitle(row),
       ...(row.detail ? { detail: row.detail } : {}),
       ...(row.elsewhere ? { elsewhere: true as const } : {}),
       ...(row.server ? { server: row.server } : {}),
@@ -294,7 +302,7 @@ const says = computed((was?: ReadonlyMap<string, RailSays>): ReadonlyMap<string,
     let same = true
     for (let at = 0; at < now.length && same; at += 1) {
       const row = now[at]!
-      if (row === last.rows[at]) continue
+      if (row === last.rows[at] && rowTitle(row) === was.get(row.sessionId)?.title) continue
       same = row.sessionId === last.rows[at]!.sessionId
       const said = same ? sayOf(row) : null
       if (said && said !== was.get(row.sessionId)) (next ??= new Map(was)).set(row.sessionId, said)
@@ -352,6 +360,7 @@ const platform = platformHere()
         type="button"
         :title="`Command palette (${chordSaid(platform, 'K')}) — everything you can reach from here, by name`"
         data-cy="command-palette"
+        aria-label="Command palette"
         @click="palette?.toggle()"
       >
         {{ chordKeys(platform, 'K') }}
@@ -387,8 +396,30 @@ const platform = platformHere()
       @navigate="fromPalette"
     />
 
-    <!-- WIRED — opens the surface a conversation actually starts on. -->
     <div class="rail-primary-action">
+      <!-- What waits on the person stays in sight, above the part that scrolls. -->
+      <button
+        class="rail-item"
+        :class="{ active: props.place === 'waiting' }"
+        type="button"
+        data-wired="true"
+        data-cy="rail-waiting"
+        :aria-label="
+          props.collapsed || props.needsYouPartial
+            ? ['Waiting on you', props.needsYou || ''].join(' ').trim()
+            : undefined
+        "
+        :aria-description="props.needsYouPartial ? PARTIAL_WAITING_COUNT : undefined"
+        :title="props.collapsed ? 'Waiting on you' : undefined"
+        @click="emit('go', 'waiting')"
+      >
+        <svg class="icon"><use href="#i-bang" /></svg>
+        <span class="rail-copy">
+          <strong>Waiting on you</strong>
+        </span>
+        <WaitingBadge :count="props.needsYou" :partial="props.needsYouPartial" />
+      </button>
+      <!-- WIRED — opens the surface a conversation actually starts on. -->
       <NewConversationButton
         :class="{ active: props.place === 'new' }"
         :collapsed="props.collapsed"
@@ -409,23 +440,6 @@ const platform = platformHere()
 
     <div class="rail-scroll">
       <div class="rail-section rail-destinations" style="margin-top: 0">
-        <!-- The complete Waiting on you queue and the windowed Recent activity stay separate. -->
-        <button
-          class="rail-item"
-          :class="{ active: props.place === 'waiting' }"
-          type="button"
-          data-wired="true"
-          data-cy="rail-waiting"
-          :title="props.collapsed ? 'Waiting on you' : undefined"
-          @click="emit('go', 'waiting')"
-        >
-          <svg class="icon"><use href="#i-bang" /></svg>
-          <span class="rail-copy">
-            <strong>Waiting on you</strong>
-          </span>
-          <WaitingBadge :count="props.needsYou" :partial="props.needsYouPartial" />
-        </button>
-
         <template v-for="item in destinations" :key="item.cy">
           <button
             v-if="item.go || (paletteSearchCaller && props.searchConversations)"
@@ -440,9 +454,6 @@ const platform = platformHere()
             <svg class="icon"><use :href="`#i-${item.glyph}`" /></svg>
             <span class="rail-copy">
               <strong>{{ item.label }}</strong>
-              <small v-if="item.go === 'sessions'" class="says" :title="conversationsHeld">{{
-                conversationsHeld
-              }}</small>
             </span>
             <span
               v-if="item.go === 'scheduled' && scheduledCount > 0"
@@ -487,16 +498,6 @@ const platform = platformHere()
         <p v-if="waitsShort" class="rail-unread" data-cy="rail-waits-unread">
           <strong>{{ ROWS_UNREAD_LEAD }}</strong> {{ waitsShort }}
         </p>
-        <button
-          v-if="paletteSearchCaller && props.searchConversations && !props.collapsed"
-          class="rail-item rail-find"
-          type="button"
-          data-cy="rail-find-conversation"
-          @click="palette?.toggle()"
-        >
-          <svg class="icon"><use href="#i-search" /></svg>
-          <span class="rail-copy"><strong>Find a conversation</strong></span>
-        </button>
       </div>
     </div>
     <div class="rail-bottom">

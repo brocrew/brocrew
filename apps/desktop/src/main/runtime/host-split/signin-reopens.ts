@@ -5,6 +5,7 @@ import {
   aRefusedLoginStoppedText,
   aTurnARefusedLoginCutText,
   thePickThatComesFirst,
+  type WhatAFailedTurnWasFor,
 } from '../session-disclosures'
 import { isRunnableHeldMessage, type IntoItsLedger, type WhereHeldWordsWait } from './deliveries'
 import { providerAuthPolicies } from '../../providers/index'
@@ -25,7 +26,8 @@ import { TurnInProgress, type SessionRef } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
 import type { FactsAQueueCarries } from '../message-records'
 import type { MailboxKind, ReopenedEvent } from '../../../shared/conversation-events'
-import type { ResumedSession } from '../../../shared/runtime-ipc'
+import { theMessagesOf, type ResumedSession } from '../../../shared/runtime-ipc'
+import { thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import type { QueuedMessage } from '../queued-message'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionStore } from '../../db/session-store'
@@ -60,6 +62,10 @@ interface SignInReopensHost {
   ): void
   withProviderLaunch<T>(what: string, run: () => T | Promise<T>): Promise<T>
   whatACarryOnWouldAnswer(life: HostedSession, onlyAGive?: boolean): RefusedInputReference | null
+  theServicesPieceToGoOnWith(
+    conversation: string,
+    piecesItNamed: readonly string[],
+  ): string | false | null
   startForWhatItHeld(session: HostedSession): Promise<void>
   somethingIsOnItsWayTo(session: HostedSession): boolean
   resumeSession(
@@ -95,11 +101,20 @@ interface SignInReopensHost {
 }
 
 type SignInReopensDeps = Pick<RuntimeHostDeps, 'door'> & {
-  readonly store: Pick<SessionStore, 'findLive' | 'reconciliationDrivenByTurn' | 'theNewestTurn'>
+  readonly store: Pick<
+    SessionStore,
+    'findLive' | 'newestOfType' | 'reconciliationDrivenByTurn' | 'theNewestTurn'
+  >
 }
 
 /** Reopening a conversation on a renewed sign-in: the reopen itself, the words it carries, and what it waits for. */
 export class SignInReopens {
+  /** What a changed sign-in cut, by conversation, with the row that opened that turn. */
+  private readonly cutTurns = new Map<
+    string,
+    { readonly opened: number; readonly wasFor: WhatAFailedTurnWasFor }
+  >()
+
   constructor(
     private readonly readDeps: () => SignInReopensDeps,
     private readonly host: SignInReopensHost,
@@ -110,8 +125,32 @@ export class SignInReopens {
     return this.readDeps()
   }
 
+  /**
+   * What whatever starts the next turn says first, where a changed sign-in cut the last one: null
+   * once a turn has gone in since, and where that turn's task has ended or a service is on another.
+   */
+  howItsTurnWasCut(session: HostedSession): string | null {
+    const cut = this.cutTurns.get(session.id)
+    if (cut === undefined) return null
+    const opened = this.deps.store.newestOfType?.(session.id, 'user_turn')?.event
+    const named = opened?.type === 'user_turn' ? thePiecesTheTurnNames(theMessagesOf(opened)) : []
+    if (
+      this.host.whatACarryOnWouldAnswer(session)?.opened === cut.opened &&
+      this.host.theServicesPieceToGoOnWith(session.id, named) !== false
+    )
+      return aTurnARefusedLoginCutText(cut.wasFor, this.host.now(), session.provider)
+    this.cutTurns.delete(session.id)
+    return null
+  }
+
   async doReopenOnARenewedSignIn(session: HostedSession): Promise<void> {
     if (session.diedOnAStaleSignIn !== true) return
+    // Before the renewal, since words can start the conversation while that still runs.
+    const cutFor = session.whatItsFailedTurnWasFor
+    if (session.renewItsRejectedLogin === true && cutFor?.words === true) {
+      const cut = this.host.whatACarryOnWouldAnswer(session)
+      if (cut !== null) this.cutTurns.set(session.id, { opened: cut.opened, wasFor: cutFor })
+    }
     if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return
     let recovery: WorkRecoveryEvent | null = null
     try {
@@ -160,9 +199,9 @@ export class SignInReopens {
         )
           return
         if ((await session.handle.checkSignIn?.()) !== true) return
-        // A login this app renewed, for whichever conversation, is the same account's; one replaced
+        // Only where the login is certainly the same account's does any turn go on; one replaced
         // elsewhere may be another's, and then only a person has the work go on.
-        const sameAccount = rejected && (await session.handle.signInRenewedHere?.()) === true
+        const sameAccount = (await session.handle.signInIsTheSameAccount?.()) === true
         const refusedLogin = this.host.refusedLoginOfSession(session)
         if (
           rejected &&
@@ -192,9 +231,9 @@ export class SignInReopens {
         }
         if (this.host.slots().has(session.id)) return
         if (this.host.keptStopped(session.id)) return
-        // A turn refused on a login renewed since goes on once it has looked at what it did. An
-        // account change can carry only an accepted give on; the thread retains its input. A
-        // carried-on turn is never retried.
+        // A turn refused on a login replaced by the same account's goes on once it has looked at
+        // what it did. An account change can carry only an accepted give on; the thread retains its
+        // input. A carried-on turn is never retried.
         const failedRef = session.handle.ref
         const recordedRef = this.deps.store.findLive(session.id)?.ref
         const sameFailedThread =
@@ -203,14 +242,15 @@ export class SignInReopens {
           recordedRef.sessionId === failedRef.sessionId &&
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
+        const looksFirst = sameAccount && sameFailedThread
         const carryOn =
-          (!rejected || (sameAccount && sameFailedThread)) &&
+          (looksFirst ||
+            (!rejected &&
+              providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
+              session.itsSignInMovedOn === true)) &&
           session.itCarriedOnAfterARepair !== true &&
-          wasFor?.words === true &&
-          (rejected ||
-            (providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
-              session.itsSignInMovedOn === true))
-            ? this.host.whatACarryOnWouldAnswer(session, !rejected)
+          wasFor?.words === true
+            ? this.host.whatACarryOnWouldAnswer(session, !looksFirst)
             : null
         const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
         if (renewed) this.host.renewedForItsReopen().add(session.id)
@@ -234,7 +274,7 @@ export class SignInReopens {
               session.id,
               carryOn,
               wasFor?.at ?? this.host.now(),
-              rejected && failedRef !== null && wasFor !== undefined
+              looksFirst && failedRef !== null && wasFor !== undefined
                 ? {
                     text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
                     ref: failedRef,
@@ -345,8 +385,21 @@ export class SignInReopens {
       !this.host.keptStopped(session.id) &&
       this.host.slots().get(session.id)?.session === session &&
       this.whatAReopenWaitsFor(session) === null &&
-      !scheduleHeld(session.scheduled) &&
-      session.grantedForTheConversation !== true
+      !this.holdsAJobOrAnApproval(session)
+    )
+  }
+
+  private holdsAJobOrAnApproval(session: HostedSession): boolean {
+    return scheduleHeld(session.scheduled) || session.grantedForTheConversation === true
+  }
+
+  /** Whether a reopen now would end what this conversation runs, plans or was allowed. */
+  aReopenWouldEndSomething(session: HostedSession): boolean {
+    return (
+      session.handle.status() !== 'idle' ||
+      session.handle.settings.planMode.requested ||
+      somethingRunning(session.background) ||
+      this.holdsAJobOrAnApproval(session)
     )
   }
 

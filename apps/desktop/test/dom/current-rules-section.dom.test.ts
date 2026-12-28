@@ -4,6 +4,7 @@ import { page } from 'vitest/browser'
 import CurrentRulesSection from '../../src/renderer/src/components/CurrentRulesSection.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import type { CurrentRules, CurrentRulesResult } from '../../src/shared/conversation-title'
+import { createDraftBook, goalDraft } from '../../src/renderer/src/lib/drafts'
 import { mount, unmountAll } from './harness'
 
 afterEach(() => unmountAll())
@@ -44,7 +45,7 @@ describe('the current rules on the agent card', () => {
     expect(input.value).toBe(RULES)
     input.value = 'Keep the pace at two an hour.'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('(29/320)'))
+    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('29/320'))
     await page.screenshot({ element: view.host, path: '__screenshots__/current-rules-editing.png' })
     // The panel re-reads on any work in the app: the same rules read again keep the edit open.
     view.rules.value = { ...view.rules.value }
@@ -53,6 +54,51 @@ describe('the current rules on the agent card', () => {
     view.q('card-rules-save').click()
     await vi.waitFor(() => expect(view.all('card-rules-input')).toHaveLength(0))
     expect(save).toHaveBeenCalledExactlyOnceWith('Keep the pace at two an hour.')
+  })
+
+  it('closes an edit in which nothing was typed when the agent writes', async () => {
+    const view = shown({ text: RULES, by: 'agent', at: 1 }, async () => ({ ok: true }))
+    view.q('card-rules-edit').click()
+    await vi.waitFor(() => expect(view.all('card-rules-input')).toHaveLength(1))
+    view.rules.value = { text: 'A newer goal.', by: 'agent', at: 2 }
+    await vi.waitFor(() => expect(view.q('card-rules-text').textContent).toBe('A newer goal.'))
+    expect(view.all('card-rules-input')).toHaveLength(0)
+  })
+
+  it.each([
+    { typedSince: false, says: 'lets go of the words a save took' },
+    { typedSince: true, says: 'keeps the words typed since a save began' },
+  ])('$says, though the section was left before it ended', async ({ typedSince }) => {
+    const unsaved = goalDraft(createDraftBook(), 'fictional-conversation')
+    let saved!: (result: CurrentRulesResult) => void
+    const props = {
+      rules: { text: RULES, by: 'agent', at: 1 },
+      save: () => new Promise<CurrentRulesResult>((done) => (saved = done)),
+      unsaved,
+    }
+    const box = { width: 460, height: 360 }
+    const first = mount(CurrentRulesSection, props, box)
+    first.q('card-rules-edit').click()
+    await vi.waitFor(() => expect(first.all('card-rules-input')).toHaveLength(1))
+    const input = first.q('card-rules-input') as HTMLTextAreaElement
+    input.value = 'A goal of my own.'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(unsaved.text).toBe('A goal of my own.')
+    await nextTick()
+    first.q('card-rules-save').click()
+    first.unmount()
+
+    const second = mount(CurrentRulesSection, props, box)
+    expect((second.q('card-rules-input') as HTMLTextAreaElement).value).toBe('A goal of my own.')
+    if (typedSince) {
+      const again = second.q('card-rules-input') as HTMLTextAreaElement
+      again.value = 'A goal of my own, and more.'
+      again.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    saved({ ok: true })
+    await new Promise((done) => setTimeout(done, 50))
+    expect(second.all('card-rules-input')).toHaveLength(typedSince ? 1 : 0)
+    expect(unsaved.text).toBe(typedSince ? 'A goal of my own, and more.' : '')
   })
 
   it('deletes them only once the person confirms, and shows a refusal', async () => {
@@ -76,4 +122,25 @@ describe('the current rules on the agent card', () => {
     )
     expect(save).toHaveBeenCalledExactlyOnceWith('')
   })
+})
+
+it('moves the note below the goal at narrow widths and keeps a single counter', async () => {
+  const { host, q } = shown({ text: RULES, by: 'agent', at: Date.now() })
+  host.style.container = 'agent-card / inline-size'
+  host.style.width = '380px'
+  const rect = (el: Element) => el.getBoundingClientRect()
+  const size = q('card-rules-size')
+  const note = q('card-rules').querySelector('.rules-note')!
+  const dot = q('card-rules').querySelector('.rules-dot')!
+  expect(note.textContent).toBe(' · sent with every turn ')
+  expect(rect(dot).width).toBe(0)
+  expect(rect(note).height).toBeGreaterThan(0)
+  expect(rect(note).top).toBeGreaterThanOrEqual(rect(q('card-rules-text')).bottom)
+  expect(rect(size).bottom).toBeLessThan(rect(q('card-rules-text')).top)
+  host.style.width = '500px'
+  expect(rect(note).bottom).toBeLessThan(rect(q('card-rules-text')).top)
+  // A dot before the note and a space after it.
+  expect(rect(dot).width).toBeGreaterThan(0)
+  expect(rect(note).right).toBeLessThanOrEqual(rect(size).left + 0.5)
+  expect(size.textContent).toMatch(/^\(\d+\/320\)$/)
 })

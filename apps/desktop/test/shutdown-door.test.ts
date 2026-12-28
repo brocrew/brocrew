@@ -61,6 +61,9 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   searchWork: { kind: 'searchWork', conversation: SESSION, query: { scope: 'all' } },
   drawResource: { kind: 'drawResource', resourceId: 'res_1' },
   revealResource: { kind: 'revealResource', resourceId: 'res_1' },
+  documents: { kind: 'documents' },
+  openDocument: { kind: 'openDocument', id: 'doc_1' },
+  documentNow: { kind: 'documentNow', id: 'doc_1' },
   resolveMessagePaths: { kind: 'resolveMessagePaths', sessionId: SESSION, texts: ['notes.md'] },
   openMessagePath: { kind: 'openMessagePath', sessionId: SESSION, text: 'notes.md' },
   revealMessagePath: { kind: 'revealMessagePath', sessionId: null, text: '/tmp' },
@@ -106,6 +109,13 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   whatEachConversationIsWaitingOn: { kind: 'whatEachConversationIsWaitingOn' },
   forestReading: { kind: 'forestReading', scope: { is: 'the-workspace', window: 'day' } },
   forestNodes: { kind: 'forestNodes', drawn: [SESSION], conversations: [SESSION] },
+  workUnder: {
+    kind: 'workUnder',
+    level: 'under',
+    of: 'work_fictional',
+    list: 'open',
+    limit: 20,
+  },
   processMemory: { kind: 'processMemory' },
   listLibrary: { kind: 'listLibrary' },
   listStarredConversations: { kind: 'listStarredConversations' },
@@ -184,7 +194,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   },
   profiles: { kind: 'profiles' },
   checkProviderAuth: { kind: 'checkProviderAuth', provider: 'claude' },
-  reprovisionProviderHomes: { kind: 'reprovisionProviderHomes', provider: 'codex' },
   reprovisionProviderAuth: { kind: 'reprovisionProviderAuth', provider: 'claude' },
   signInProvider: { kind: 'signInProvider', provider: 'claude' },
   cancelProviderSignIn: { kind: 'cancelProviderSignIn', provider: 'claude' },
@@ -193,7 +202,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   createAgent: {
     kind: 'createAgent',
     slug: 'a-second-agent',
-    displayName: null,
     provider: null,
   },
   setAgentProvider: { kind: 'setAgentProvider', profileId: 'pm', provider: null },
@@ -313,7 +321,6 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
   'providerCatalogue',
   'profiles',
   'checkProviderAuth',
-  'reprovisionProviderHomes',
   'reprovisionProviderAuth',
   'signInProvider',
   'cancelProviderSignIn',
@@ -326,6 +333,9 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
 
 const KINDS = Object.keys(SAMPLES) as RuntimeCommandKind[]
 
+/** The boundary reads these answers: a file that was not there is asked for once more. */
+const PRESSES_ON_A_FILE = new Set(['openDocument', 'openMessagePath', 'revealMessagePath'])
+
 /** A Proxy records any method the boundary reaches; a hand-written stub could miss one. */
 function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[] } {
   const touched: string[] = []
@@ -335,9 +345,9 @@ function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[]
       get(_target, property) {
         if (property === 'closing') return closing
         if (typeof property !== 'string') return undefined
-        return (): undefined => {
+        return (): unknown => {
           touched.push(property)
-          return undefined
+          return PRESSES_ON_A_FILE.has(property) ? { ok: true } : undefined
         }
       },
     },

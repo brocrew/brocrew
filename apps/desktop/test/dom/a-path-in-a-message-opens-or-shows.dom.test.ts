@@ -235,18 +235,16 @@ describe('the path and its two icons', () => {
     expect(view.all('message-path-failure')).toHaveLength(0)
   })
 
-  it('the path itself is coloured text, neither a link nor a control', async () => {
+  it('the path itself reads as a link and does what Open does', async () => {
     const main = installMain()
     const { view } = await transcript([said('See projects/x/report.md')])
     const text = textFor(view, 'projects/x/report.md')!
-    expect(text.tagName).toBe('SPAN')
-    expect(text.closest('a, button')).toBeNull()
-    expect(getComputedStyle(text).color).not.toBe(
-      getComputedStyle(view.q('assistant-markdown')).color,
-    )
+    const { color, cursor, textDecorationLine } = getComputedStyle(text)
+    expect(color).not.toBe(getComputedStyle(view.q('assistant-markdown')).color)
+    expect([cursor, textDecorationLine]).toEqual(['pointer', 'underline'])
     text.click()
     await settle()
-    expect(main.opens).toEqual([])
+    expect(main.opens).toEqual([{ sessionId: 'sess_1', text: 'projects/x/report.md' }])
     expect(main.reveals).toEqual([])
   })
 
@@ -350,22 +348,26 @@ describe('the path and its two icons', () => {
     expect(main.opens).toHaveLength(1)
   })
 
-  it('Tab reaches Copy, then Open, and Enter presses them', async () => {
+  it('Tab reaches the path, then Copy, and Enter presses them', async () => {
     const main = installMain()
     const written = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
     try {
       const { view } = await transcript([typed('Look at projects/x/report.md')])
       view.q('before').focus()
       await userEvent.tab()
+      expect(document.activeElement).toBe(textFor(view, 'projects/x/report.md'))
+      await userEvent.keyboard('{Enter}')
+      await settle()
+      expect(main.opens).toEqual([{ sessionId: 'sess_1', text: 'projects/x/report.md' }])
+      await userEvent.tab()
       expect(document.activeElement).toBe(copyFor(view, 'projects/x/report.md'))
       await userEvent.keyboard('{Enter}')
       await settle()
       expect(written).toHaveBeenCalledWith(`${HERE}/projects/x/report.md`)
-      await userEvent.tab()
-      expect(document.activeElement).toBe(controlFor(view, 'projects/x/report.md'))
-      await userEvent.keyboard('{Enter}')
-      await settle()
-      expect(main.opens).toEqual([{ sessionId: 'sess_1', text: 'projects/x/report.md' }])
+      // Open does what the path does, so the keyboard and a screen reader meet it once.
+      const open = controlFor(view, 'projects/x/report.md')!
+      expect([open.tabIndex, open.getAttribute('aria-hidden')]).toEqual([-1, 'true'])
+      expect(main.opens).toHaveLength(1)
     } finally {
       written.mockRestore()
     }
@@ -383,14 +385,15 @@ describe('the path and its two icons', () => {
   })
 
   it('a press on a path that is gone says so, and what to do', async () => {
-    installMain({ opened: { ok: false, reason: 'gone' } })
+    const main = installMain({ opened: { ok: false, reason: 'gone' } })
     const { view } = await transcript([said('See projects/x/report.md')])
     expect(view.all('message-path-failure')).toHaveLength(0)
     controlFor(view, 'projects/x/report.md')!.click()
     await settle()
     expect(view.q('message-path-failure').textContent?.trim()).toBe(
-      'That file is gone. Ask the agent where it is.',
+      'File not found. Ask the agent.',
     )
+    expect(main.opens).toHaveLength(1)
   })
 })
 
@@ -468,7 +471,7 @@ describe('a link to a file on this computer offers the same controls as a path i
   /** The link a fictional agent wrote, and the destination it names, exactly as written. */
   const link = (label: string, destination: string): string => `See [${label}](${destination}).`
   const anchors = (view: Mounted): HTMLAnchorElement[] => [
-    ...view.q('assistant-markdown').querySelectorAll('a'),
+    ...view.q('assistant-markdown').querySelectorAll<HTMLAnchorElement>('a[href]'),
   ]
   const previousPlatform = Object.getOwnPropertyDescriptor(navigator, 'platform')
   afterEach(() => {
@@ -849,7 +852,7 @@ describe('a link to a file on this computer offers the same controls as a path i
     expect(main.opens).toEqual([])
     release()
     await settle()
-    expect(body.querySelector('a')).toBeNull()
+    expect(anchors(view)).toHaveLength(0)
     expect(textFor(view, path)?.textContent).toBe('the report')
     expect(copyFor(view, path)).toBeDefined()
     controlFor(view, path)!.click()
@@ -897,10 +900,10 @@ describe('a link to a file on this computer offers the same controls as a path i
 describe('a web link in a message shows its text, then Copy and Open', () => {
   const url = 'https://docs.example.org/guide?topic=a%20b&page=2#setup'
   const anchors = (view: Mounted): HTMLAnchorElement[] => [
-    ...view.q('assistant-markdown').querySelectorAll('a'),
+    ...view.q('assistant-markdown').querySelectorAll<HTMLAnchorElement>('a[href]'),
   ]
 
-  it('draws the text as plain text with the address on hover, Copy before Open', async () => {
+  it('draws the text with the address on hover, Copy before Open', async () => {
     installMain()
     const { view } = await transcript([said(`Read [the guide](${url}) or ${url}.`)])
     expect(anchors(view)).toHaveLength(0)
@@ -943,6 +946,23 @@ describe('a web link in a message shows its text, then Copy and Open', () => {
     ;(view.q('message-link-open') as HTMLButtonElement).click()
     await settle()
     expect(opened).toHaveBeenCalledWith(url, '_blank', 'noopener')
+  })
+
+  it('opens the address from its text, with a click or Enter', async () => {
+    installMain()
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    opened.mockClear()
+    const { view } = await transcript([said(`Read [the **guide**](${url}).`)])
+    const text = view.q('message-link-text')
+    text.querySelector('strong')!.click()
+    expect(opened.mock.calls).toEqual([[url, '_blank', 'noopener']])
+    view.q('before').focus()
+    await userEvent.tab()
+    expect(document.activeElement).toBe(text)
+    await userEvent.keyboard('{Enter}')
+    expect(opened).toHaveBeenCalledTimes(2)
+    const open = view.q('message-link-open')
+    expect([open.tabIndex, open.getAttribute('aria-hidden')]).toEqual([-1, 'true'])
   })
 
   it('draws a linked image as the link text, then Copy and Open', async () => {

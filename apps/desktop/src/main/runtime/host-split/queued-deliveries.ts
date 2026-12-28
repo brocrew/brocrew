@@ -1,6 +1,5 @@
 import { incompleteTurnBlock, type PreparedTurnBlock } from '../work-reads'
 import type { RuntimeEventSink, Caller } from '../conversation-caller'
-import { sessionSignInKey } from './sign-ins'
 import {
   aRowADeliveryCanStart,
   type NewSessionRecord,
@@ -25,7 +24,6 @@ import type { WorkGivenEvent, WorkSentEvent } from '../../../shared/task-events'
 import {
   type QueueOutcome,
   TURN_ATTRIBUTION_KEYS,
-  type ProviderHomesReprovision,
   type RuntimeEventMessage,
   type WordsKeptForItsStart,
 } from '../../../shared/runtime-ipc'
@@ -59,7 +57,6 @@ import type { HostedSession, ProviderHandover } from './hosted-session'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { ConversationTitledEvent } from '../../../shared/conversation-title'
 import type { GivenFolder } from '../../../shared/work-folders'
-import type { Provider } from '@brobot2/shared'
 import type { TurnOrigin } from '../turn-origin'
 import type { RequestState } from '../../../shared/question-contracts'
 import type { SessionSlot } from './session-slot'
@@ -136,11 +133,9 @@ interface QueuedDeliveriesHost {
   closeMoveOffersForReply(session: HostedSession, by: Caller): void
   publishOurs: SendBlock['publishOurs']
   publishStateIfChanged(session: HostedSession): void
-  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   reopenForWhatWaits(session: HostedSession): void
   paused(): boolean
   hasPendingAskRecording(session: HostedSession): boolean
-  homeCopyInProgress(key: string): boolean
   compactBeforeTheNextInput(session: HostedSession): void
   reopenWhenItsToolsMoved(session: HostedSession): boolean
   closeIfMetAgain(session: HostedSession): void
@@ -191,17 +186,13 @@ interface QueuedDeliveriesHost {
   emitOurs(session: HostedSession, message: RuntimeEventMessage): void
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   restoreArchiveForNewWork(owner: string): (() => void) | null
-  theWorldMoved(what: 'work' | 'conversations'): void
+  theWorldMoved(what: 'work' | 'conversations' | 'persons'): void
   writeIntoItsLedger(sessionId: string, row: WorkSentEvent): void
   now(): number
   slots(): ReadonlyMap<string, SessionSlot>
   deliveryWaitMs(): number
   anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   profileOf(): (conversation: string) => string | null
-  homeCopies(): ReadonlyMap<
-    Provider,
-    ReadonlyMap<string, Pick<ProviderHomesReprovision['profiles'][number], 'state'>>
-  >
 }
 
 /** Queue handover and the ledger records it writes when it delivers work. */
@@ -225,12 +216,6 @@ export class QueuedDeliveries {
     if (somethingRunnableIsHeld(session)) this.host.compactBeforeTheNextInput(session)
     if (session.explicitCompaction !== undefined) return
     if (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session)) return
-    const key = sessionSignInKey(session)
-    const copy = this.host.homeCopies().get(session.provider)?.get(key)
-    if (copy?.state === 'pending') {
-      void this.host.copyHomeWhenIdle(session.provider, key)
-      if (this.host.homeCopyInProgress(key)) return
-    }
     // A reopen for the tools a person approved goes before anything held: what is held goes in as
     // the conversation starts again.
     if (
@@ -479,6 +464,13 @@ export class QueuedDeliveries {
         still.map(({ queued }) => queued),
         error,
       )
+      if (!(error instanceof TurnInProgress)) {
+        const cut = still.find(({ queued }) => queued.authorship.appNotice === 'a-turn-the-app-cut')
+        if (cut !== undefined && cut.queued.continuationSendFailed !== true) {
+          cut.queued.continuationSendFailed = true
+          this.host.theWorldMoved('persons')
+        }
+      }
       if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
         const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
         // The end of the refused turn can arrive after the refusal and free the queue again. A
@@ -837,10 +829,7 @@ export class QueuedDeliveries {
       )?.('queued')
     }
     this.host.publishStateIfChanged(session)
-    const copy = this.host.homeCopies().get(session.provider)?.get(sessionSignInKey(session))
-    if (itsSignInMovedOn && copy?.state === 'pending')
-      void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
-    else if (itsSignInMovedOn) this.host.reopenForWhatWaits(session)
+    if (itsSignInMovedOn) this.host.reopenForWhatWaits(session)
     else this.flush(session)
     return { outcome: 'queued', messageId: id }
   }

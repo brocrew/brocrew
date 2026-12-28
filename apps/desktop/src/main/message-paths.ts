@@ -168,12 +168,19 @@ export async function openMessagePath(
   text: string,
   workingFolder: string | null,
   place: MessagePathPlace,
-  doors: { open?(real: string): Promise<string>; reveal?(absolute: string): void },
+  doors: {
+    /** Gives a file the id a window's panel reads it by; null where the panel can't show it. */
+    panel?(absolute: string, real: string): Promise<string | null>
+    open?(real: string): Promise<string>
+    reveal?(absolute: string): void
+  },
 ): Promise<OpenMessagePathResult> {
   const absolute = messagePathOf(text, workingFolder, place)
   if (absolute === null) return { ok: false, reason: 'no-path' }
   const there = await whatIsAt(text, workingFolder, absolute, place)
   if (there === null) return { ok: false, reason: 'gone' }
+  const resourceId = there.kind === 'file' ? await doors.panel?.(absolute, there.real) : null
+  if (resourceId != null) return { ok: true, did: 'panel', resourceId }
   if (there.opens && doors.open !== undefined) {
     // What was judged is what is opened: the path with its links followed.
     const failed = await doors.open(there.real).catch((error: unknown) => String(error))

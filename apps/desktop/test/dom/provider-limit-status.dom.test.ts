@@ -89,7 +89,6 @@ describe('Current provider stop in the real conversation header and panel', () =
       await drawnReady()
       const name = provider === 'claude' ? 'Claude' : 'Codex'
       expect(read(m.q('session-status'))).toContain(`Stopped: ${name}’s limit`)
-      expect(read(m.q('session-bot-word'))).toBe(read(m.q('session-status')))
       expect(m.q('session-status').title).toContain('Reported reset:')
       expect(m.q('session-status').tabIndex).toBe(0)
       m.q('session-status').focus()
@@ -104,7 +103,6 @@ describe('Current provider stop in the real conversation header and panel', () =
       acceptLiveness(one, liveness({ ...CURRENT, providerBlock: { provider: 'claude', resetsAt } }))
       await nextTick()
       expect(read(m.q('session-status'))).toBe('Stopped: Claude’s limit')
-      expect(read(m.q('session-bot-word'))).toBe('Stopped: Claude’s limit')
       expect(m.q('session-status').title.includes('(passed)')).toBe(resetsAt !== null)
     }
   })
@@ -122,7 +120,6 @@ describe('Current provider stop in the real conversation header and panel', () =
     acceptProviderBlock(one, { providerBlockStatus: 'current', providerBlock: null })
     await nextTick()
     expect(read(m.q('session-status'))).toBe('Idle')
-    expect(read(m.q('session-bot-word'))).toBe('idle')
     expect(m.q('session-status').title).toBe('')
   })
   it('a person permission remains the priority on both surfaces', async () => {
@@ -130,12 +127,10 @@ describe('Current provider stop in the real conversation header and panel', () =
     await nextTick()
     expect(read(m.q('session-status'))).not.toContain('limit')
     expect(read(m.q('session-status'))).toBe('Needs you')
-    expect(read(m.q('session-bot-word'))).not.toContain('limit')
   })
   it('an active retry remains active while the older block field is still present', () => {
     const { m } = pane([{ type: 'status', state: 'working' } as TranscriptEvent])
     expect(read(m.q('session-status'))).not.toContain('limit')
-    expect(read(m.q('session-bot-word'))).not.toContain('limit')
   })
   it('a recorded scheduled conversation uses its listed current fact, then its explicit clear', async () => {
     const listed = reactive({ ...CURRENT })
@@ -168,7 +163,6 @@ describe('The minute clock changes only the relative reset words', () => {
     await nextTick()
     expect(read(m.q('session-status'))).toBe('Stopped: Claude’s limit')
     expect(m.q('session-status').title).toContain('(passed)')
-    expect(read(m.q('session-bot-word'))).toBe('Stopped: Claude’s limit')
     expect(one.meta!.providerBlock).toEqual({ provider: 'claude', resetsAt: NOW + 10000 })
   })
 })
@@ -242,16 +236,16 @@ describe('The full live queue carries provider reasons by message ID', () => {
       acceptLiveness(one, liveness({ queued: queue }))
       await nextTick()
       if (answer) expect(m.all('answered-question')).toHaveLength(1)
-      expect(read(m.q('exchange-state'))).toContain('Claude limit')
+      expect(read(m.q('exchange-state'))).toContain('waiting for the limit to reset')
       if (label) expect(read(m.q('exchange-state'))).toContain('on its list · words held')
       await drawnReady()
       assertDrawn(m.q('exchange-state'), 'the full held-word state', m.host)
-      expect(m.q('exchange-state').title).toContain('waiting for Claude’s limit to reset')
+      expect(m.q('exchange-state').title).toContain('waiting for the limit to reset')
       m.q('exchange-toggle').click()
       await nextTick()
       expect(m.all('queued-state')).toHaveLength(3)
       expect(m.all('answer-body-cut')).toHaveLength(0)
-      expect(read(m.all('queued-state')[0]!)).toContain('waiting for Claude’s limit to reset')
+      expect(read(m.all('queued-state')[0]!)).toContain('waiting for the limit to reset')
       if (label)
         expect(read(m.all('queued-state')[0]!)).toContain(
           'on its list as W1.2 · these words are held',
@@ -261,8 +255,8 @@ describe('The full live queue carries provider reasons by message ID', () => {
       const omitted = queue.map((q) => ({ id: q.id, kind: q.kind, text: q.text, since: q.since }))
       acceptLiveness(one, liveness({ queued: omitted }))
       await nextTick()
-      expect(read(m.q('exchange-state'))).toContain('Claude limit')
-      expect(read(m.all('queued-state')[0]!)).toContain('waiting for Claude’s limit to reset')
+      expect(read(m.q('exchange-state'))).toContain('waiting for the limit to reset')
+      expect(read(m.all('queued-state')[0]!)).toContain('waiting for the limit to reset')
       acceptLiveness(
         one,
         liveness({
@@ -272,14 +266,10 @@ describe('The full live queue carries provider reasons by message ID', () => {
         }),
       )
       await nextTick()
-      expect(read(m.q('exchange-state'))).toContain('limit unavailable')
-      await drawnReady()
-      assertDrawn(m.q('exchange-state'), 'the full unavailable word state', m.host)
-      expect(read(m.all('queued-state')[0]!)).toContain('limit status unavailable')
+      expect(m.host.textContent).not.toMatch(/limit (status )?unavailable|for the limit/)
       acceptLiveness(one, liveness({ queued: omitted }))
       await nextTick()
-      expect(read(m.q('exchange-state'))).toContain('limit unavailable')
-      expect(read(m.all('queued-state')[0]!)).toContain('limit status unavailable')
+      expect(m.host.textContent).not.toMatch(/limit (status )?unavailable|for the limit/)
       acceptLiveness(one, liveness({ queued: queue.map((q) => ({ ...q, holdReason: null })) }))
       await nextTick()
       expect(read(m.all('queued-state')[0]!)).toBe(
@@ -399,7 +389,7 @@ describe('A clipped typed answer keeps its hold and clock detail', () => {
     expect(read(m.q('exchange-state'))).toContain('Text cut')
     expect(m.q('exchange-state').title).toContain(BODY_WAS_CUT)
     expect(m.q('exchange-toggle').getAttribute('aria-description')).toContain(BODY_WAS_CUT)
-    expect(read(m.q('exchange-state'))).toContain('Claude limit')
+    expect(read(m.q('exchange-state'))).toContain('waiting for the limit to reset')
     expect(m.q('exchange-state').title).toContain('Reported reset:')
     expect(m.q('exchange-state').title).not.toContain('(passed)')
     await drawnReady()
@@ -417,10 +407,10 @@ describe('A clipped typed answer keeps its hold and clock detail', () => {
     expect(read(m.q('exchange-state'))).toContain('Text cut')
     expect(m.q('exchange-state').title).toContain(BODY_WAS_CUT)
     expect(m.q('exchange-toggle').getAttribute('aria-description')).toContain(BODY_WAS_CUT)
-    expect(read(m.q('exchange-state'))).toContain('Claude limit')
+    expect(read(m.q('exchange-state'))).toContain('waiting for the limit to reset')
     expect(m.q('exchange-state').title).toContain('(passed)')
     expect(m.q('exchange-toggle').getAttribute('aria-description')).toContain('(passed)')
-    expect(read(m.q('queued-state'))).toContain('waiting for Claude’s limit to reset')
+    expect(read(m.q('queued-state'))).toContain('waiting for the limit to reset')
     expect(read(m.q('queued-state'))).not.toContain('resets in')
     expect(m.q('queued-state').getAttribute('aria-description')).toContain('(passed)')
     m.q('exchange-toggle').click()
@@ -489,53 +479,43 @@ describe('Complete compact held-word states', () => {
         holdReasonStatus: 'current',
         holdReason: { is: 'provider-limit', provider, resetsAt: NOW + 3600000 },
       }
-      const name = provider === 'claude' ? 'Claude' : 'Codex'
-      for (const unavailable of [false, true]) {
-        acceptLiveness(
-          one,
-          liveness({
-            queued: [{ ...queue, holdReasonStatus: unavailable ? 'unavailable' : 'current' }],
-          }),
-        )
-        await nextTick()
-        await drawnReady()
-        expect(read(inCard('exchange-state'))).toBe(
-          `Text cut · on its list · words held · ${unavailable ? 'limit unavailable' : `${name} limit`}`,
-        )
-        assertDrawn(inCard('exchange-state'), 'the complete accepted clipped answer state', m.host)
-        const heading = m.q('answered-question').querySelector<HTMLElement>('.exchange-heading')!
-        expect(read(heading)).toContain('answer')
-        expect(visible(heading)).toBe(true)
-        assertDrawn(heading, 'the sender, receiver and answer kind', m.host)
-        expect(read(inCard('exchange-preview'))).toBe('Use the recipe.')
-        expect(visible(inCard('exchange-preview'))).toBe(true)
-        assertDrawn(inCard('exchange-preview'), 'the identifying answer preview', m.host)
-        expect(read(inCard('answer-question-link'))).toBe('Go to question')
-        expect(visible(inCard('answer-question-link'))).toBe(true)
-        assertDrawn(inCard('answer-question-link'), 'the loaded question link', m.host)
-        const time = m.q('answered-question').querySelector<HTMLElement>('.exchange-time')!
-        expect(read(time)).toBe(clockTime(EXCHANGE_AT))
-        expect(time.title).toBe(fullTime(EXCHANGE_AT))
-        expect(visible(time)).toBe(true)
-        assertDrawn(time, 'the answer time beside its question link', m.host)
-        expect(inCard('exchange-state').title).toContain(BODY_WAS_CUT)
-        inCard('exchange-toggle').focus()
-        expect(document.activeElement).toBe(inCard('exchange-toggle'))
-        expect(inCard('exchange-toggle').getAttribute('aria-description')).toContain(BODY_WAS_CUT)
-        inCard('exchange-toggle').click()
-        await nextTick()
-        expect(read(inCard('queued-state'))).toContain('on its list as W1.2 · these words are held')
-        expect(read(inCard('answer-body-cut'))).toBe(BODY_WAS_CUT)
-        expect(visible(inCard('answer-body-cut'))).toBe(true)
-        await drawnReady()
-        assertDrawn(inCard('answer-body-cut'), 'the full opened clipping explanation', m.host)
-        expect(read(inCard('queued-state'))).toContain(
-          unavailable ? 'limit status unavailable' : `waiting for ${name}’s limit to reset`,
-        )
-        inCard('exchange-toggle').click()
-        await nextTick()
-        expect(visible(inCard('answer-body-cut'))).toBe(false)
-      }
+      acceptLiveness(one, liveness({ queued: [queue] }))
+      await nextTick()
+      await drawnReady()
+      expect(read(inCard('exchange-state'))).toBe(
+        'Text cut · on its list · words held · waiting for the limit to reset',
+      )
+      assertDrawn(inCard('exchange-state'), 'the complete accepted clipped answer state', m.host)
+      const heading = m.q('answered-question').querySelector<HTMLElement>('.exchange-heading')!
+      expect(read(heading)).toContain('answer')
+      expect(visible(heading)).toBe(true)
+      assertDrawn(heading, 'the sender, receiver and answer kind', m.host)
+      expect(read(inCard('exchange-preview'))).toBe('Use the recipe.')
+      expect(visible(inCard('exchange-preview'))).toBe(true)
+      assertDrawn(inCard('exchange-preview'), 'the identifying answer preview', m.host)
+      expect(read(inCard('answer-question-link'))).toBe('Go to question')
+      expect(visible(inCard('answer-question-link'))).toBe(true)
+      assertDrawn(inCard('answer-question-link'), 'the loaded question link', m.host)
+      const time = m.q('answered-question').querySelector<HTMLElement>('.exchange-time')!
+      expect(read(time)).toBe(clockTime(EXCHANGE_AT))
+      expect(time.title).toBe(fullTime(EXCHANGE_AT))
+      expect(visible(time)).toBe(true)
+      assertDrawn(time, 'the answer time beside its question link', m.host)
+      expect(inCard('exchange-state').title).toContain(BODY_WAS_CUT)
+      inCard('exchange-toggle').focus()
+      expect(document.activeElement).toBe(inCard('exchange-toggle'))
+      expect(inCard('exchange-toggle').getAttribute('aria-description')).toContain(BODY_WAS_CUT)
+      inCard('exchange-toggle').click()
+      await nextTick()
+      expect(read(inCard('queued-state'))).toContain('on its list as W1.2 · these words are held')
+      expect(read(inCard('answer-body-cut'))).toBe(BODY_WAS_CUT)
+      expect(visible(inCard('answer-body-cut'))).toBe(true)
+      await drawnReady()
+      assertDrawn(inCard('answer-body-cut'), 'the full opened clipping explanation', m.host)
+      expect(read(inCard('queued-state'))).toContain('waiting for the limit to reset')
+      inCard('exchange-toggle').click()
+      await nextTick()
+      expect(visible(inCard('answer-body-cut'))).toBe(false)
       acceptLiveness(one, liveness({ queued: [{ ...queue, holdReason: null }] }))
       await nextTick()
       expect(read(inCard('exchange-state'))).toBe(BODY_WAS_CUT)
@@ -547,7 +527,8 @@ describe('Complete compact held-word states', () => {
 
 describe('A narrow rail folds facts even when AgentState is unchanged', () => {
   it('names the provider with a complete short reason and retains the full explanation', async () => {
-    const row: ResumableSessionInfo = {
+    // The menu reads its list again at every full minute, so the row follows what is pushed.
+    let row: ResumableSessionInfo = {
       provider: 'claude',
       sessionId: 'menu-rail',
       cwd: '/made-up/bakery',
@@ -601,6 +582,7 @@ describe('A narrow rail folds facts even when AgentState is unchanged', () => {
     expect(document.activeElement).toBe(opener)
     expect(opener.getAttribute('aria-description')).toContain('Reported reset:')
     const push = async (facts: Partial<AgentStateMoved>, ordinary: AgentState = { is: 'idle' }) => {
+      row = { ...row, ...facts, state: ordinary }
       ;(m.vm.hearStates as (message: unknown) => void)({
         moved: [{ conversation: 'menu-rail', state: ordinary, ...facts }],
         kept: [],
@@ -681,7 +663,6 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
           conversation: META.sessionId,
           identities: null,
           canOpen: true,
-          telemetry: new Map(),
         },
         { width: 400, height: 900 },
       )
@@ -694,12 +675,9 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
       const line = () => m.host.querySelector<HTMLElement>('#cast-state-menu-child')!
       expect(read(word())).toBe(`${providerWord} limit`)
       expect(line().getAttribute('aria-description')).toBe(detail)
-      expect(line().title).toBe(`worker · ${detail}`)
+      expect(line().title).toBe(detail)
       const name = m.q('cast-tile-name-menu-child')
-      const profile = m.q('cast-tile-profile-menu-child')
-      expect(read(profile)).toBe('worker')
-      expect(visible(profile)).toBe(true)
-      assertDrawn(profile, 'the retained child profile with its current reason', m.host)
+      expect(m.all('cast-tile-profile-menu-child')).toHaveLength(0)
       expect(read(name)).toBe('worker')
       expect(visible(name)).toBe(true)
       assertDrawn(name, 'the child name with its current limit reason', m.host)
@@ -723,9 +701,6 @@ describe('Child chips carry the rail’s provider stop and its full explanation'
       expect(visible(name)).toBe(true)
       assertDrawn(name, 'the child name with its unavailable reason', m.host)
       expect(lineCount(name)).toBe(1)
-      expect(read(profile)).toBe('worker')
-      expect(visible(profile)).toBe(true)
-      assertDrawn(profile, 'the retained child profile', m.host)
       expect(line().title).not.toContain('Stopped')
       expect(line().getAttribute('aria-description')).not.toContain('Stopped')
       screenFacts().update({ railSays: rail('idle') })

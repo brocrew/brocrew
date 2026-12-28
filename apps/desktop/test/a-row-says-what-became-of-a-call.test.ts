@@ -189,10 +189,7 @@ describe('work that arrived, in the words BroCrew answers with', () => {
 
   it('says held only while the work still waits, and given once it has gone out', () => {
     const held = said({ kind: 'queued', behind: 1 })
-    expect(row(gave(held, { state: 'waiting' }))).toEqual([
-      GIVE_MARK,
-      'held · goes when its turn ends',
-    ])
+    expect(row(gave(held, { state: 'waiting' }))).toEqual([GIVE_MARK, 'held'])
     for (const state of ['working', 'stalled', 'answered', 'closed', 'withdrawn'] as const)
       expect(row(gave(held, { state, briefHandedOver: true }))).toEqual([GIVE_MARK, 'given'])
   })

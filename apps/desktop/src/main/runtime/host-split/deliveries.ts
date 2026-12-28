@@ -42,6 +42,7 @@ import type {
   WorkInterruptedEvent,
   WorkSentEvent,
 } from '../../../shared/task-contracts'
+import type { DocumentShownEvent } from '../../../shared/person-documents'
 import { FolderNotThere } from '../../prepare-agent'
 import { aWakeThatDidNotHappen } from '../agent-tools'
 import type { RoutedRequest } from '../../../shared/question-contracts'
@@ -198,6 +199,7 @@ interface WhoOwesIt {
 }
 
 type IntoItsLedger =
+  | DocumentShownEvent
   | Extract<TranscriptEvent, { type: 'error' }>
   | WorkReconciliationEvent
   | ProviderFailureReconciliationEvent

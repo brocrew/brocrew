@@ -234,7 +234,7 @@ const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
           :data-cy="`team-card-${member.identity.slug}`"
         >
           <div class="card-head">
-            <AgentState size="card" v-bind="member.facets" :label="member.heading" />
+            <AgentState size="card" v-bind="member.facets" :label="member.heading" name-beside />
             <div class="card-who">
               <button
                 class="team-card-heading"
@@ -382,8 +382,8 @@ const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
         <p data-cy="team-other-home-folders-says">
           {{
             view.homeFoldersWithoutIdentity.length === 1
-              ? 'Folder without an agent. Create an agent with this name.'
-              : 'Folders without an agent. Create agents with these names.'
+              ? 'Folder without an agent. Create an agent with this role.'
+              : 'Folders without an agent. Create agents with these roles.'
           }}
         </p>
         <ul>

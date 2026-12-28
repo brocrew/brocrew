@@ -29,6 +29,12 @@ const SSH_FAILED = 255
 /** ssh could not reach the server; the message is ssh's own. */
 export class SshFailed extends Error {}
 
+/** Why a file was not brought, in words. A link lost while it is copied isn't told apart. */
+export const notBroughtSays = (error: unknown): string =>
+  error instanceof SshFailed
+    ? 'Server unavailable. Try again.'
+    : "Couldn't read this file on its server. Ask the agent."
+
 /**
  * The link's own failure, from how ssh ended; null when the server ended it. A connection killed
  * under ssh (a dropped link) ends it by a signal, with no exit code.
@@ -79,6 +85,8 @@ export function spawnSsh(
 export interface SshResult {
   readonly code: number | null
   readonly stdout: string
+  /** `stdout` as it came. */
+  readonly bytes: Buffer
   readonly stderr: string
 }
 
@@ -91,13 +99,47 @@ export function runSsh(
 ): Promise<SshResult> {
   return new Promise((resolve, reject) => {
     const child = spawnSsh(host, command, seams, options.signal)
-    let stdout = ''
+    const out: Buffer[] = []
     let stderr = ''
-    child.stdout!.on('data', (chunk) => (stdout += chunk))
+    child.stdout!.on('data', (chunk: Buffer) => out.push(chunk))
     child.stderr!.on('data', (chunk) => (stderr += chunk))
     child.once('error', reject)
-    child.once('close', (code) => resolve({ code, stdout, stderr }))
+    child.once('close', (code) => {
+      const bytes = Buffer.concat(out)
+      resolve({ code, stdout: bytes.toString('utf8'), bytes, stderr })
+    })
     child.stdin!.on('error', () => {})
     child.stdin!.end(options.stdin)
   })
+}
+
+/** What the server says before its answers, after whatever its login greeting said. */
+const ANSWERS = 'brocrew-answers'
+
+/** For a script: the path `p` in full where it begins with the home folder's `~/`. */
+export const FROM_HOME = 'case $p in "~/"*) p=$HOME/${p#??} ;; esac'
+
+/** A path as one line for a script to read; one with a line break would answer for the next. */
+export const asALine = (path: string): string => (/[\r\n\0]/.test(path) ? '' : path)
+
+/**
+ * What a script on the server answers to the lines it reads, from the first byte on. The script
+ * stands in single quotes. Throws while the server can't be reached.
+ */
+export async function askServer(
+  host: string,
+  script: string,
+  lines: readonly string[],
+  seams: SshSeams,
+  signal?: AbortSignal,
+): Promise<Buffer> {
+  const said = await runSsh(host, `sh -c 'echo ${ANSWERS}; ${script}'`, seams, {
+    stdin: Buffer.from(lines.map((line) => `${line}\n`).join('')),
+    signal,
+  })
+  const lost = linkFailureOf(said.code, said.stderr)
+  if (lost !== null) throw lost
+  const greeting = said.bytes.indexOf(`${ANSWERS}\n`)
+  if (greeting < 0) throw new Error('The server did not answer.')
+  return said.bytes.subarray(greeting + ANSWERS.length + 1)
 }

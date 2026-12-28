@@ -51,6 +51,7 @@ import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
 import type { KeptRuleLists } from './persisted-rules'
 import { FileEdits } from './file-edits'
+import { filesToAskFor, type ClaudeReadingQuery } from './handed-files'
 import { onlyRenewedHere } from './login-renewal'
 import { ClaudeMemoryStore } from './memory-store'
 import { claudeOriginOf } from './message-origin'
@@ -84,7 +85,7 @@ import { errorMessage } from '../wire-values'
 const RESET_SOURCE = 'conversation_reset + system/init'
 
 export interface ClaudeQuery
-  extends AsyncIterable<SDKMessage>, ClaudeMcpQuery, ClaudeSettingsQuery {
+  extends AsyncIterable<SDKMessage>, ClaudeMcpQuery, ClaudeSettingsQuery, ClaudeReadingQuery {
   interrupt(): Promise<unknown>
 
   close(): void
@@ -146,6 +147,9 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   private query: ClaudeQuery | null = null
+
+  /** The rules Claude has, from its launch and from what a person allowed since. */
+  private readonly allowRules = new Set<string>()
 
   private accountSaid: SessionAccount | null | undefined = undefined
 
@@ -228,6 +232,8 @@ export class ClaudeSessionHandle implements SessionHandle {
       machine: this.machine,
       inventory: this.toolInventory,
       todoPlan: this.todoPlan,
+      filesToAskFor: (input) => this.filesToAskFor(input),
+      allowRules: this.allowRules,
       isShuttingDown: () => this.isShuttingDown,
       emit: (event) => this.emit(event),
     })
@@ -238,7 +244,9 @@ export class ClaudeSessionHandle implements SessionHandle {
     kept: KeptRuleLists,
     reading: readonly string[],
   ): Settings {
-    return this.turnSettings.launchFlagSettings(providerHome, kept, reading)
+    const settings = this.turnSettings.launchFlagSettings(providerHome, kept, reading)
+    for (const rule of settings.permissions?.allow ?? []) this.allowRules.add(rule)
+    return settings
   }
 
   noteAlwaysRulesFile(agentFolder?: string): void {
@@ -259,6 +267,10 @@ export class ClaudeSessionHandle implements SessionHandle {
   /** Whether a qualified tool name is one of the toolset this app declared to the session. */
   isThisAppsTool(toolName: string): boolean {
     return this.toolInventory.isThisAppsTool(toolName)
+  }
+
+  filesToAskFor(input: Record<string, unknown>): Promise<string[]> {
+    return filesToAskFor(input, this.cwd, this.allowRules, this.query)
   }
 
   private readonly approvals: ApprovalModeSwitch
@@ -817,7 +829,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.launchedOnAKey = true
   }
 
-  signInRenewedHere = () => onlyRenewedHere(this.launchCredential, this.authTokenProviderAsync)
+  signInIsTheSameAccount = () => onlyRenewedHere(this.launchCredential, this.authTokenProviderAsync)
 
   signInTag(): string | null {
     return null

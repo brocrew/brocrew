@@ -77,6 +77,8 @@ interface TurnHandoverHost {
   requestNativeCompaction: CompactionRequests['requestNativeCompaction']
   stampFor(origin: TurnOrigin | null, handed: readonly HandedPath[]): TurnProvenance | undefined
   theWorkFoldersFor(session: HostedSession, carrying: readonly ThePieceATurnCarries[]): string[]
+  /** What the next turn says first about the last one, if that was cut off and nobody told it. */
+  howItsTurnWasCut(session: HostedSession): string | null
   whereTheSenderStands: TurnWords['whereTheSenderStands']
   withWhatThisLifeOwes: TurnWords['withWhatThisLifeOwes']
   workThatNames(conversation: string, unread?: RowsUnread): WorkThatNamesIt | null
@@ -459,7 +461,15 @@ export class TurnHandover {
     const lead = session.firstTurnLead
     const is = session.firstTurnLeadIs
     const heldNotices = noticesThatRideThisInput(session.noticesForItsNextInput, inputs)
-    const words = this.host.withWhatThisLifeOwes(session, said, heldNotices, turnBlock)
+    const cut = inputs.some(({ appNotice }) => appNotice === 'a-turn-the-app-cut')
+      ? null
+      : this.host.howItsTurnWasCut(session)
+    const words = this.host.withWhatThisLifeOwes(
+      session,
+      cut === null ? said : `${cut}\n\n${said}`,
+      heldNotices,
+      turnBlock,
+    )
     return { words, lead, is, heldNotices }
   }
 

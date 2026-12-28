@@ -303,6 +303,8 @@ interface HostedSession extends LiveHistoryState {
   readonly whenATurnEnds: ((ended: readonly string[]) => void)[]
   itsWorkWasReadBeforeItsWords: boolean
   itsSignInMovedOn?: true
+  /** When the limit ends that held its automatic words at the last try to send them. */
+  itsLimitHoldsUntil?: number
   /** Its program ended by itself and the app does not start it again. */
   itsProgramStoppedForGood?: true
   itCarriedOnAfterARepair?: true

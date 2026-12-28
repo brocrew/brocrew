@@ -31,6 +31,7 @@ import {
   type ToolName,
 } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_LABEL } from '../src/shared/runtime-ipc'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -102,7 +103,7 @@ describe('347 · the five tools', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 2_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     starts = []
     resumes = []
     sessions = new FakeProviderSessions()
@@ -954,7 +955,7 @@ describe('347 · the five tools', () => {
       // inventory is exactly this list", which a tool called `assign_work`, `delegate`, `hand_off`
       // or `enqueue_task` would break just as loudly as one called `dispatch`.
       expect(offered).toEqual([...TOOL_NAMES])
-      expect(offered).toHaveLength(36)
+      expect(offered).toHaveLength(38)
     })
 
     it('⚠️ a tool that dispatches work names its recipient', async () => {
@@ -989,6 +990,7 @@ describe('347 · the five tools', () => {
         | 'nothing at all'
         | 'a theme'
         | 'a recipient and time'
+        | 'a file it saved'
         | 'a schedule it made'
         // A server to register: `request_mcp_server` names the server and who would get it, and
         // hands nobody work.
@@ -1094,6 +1096,8 @@ describe('347 · the five tools', () => {
         schedule_work: 'a recipient and time',
         list_schedules: 'nothing at all',
         cancel_schedule: 'a schedule it made',
+        show_to_person: 'a file it saved',
+        find_shown: 'nothing at all',
       }
       await personOpens(DEFAULT_PROFILE_ID)
       const offered = starts.at(-1)!.agentTools!
@@ -1116,6 +1120,7 @@ describe('347 · the five tools', () => {
             'every_hours',
           ])
         }
+        if (names === 'a file it saved') expect(shape, tool.name).toContain('target')
         if (names === 'a schedule it made') expect(shape, tool.name).toContain('id')
         if (names === 'the agent') expect(shape, tool.name).toContain('agent')
         if (names === 'the conversation') {

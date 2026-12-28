@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { resolveMessagePaths, THIS_COMPUTER } from '../src/main/message-paths'
 import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../src/renderer/src/lib/markdown'
 import { answerFor, fileManagerWord, pressFailedWords } from '../src/renderer/src/lib/message-paths'
+import { SHOWN_FAILURE_SAYS } from '../src/renderer/src/lib/shown-files'
 import type { MessagePath } from '../src/shared/runtime-ipc'
 import {
   markPathsIn,
@@ -66,7 +67,7 @@ describe('the candidates a message names', () => {
         expect(marked).toContain(`data-message-path-copy="${shown}"`)
         // Nothing else changes: without its controls the message reads as it did.
         expect(
-          marked.replace(/<(?:span|button)[^>]*>|<\/(?:span|button)>|<svg.*?<\/svg>/g, ''),
+          marked.replace(/<(?:span|a|button)[^>]*>|<\/(?:span|a|button)>|<svg.*?<\/svg>/g, ''),
         ).toBe(html)
       }
     }
@@ -155,7 +156,7 @@ describe('the candidates a message names', () => {
         MAC,
       )
       expect(out.match(/data-cy="message-path"/g)).toHaveLength(1)
-      expect(out).toContain(`>${path}</span>`)
+      expect(out).toContain(`>${path}</a>`)
       expect(out).toContain(`</span>${after}</p>`)
       expect(pathsNamedIn(source).length).toBeLessThanOrEqual(50)
     }
@@ -343,12 +344,12 @@ describe('marking what main found', () => {
     const answers = new Map([SPACED, second].map((path) => [path, FOUND(path)]))
     const out = markPathsIn(source, (path) => answers.get(path), MAC)
     expect(out.match(/data-cy="message-path"/g)).toHaveLength(2)
-    expect(out).toContain(`>${SPACED}</span>`)
+    expect(out).toContain(`>${SPACED}</a>`)
     expect(out).toContain('</span> for details and ')
     expect(out).toContain('</span> next.</p>')
     const code = markPathsIn(renderChatMarkdown(`\`${SPACED}\``), (path) => answers.get(path), MAC)
     expect(code).toContain(`<code><span class="message-path"`)
-    expect(code).toContain(`>${SPACED}</span>`)
+    expect(code).toContain(`>${SPACED}</a>`)
   })
 
   it('resolves synthetic spaced paths through the unchanged asynchronous main resolver', async () => {
@@ -370,7 +371,7 @@ describe('marking what main found', () => {
         )
         const out = markPathsIn(source, (candidate) => answers.get(candidate), MAC)
         expect(out.match(/data-cy="message-path"/g)).toHaveLength(1)
-        expect(out).toContain(`>${path}</span>`)
+        expect(out).toContain(`>${path}</a>`)
         expect(out).toContain(' for details.')
         expect(asks.length).toBeLessThanOrEqual(50)
       }
@@ -498,9 +499,11 @@ describe('what the window reads off main', () => {
   })
 
   it('says what happened and what to do when a press did not work', () => {
-    expect(pressFailedWords('gone', 'file', 'Finder', 'open')).toBe(
-      'That file is gone. Ask the agent where it is.',
+    expect(pressFailedWords('gone', 'file', 'Finder', 'open')).toBe(SHOWN_FAILURE_SAYS.gone)
+    expect(pressFailedWords('gone', 'folder', 'Finder', 'open')).toBe(
+      'Folder not found. Ask the agent.',
     )
+    expect(pressFailedWords('gone', 'file', 'Finder', 'open', true)).toBe('File not found.')
     expect(pressFailedWords('failed', 'file', 'Finder', 'open')).toBe(
       'Couldn’t open that file. Open it from Finder.',
     )
@@ -510,14 +513,22 @@ describe('what the window reads off main', () => {
   })
 })
 
+it('on a phone a name stays words: its Open control lies over it, and a web link is the browser’s', () => {
+  const html = renderChatMarkdown('See reports/plan.md and https://site.example.org/.')
+  const out = markPathsIn(html, (text) => FOUND(text), { ...MAC, plainLinks: true })
+  expect(out).toContain('<span class="message-path-text"')
+  expect(out).toContain('<a href="https://site.example.org/"')
+  expect(out).not.toMatch(/data-message-name|tabindex|aria-hidden="true" data/)
+})
+
 describe('a web link that wraps an image', () => {
-  it('draws the image as the link text, then Copy and Open, with no anchor left', () => {
+  it('draws the image as the link text, then Copy and Open, with no address the window could go to', () => {
     const html = renderChatMarkdown(
       '[![badge](https://img.example.org/b.svg)](https://site.example.org/)',
     )
     const out = markPathsIn(html, () => undefined, MAC)
-    expect(out).not.toMatch(/<a[\s>]/)
-    expect(out).toContain('alt="badge"></span>')
+    expect(out).not.toContain('<a href')
+    expect(out).toContain('alt="badge"></a>')
     expect(out).toContain('data-message-link="https://site.example.org/"')
   })
 })

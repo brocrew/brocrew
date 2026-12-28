@@ -134,6 +134,7 @@ interface ListingsAndWindowReadsHost {
   reconciliationReceiptsFor(
     pieces: readonly ReconciliationPiece[],
   ): ReadonlyMap<string, readonly ReconciliationReceipt[]>
+  resumesTheInterruptedPiece(owner: string, piece: string, stalledAt: number | null): boolean
   runningStateOf(sessionId: string): RunningState
   shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row>
   theIdsItStandsFor(sessionId: string): readonly string[]
@@ -167,6 +168,9 @@ interface ListingsAndWindowReadsHost {
   workspaceReads(): WorkspaceReads
 }
 
+/** Between the starts of two counts of what waits on the person, unless one is asked at once. */
+const COUNTS_APART_MS = 2_500
+
 /** Window reads, including the conversation listing, the person's queue and the Dock count. */
 export class ListingsAndWindowReads {
   /** Passing this time invalidates the queue stamp for the next incident read. */
@@ -174,8 +178,9 @@ export class ListingsAndWindowReads {
   private unreadWaitingRows = 0
   private readonly waitingCount = new WaitingCount(
     () => this.waitingOnAPersonForTheDock(this.host.initialReconciliation()),
-    ({ count, unread, byConversation }) =>
-      this.deps.waitingCountMoved?.(count, unread, byConversation),
+    ({ count, unread, byConversation, asked }) =>
+      this.deps.waitingCountMoved?.(count, unread, byConversation, asked),
+    () => (this.deps.windowReader === undefined ? 0 : COUNTS_APART_MS),
   )
 
   constructor(
@@ -191,8 +196,8 @@ export class ListingsAndWindowReads {
     return this.unreadWaitingRows
   }
 
-  waitingCountMayHaveMoved(): void {
-    this.waitingCount.mayHaveMoved()
+  waitingCountMayHaveMoved(atOnce = false): void {
+    this.waitingCount.mayHaveMoved(atOnce)
   }
 
   closeWaitingCount(): void {
@@ -228,8 +233,9 @@ export class ListingsAndWindowReads {
         ]) {
           byConversation.set(id, (byConversation.get(id) ?? 0) + 1)
         }
+        const queued = queue.counted === 'not-at-all' ? 0 : queue.count
         const count = waitingTotal({
-          queue: queue.counted === 'not-at-all' ? 0 : queue.count,
+          queue: queued,
           incidents: incidents.rows.length,
           undriven: work.undriven.length,
           providers: this.host
@@ -243,7 +249,12 @@ export class ListingsAndWindowReads {
           this.instructionAsksCounted().rowsUnread +
           this.mcpServerRequestsCounted().rowsUnread +
           work.unread
-        return { count, unread, byConversation: Object.fromEntries(byConversation) }
+        return {
+          count,
+          unread,
+          byConversation: Object.fromEntries(byConversation),
+          asked: queued + unrouted.length,
+        }
       },
       // A short answer is composed again at the next ask.
       (answer) => answer.unread === 0,
@@ -320,6 +331,12 @@ export class ListingsAndWindowReads {
         if (piece.stalledBecause === 'turn_ended') return []
         // What a restart left is the agents' to settle: the giver is told when it next runs.
         if (piece.stalledBecause === 'app_restarted') return []
+        if (
+          piece.stalledBecause === 'turn_interrupted' &&
+          piece.stalledBy === null &&
+          this.host.resumesTheInterruptedPiece(piece.owner, piece.piece, piece.stalledAt)
+        )
+          return []
         return [
           {
             piece: piece.piece,

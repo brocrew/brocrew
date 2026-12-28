@@ -3,8 +3,7 @@ import type { ConversationIdentity } from '../../../shared/conversation-title'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { PaletteOpenRow } from './command-palette'
 import type { AgentFacets, Standing } from './agent-state'
-import { standingOf } from './agent-state'
-import { facetsOfConversation, wordOfConversation } from './who-is-idle'
+import { facetsOfConversation } from './who-is-idle'
 import { addressOf, railSectionOf, type RailSectionKey } from './rail-sections'
 import type { ProviderLimitDisplay } from './provider-limit-status'
 import { agoWords } from './clock'
@@ -14,7 +13,7 @@ import {
   workerState,
   workerSubtitles,
   workerLabel,
-  onPurposeSaid,
+  saidInAList,
   type ListedConversation,
 } from './conversation-list'
 import type { ConversationRowView } from './conversation-row'
@@ -49,14 +48,20 @@ type TitledRow = Pick<RailSectionRow, 'label' | 'named'> & {
   readonly section?: RailSectionKey
 }
 
+/** A conversation by its address and its title: "W1 · Bakery website". */
+export function addressedTitle(
+  row: Pick<TitledRow, 'label' | 'named'>,
+  identity: ConversationIdentity | null | undefined,
+): string {
+  const title = identity?.profileFallback ? null : (identity?.title ?? row.named?.title)
+  return [identity?.address ?? row.label, title?.trim()].filter(Boolean).join(' · ')
+}
+
 export function conversationRowTitle(
   row: TitledRow,
   identity: ConversationIdentity | null | undefined,
 ): string {
-  if (row.brobot) {
-    const title = identity?.profileFallback ? null : (identity?.title ?? row.named?.title)
-    return [identity?.address ?? row.label, title?.trim()].filter(Boolean).join(' · ')
-  }
+  if (row.brobot) return addressedTitle(row, identity)
   // A row of the BroBot section the listing has not named yet: its fallback title is the profile's
   // name, which the listed row does not draw, so this one says its address as the listed row does.
   if (identity?.profileFallback && row.section === 'brobot') return identity.address
@@ -142,10 +147,7 @@ export function listedConversationRow(
   limit: ProviderLimitDisplay | null,
 ): RailRow {
   const facets = facetsOfConversation(host)
-  const standing = standingOf(facets)
   const section = railSectionOf(host.identity, addressOf(host))
-  const purpose = onPurposeSaid(standing === 'idle', host.waitingOnPurpose)
-  const word = limit?.short ?? purpose?.word ?? wordOfConversation(host, facets)
   return {
     ...(host.worker ? { worker: host.worker } : {}),
     sessionId: host.sessionId,
@@ -154,9 +156,7 @@ export function listedConversationRow(
     activityAt: host.updatedAt,
     provider: host.provider,
     facets,
-    standing,
-    word,
-    ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
+    ...saidInAList(host, facets, limit),
     label: workerLabel(host.label, host.worker, host.named),
     named: host.named,
     // Its saved title came with the listing, so the rail need not read it.

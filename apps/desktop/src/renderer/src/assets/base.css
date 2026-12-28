@@ -267,7 +267,7 @@ summary:focus-visible,
 }
 
 /* A path a message names that main found: it reads as a file, in monospace and the link colour,
-   and is plain text a person can select. Two small icons follow it, Copy and Open. Global, because
+   and its text can be selected. Two small icons follow it, Copy and Open. Global, because
    replies, the person's own messages and the cards all draw it. */
 .message-path-text {
   color: var(--accent-text-soft);
@@ -278,6 +278,15 @@ summary:focus-visible,
 
 code .message-path-text {
   font-size: inherit;
+}
+
+/* A name that a press opens reads as the links to conversations do. */
+[data-message-name] {
+  border-radius: var(--radius);
+  color: var(--accent-text-soft);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
 }
 
 .message-web-text {
@@ -358,6 +367,47 @@ code .message-path-text {
   padding: 0;
   border-radius: 0;
   background: transparent;
+}
+
+/* A checklist line, in an answer and on paper: a box in the bullet's place, or after the number.
+   The written `[x]` stays inside it, pushed out of sight, so copying still takes it. Box and gap
+   together fit the list's indent at any text size, so folded text never cuts the box off. */
+.md-task-box {
+  --task-box: min(1em, calc(var(--space-9) - var(--space-2)));
+
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  width: var(--task-box);
+  height: var(--task-box);
+  margin-right: var(--space-2);
+  border: var(--border-width) solid currentcolor;
+  border-radius: var(--radius-2xs);
+  text-indent: 2em;
+  vertical-align: -0.125em;
+  white-space: pre;
+}
+
+.md-task-box .icon {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  stroke-width: 3;
+}
+
+ol > .md-task > .md-task-box,
+ol > .md-task > p:first-child > .md-task-box {
+  margin-left: var(--space-1);
+}
+
+ul > .md-task {
+  list-style: none;
+}
+
+ul > .md-task > .md-task-box,
+ul > .md-task > p:first-child > .md-task-box {
+  margin-left: calc(-1 * var(--task-box) - var(--space-2));
 }
 
 /* An image is markdown too, and `html: false` does not disable `![…](…)`. Unconstrained, a wide

@@ -60,6 +60,8 @@ export interface ProviderAuthPolicy {
   readonly renewedNotice: string | null
   readonly identity: {
     readonly waitsForAccount: boolean
+    /** No account exists to name; an unnamed or unreadable account does not qualify. */
+    readonly hasNoAccount?: true
     /** Undefined means that this life has not answered yet. */
     launch(handle: IdentityHandle): IdentityFact | undefined
     /** Never waits or infers an account from a credential. */
@@ -67,8 +69,8 @@ export interface ProviderAuthPolicy {
   }
   readonly copy: {
     readonly carriesAcceptedAfterAccountChange: boolean
-    /** Every agent's home takes the machine sign-in again at a person's one request; absent: none. */
-    readonly reprovisionsEveryHome?: true
+    /** Its running program may still work on the sign-in it started with once its account signs in again. */
+    readonly outlivesASignInOfItsAccount?: true
   }
   readonly protocol: {
     refusedGive(event: ProtocolNotice): boolean

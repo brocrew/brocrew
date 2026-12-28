@@ -20,6 +20,7 @@ import {
   closeHostFixtureFailFast,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 const PASSED_UP =
   'A person answered earlier in this question’s history. The answer below is in the answering conversation’s own words.'
@@ -55,7 +56,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     root = fixtureFolder('brobot2-passed-down-root-')
     db = fixtureDatabase(userData)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     hosts = []
     order = []
     issued = new FakeProviderSessions()

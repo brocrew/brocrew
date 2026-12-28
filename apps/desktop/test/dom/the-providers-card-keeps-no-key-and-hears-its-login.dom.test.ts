@@ -123,13 +123,6 @@ function theCard(
   const runtime = {
     providerConnections: async () => providerConnectionFixtures(),
     onProvidersChanged: () => () => {},
-    reprovisionProviderHomes: vi.fn(async () => ({
-      replaced: 0,
-      pending: 0,
-      skipped: 0,
-      failed: 0,
-      profiles: [],
-    })),
     checkProviderAuth: vi.fn(checkProviderAuth),
     apiKeyStatus: vi.fn(apiKeyStatus),
     setApiKey: vi.fn(setApiKey),
@@ -665,6 +658,25 @@ describe('§5 · 5d5a991a · the card says what new conversations start on in th
     expect(line).not.toContain('[1M]')
   })
 
+  it('says nothing over or under the models before a pick was made, and leaves no gap', async () => {
+    const { m } = theCard({}, { list: { ...LIST, lastPicked: null } })
+    await settled()
+    const apart = (part: HTMLElement) =>
+      part.querySelector('[data-cy="provider-model-rows"]')!.getBoundingClientRect().top -
+      part.querySelector('.models-heading')!.getBoundingClientRect().bottom
+    expect(apart(m.q('provider-models'))).toBeLessThanOrEqual(8)
+    m.q('provider-models-all').click()
+    await settled()
+    const parts = m.all('provider-models')
+    expect(parts).toHaveLength(2)
+    for (const part of parts) {
+      expect(part.querySelectorAll('[data-cy="provider-model-row"]').length).toBeGreaterThan(0)
+      expect(part.querySelector('[data-cy="provider-starts-on"]')).toBeNull()
+      expect(apart(part)).toBeLessThanOrEqual(8)
+    }
+    expect(m.host.textContent).not.toContain('Choose a connection')
+  })
+
   it('⚑ the control: a model the list does not hold is shown as it was picked', async () => {
     const { m } = theCard(
       {},
@@ -822,15 +834,6 @@ describe('Codex sign-in without a manual bulk action', () => {
     expect(text(m.host)).not.toContain('switched now')
   })
 
-  it('does not sample bulk-copy results on mount or after a login notice', async () => {
-    const { runtime, moved } = theCard({}, { provider: 'codex' })
-    await settled()
-    moved.value++
-    await settled()
-    expect(runtime.checkProviderAuth).toHaveBeenCalled()
-    expect(runtime.reprovisionProviderHomes).not.toHaveBeenCalled()
-  })
-
   it('keeps individual Codex sign-in and machine-copy controls', async () => {
     const { m, runtime } = theCard(
       { checkProviderAuth: async () => SIGNED_OUT },
@@ -848,16 +851,14 @@ describe('Codex sign-in without a manual bulk action', () => {
       connectionId: compatibilityConnectionId('codex', 'sign-in'),
     })
     expect(m.all('copy-all-sign-ins')).toHaveLength(0)
-    expect(runtime.reprovisionProviderHomes).not.toHaveBeenCalled()
   })
 
   it('does not offer a bulk action for a provider without profile sign-ins', async () => {
-    const { m, runtime, authChanged } = theCard()
+    const { m, authChanged } = theCard()
     await settled()
     expect(m.all('copy-all-sign-ins')).toHaveLength(0)
     expect(m.host.textContent).not.toContain('switched now')
     expect(m.host.textContent).not.toContain('will switch when')
-    expect(runtime.reprovisionProviderHomes).not.toHaveBeenCalled()
     expect(authChanged).toEqual([])
   })
 })

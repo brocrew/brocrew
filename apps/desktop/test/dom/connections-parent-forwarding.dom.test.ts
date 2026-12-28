@@ -151,7 +151,6 @@ it.each(['sign-in', 'api-key'] as const)(
     await settle()
     expect(create).toHaveBeenCalledExactlyOnceWith({
       slug: 'fictional-service',
-      displayName: null,
       asAService: true,
       provider,
       connectionId: `${provider}:${route}`,

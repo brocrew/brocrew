@@ -56,6 +56,7 @@ type PhoneCommandKind = Extract<
   | 'takeBackWork'
   | 'closeWork'
   | 'resolveLink'
+  | 'resolveMessagePaths'
 >
 
 export type PhoneCommand = Extract<RuntimeCommand, { kind: PhoneCommandKind }>
