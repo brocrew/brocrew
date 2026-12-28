@@ -238,35 +238,45 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
       expect((await first).state).toBe('usable')
     })
 
-    it('a second check gives up without starting while the first still closes', async () => {
-      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-      let gone!: () => void
-      spawned[0]!.holdClose = new Promise((resolve) => {
-        gone = resolve
-      })
-      const second = check()
-      try {
-        await vi.advanceTimersByTimeAsync(CREDENTIAL_HANDSHAKE_TIMEOUT_MS + 1)
-        expect((await first).state).toBe('unknown')
-        expect(spawned[0]!.closes).toBe(1)
-        expect(spawned, 'no second process while the first can still renew').toHaveLength(1)
-        expect((await second).state).toBe('unknown')
-      } finally {
-        gone()
-        await first
-        await second
-        vi.useRealTimers()
-      }
-      // Once the old process has gone, this same home can be checked again.
-      expect((await check()).state).toBe('usable')
-      expect(spawned).toHaveLength(2)
-    })
-
     it('a conversation can start in the same home', async () => {
       await expectGateReleased(home)
       answerTheFirst(ACCOUNT_CHATGPT)
       await first
     })
+  })
+
+  it('a second check gives up without starting while the first still closes', async () => {
+    const home = join(root, 'codex')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const factory = ({ providerHome }: { providerHome: string }): CodexTransport =>
+      transports(
+        spawned.length === 0
+          ? { ...answering(providerHome), 'account/read': new Promise(() => {}) }
+          : answering(providerHome),
+      )({ providerHome })
+    const first = probeCodexAuthInHome(factory, home, home)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(spawned[0]?.requests).toContain('account/read')
+    let gone!: () => void
+    spawned[0]!.holdClose = new Promise((resolve) => {
+      gone = resolve
+    })
+    const second = probeCodexAuthInHome(factory, home, home)
+    try {
+      await vi.advanceTimersByTimeAsync(CREDENTIAL_HANDSHAKE_TIMEOUT_MS + 1)
+      expect((await first).state).toBe('unknown')
+      expect(spawned[0]!.closes).toBe(1)
+      expect(spawned, 'no second process while the first can still renew').toHaveLength(1)
+      expect((await second).state).toBe('unknown')
+    } finally {
+      gone()
+      await first
+      await second
+      vi.useRealTimers()
+    }
+    // Once the old process has gone, this same home can be checked again.
+    expect((await probeCodexAuthInHome(factory, home, home)).state).toBe('usable')
+    expect(spawned).toHaveLength(2)
   })
 
   it('⛔ B · a sign-in whose handshake never answers closes the child rather than stranding it', async () => {
