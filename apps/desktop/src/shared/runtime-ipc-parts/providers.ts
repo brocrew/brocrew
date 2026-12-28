@@ -270,9 +270,9 @@ export interface ProviderBridge {
     host: string
   }): Promise<ConnectionView>
   removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void>
-  /** Answers the hand-added models. */
+  /** Answers the hand-added models after the add. */
   addHandAddedModel(input: { provider: Provider; model: string }): Promise<readonly string[]>
-  /** Answers the hand-added models. */
+  /** Answers the hand-added models after the delete. */
   deleteHandAddedModel(input: { provider: Provider; model: string }): Promise<readonly string[]>
   /** 🔒 Where a provider's API key stands — never the key. */
   apiKeyStatus(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyStatus>

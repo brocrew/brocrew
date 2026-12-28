@@ -1,4 +1,4 @@
-import type { PauseAct } from './commands'
+import type { PauseAct, RuntimeCommandKind } from './commands'
 import type { ListingPosting } from '../answer-repeats'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type {
@@ -157,7 +157,8 @@ export interface RuntimeBridge extends ProviderBridge {
   skills(request: SkillsRequest): Promise<SkillsReply>
   /**
    * `answerARefusal: true` answers a launch refusal that has a reason as a {@link RefusedLaunch}.
-   * One generic signature, not overloads, so a bad input is reported property by property.
+   * One generic signature, not overloads, so a bad input is reported property by property. Other
+   * refusals still reject.
    */
   createSession<Asked extends true | undefined = undefined>(
     input: CreateSessionInput & { readonly answerARefusal?: Asked },
@@ -165,31 +166,54 @@ export interface RuntimeBridge extends ProviderBridge {
   send(input: SendInput): Promise<WordsKeptForItsStart | void>
   /** Asks the running turn to stop, then sends once it has ended. */
   sendInterrupting(input: SendInput): Promise<WordsKeptForItsStart | void>
-  /** Hold this until the running turn ends, then send it. */
+  /**
+   * Hold this until the running turn ends, then send it. The answer says whether it was held or,
+   * with nothing running, sent.
+   */
   queueMessage(input: SendInput): Promise<QueueOutcome>
   /** Take a queued message back before it is sent. */
   cancelQueuedMessage(input: CancelQueuedMessageInput): Promise<void>
-  /** Take a held message back and stop the turn, as one press, so its words never go. */
+  /**
+   * Take a held message back and stop the turn, as one press, so its words never go. Refused, in
+   * the cancel's words, before any stop.
+   */
   takeBackAndStop(input: CancelQueuedMessageInput): Promise<void>
+  /**
+   * Answers whether the decision was taken, whether a refused card is still answerable, or that the
+   * provider has not taken it within the host's bound.
+   */
   respondPermission(input: RespondPermissionInput): Promise<ProviderAnswerAck>
+  /** As {@link respondPermission}, for an answer. */
   respondUserInput(input: RespondUserInputInput): Promise<ProviderAnswerAck>
   resolveLink(target: string): Promise<LinkResolution>
   /** A person answers a to-do an agent asked of them: Done or Can't do it, with a note. */
   answerAction(input: AnswerActionInput): Promise<AnswerAck>
   decideMoveRequest(input: DecideMoveRequestInput): Promise<MoveRequestAck>
   interrupt(input: SessionInput): Promise<void>
+  /** Answers whether the pause is on after the act. */
   pause(act: PauseAct): Promise<boolean>
   /**
-   * Asks one background command to stop, leaving the turn running; `true` means the ask went out.
+   * Asks one background command to stop, leaving the turn running. `true` means the ask went out,
+   * not that the work ended: that arrives as `background_work.ended`. `false`, not a rejection,
+   * when the adapter has no stop or cannot send one.
    */
   stopBackgroundWork(input: StopBackgroundWorkInput): Promise<boolean>
   close(input: SessionInput): Promise<void>
+  /**
+   * A fresh read of the home — the snapshot taken at creation goes stale the moment a file changes.
+   */
   refreshConfig(input: SessionInput): Promise<ProviderConfigInfo>
   compact(input: SessionInput): Promise<void>
-  /** Stop proposing, start doing, and tell the agent so, in one step. */
+  /**
+   * Stop proposing, start doing, and tell the agent so, in one step. The released plan is reported
+   * on the liveness channel, so every window watching learns it.
+   */
   endPlanMode(input: EndPlanModeInput): Promise<void>
+  /** Answers the disclosure after the change, which may show it as pending until the next turn. */
   setApprovalMode(input: SetApprovalModeInput): Promise<ApprovalModeDisclosure>
+  /** Answers the settings after the change, and what the pick became beyond it. */
   setSessionSetting(input: SetSessionSettingInput): Promise<SessionSettingChanged>
+  /** Every recorded session with a ref to resume from. */
   listResumable(): Promise<ResumableSessionInfo[]>
   listUnresumable(): Promise<UnresumableSessionInfo[]>
   adoptSessions(): Promise<AdoptionReport>
@@ -199,10 +223,12 @@ export interface RuntimeBridge extends ProviderBridge {
    * A refusal comes back as a value.
    */
   importBundleFile(input: { path: string }): Promise<ImportedBundle>
+  /** Answers the reopened session, with the transcript it had before. */
   resume(input: ResumeInput): Promise<ResumedSession>
   /**
    * Shows one conversation in this window and starts nothing. {@link
-   * CreatedSession.cannotTakeAMessage} says when a message from here cannot continue it.
+   * CreatedSession.cannotTakeAMessage} says when a message from here cannot continue it. It arrives
+   * attached, taken, or from its ledger.
    */
   look(input: LookInput): Promise<ResumedSession>
   /**
@@ -212,33 +238,38 @@ export interface RuntimeBridge extends ProviderBridge {
   stopLooking(input: SessionInput): Promise<void>
   /**
    * A person's first message and the start it causes, in one act: either the words go and it runs
-   * here, or nothing it started is left running (unless something else reached it first:
-   * {@link FirstMessageNotSent.running}). Events of the start arrive before this resolves.
+   * here, or nothing it started is left running (unless something else reached it first: {@link
+   * FirstMessageNotSent.running}). Events of the start arrive before this resolves. Host refusals
+   * are answered; schema refusals still reject.
    */
   startAndSend(input: StartAndSendInput): Promise<FirstMessageAnswer>
   /**
    * Stops this window's pending launch and awaits its close; `false` when no such launch is
-   * pending.
+   * pending, often a race with its end.
    */
   cancelLaunch(input: LaunchInput): Promise<boolean>
   /**
-   * Every session the host still runs for this window, to correct the renderer's own list.
-   * Called when a window's store is built.
+   * Every session the host still runs for this window, to correct the renderer's own list. Called
+   * when a window's store is built. In a reopen's shape rather than ids, so no session can go away
+   * between being named and handed over.
    */
   attachOpen(): Promise<ResumedSession[]>
   /**
-   * Take over a running conversation nobody owns; it arrives as a re-attach does.
-   * Rejects with which refusal it is rather than answering null.
+   * Take over a running conversation nobody owns; it arrives as a re-attach does. Rejects with
+   * which refusal it is rather than answering null. `handover: 'attached'`: the conversation kept
+   * running, so a reopen's corrections do not apply to this life; `liveFrom` marks where it began.
    */
   claim(input: SessionInput): Promise<ResumedSession>
   /**
-   * Hand a conversation back to nobody, the inverse of {@link RuntimeBridge.claim}.
-   * Rejects with which refusal it is, as claim does.
+   * Hand a conversation back to nobody, the inverse of {@link RuntimeBridge.claim}. Rejects with
+   * which refusal it is, as claim does. Answers the room's state for the conversation, read after
+   * the release, so the pane shows what was recorded rather than inferring it from no throw.
    */
   release(input: SessionInput): Promise<ReleasedSession>
   /**
    * Open routed requests waiting on a person. Read-only; the queue answers through the request's
-   * response verb and can answer an unowned conversation without claiming it.
+   * response verb and can answer an unowned conversation without claiming it. Every open request
+   * that never travelled, oldest routing first.
    */
   decisionsForAPerson(): Promise<LedgerWalk<PersonsDecision>>
   readLimitsDisplay(): Promise<LimitsDisplayAnswer>
@@ -252,6 +283,7 @@ export interface RuntimeBridge extends ProviderBridge {
   /** 1516 · The same listing as changed rows; the window puts its own rows back. A desktop page only. */
   listConversationsPosted?(restart?: true): Promise<ListingPosting>
   listRecentConversations(): Promise<readonly RecentConversation[]>
+  /** One window's reading, echoed with the standing limit for any window. */
   digest(from: number, to: number): Promise<DigestReading>
   recentActivity(input: { from: number; to: number }): Promise<RecentActivityReading>
   workGivenBy(input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>>
@@ -264,6 +296,7 @@ export interface RuntimeBridge extends ProviderBridge {
   cancelScheduledWork(input: ScheduledWorkCancellation): Promise<boolean>
   dismissScheduledReminder(input: ScheduledOccurrence): Promise<boolean>
   claimScheduledReminderToast(input: ScheduledOccurrence): Promise<boolean>
+  /** What each running conversation was last told it is doing. */
   whatIsBeingDone(): Promise<WhatIsBeingDone>
   /**
    * Polled: a wait moves when another conversation's ledger is written, which this conversation's
@@ -286,43 +319,62 @@ export interface RuntimeBridge extends ProviderBridge {
    * a conversation with no figure is left out.
    */
   processMemory(): Promise<ProcessMemory>
-  /** Our sessions and the user's own provider homes, merged and searchable. */
+  /**
+   * One page of the library: our sessions and the user's own provider homes, merged and searchable.
+   */
   listLibrary(input: LibraryQuery): Promise<LibraryPage>
   listStarredConversations(): Promise<readonly LibraryEntry[]>
   setStarredConversation(input: SetStarredConversation): Promise<void>
   /**
-   * Fills in a recorded conversation's prior messages from the home this app provisioned.
-   * Takes our id, unlike {@link importUserHomeSession}, which takes the provider's.
+   * Fills in a recorded conversation's prior messages from the home this app provisioned. Takes our
+   * id, unlike {@link importUserHomeSession}, which takes the provider's. The answer says what that
+   * did, every ending named.
    */
   importRecordedSession(input: { sessionId: string }): Promise<ImportedRecording>
-  /** Import one conversation out of a provider home. */
+  /**
+   * Import one conversation out of a provider home. The answer says what that did, every ending
+   * named.
+   */
   importUserHomeSession(input: {
     provider: Provider
     providerSessionId: string
   }): Promise<ImportedFromHome>
-  /** Re-reads the provider's file and replaces our transcript of it; what a `stale` row offers. */
+  /**
+   * Re-reads the provider's file and replaces our transcript of it; what a `stale` row offers. The
+   * answer says what that did, every ending named.
+   */
   rebuildLedger(input: { sessionId: string }): Promise<RebuiltLedger>
   /**
-   * No `path` parameter: the path is looked up in this app's ledger, so the channel cannot read
-   * an arbitrary file.
+   * No `path` parameter: the path is looked up in this app's ledger, so the channel cannot read an
+   * arbitrary file. Refusals are values with four distinct reasons; `gone` is ordinary, since a
+   * temporary output can disappear.
    */
   readWorkflowOutput(input: SessionInput & { taskId: string }): Promise<WorkflowOutputResult>
-  /** Named by its index in the provider's list of loaded files, not by path. */
+  /**
+   * Named by its index in the provider's list of loaded files, not by path. Read from disk now,
+   * which may differ from what the provider loaded at launch; the panel must say so.
+   */
   readInstructionSource(input: SessionInput & { index: number }): Promise<InstructionSourceResult>
   /**
-   * No `sessionId`: the id names a row in this app's own table, so a recording can open a
-   * resource as a live conversation can.
+   * No `sessionId`: the id names a row in this app's own table, so a recording can open a resource
+   * as a live conversation can. Answers its current text, or why it could not be read.
    */
   readResource(input: { resourceId: string }): Promise<ResourceReading>
-  /** A kept picture or PDF by id: its bytes and the type to draw them as. */
+  /** A kept picture or PDF by id: its bytes and the type to draw them as, or why not. */
   drawResource(input: { resourceId: string }): Promise<ResourceDrawing>
-  /** Shows a kept file in its folder by id; nothing is opened. */
+  /** Shows a kept file in its folder by id, or says why not; nothing is opened. */
   revealResource(input: { resourceId: string }): Promise<ResourceReveal>
-  /** The documents in the person's Files. The three reads above take their ids as well. */
+  /**
+   * The documents in the person's Files that are there now. The three reads above take their ids as
+   * well.
+   */
   documents(): Promise<readonly PersonDocument[]>
-  /** Opens a page in the person's Files, by its id, in the browser. */
+  /** Opens a page in the person's Files, by its id, in the browser, or says why not. */
   openDocument(input: { id: string }): Promise<DocumentOpened>
-  /** How a document that is open stands now: asked again and again, so nothing of it is read. */
+  /**
+   * How a document that is open stands now, or why that can't be said: asked again and again, so
+   * nothing of it is read.
+   */
   documentNow(input: { id: string }): Promise<DocumentNow>
   /** What each path-like text in one message names now. */
   resolveMessagePaths(input: MessagePathAsk): Promise<MessagePath[]>
@@ -330,6 +382,7 @@ export interface RuntimeBridge extends ProviderBridge {
   openMessagePath(input: MessagePathPress): Promise<OpenMessagePathResult>
   /** Shows the path in the file manager; never opens it. */
   revealMessagePath(input: MessagePathTarget): Promise<RevealResult>
+  /** The files kept in one scope, or the word for a scope that names nothing. */
   filesKept(input: FilesKeptScope): Promise<FilesKeptForWindow>
   filesLibrary(
     request: import('../files-library').FilesLibraryRequest,
@@ -348,24 +401,37 @@ export interface RuntimeBridge extends ProviderBridge {
    * `auth.json` included.
    */
   readConfigFile(input: SessionInput & { name: string }): Promise<ConfigFileResult>
-  /** Polled while a card shows a running command. */
+  /**
+   * Polled while a card shows a running command. `null` means no tail is held for that call; an
+   * empty `text` means one is held with nothing printed.
+   */
   readCommandOutput(input: SessionInput & { toolCallId: string }): Promise<CommandTail | null>
-  /** Not polled: a tool's answer does not change once it lands. */
+  /**
+   * Not polled: a tool's answer does not change once it lands. `null` means nothing is held for
+   * that call; empty `parts` means the answer carried no words.
+   */
   readToolAnswer(input: SessionInput & { toolCallId: string }): Promise<ToolAnswer | null>
   /**
-   * No `path` parameter: the folder comes from the session's provider home, and the agent id
-   * must be one this app's ledger recorded.
+   * What one sub-agent did (its transcript, journal or script), or why not. No `path` parameter:
+   * the folder comes from the session's provider home, and the agent id must be one this app's
+   * ledger recorded.
    */
   readChildWork(input: SessionInput & ChildWorkInput): Promise<ChildWorkResult>
-  /** Polled while a child viewer is open; the agent id must be one the ledger recorded. */
+  /**
+   * What the provider says about one child now: is it working, will it listen. Kept apart from the
+   * read and the send so each verb means one thing. Polled while a child viewer is open; the agent
+   * id must be one the ledger recorded.
+   */
   readChildState(input: SessionInput & { agentId: string }): Promise<ChildStateResult>
   /**
-   * Main re-reads the child's state and answers a refusal while it is working, not only the button.
+   * Offer a message to a child. `ok: false` is ordinary: a working child refuses. Main re-reads the
+   * child's state and answers that refusal, not only the button.
    */
   sendToChild(input: SessionInput & { agentId: string; text: string }): Promise<ChildSendResult>
   /**
    * The page before `before`, for a live session or a recording alike; a position rather than a
-   * page index stays correct while a live session appends.
+   * page index stays correct while a live session appends. The same shape as the page the caller
+   * holds, so paging is one loop, not two.
    */
   earlierHistory(input: EarlierHistoryInput): Promise<HistoryWindow>
   /**
@@ -377,8 +443,8 @@ export interface RuntimeBridge extends ProviderBridge {
     input: SessionInput & { target: import('../transcript-target').TranscriptTarget },
   ): Promise<HistoryWindow | null>
   /**
-   * Takes no session: the launcher asks before one exists. Ask this rather than branching on
-   * the provider.
+   * What each provider can do, as the adapters declare it. Takes no session: the launcher asks
+   * before one exists. Ask this rather than branching on the provider.
    */
   capabilities(): Promise<ProviderCapabilityMap>
   /**
@@ -394,36 +460,43 @@ export interface RuntimeBridge extends ProviderBridge {
   /** Remove one rule the kept-rules list holds from its file. */
   removeKeptRule(input: KeptRuleNamed): Promise<KeptRuleRemoved>
   /**
-   * Profile ids from the provider-home folders, the default always listed first.
-   * A launch can create a folder, so RuntimeScreen re-reads after one.
+   * Profile ids from the provider-home folders, the default always listed first, even before any
+   * provider home exists. A launch can create a folder, so RuntimeScreen re-reads after one.
    */
   profiles(): Promise<string[]>
   /**
    * Rejects when the slug is taken; slugs compare case-folded, so `Worker` and `worker` are one
-   * identity.
+   * identity. Answers the identity read back from its row, in the shape `agentIdentities` lists.
    */
   createAgent(input: NewAgent): Promise<AgentIdentity>
-  /** The agent roster, service identities and external server associations. */
+  /**
+   * The agent roster, service identities and external server associations. Every identity a grant
+   * could name, plus the folders that are not one, plus the switch.
+   */
   agentIdentities(): Promise<AgentIdentities>
-  /** A person's verb; rejects with a sentence when the server cannot be registered. */
+  /**
+   * A person's verb; rejects with a sentence when the server cannot be registered. Answers the
+   * registry row read back.
+   */
   registerExternalMcpServer(input: {
     name: string
     url: string
     reach: ExternalMcpServerReach
   }): Promise<ExternalMcpServerRow>
-  /** `false` when no such server was registered. */
+  /** `false` when no such server was registered: it was already gone, which is not an error. */
   removeExternalMcpServer(input: { serverId: string }): Promise<boolean>
   /**
-   * `null` hands it back to the app's fallback; null answer when the identity has no row.
-   * A running conversation keeps its provider.
+   * `null` hands it back to the app's fallback; null answer when the identity has no row. A running
+   * conversation keeps its provider. The answer says when a model choice was cleared ({@link
+   * AgentProviderSet}).
    */
   setAgentProvider(input: {
     profileId: string
     provider: Provider | null
   }): Promise<AgentProviderSet | null>
   /**
-   * `null` clears the name; null answer when the identity has no row.
-   * A rename is announced on the `agents` change subject.
+   * `null` clears the name; null answer when the identity has no row. A rename is announced on the
+   * `agents` change subject. The store saves a blank name as null.
    */
   setAgentDisplayName(input: {
     profileId: string
@@ -441,19 +514,29 @@ export interface RuntimeBridge extends ProviderBridge {
   renameConversation(input: ConversationRenameInput): Promise<ConversationRenameResult>
   setCurrentRules(input: CurrentRulesInput): Promise<CurrentRulesResult>
   /**
-   * Take back the piece a service is on, as a person (see {@link RuntimeCommandResults.takeBackWork}).
+   * Take back the piece a service is on, as a person. Answers that piece, or the rail that refused
+   * it ({@link WorkTakenBackByAPerson}).
    */
   takeBackWork(input: { piece: string }): Promise<WorkTakenBackByAPerson>
-  /** Close stopped work, as a person (see {@link RuntimeCommandResults.closeWork}). */
+  /**
+   * Close stopped work, as a person. Answers that piece, or the rail that refused it ({@link
+   * WorkClosedByAPerson}).
+   */
   closeWork(input: { piece: string }): Promise<WorkClosedByAPerson>
-  /** Null when nothing was written, such as when a newer version was saved since `baseline`. */
+  /**
+   * Null when nothing was written, such as when a newer version was saved since `baseline`. Null
+   * too when the identity has no row; otherwise the instructions as now stored, read back.
+   */
   instructAgent(input: {
     profileId: string
     baseline?: RulesBaseline
     text: string
     broughtBack?: number
   }): Promise<AgentInstructionsReading | null>
-  /** Every version this identity has been given, and every ask waiting against it. */
+  /**
+   * Every version this identity has been given, and every ask waiting against it. An identity with
+   * no row and one with no rules both answer an empty history.
+   */
   agentInstructions(input: { profileId: string }): Promise<AgentInstructionsReading>
   agentMethods(input: {
     profileId: string
@@ -487,17 +570,18 @@ export interface RuntimeBridge extends ProviderBridge {
   }): Promise<AgentInstructionsReading | null>
   markAgentRulesSeen(input: { profileId: string; throughVersion: number }): Promise<boolean>
   /**
-   * This identity's memory under every provider, read now, with a person's amendments.
-   * Needs no conversation. Paged with `after` or `limit`.
+   * This identity's memory under every provider, read now, with a person's amendments. Needs no
+   * conversation. Paged with `after` or `limit`. Each store carries a `state`, so a store never
+   * created and one with nothing written read differently.
    */
   agentMemory(input: {
     profileId: string
-    offset?: number
+    after?: string
     limit?: number
   }): Promise<AgentMemoryReading>
   /**
-   * The launch record when kept, otherwise a marked composition made now; files and memory are
-   * read now.
+   * The agent-input popup's read: the launch record when kept, otherwise a marked composition made
+   * now; files and memory are read now.
    */
   whatThisAgentWasGiven(sessionId: string): Promise<WhatThisAgentWasGiven>
   /**
@@ -506,8 +590,8 @@ export interface RuntimeBridge extends ProviderBridge {
    */
   whatTheModelGot(sessionId: string, ordinal: number): Promise<WhatTheModelGot>
   /**
-   * Removes or corrects one memory entry and answers with the store as it now stands;
-   * null when the identity has no row.
+   * Removes or corrects one memory entry and answers with the store as it now stands; null when the
+   * identity has no row. A refused amendment still answers with the store, not a throw.
    */
   amendAgentMemory(input: MemoryAmendmentAsked): Promise<AgentMemoryAmended | null>
   undoAgentMemory(input: MemoryUndoAsked): Promise<AgentMemoryAmended | null>
@@ -518,7 +602,8 @@ export interface RuntimeBridge extends ProviderBridge {
   decideMcpServerRequest(input: { requestId: string; approve: boolean }): Promise<AnswerAck>
   /**
    * Refused while anything holds the identity. Its provider-home folders stay on disk
-   * (`AGENT_REMOVAL_MEANS`).
+   * (`AGENT_REMOVAL_MEANS`). The answer is a payload, not a boolean: a held identity's refusal
+   * names what holds it.
    */
   removeAgent(input: { profileId: string }): Promise<AgentRemoved>
   /** Archive a conversation and the helpers below it: stopped, kept, and out of the person's lists. */
@@ -529,7 +614,10 @@ export interface RuntimeBridge extends ProviderBridge {
   checkDeleteConversation(input: { sessionId: string }): Promise<DeleteVerdict>
   /** Delete the ticked parts of a conversation, and nothing else. */
   deleteConversation(input: { sessionId: string; parts: string[] }): Promise<DeleteOutcome>
-  /** The approval mode new conversations begin in; a running conversation keeps its own. */
+  /**
+   * The approval mode new conversations begin in; a running conversation keeps its own. Answers it
+   * read back from the store, which reads any value but `auto` as `ask`.
+   */
   setDefaultApprovalMode(input: {
     mode: 'ask' | 'auto'
   }): Promise<{ defaultApprovalMode: 'ask' | 'auto' }>
@@ -542,7 +630,8 @@ export interface RuntimeBridge extends ProviderBridge {
   ): Promise<ReprovisionOutcome>
   /**
    * Sign this profile into its own account. **Resolves when the browser flow settles**, which may
-   * be minutes — render a Cancel beside it and call {@link RuntimeBridge.cancelProviderSignIn}.
+   * be minutes — render a Cancel beside it and call {@link RuntimeBridge.cancelProviderSignIn}. The
+   * answer says how the sign-in ended, INCLUDING what the credential looks like afterwards.
    */
   signInProvider(
     input: ProviderProfileInput & { connectionId?: string },
@@ -560,3 +649,8 @@ export interface RuntimeBridge extends ProviderBridge {
    */
   onStates(listener: (message: RuntimeStatesMessage) => void): () => void
 }
+
+/** What main answers to a command: what the window's method of that name resolves to. */
+export type RuntimeCommandResult<K extends RuntimeCommandKind> = Awaited<
+  ReturnType<RuntimeBridge[K]>
+>

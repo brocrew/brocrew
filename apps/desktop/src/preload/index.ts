@@ -1,37 +1,9 @@
 import { command, subscription } from './runtime-command'
-import type {
-  AddProviderConnectionInput,
-  UpdatedProviderConnection,
-  UpdateProviderConnectionInput,
-} from '../shared/provider-connection-edit'
 import { loggingClient } from '../shared/logging'
-import type { DocumentNow, DocumentOpened, PersonDocument } from '../shared/person-documents'
-import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
-import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
-import type { LedgerWalk, PersonsDecision } from '../shared/question-contracts'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../shared/task-contracts'
-import type {
-  ConversationIdentityBatchInput,
-  ConversationTitleHistoryInput,
-} from '../shared/conversation-title'
-import type {
-  AllConversationTasksInput,
-  ConversationTaskPageInput,
-} from '../shared/conversation-task-page'
 import type { HandedPath, SentFile } from '../shared/attachment-contracts'
-import type { SessionSettingChanged } from '../shared/model-choice-contracts'
-import type { ListingAnswer } from '../shared/listing-published'
 import { LISTING_POSTED_KIND, type ListingPosting } from '../shared/answer-repeats'
-import type { PublicationEpoch } from '../shared/data-version'
-import type {
-  ScheduledOccurrence,
-  ScheduledWorkCancellation,
-} from '../shared/scheduled-work-contract'
-import type { PersonsQueueAnswer } from '../shared/persons-published'
 import { isAfterTheUpdate, type AfterTheUpdate } from '../shared/updates'
 import { providerSetupBridge } from './provider-setup'
-import type { RulesBaseline } from '../shared/agent-rules'
-import type { OwnNoteSave } from '../shared/own-notes'
 import {
   RECOVERY_RETENTION_CHANNELS,
   type RetainedRecoveryCopy,
@@ -40,7 +12,6 @@ import {
 import { pluginsBridge } from './plugins'
 import { storageBridge } from './storage'
 import { voiceBridge } from './voice'
-import type { SkillsRequest, SkillsReply } from '../shared/skills-window'
 import { attentionBridge } from './attention'
 import { phoneAccessBridge } from './phone-access'
 import { DOCK_LABEL_CHANNELS, type DockLabel, type DockLabelChange } from '../shared/dock-label'
@@ -49,12 +20,11 @@ import {
   isNavigationDirection,
   type NavigationDirection,
 } from '../shared/app-navigation'
-import type { LinkResolution } from '../shared/link-resolution'
 
 import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import { themesBridge } from './themes'
 import { themeBeforePaint } from './theme-before-paint'
-import type { AppInfo, ProviderConnection } from '@brobot2/shared'
+import type { AppInfo } from '@brobot2/shared'
 import {
   UPDATES_CHANNELS,
   type UpdateRestartWorkspace,
@@ -77,21 +47,10 @@ import {
   type PagePerformanceReport,
   type PageReportAnswer,
 } from '../shared/page-performance'
-import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../shared/external-mcp'
 
-import {
-  LIMITS_DISPLAY_CHANGED_CHANNEL,
-  type LimitsDisplayAnswer,
-  type LimitsDisplayChanged,
-} from '../shared/limits-display'
-import type { HeldMessage, HeldMessageFate } from '../shared/held-messages'
-import type { WhoCalledWhom } from '../shared/who-called-whom'
-import type { WorkspaceReading } from '../shared/workspace-reading'
-import type { WhatIsBeingDone } from '../shared/what-is-being-done'
+import { LIMITS_DISPLAY_CHANGED_CHANNEL, type LimitsDisplayChanged } from '../shared/limits-display'
 
 import { forestBridge } from './forest'
-import type { DigestReading } from '../shared/digest'
-import type { RecentActivityReading } from '../shared/recent-activity'
 import { LAST_DRAFT_SAVE_CHANNEL, type SavedDrafts } from '../shared/saved-drafts'
 import { LOCAL_ZONE_MOVED_CHANNEL, type LocalZone } from '../shared/local-time'
 import {
@@ -102,95 +61,17 @@ import {
   RUNTIME_EVENT_CHANNEL,
   RUNTIME_LIVENESS_CHANNEL,
   RUNTIME_STATES_CHANNEL,
-  type AdoptionReport,
   type ProvidersChangedMessage,
   type RuntimeStatesMessage,
-  type ProcessMemory,
-  type AnswerAck,
-  type ApprovalModeDisclosure,
-  type AuthState,
   type RuntimeChangeMessage,
-  type ProviderAnswerAck,
-  type ProviderProfileInput,
-  type CheckProviderAuthInput,
-  type ProgramToTry,
-  type ProviderSignInResult,
-  type ReprovisionOutcome,
   type CreateSessionInput,
-  type ExportAsked,
-  type ExportedSession,
-  type EarlierHistoryInput,
-  type HistoryWindow,
-  type ChildWorkInput,
-  type ChildSendResult,
-  type ChildStateResult,
-  type ChildWorkResult,
-  type ResourceReading,
-  type ResourceDrawing,
-  type ResourceReveal,
-  type FilesKeptForWindow,
-  type FilesKeptScope,
-  type WorkflowOutputResult,
-  type InstructionSourceResult,
-  type RevealResult,
-  type MessagePath,
-  type MessagePathAsk,
-  type MessagePathPress,
-  type MessagePathTarget,
-  type OpenMessagePathResult,
-  type ConfigFileResult,
-  type SessionPathTarget,
-  type CommandTail,
-  type ToolAnswer,
   type ChosenAttachment,
   type DroppedPathVerdict,
-  type ImportedBundle,
-  type ImportedFromHome,
-  type ImportedRecording,
-  type RebuiltLedger,
-  type LibraryPage,
-  type LibraryQuery,
-  type SetStarredConversation,
-  type Provider,
-  type ProviderCapabilityMap,
-  type ProviderConfigInfo,
-  type RespondPermissionInput,
-  type ResumableSessionInfo,
-  type ReleasedSession,
-  type ResumedSession,
-  type LookInput,
-  type ResumeInput,
-  type StartAndSendInput,
-  type FirstMessageAnswer,
-  type LaunchInput,
-  type RespondUserInputInput,
-  type AnswerActionInput,
   type RuntimeBridge,
   type RuntimeEventMessage,
-  type SendInput,
-  type CancelQueuedMessageInput,
-  type QueueOutcome,
   type SessionLivenessMessage,
-  type PauseAct,
-  type SessionInput,
-  type StopBackgroundWorkInput,
-  type EndPlanModeInput,
   type ChosenCwd,
-  type SetApprovalModeInput,
-  type SetSessionSettingInput,
-  type UnresumableSessionInfo,
-  type AgentIdentities,
-  type AgentIdentity,
-  type NewAgent,
-  KeptRuleNamed,
 } from '../shared/runtime-ipc'
-import type {
-  MemoryAmendmentAsked,
-  MemoryUndoAsked,
-  MemoryCheckAsked,
-} from '../shared/agent-memory'
-
-type KeyOfConnection = { provider: Provider; connectionId?: string }
 
 /**
  * The renderer sees only the frozen `api` below (contextIsolation and sandbox are on).
@@ -200,82 +81,61 @@ type KeyOfConnection = { provider: Provider; connectionId?: string }
 
 if (process.isMainFrame) themeBeforePaint(ipcRenderer)
 
-const runtime: RuntimeBridge = Object.freeze({
-  providerLaunchChoices: (input: ProviderModelReadInput) =>
-    command({ kind: 'providerLaunchChoices', ...input }),
-  resolveProviderLaunch: (input: ResolveProviderLaunchInput) =>
-    command({ kind: 'resolveProviderLaunch', ...input }),
-  skills: (request: SkillsRequest): Promise<SkillsReply> => command({ kind: 'skills', request }),
+const runtime = Object.freeze<RuntimeBridge>({
+  providerLaunchChoices: (input) => command({ kind: 'providerLaunchChoices', ...input }),
+  resolveProviderLaunch: (input) => command({ kind: 'resolveProviderLaunch', ...input }),
+  skills: (request) => command({ kind: 'skills', request }),
   createSession: ((input: CreateSessionInput & { readonly answerARefusal?: true }) =>
     command({ kind: 'createSession', ...input })) as RuntimeBridge['createSession'],
 
-  send: (input: SendInput) => command({ kind: 'send', ...input }),
-  sendInterrupting: (input: SendInput) => command({ kind: 'sendInterrupting', ...input }),
-  queueMessage: (input: SendInput): Promise<QueueOutcome> =>
-    command({ kind: 'queueMessage', ...input }),
-  cancelQueuedMessage: (input: CancelQueuedMessageInput): Promise<void> =>
-    command({ kind: 'cancelQueuedMessage', ...input }),
-  takeBackAndStop: (input: CancelQueuedMessageInput): Promise<void> =>
-    command({ kind: 'takeBackAndStop', ...input }),
+  send: (input) => command({ kind: 'send', ...input }),
+  sendInterrupting: (input) => command({ kind: 'sendInterrupting', ...input }),
+  queueMessage: (input) => command({ kind: 'queueMessage', ...input }),
+  cancelQueuedMessage: (input) => command({ kind: 'cancelQueuedMessage', ...input }),
+  takeBackAndStop: (input) => command({ kind: 'takeBackAndStop', ...input }),
 
-  respondPermission: (input: RespondPermissionInput): Promise<ProviderAnswerAck> =>
-    command({ kind: 'respondPermission', ...input }),
+  respondPermission: (input) => command({ kind: 'respondPermission', ...input }),
 
-  resolveLink: (target: string): Promise<LinkResolution> =>
-    command({ kind: 'resolveLink', target }),
-  decideMoveRequest: (input: DecideMoveRequestInput): Promise<MoveRequestAck> =>
-    command({ kind: 'decideMoveRequest', ...input }),
-  respondUserInput: (input: RespondUserInputInput): Promise<ProviderAnswerAck> =>
-    command({ kind: 'respondUserInput', ...input }),
+  resolveLink: (target) => command({ kind: 'resolveLink', target }),
+  decideMoveRequest: (input) => command({ kind: 'decideMoveRequest', ...input }),
+  respondUserInput: (input) => command({ kind: 'respondUserInput', ...input }),
   /** A person's answer to a to-do an agent asked of them. */
-  answerAction: (input: AnswerActionInput): Promise<AnswerAck> =>
-    command({ kind: 'answerAction', ...input }),
+  answerAction: (input) => command({ kind: 'answerAction', ...input }),
 
-  interrupt: (input: SessionInput): Promise<void> => command({ kind: 'interrupt', ...input }),
-  pause: (act: PauseAct): Promise<boolean> => command({ kind: 'pause', act }),
+  interrupt: (input) => command({ kind: 'interrupt', ...input }),
+  pause: (act) => command({ kind: 'pause', act }),
 
-  stopBackgroundWork: (input: StopBackgroundWorkInput): Promise<boolean> =>
-    command({ kind: 'stopBackgroundWork', ...input }),
+  stopBackgroundWork: (input) => command({ kind: 'stopBackgroundWork', ...input }),
 
-  close: (input: SessionInput): Promise<void> => command({ kind: 'close', ...input }),
+  close: (input) => command({ kind: 'close', ...input }),
 
-  compact: (input: SessionInput): Promise<void> => command({ kind: 'compact', ...input }),
-  refreshConfig: (input: SessionInput): Promise<ProviderConfigInfo> =>
-    command({ kind: 'refreshConfig', ...input }),
+  compact: (input) => command({ kind: 'compact', ...input }),
+  refreshConfig: (input) => command({ kind: 'refreshConfig', ...input }),
 
-  setApprovalMode: (input: SetApprovalModeInput): Promise<ApprovalModeDisclosure> =>
-    command({ kind: 'setApprovalMode', ...input }),
-  endPlanMode: (input: EndPlanModeInput): Promise<void> =>
-    command({ kind: 'endPlanMode', ...input }),
-  setSessionSetting: (input: SetSessionSettingInput): Promise<SessionSettingChanged> =>
-    command({ kind: 'setSessionSetting', ...input }),
+  setApprovalMode: (input) => command({ kind: 'setApprovalMode', ...input }),
+  endPlanMode: (input) => command({ kind: 'endPlanMode', ...input }),
+  setSessionSetting: (input) => command({ kind: 'setSessionSetting', ...input }),
 
-  listResumable: (): Promise<ResumableSessionInfo[]> => command({ kind: 'listResumable' }),
-  listUnresumable: (): Promise<UnresumableSessionInfo[]> => command({ kind: 'listUnresumable' }),
-  adoptSessions: (): Promise<AdoptionReport> => command({ kind: 'adoptSessions' }),
-  exportSession: (input: ExportAsked): Promise<ExportedSession> =>
-    command({ kind: 'exportSession', ...input }),
-  importBundleFile: (input: { path: string }): Promise<ImportedBundle> =>
-    command({ kind: 'importBundleFile', ...input }),
+  listResumable: () => command({ kind: 'listResumable' }),
+  listUnresumable: () => command({ kind: 'listUnresumable' }),
+  adoptSessions: () => command({ kind: 'adoptSessions' }),
+  exportSession: (input) => command({ kind: 'exportSession', ...input }),
+  importBundleFile: (input) => command({ kind: 'importBundleFile', ...input }),
 
-  resume: (input: ResumeInput): Promise<ResumedSession> => command({ kind: 'resume', ...input }),
+  resume: (input) => command({ kind: 'resume', ...input }),
   /** Draws one conversation in this window and starts nothing. */
-  look: (input: LookInput): Promise<ResumedSession> => command({ kind: 'look', ...input }),
-  stopLooking: (input: SessionInput): Promise<void> => command({ kind: 'stopLooking', ...input }),
+  look: (input) => command({ kind: 'look', ...input }),
+  stopLooking: (input) => command({ kind: 'stopLooking', ...input }),
   /** A first message from a conversation's view, and the start it causes. */
-  startAndSend: (input: StartAndSendInput): Promise<FirstMessageAnswer> =>
-    command({ kind: 'startAndSend', ...input }),
-  cancelLaunch: (input: LaunchInput): Promise<boolean> =>
-    command({ kind: 'cancelLaunch', ...input }),
-  attachOpen: (): Promise<ResumedSession[]> => command({ kind: 'attachOpen' }),
+  startAndSend: (input) => command({ kind: 'startAndSend', ...input }),
+  cancelLaunch: (input) => command({ kind: 'cancelLaunch', ...input }),
+  attachOpen: () => command({ kind: 'attachOpen' }),
   /** Take over a conversation nobody owns. */
-  claim: (input: SessionInput): Promise<ResumedSession> => command({ kind: 'claim', ...input }),
+  claim: (input) => command({ kind: 'claim', ...input }),
   /** Hand a conversation back to nobody. */
-  release: (input: SessionInput): Promise<ReleasedSession> =>
-    command({ kind: 'release', ...input }),
-  decisionsForAPerson: (): Promise<LedgerWalk<PersonsDecision>> =>
-    command({ kind: 'decisionsForAPerson' }),
-  readLimitsDisplay: (): Promise<LimitsDisplayAnswer> => command({ kind: 'readLimitsDisplay' }),
+  release: (input) => command({ kind: 'release', ...input }),
+  decisionsForAPerson: () => command({ kind: 'decisionsForAPerson' }),
+  readLimitsDisplay: () => command({ kind: 'readLimitsDisplay' }),
   onLimitsDisplayChanged: (listener: (message: LimitsDisplayChanged) => void): (() => void) => {
     const handler = (_event: Electron.IpcRendererEvent, message: LimitsDisplayChanged): void =>
       listener(message)
@@ -283,63 +143,57 @@ const runtime: RuntimeBridge = Object.freeze({
     return () => ipcRenderer.removeListener(LIMITS_DISPLAY_CHANGED_CHANNEL, handler)
   },
   /** This run's publisher, which every stamped answer and notice names. */
-  currentEpoch: (): Promise<PublicationEpoch> => command({ kind: 'currentEpoch' }),
+  currentEpoch: () => command({ kind: 'currentEpoch' }),
   /** The person's queue as one stamped publication: eight parts, each with its own coverage. */
-  personsQueue: (): Promise<PersonsQueueAnswer> => command({ kind: 'personsQueue' }),
+  personsQueue: () => command({ kind: 'personsQueue' }),
   /** Both halves of the listing as one stamped publication. */
-  listConversations: (): Promise<ListingAnswer> => command({ kind: 'listConversations' }),
+  listConversations: () => command({ kind: 'listConversations' }),
   // Outside the command map: main reads it as `listConversations` and posts what that answers.
-  listConversationsPosted: (restart?: true): Promise<ListingPosting> =>
+  listConversationsPosted: (restart) =>
     ipcRenderer.invoke(RUNTIME_COMMAND_CHANNEL, {
       kind: LISTING_POSTED_KIND,
       ...(restart === undefined ? {} : { restart }),
     }) as Promise<ListingPosting>,
   listRecentConversations: () => command({ kind: 'listRecentConversations' }),
-  workGivenBy: (input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>> =>
+  workGivenBy: (input) =>
     command({
       kind: 'workGivenBy',
       sessionId: input.sessionId,
     }),
-  whoCalledWhom: (input: { sessionId: string }): Promise<WhoCalledWhom> =>
+  whoCalledWhom: (input) =>
     command({
       kind: 'whoCalledWhom',
       sessionId: input.sessionId,
     }),
-  whatBecameOfHeldMessages: (input: {
-    messages: readonly HeldMessage[]
-  }): Promise<readonly HeldMessageFate[]> =>
+  whatBecameOfHeldMessages: (input) =>
     command({
       kind: 'whatBecameOfHeldMessages',
       messages: input.messages.map(({ to, messageId }) => ({ to, messageId })),
     }),
-  readWorkspace: (): Promise<WorkspaceReading> => command({ kind: 'readWorkspace' }),
+  readWorkspace: () => command({ kind: 'readWorkspace' }),
   readScheduledWork: () => command({ kind: 'readScheduledWork' }),
-  cancelScheduledWork: (input: ScheduledWorkCancellation) =>
-    command({ kind: 'cancelScheduledWork', ...input }),
-  dismissScheduledReminder: (input: ScheduledOccurrence) =>
-    command({ kind: 'dismissScheduledReminder', ...input }),
-  claimScheduledReminderToast: (input: ScheduledOccurrence) =>
+  cancelScheduledWork: (input) => command({ kind: 'cancelScheduledWork', ...input }),
+  dismissScheduledReminder: (input) => command({ kind: 'dismissScheduledReminder', ...input }),
+  claimScheduledReminderToast: (input) =>
     command({ kind: 'claimScheduledReminderToast', ...input }),
-  whatIsBeingDone: (): Promise<WhatIsBeingDone> => command({ kind: 'whatIsBeingDone' }),
-  whatEachConversationIsWaitingOn: (): Promise<WhatEachConversationIsWaitingOn> =>
+  whatIsBeingDone: () => command({ kind: 'whatIsBeingDone' }),
+  whatEachConversationIsWaitingOn: () =>
     command({
       kind: 'whatEachConversationIsWaitingOn',
     }),
   ...forestBridge,
-  processMemory: (): Promise<ProcessMemory> => command({ kind: 'processMemory' }),
-  recentActivity: (input: { from: number; to: number }): Promise<RecentActivityReading> =>
+  processMemory: () => command({ kind: 'processMemory' }),
+  recentActivity: (input) =>
     command({
       kind: 'recentActivity',
       from: input.from,
       to: input.to,
     }),
-  digest: (from: number, to: number): Promise<DigestReading> =>
-    command({ kind: 'digest', from, to }),
+  digest: (from, to) => command({ kind: 'digest', from, to }),
 
-  listLibrary: (input: LibraryQuery): Promise<LibraryPage> =>
-    command({ kind: 'listLibrary', ...input }),
+  listLibrary: (input) => command({ kind: 'listLibrary', ...input }),
   listStarredConversations: () => command({ kind: 'listStarredConversations' }),
-  setStarredConversation: ({ target: selection, starred }: SetStarredConversation) => {
+  setStarredConversation: ({ target: selection, starred }) => {
     const target =
       'recordId' in selection
         ? { recordId: selection.recordId }
@@ -347,114 +201,77 @@ const runtime: RuntimeBridge = Object.freeze({
     return command({ kind: 'setStarredConversation', target, starred })
   },
   /** Fill in one recorded conversation's prior messages from its own provider file. */
-  importRecordedSession: (input: SessionInput): Promise<ImportedRecording> =>
-    command({ kind: 'importRecordedSession', ...input }),
-  importUserHomeSession: (input: {
-    provider: Provider
-    providerSessionId: string
-  }): Promise<ImportedFromHome> => command({ kind: 'importUserHomeSession', ...input }),
-  rebuildLedger: (input: SessionInput): Promise<RebuiltLedger> =>
-    command({ kind: 'rebuildLedger', ...input }),
+  importRecordedSession: (input) => command({ kind: 'importRecordedSession', ...input }),
+  importUserHomeSession: (input) => command({ kind: 'importUserHomeSession', ...input }),
+  rebuildLedger: (input) => command({ kind: 'rebuildLedger', ...input }),
 
-  readWorkflowOutput: (input: SessionInput & { taskId: string }): Promise<WorkflowOutputResult> =>
-    command({ kind: 'readWorkflowOutput', ...input }),
+  readWorkflowOutput: (input) => command({ kind: 'readWorkflowOutput', ...input }),
   // One instruction file the provider reported, by its index.
-  readInstructionSource: (
-    input: SessionInput & { index: number },
-  ): Promise<InstructionSourceResult> => command({ kind: 'readInstructionSource', ...input }),
+  readInstructionSource: (input) => command({ kind: 'readInstructionSource', ...input }),
   // Reveal a path in the file manager; the renderer names which one, main holds the path.
-  revealPath: (input: SessionInput & { target: SessionPathTarget }): Promise<RevealResult> =>
-    command({ kind: 'revealPath', ...input }),
+  revealPath: (input) => command({ kind: 'revealPath', ...input }),
   // One config file, by the name the config gave it, not a path.
-  readConfigFile: (input: SessionInput & { name: string }): Promise<ConfigFileResult> =>
-    command({ kind: 'readConfigFile', ...input }),
-  readCommandOutput: (input: SessionInput & { toolCallId: string }): Promise<CommandTail | null> =>
-    command({ kind: 'readCommandOutput', ...input }),
-  readToolAnswer: (input: SessionInput & { toolCallId: string }): Promise<ToolAnswer | null> =>
-    command({ kind: 'readToolAnswer', ...input }),
+  readConfigFile: (input) => command({ kind: 'readConfigFile', ...input }),
+  readCommandOutput: (input) => command({ kind: 'readCommandOutput', ...input }),
+  readToolAnswer: (input) => command({ kind: 'readToolAnswer', ...input }),
   // By id alone: main finds the resource itself.
-  readResource: (input: { resourceId: string }): Promise<ResourceReading> =>
-    command({ kind: 'readResource', ...input }),
+  readResource: (input) => command({ kind: 'readResource', ...input }),
   // By id alone; both schemas are strict.
-  drawResource: (input: { resourceId: string }): Promise<ResourceDrawing> =>
-    command({ kind: 'drawResource', resourceId: input.resourceId }),
-  revealResource: (input: { resourceId: string }): Promise<ResourceReveal> =>
-    command({ kind: 'revealResource', resourceId: input.resourceId }),
-  documents: (): Promise<readonly PersonDocument[]> => command({ kind: 'documents' }),
-  openDocument: (input: { id: string }): Promise<DocumentOpened> =>
-    command({ kind: 'openDocument', id: input.id }),
-  documentNow: (input: { id: string }): Promise<DocumentNow> =>
-    command({ kind: 'documentNow', id: input.id }),
+  drawResource: (input) => command({ kind: 'drawResource', resourceId: input.resourceId }),
+  revealResource: (input) => command({ kind: 'revealResource', resourceId: input.resourceId }),
+  documents: () => command({ kind: 'documents' }),
+  openDocument: (input) => command({ kind: 'openDocument', id: input.id }),
+  documentNow: (input) => command({ kind: 'documentNow', id: input.id }),
   // Paths a message wrote, named by their text: main resolves, opens or shows them.
-  resolveMessagePaths: (input: MessagePathAsk): Promise<MessagePath[]> =>
+  resolveMessagePaths: (input) =>
     command({
       kind: 'resolveMessagePaths',
       sessionId: input.sessionId,
       texts: [...input.texts],
     }),
-  openMessagePath: (input: MessagePathPress): Promise<OpenMessagePathResult> =>
+  openMessagePath: (input) =>
     command({
       kind: 'openMessagePath',
       sessionId: input.sessionId,
       text: input.text,
       ...(input.panel ? { panel: true } : {}),
     }),
-  revealMessagePath: (input: MessagePathTarget): Promise<RevealResult> =>
+  revealMessagePath: (input) =>
     command({
       kind: 'revealMessagePath',
       sessionId: input.sessionId,
       text: input.text,
     }),
   // The files kept in one scope: a tree, one conversation or one piece.
-  filesKept: (input: FilesKeptScope): Promise<FilesKeptForWindow> =>
-    command({ kind: 'filesKept', ...input }),
-  filesLibrary: (request: import('../shared/files-library').FilesLibraryRequest) =>
-    command({ kind: 'filesLibrary', request }),
-  teamProfileGraph: (request: import('../shared/team-profile-graph').TeamProfileGraphRequest) =>
-    command({ kind: 'teamProfileGraph', request }),
-  searchWork: (input: {
-    conversation: string
-    query: import('../shared/work-search').WorkSearchQuery
-  }) => command({ kind: 'searchWork', ...input }),
-  readChildWork: (input: SessionInput & ChildWorkInput): Promise<ChildWorkResult> =>
-    command({ kind: 'readChildWork', ...input }),
-  readChildState: (input: SessionInput & { agentId: string }): Promise<ChildStateResult> =>
-    command({ kind: 'readChildState', ...input }),
-  sendToChild: (
-    input: SessionInput & { agentId: string; text: string },
-  ): Promise<ChildSendResult> => command({ kind: 'sendToChild', ...input }),
-  earlierHistory: (input: EarlierHistoryInput): Promise<HistoryWindow> =>
-    command({ kind: 'earlierHistory', ...input }),
-  targetHistory: (input: Parameters<RuntimeBridge['targetHistory']>[0]) =>
-    command({ kind: 'targetHistory', ...input }),
-  latestHistory: (input: SessionInput): Promise<HistoryWindow> =>
-    command({ kind: 'latestHistory', ...input }),
-  capabilities: (): Promise<ProviderCapabilityMap> => command({ kind: 'capabilities' }),
+  filesKept: (input) => command({ kind: 'filesKept', ...input }),
+  filesLibrary: (request) => command({ kind: 'filesLibrary', request }),
+  teamProfileGraph: (request) => command({ kind: 'teamProfileGraph', request }),
+  searchWork: (input) => command({ kind: 'searchWork', ...input }),
+  readChildWork: (input) => command({ kind: 'readChildWork', ...input }),
+  readChildState: (input) => command({ kind: 'readChildState', ...input }),
+  sendToChild: (input) => command({ kind: 'sendToChild', ...input }),
+  earlierHistory: (input) => command({ kind: 'earlierHistory', ...input }),
+  targetHistory: (input) => command({ kind: 'targetHistory', ...input }),
+  latestHistory: (input) => command({ kind: 'latestHistory', ...input }),
+  capabilities: () => command({ kind: 'capabilities' }),
   providerCatalogue: () => command({ kind: 'providerCatalogue' }),
-  providerConnections: (): Promise<readonly ProviderConnection[]> =>
-    command({ kind: 'providerConnections' }),
-  connectionKinds: (provider: Provider) => command({ kind: 'connectionKinds', provider }),
-  connectionViews: (provider?: Provider) => command({ kind: 'connectionViews', provider }),
-  updateProviderConnection: (
-    input: UpdateProviderConnectionInput,
-  ): Promise<UpdatedProviderConnection> => command({ kind: 'updateProviderConnection', ...input }),
-  profiles: (): Promise<string[]> => command({ kind: 'profiles' }),
-  createAgent: (input: NewAgent): Promise<AgentIdentity> =>
-    command({ kind: 'createAgent', ...input }),
-  agentIdentities: (): Promise<AgentIdentities> => command({ kind: 'agentIdentities' }),
-  setAgentProvider: (input: { profileId: string; provider: Provider | null }) =>
-    command({ kind: 'setAgentProvider', ...input }),
-  setAgentDisplayName: (input: { profileId: string; displayName: string | null }) =>
-    command({ kind: 'setAgentDisplayName', ...input }),
-  readConversationIdentity: (input: SessionInput) =>
-    command({ kind: 'readConversationIdentity', ...input }),
-  readConversationIdentities: ({ sessionIds }: ConversationIdentityBatchInput) =>
+  providerConnections: () => command({ kind: 'providerConnections' }),
+  connectionKinds: (provider) => command({ kind: 'connectionKinds', provider }),
+  connectionViews: (provider) => command({ kind: 'connectionViews', provider }),
+  updateProviderConnection: (input) => command({ kind: 'updateProviderConnection', ...input }),
+  profiles: () => command({ kind: 'profiles' }),
+  createAgent: (input) => command({ kind: 'createAgent', ...input }),
+  agentIdentities: () => command({ kind: 'agentIdentities' }),
+  setAgentProvider: (input) => command({ kind: 'setAgentProvider', ...input }),
+  setAgentDisplayName: (input) => command({ kind: 'setAgentDisplayName', ...input }),
+  readConversationIdentity: (input) => command({ kind: 'readConversationIdentity', ...input }),
+  readConversationIdentities: ({ sessionIds }) =>
     command({ kind: 'readConversationIdentities', sessionIds: [...sessionIds] }),
-  readConversationTasks: ({ sessionId, cursor }: ConversationTaskPageInput) =>
+  readConversationTasks: ({ sessionId, cursor }) =>
     command({ kind: 'readConversationTasks', sessionId, cursor }),
-  readAllConversationTasks: ({ sessionId, filter, text, cursor }: AllConversationTasksInput) =>
+  readAllConversationTasks: ({ sessionId, filter, text, cursor }) =>
     command({ kind: 'readAllConversationTasks', sessionId, filter, text, cursor }),
-  readConversationTitleHistory: ({ sessionId, before }: ConversationTitleHistoryInput) =>
+  readConversationTitleHistory: ({ sessionId, before }) =>
     command({
       kind: 'readConversationTitleHistory',
       sessionId,
@@ -463,32 +280,25 @@ const runtime: RuntimeBridge = Object.freeze({
           ? undefined
           : { generation: before.generation, ordinal: before.ordinal },
     }),
-  renameConversation: (input: { conversation: string; title: string }) =>
-    command({ kind: 'renameConversation', ...input }),
-  setCurrentRules: (input: { conversation: string; text: string }) =>
-    command({ kind: 'setCurrentRules', ...input }),
-  takeBackWork: (input: { piece: string }) => command({ kind: 'takeBackWork', ...input }),
-  closeWork: (input: { piece: string }) => command({ kind: 'closeWork', ...input }),
-  modelList: (input: ProviderModelReadInput) => command({ kind: 'modelList', ...input }),
-  addHandAddedModel: (input: { provider: Provider; model: string }) =>
-    command({ kind: 'addHandAddedModel', ...input }),
-  deleteHandAddedModel: (input: { provider: Provider; model: string }) =>
-    command({ kind: 'deleteHandAddedModel', ...input }),
-  apiKeyStatus: (input: KeyOfConnection) => command({ kind: 'apiKeyStatus', ...input }),
-  setApiKey: (input: KeyOfConnection & { key: string }) => command({ kind: 'setApiKey', ...input }),
-  removeApiKey: (input: KeyOfConnection) => command({ kind: 'removeApiKey', ...input }),
-  checkApiKey: (input: KeyOfConnection) => command({ kind: 'checkApiKey', ...input }),
-  addProviderConnection: (input: AddProviderConnectionInput) =>
-    command({ kind: 'addProviderConnection', ...input }),
-  addServerConnection: (input: { provider: Provider; name: string; host: string }) =>
-    command({ kind: 'addServerConnection', ...input }),
-  removeProviderConnection: (input: { provider: Provider; connectionId: string }) =>
-    command({ kind: 'removeProviderConnection', ...input }),
-  providerVersions: (tryStarting?: ProgramToTry) =>
+  renameConversation: (input) => command({ kind: 'renameConversation', ...input }),
+  setCurrentRules: (input) => command({ kind: 'setCurrentRules', ...input }),
+  takeBackWork: (input) => command({ kind: 'takeBackWork', ...input }),
+  closeWork: (input) => command({ kind: 'closeWork', ...input }),
+  modelList: (input) => command({ kind: 'modelList', ...input }),
+  addHandAddedModel: (input) => command({ kind: 'addHandAddedModel', ...input }),
+  deleteHandAddedModel: (input) => command({ kind: 'deleteHandAddedModel', ...input }),
+  apiKeyStatus: (input) => command({ kind: 'apiKeyStatus', ...input }),
+  setApiKey: (input) => command({ kind: 'setApiKey', ...input }),
+  removeApiKey: (input) => command({ kind: 'removeApiKey', ...input }),
+  checkApiKey: (input) => command({ kind: 'checkApiKey', ...input }),
+  addProviderConnection: (input) => command({ kind: 'addProviderConnection', ...input }),
+  addServerConnection: (input) => command({ kind: 'addServerConnection', ...input }),
+  removeProviderConnection: (input) => command({ kind: 'removeProviderConnection', ...input }),
+  providerVersions: (tryStarting) =>
     command({ kind: 'providerVersions', ...(tryStarting && { tryStarting }) }),
-  keptRules: (connectionId?: string) =>
+  keptRules: (connectionId) =>
     command({ kind: 'keptRules', ...(connectionId === undefined ? {} : { connectionId }) }),
-  removeKeptRule: (input: KeptRuleNamed) =>
+  removeKeptRule: (input) =>
     command({
       kind: 'removeKeptRule',
       provider: input.provider,
@@ -499,49 +309,40 @@ const runtime: RuntimeBridge = Object.freeze({
   providerSetup: () => command({ kind: 'providerSetup' }),
   providerUsage: () => command({ kind: 'providerUsage' }),
   providerResources: () => command({ kind: 'providerResources' }),
-  removeAgent: (input: { profileId: string }) => command({ kind: 'removeAgent', ...input }),
-  archiveConversation: (input: { sessionId: string }) =>
-    command({ kind: 'archiveConversation', ...input }),
-  restoreConversation: (input: { sessionId: string }) =>
-    command({ kind: 'restoreConversation', ...input }),
-  checkDeleteConversation: (input: { sessionId: string }) =>
-    command({ kind: 'checkDeleteConversation', ...input }),
+  removeAgent: (input) => command({ kind: 'removeAgent', ...input }),
+  archiveConversation: (input) => command({ kind: 'archiveConversation', ...input }),
+  restoreConversation: (input) => command({ kind: 'restoreConversation', ...input }),
+  checkDeleteConversation: (input) => command({ kind: 'checkDeleteConversation', ...input }),
   // Copied so only a plain array crosses the bridge.
-  deleteConversation: (input: { sessionId: string; parts: string[] }) =>
+  deleteConversation: (input) =>
     command({
       kind: 'deleteConversation',
       sessionId: input.sessionId,
       parts: [...input.parts],
     }),
-  instructAgent: (input: {
-    profileId: string
-    text: string
-    broughtBack?: number
-    baseline?: RulesBaseline
-  }) => command({ kind: 'instructAgent', ...input }),
-  agentInstructions: (input: { profileId: string }) =>
-    command({ kind: 'agentInstructions', ...input }),
-  agentMethods: (input: Parameters<RuntimeBridge['agentMethods']>[0]) =>
+  instructAgent: (input) => command({ kind: 'instructAgent', ...input }),
+  agentInstructions: (input) => command({ kind: 'agentInstructions', ...input }),
+  agentMethods: (input) =>
     command({
       kind: 'agentMethods',
       profileId: input.profileId,
       offset: input.offset,
       limit: input.limit,
     }),
-  agentMethodBody: (input: Parameters<RuntimeBridge['agentMethodBody']>[0]) =>
+  agentMethodBody: (input) =>
     command({
       kind: 'agentMethodBody',
       profileId: input.profileId,
       key: input.key,
     }),
-  agentMethodChanges: (input: Parameters<RuntimeBridge['agentMethodChanges']>[0]) =>
+  agentMethodChanges: (input) =>
     command({
       kind: 'agentMethodChanges',
       profileId: input.profileId,
       offset: input.offset,
       limit: input.limit,
     }),
-  removeAgentMethod: (input: Parameters<RuntimeBridge['removeAgentMethod']>[0]) =>
+  removeAgentMethod: (input) =>
     command({
       kind: 'removeAgentMethod',
       profileId: input.profileId,
@@ -549,41 +350,29 @@ const runtime: RuntimeBridge = Object.freeze({
         key: input.selection.key,
       },
     }),
-  undoAgentMethod: (input: Parameters<RuntimeBridge['undoAgentMethod']>[0]) =>
+  undoAgentMethod: (input) =>
     command({
       kind: 'undoAgentMethod',
       profileId: input.profileId,
       changeId: input.changeId,
     }),
-  checkInterruptedAgentMethods: (
-    input: Parameters<RuntimeBridge['checkInterruptedAgentMethods']>[0],
-  ) =>
+  checkInterruptedAgentMethods: (input) =>
     command({
       kind: 'checkInterruptedAgentMethods',
       profileId: input.profileId,
     }),
-  agentOwnNotes: (input: { profileId: string }) => command({ kind: 'agentOwnNotes', ...input }),
-  agentOwnNotesUnread: (input: { profileId: string }) =>
-    command({ kind: 'agentOwnNotesUnread', ...input }),
-  saveOwnNotes: (input: { profileId: string } & OwnNoteSave) =>
-    command({ kind: 'saveOwnNotes', ...input }),
-  undoOwnNotes: (input: { profileId: string; expectedVersion: number }) =>
-    command({ kind: 'undoOwnNotes', ...input }),
-  markOwnNotesSeen: (input: { profileId: string; throughVersion: number }) =>
-    command({ kind: 'markOwnNotesSeen', ...input }),
-  agentRulesUnread: (input: { profileId: string }) =>
-    command({ kind: 'agentRulesUnread', ...input }),
-  undoAgentRules: (input: { profileId: string; expectedVersion: number }) =>
-    command({ kind: 'undoAgentRules', ...input }),
-  markAgentRulesSeen: (input: { profileId: string; throughVersion: number }) =>
-    command({ kind: 'markAgentRulesSeen', ...input }),
-  agentMemory: (input: { profileId: string; after?: string; limit?: number }) =>
-    command({ kind: 'agentMemory', ...input }),
-  whatThisAgentWasGiven: (sessionId: string) =>
-    command({ kind: 'whatThisAgentWasGiven', sessionId }),
-  whatTheModelGot: (sessionId: string, ordinal: number) =>
-    command({ kind: 'whatTheModelGot', sessionId, ordinal }),
-  amendAgentMemory: (input: MemoryAmendmentAsked) =>
+  agentOwnNotes: (input) => command({ kind: 'agentOwnNotes', ...input }),
+  agentOwnNotesUnread: (input) => command({ kind: 'agentOwnNotesUnread', ...input }),
+  saveOwnNotes: (input) => command({ kind: 'saveOwnNotes', ...input }),
+  undoOwnNotes: (input) => command({ kind: 'undoOwnNotes', ...input }),
+  markOwnNotesSeen: (input) => command({ kind: 'markOwnNotesSeen', ...input }),
+  agentRulesUnread: (input) => command({ kind: 'agentRulesUnread', ...input }),
+  undoAgentRules: (input) => command({ kind: 'undoAgentRules', ...input }),
+  markAgentRulesSeen: (input) => command({ kind: 'markAgentRulesSeen', ...input }),
+  agentMemory: (input) => command({ kind: 'agentMemory', ...input }),
+  whatThisAgentWasGiven: (sessionId) => command({ kind: 'whatThisAgentWasGiven', sessionId }),
+  whatTheModelGot: (sessionId, ordinal) => command({ kind: 'whatTheModelGot', sessionId, ordinal }),
+  amendAgentMemory: (input) =>
     command({
       kind: 'amendAgentMemory',
       profileId: input.profileId,
@@ -592,43 +381,29 @@ const runtime: RuntimeBridge = Object.freeze({
       act: input.act,
       text: input.text,
     }),
-  undoAgentMemory: (input: MemoryUndoAsked) =>
+  undoAgentMemory: (input) =>
     command({
       kind: 'undoAgentMemory',
       profileId: input.profileId,
       sourceId: input.sourceId,
     }),
-  checkInterruptedMemory: (input: MemoryCheckAsked) =>
+  checkInterruptedMemory: (input) =>
     command({
       kind: 'checkInterruptedMemory',
       profileId: input.profileId,
     }),
-  decideInstruction: (input: { askId: string; approve: boolean }) =>
-    command({ kind: 'decideInstruction', ...input }),
-  decideMcpServerRequest: (input: { requestId: string; approve: boolean }) =>
-    command({ kind: 'decideMcpServerRequest', ...input }),
-  registerExternalMcpServer: (input: {
-    name: string
-    url: string
-    reach: ExternalMcpServerReach
-  }): Promise<ExternalMcpServerRow> => command({ kind: 'registerExternalMcpServer', ...input }),
-  removeExternalMcpServer: (input: { serverId: string }): Promise<boolean> =>
-    command({ kind: 'removeExternalMcpServer', ...input }),
-  setDefaultApprovalMode: (input: {
-    mode: 'ask' | 'auto'
-  }): Promise<{ defaultApprovalMode: 'ask' | 'auto' }> =>
-    command({ kind: 'setDefaultApprovalMode', ...input }),
+  decideInstruction: (input) => command({ kind: 'decideInstruction', ...input }),
+  decideMcpServerRequest: (input) => command({ kind: 'decideMcpServerRequest', ...input }),
+  registerExternalMcpServer: (input) => command({ kind: 'registerExternalMcpServer', ...input }),
+  removeExternalMcpServer: (input) => command({ kind: 'removeExternalMcpServer', ...input }),
+  setDefaultApprovalMode: (input) => command({ kind: 'setDefaultApprovalMode', ...input }),
 
   onLiveness: subscription<SessionLivenessMessage>(RUNTIME_LIVENESS_CHANNEL),
 
-  checkProviderAuth: (input: CheckProviderAuthInput): Promise<AuthState> =>
-    command({ kind: 'checkProviderAuth', ...input }),
-  reprovisionProviderAuth: (input: ProviderProfileInput): Promise<ReprovisionOutcome> =>
-    command({ kind: 'reprovisionProviderAuth', ...input }),
-  signInProvider: (input: ProviderProfileInput): Promise<ProviderSignInResult> =>
-    command({ kind: 'signInProvider', ...input }),
-  cancelProviderSignIn: (input: ProviderProfileInput): Promise<void> =>
-    command({ kind: 'cancelProviderSignIn', ...input }),
+  checkProviderAuth: (input) => command({ kind: 'checkProviderAuth', ...input }),
+  reprovisionProviderAuth: (input) => command({ kind: 'reprovisionProviderAuth', ...input }),
+  signInProvider: (input) => command({ kind: 'signInProvider', ...input }),
+  cancelProviderSignIn: (input) => command({ kind: 'cancelProviderSignIn', ...input }),
 
   onEvent: subscription<RuntimeEventMessage>(RUNTIME_EVENT_CHANNEL),
 
