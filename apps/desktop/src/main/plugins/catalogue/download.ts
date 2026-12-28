@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { pluginSha256 } from '../package-digests'
 import { PluginVerificationError } from '../verification-error'
@@ -69,13 +69,13 @@ export async function downloadPluginBytes(options: {
     options.onProgress?.(0)
     // Private build only: a file of the private plugin folder, checked as a download is.
     if (url.hostname === 'private.invalid') {
-      const file = await readFile(fileURLToPath('file://' + url.pathname))
-      if (
-        file.length > options.maximum ||
-        (options.size !== undefined && file.length !== options.size) ||
-        (options.sha256 !== undefined && pluginSha256(file) !== options.sha256)
-      )
+      const path = fileURLToPath('file://' + url.pathname)
+      const { size } = await stat(path)
+      // Before it is read: an oversized file never comes into memory.
+      if (size > options.maximum || (options.size !== undefined && size !== options.size))
         return invalid()
+      const file = await readFile(path)
+      if (options.sha256 !== undefined && pluginSha256(file) !== options.sha256) return invalid()
       options.onProgress?.(file.length)
       return file
     }

@@ -144,10 +144,17 @@ export async function loadRepoPluginList(options: {
           )
         })
   // Private build only: a folder in this plugin root may stand in for some entries of the list.
-  const list =
-    options.devSource || options.fixtureSource ? input : await withPrivate(options.root, input)
-  const parsed = parseRepoPluginList(list, options.target, options.appVersion)
-  await keep(options.root, 'repo-lists', list)
+  let parsed = parseRepoPluginList(input, options.target, options.appVersion)
+  if (!options.devSource && !options.fixtureSource)
+    try {
+      const list = await withPrivate(options.root, input)
+      parsed = parseRepoPluginList(list, options.target, options.appVersion)
+    } catch (error) {
+      // A folder that cannot be read or is wrong stands in for nothing: the public list stays.
+      console.warn('The private plugin folder is not used.', error)
+    }
+  // The kept list is the public one, so nothing of the folder outlives it.
+  await keep(options.root, 'repo-lists', input)
   return {
     ...parsed,
     saved: false,
