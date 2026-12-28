@@ -60,6 +60,18 @@ function lists(rows: ResumableSessionInfo[]): void {
   })
 }
 
+/** Whether nothing that clips it, up to its line, cuts `part`. */
+function whole(part: HTMLElement): boolean {
+  const { left, right, width } = part.getBoundingClientRect()
+  const line = part.closest('small')!
+  for (let box = part.parentElement!; ; box = box.parentElement!) {
+    const clips = getComputedStyle(box).overflowX !== 'visible'
+    const edge = box.getBoundingClientRect()
+    if (clips && (left < edge.left - 1 || right > edge.right + 1)) return false
+    if (box === line) return width > 0
+  }
+}
+
 it('names the server in the list and says it is disconnected', async () => {
   const rows = [
     row('there', AWAY),
@@ -88,7 +100,9 @@ it('names the server in the list and says it is disconnected', async () => {
     )
     expect(shown.textContent).toContain(SERVER)
     expect(word, `${id} does not say disconnected`).toBeDefined()
-    // The server keeps its half and the state may be cut; the whole line is on the hover.
+    // On BroBot's own row the server keeps its half and the state may be cut; the whole line is
+    // on the hover.
+    if (id !== 'there') expect(whole(word!), `${id} cuts disconnected`).toBe(true)
     expect(word!.closest('small')!.title).toContain('disconnected')
   }
   const here = m.q('open-session-here')
