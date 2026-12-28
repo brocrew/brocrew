@@ -478,6 +478,8 @@ function aimedAt(among: readonly Node[], size?: Size): string | undefined {
  * in view, else the one nearest the middle. A filter's hold goes first.
  */
 watch(nodes, (now, was) => {
+  // Drawn at its own zoom, the tree as it is now is what the next change of room begins from.
+  if (before?.place.zoom === flow.viewport.value.zoom) before = null
   // This runs before a new filter's hold is noted, and must not move the view under it.
   if (!viewed || filter.value !== filterNoted || kept !== null || was.length === 0) return
   const { x, y, zoom } = flow.viewport.value
@@ -507,7 +509,9 @@ watch(
   () => [flow.dimensions.value.width, flow.dimensions.value.height] as const,
   ([width, height], [widthWas, heightWas]) => {
     if (!viewed || pressing.value || kept !== null || nodes.value.length === 0) return
-    before ??= howItStood({ width: widthWas, height: heightWas })
+    // The card looked at can be gone meanwhile; then this is a new beginning.
+    if (!before || !keptNode(before.place))
+      before = howItStood({ width: widthWas, height: heightWas })
     const looked = keptNode(before.place)
     if (!looked || !before.place.at) return
     const size = { width, height }

@@ -205,8 +205,8 @@ describe('the room for the graph changes', () => {
     ...[10, 11, 12, 13].map((n) => card(`kid-${String(n)}`, 'root', 1_000 + n)),
   ]
   const roomOf = (m: Mounted) => m.q('forest-rows').getBoundingClientRect()
-  const wholeInView = (m: Mounted) =>
-    ['root', 'kid-10', 'kid-11', 'kid-12', 'kid-13'].every((id) => {
+  const wholeInView = (m: Mounted, ids = ['root', 'kid-10', 'kid-11', 'kid-12', 'kid-13']) =>
+    ids.every((id) => {
       const [box, room] = [boxOf(m, id), roomOf(m)]
       return (
         box.left >= room.left - 1 && box.right <= room.right + 1 && box.bottom <= room.bottom + 1
@@ -258,6 +258,41 @@ describe('the room for the graph changes', () => {
     expect(inView(m)).toContain('kid-30')
     await room(m, 1000, 700)
     expect(movedFrom(m, 'kid-30', stood)).toBeLessThan(0.5)
+  })
+
+  it('a tree that has grown since the last pull is taken as it is now', async () => {
+    const { m, show } = await graph('root')
+    await show('root', small)
+    m.q('forest-fit').click()
+    await calm()
+    const zoom = zoomOf(m)
+    await room(m, 900)
+    await room(m, 1000)
+    expect(zoomOf(m)).toBeCloseTo(zoom, 5)
+    await show('root', [
+      ...small,
+      ...[14, 15, 16, 17].map((n) => card(`kid-${String(n)}`, 'root', 1_000 + n)),
+    ])
+    const stood = boxOf(m, 'root')
+    await room(m, 900)
+    // No longer whole in view, it is not drawn smaller, and nothing jumps.
+    expect(zoomOf(m)).toBeCloseTo(zoom, 5)
+    expect(movedFrom(m, 'root', stood)).toBeLessThan(0.5)
+  })
+
+  it('goes on following its room when the card one looked at is gone', async () => {
+    const { m, show } = await graph('root')
+    await show('root', small)
+    m.q('forest-fit').click()
+    await calm()
+    await userEvent.hover(m.q('forest-row-kid-13'))
+    await room(m, 700)
+    await userEvent.hover(m.q('forest-fit'))
+    await show('root', small.slice(0, -1))
+    const left = ['root', 'kid-10', 'kid-11', 'kid-12']
+    expect(m.all('forest-row-kid-13')).toHaveLength(0)
+    await room(m, 600)
+    expect(wholeInView(m, left)).toBe(true)
   })
 
   it('a zoom of one’s own in between is the new beginning', async () => {
