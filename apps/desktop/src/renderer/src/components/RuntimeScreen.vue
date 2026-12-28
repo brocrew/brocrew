@@ -486,15 +486,12 @@ function goToPage(page: PlaceWord): void {
 
 const doInWindow = useAskedOfWindow({
   persons,
-  live: waitingHere,
   waiting,
   readWhole: () =>
     persons.looked.value &&
     !homeNeedsYou.value.unread &&
     waiting.value.length >= homeNeedsYou.value.total,
-  goToCard,
-  goToTheWork,
-  onScreenNow,
+  openWaiting,
   resolveLink: resolveMessageLink,
   pressLink: pressMessageLink,
   goToPage,

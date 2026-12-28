@@ -92,7 +92,11 @@ export interface PersonsQueueDoors {
    */
   settle(row: PersonsQueueRow, decision: AttentionDecision): void
   /** Resolves to the words to show on the card when the answer was not taken, or `null`. */
-  answer?(row: PersonsQueueRow, response: UserInputResponse): Promise<string | null>
+  answer?(
+    row: PersonsQueueRow,
+    response: UserInputResponse,
+    onTaken?: () => void,
+  ): Promise<string | null>
   move?(row: PersonsQueueRow, decision: 'move' | 'here'): Promise<string | null>
   /**
    * Claim the conversation for this window so its card can be answered here, without going to it.
@@ -160,7 +164,7 @@ export interface PersonsQueue {
    * Answer a question this app asked, on its card — {@link PersonsQueueDoors.answer}; the outcome
    * is in {@link presses}.
    */
-  answer(row: PersonsQueueRow, response: UserInputResponse): Promise<void>
+  answer(row: PersonsQueueRow, response: UserInputResponse, onTaken?: () => void): Promise<void>
   move(row: PersonsQueueRow, decision: 'move' | 'here'): Promise<void>
   /**
    * The last press on each question card, by row key: sending until the row leaves the list, or the

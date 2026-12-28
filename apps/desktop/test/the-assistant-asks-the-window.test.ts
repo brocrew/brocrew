@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { expect, it, vi } from 'vitest'
 import type { AgentToolset, ResumeOptions, StartOptions } from '@brobot2/runtime'
+import { ConversationIdle } from '../src/main/runtime/conversation-idle'
 import { asksTheWindow } from '../src/main/ask-the-window'
 import { assistantKeptIn } from '../src/main/update-settings'
 import { onAskedOfWindow } from '../src/preload/asked-of-window'
@@ -48,7 +49,7 @@ function oneWindow(page?: AsksWindow) {
   const window = { isDestroyed: () => false, webContents: contents }
   return {
     contents,
-    open: asksTheWindow(() => [window as unknown as BrowserWindow], ipcMain as never, 50),
+    open: asksTheWindow(() => window as unknown as BrowserWindow, ipcMain as never, 50),
   }
 }
 
@@ -59,7 +60,7 @@ it('asks the window, and answers what the window says', async () => {
 })
 
 it('never says that something was done when the window is closed, goes, fails or keeps silent', async () => {
-  const closed = asksTheWindow(() => [], new EventEmitter() as never)
+  const closed = asksTheWindow(() => undefined, new EventEmitter() as never)
   await expect(closed(ASKED)).resolves.toMatchObject({
     done: false,
     says: expect.stringContaining('is closed'),
@@ -111,10 +112,10 @@ it.each(['claude', 'codex'] as const)(
     const other = await start()
     const chosen = await start()
     expect(has()).toBe(false)
-    expect(host.assistant.conversation()).toBeNull()
-    expect(host.assistant.choose('sess_nobody')).toBeNull()
+    expect(host.assistantConversation()).toBeNull()
+    expect(host.chooseAssistant('sess_nobody')).toBeNull()
 
-    expect(host.assistant.choose(chosen)).toBe(chosen)
+    expect(host.chooseAssistant(chosen)).toBe(chosen)
     await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
     await host.resumeSession(chosen, window)
     expect(has()).toBe(true)
@@ -155,7 +156,9 @@ it.each(['claude', 'codex'] as const)(
     await answers.call({ question: 'req_c' })
     expect(open).toHaveBeenCalledTimes(5)
 
-    expect(host.assistant.choose(null)).toBeNull()
+    expect(host.chooseAssistant(null)).toBeNull()
+    expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
+    expect(open).toHaveBeenCalledTimes(5)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
@@ -181,7 +184,7 @@ it('tells the assistant what was on the screen as the person wrote, once and nob
       )
     ).sessionId
   const chosen = await start()
-  host.assistant.choose(chosen)
+  host.chooseAssistant(chosen)
   await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
   const other = await start()
   await host.resumeSession(chosen, window)
@@ -211,4 +214,24 @@ it('tells the assistant what was on the screen as the person wrote, once and nob
   expect(typed.join()).not.toContain('Ada asks')
   expect(await says(chosen, 'thank you')).not.toContain("person's screen")
   expect(await says(other, 'hello', list)).not.toContain("person's screen")
+})
+
+it('ends a program at work once it has nothing left to do, not before', () => {
+  let idle = false
+  const close = vi.fn(async () => {})
+  const programs = new ConversationIdle({
+    closed: () => false,
+    isStillIdle: () => idle,
+    close,
+    errorMessage: String,
+  })
+  programs.stopOnceIdle('sess_busy', 'its tools change')
+  programs.countTheIdleMinutes('sess_busy')
+  expect(close).not.toHaveBeenCalled()
+  idle = true
+  programs.countTheIdleMinutes('sess_busy')
+  expect(close).toHaveBeenCalledExactlyOnceWith('sess_busy')
+  programs.countTheIdleMinutes('sess_busy')
+  programs.cancel('sess_busy')
+  expect(close).toHaveBeenCalledOnce()
 })
