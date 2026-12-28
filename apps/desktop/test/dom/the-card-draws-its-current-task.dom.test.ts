@@ -1,12 +1,15 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
+import TaskList from '../../src/renderer/src/components/TaskList.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { TaskPageSource } from '../../src/renderer/src/composables/useConversationTaskPage'
 import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
 import { DRAWER_W_MAX } from '../lib/drawer-widths'
+import { workReading } from '../../src/renderer/src/lib/work-report'
+import type { CastTask } from '../../src/renderer/src/lib/working-together'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 
 import type { WhoCalledWhom } from '../../src/shared/who-called-whom'
@@ -152,6 +155,46 @@ describe('the agent card draws its current task', () => {
       window.removeEventListener('error', hear)
     }
     expect(late).toEqual([])
+  })
+
+  it('a brief given new words while it is shown offers Show more as they need it', async () => {
+    const reading = workReading({ label: 'W63', state: 'working' } as never)
+    const piece = {
+      piece: 'work_63',
+      reading,
+      open: true,
+      state: 'working',
+      said: 'Bake',
+      given: 0,
+    }
+    const task = { piece, facets: null, toName: 'you' } as unknown as CastTask
+    const words = ref('')
+    const Host = defineComponent(
+      () => () =>
+        h(TaskList, {
+          tasks: [task],
+          canOpen: false,
+          mode: 'current',
+          briefs: new Map([[reading.heading, words.value]]),
+        }),
+    )
+    const m = mount(Host, {}, { width: DRAWER_W_MIN, height: 400 })
+    const says = async (count: number) => {
+      words.value = Array.from({ length: count }, () => 'bread').join(' ')
+      await drawnReady()
+      const brief = m.q('cast-work-brief')
+      const cut = brief.scrollHeight > brief.clientHeight + 1
+      expect(m.all('cast-work-brief-more').length > 0, `${String(count)} words`).toBe(cut)
+      return { cut, height: brief.clientHeight }
+    }
+    // As many words as three lines hold.
+    let full = 1
+    while (!(await says(full + 1)).cut) full += 1
+    const fits = await says(full)
+    const longer = await says(full * 3)
+    expect([fits.cut, longer.cut]).toEqual([false, true])
+    expect(longer.height).toBe(fits.height)
+    expect((await says(full)).cut).toBe(false)
   })
 
   it('⛔ THE CONTROL — a brief that fits offers no Show more', async () => {

@@ -45,7 +45,10 @@ const briefOpen = ref(false)
 const briefCut = ref(false)
 let watching: ResizeObserver | undefined
 let watched: unknown
-/** Asked at every drawing. Watching the same brief anew while it is measured is told a frame late. */
+/**
+ * Asked at every drawing. Watching the same brief anew while it is measured is told a frame late.
+ * New words are a new element, so they are measured even where the box stays as high.
+ */
 function watchBrief(el: unknown): void {
   if (el === watched) return
   watched = el
@@ -188,6 +191,7 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
       />
       <template v-if="one === current && briefOf(one)">
         <div
+          :key="briefOf(one)!"
           :ref="watchBrief"
           class="tbrief"
           :class="{ open: briefOpen }"
