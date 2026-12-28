@@ -12,6 +12,8 @@ final class LocalVoice {
     private var ended = false
     private var finalLimit: DispatchWorkItem?
     private var transcript = Transcript()
+    /// A recording that is a file, and where its text goes: it can be longer than a line may be.
+    private var recording: (file: URL, text: URL)?
 
     private func emit(_ object: [String: String]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object),
@@ -33,16 +35,23 @@ final class LocalVoice {
         finalLimit?.cancel()
         task?.cancel()
         if let error { emit(["error": error]) }
+        else if let recording, let text, !text.isEmpty {
+            let written = (try? text.write(to: recording.text, atomically: true, encoding: .utf8)) != nil
+            var said = ["state": "written"]
+            said["confidence"] = transcript.words.meanConfidence.map { String($0) }
+            emit(written ? said : ["error": "protocol"])
+        }
         else if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                 text.utf8.count <= 8192 { emit(["text": text]) }
         else { emit(["error": "empty"]) }
         exit(0)
     }
 
-    /// Ends with the words heard so far, or with `error` when nothing was heard.
+    /// Ends with the words heard so far, or with `error` when nothing was heard. Nobody looks over
+    /// the text of a file, so a part of it is not passed off as the whole.
     private func deliver(orElse error: String) {
         let text = transcript.text
-        if text.isEmpty { finish(error: error) } else { finish(text: text) }
+        if text.isEmpty || recording != nil { finish(error: error) } else { finish(text: text) }
     }
 
     func stop() {
@@ -69,16 +78,19 @@ final class LocalVoice {
                 guard !self.ended else { return }
                 if let result {
                     let segments = result.bestTranscription.segments
+                    let confidence = segments.reduce(0) { $0 + Double($1.confidence) }
                     self.transcript.hear(
                         result.bestTranscription.formattedString,
                         from: segments.first?.timestamp ?? 0,
                         to: segments.last.map { $0.timestamp + $0.duration } ?? 0,
+                        counted: Words(all: segments.count, confidence: confidence),
                         closesUtterance: result.isFinal || result.speechRecognitionMetadata != nil)
                 }
                 if let result, result.isFinal {
                     self.finish(text: self.transcript.text)
                 } else if let error {
-                    self.deliver(orElse: recognitionFailure(error as NSError))
+                    let failed = self.recording == nil ? recognitionFailure : fileFailure
+                    self.deliver(orElse: failed(error as NSError))
                 }
             }
         }
@@ -106,44 +118,8 @@ final class LocalVoice {
         recognize(request)
     }
 
-    private func speechPermission() {
-        guard !ended else { return }
-        switch SFSpeechRecognizer.authorizationStatus() {
-        case .authorized: record()
-        case .notDetermined:
-            SFSpeechRecognizer.requestAuthorization { status in
-                DispatchQueue.main.async {
-                    guard !self.ended else { return }
-                    if status == .authorized { self.record() }
-                    else { self.finish(error: "speech") }
-                }
-            }
-        default: finish(error: "speech")
-        }
-    }
-
-    func start() {
-        let args = Array(CommandLine.arguments.dropFirst())
-        let fixture = args.count == 2 && args[0] == "--fixture" ? args[1] : nil
-        let preflight = args == ["--preflight"]
-        guard args.isEmpty || fixture != nil || preflight else { finish(error: "protocol"); return }
-        recognizer = SFSpeechRecognizer(locale: fixture != nil || preflight ? Locale(identifier: "en-US") : Locale.current)
-        guard recognizer?.supportsOnDeviceRecognition == true else { finish(error: "local"); return }
-        if preflight {
-            emit(["authorization": SFSpeechRecognizer.authorizationStatus() == .authorized ? "authorized" : "not-authorized"])
-            exit(0)
-        }
-        if let fixture {
-            // Fixture checks never request permission or open the microphone.
-            guard SFSpeechRecognizer.authorizationStatus() == .authorized else { finish(error: "speech"); return }
-            emit(["state": "transcribing"])
-            let timeout = DispatchWorkItem { self.deliver(orElse: "timeout") }
-            finalLimit = timeout
-            DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: timeout)
-            recognize(SFSpeechURLRecognitionRequest(url: URL(fileURLWithPath: fixture)))
-            return
-        }
-        emit(["state": "permission"])
+    /// Reads one line at a time from BroCrew: `stop`, or the end of this recording's use.
+    private func listenForItsEnd() {
         DispatchQueue.global(qos: .utility).async {
             while let line = readLine() {
                 DispatchQueue.main.async {
@@ -153,6 +129,79 @@ final class LocalVoice {
             }
             DispatchQueue.main.async { self.cancel() }
         }
+    }
+
+    /// The Mac's own recognition for a language: with its region if that is here, else as the Mac's
+    /// own language has it, else any region of it. Without a language, for the Mac's own.
+    private func ownRecognizer(_ language: String?) -> SFSpeechRecognizer? {
+        let asked = language.map(Locale.init(identifier:)) ?? Locale.current
+        for fits in [asked, Locale.current] where fits.languageCode == asked.languageCode {
+            if let own = SFSpeechRecognizer(locale: fits), own.supportsOnDeviceRecognition { return own }
+        }
+        return LocalVoice.ownLanguages().first { $0.languageCode == asked.languageCode }
+            .flatMap(SFSpeechRecognizer.init(locale:))
+    }
+    private static func ownLanguages() -> [Locale] {
+        SFSpeechRecognizer.supportedLocales()
+            .filter { SFSpeechRecognizer(locale: $0)?.supportsOnDeviceRecognition == true }
+            .sorted { $0.identifier < $1.identifier }
+    }
+
+    private static func namesOfOwn() -> String {
+        ownLanguages().map(\.identifier).joined(separator: " ")
+    }
+
+    private func transcribe(_ file: String, to text: String, in language: String?) {
+        guard let own = ownRecognizer(language) else {
+            ended = true
+            emit(["error": "local", "languages": LocalVoice.namesOfOwn()])
+            exit(0)
+        }
+        recognizer = own
+        recording = (URL(fileURLWithPath: file), URL(fileURLWithPath: text))
+        listenForItsEnd()
+        speechPermission()
+    }
+
+    /// With the person's leave, begins: with the microphone, or with the file it was given.
+    private func begin() {
+        guard let recording else { return record() }
+        emit(["state": "transcribing", "language": recognizer?.locale.identifier ?? ""])
+        recognize(SFSpeechURLRecognitionRequest(url: recording.file))
+    }
+
+    private func speechPermission() {
+        guard !ended else { return }
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: begin()
+        case .notDetermined:
+            if recording != nil { emit(["state": "permission"]) }
+            SFSpeechRecognizer.requestAuthorization { status in
+                DispatchQueue.main.async {
+                    guard !self.ended else { return }
+                    if status == .authorized { self.begin() }
+                    else { self.finish(error: "speech") }
+                }
+            }
+        default: finish(error: "speech")
+        }
+    }
+
+    func start() {
+        let args = Array(CommandLine.arguments.dropFirst())
+        if args.count >= 3, args[0] == "--file" {
+            return transcribe(args[1], to: args[2], in: args.count > 3 ? args[3] : nil)
+        }
+        let preflight = args == ["--preflight"]
+        guard args.isEmpty || preflight else { finish(error: "protocol"); return }
+        recognizer = SFSpeechRecognizer(locale: preflight ? Locale(identifier: "en-US") : Locale.current)
+        guard recognizer?.supportsOnDeviceRecognition == true else { finish(error: "local"); return }
+        if preflight {
+            emit(["authorization": SFSpeechRecognizer.authorizationStatus() == .authorized ? "authorized" : "not-authorized"])
+            exit(0)
+        }
+        emit(["state": "permission"])
+        listenForItsEnd()
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: speechPermission()
         case .notDetermined:

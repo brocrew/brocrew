@@ -16,6 +16,7 @@ import {
   createReadDocumentTool,
   createReadTranscriptTool,
   createSearchPastWorkTool,
+  pathSaid,
 } from './tool-families/documents'
 import {
   createGetAgentStatusTool,
@@ -50,9 +51,10 @@ import {
 } from './tool-families/knowledge'
 import { createRequestActionTool, createRequestMcpServerTool } from './tool-families/requests'
 import { readerFields } from './tool-families/reader-inputs'
-import { refusalAnswer } from './tool-families/answers'
-import { shortFormOf, shortenedIfLong } from './tool-families/long-replies'
+import { answer, refusalAnswer } from './tool-families/answers'
+import { shortFormOf, shortenedIfLong, writeTheFullReply } from './tool-families/long-replies'
 import { refusalIn, refuseTool } from './tool-families/refusals'
+import { transcribeRecordingTool } from '../dictation/agent-tool'
 import { themeAgentTools } from '../themes/agent-tools'
 
 export { CONVERSATIONS_LISTED } from './agent-directory'
@@ -220,6 +222,14 @@ export function agentToolsFor(
       createCancelScheduleTool(host, by),
       createShowToPersonTool(host, me),
       createFindShownTool(host, me),
+      transcribeRecordingTool(() => host.textOfRecording, {
+        said: answer,
+        malformed: (problems) => refusalAnswer(refuseTool('malformed-request', { problems })),
+        inAFile: (text) => {
+          const path = writeTheFullReply('transcribe_recording', text)
+          return { path, said: pathSaid(path) }
+        },
+      }),
     ].map((definition) => {
       const tool = recordsWhatItRefused(definition)
       if (
