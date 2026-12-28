@@ -426,9 +426,9 @@
   visibility: hidden;
 }
 
-/* The buttons stand beside the last line while the text keeps half of the room; otherwise the row
-   wraps and they take one of their own. The text's far larger share of the spare width leaves the
-   buttons their natural size beside it, and the whole row below it. */
+/* The buttons stand beside the text while its longest line fits there and half of the room is its
+   own; otherwise the row wraps, the text takes the whole width and they take a row below it. The
+   text's far larger share of the spare width leaves the buttons their natural size beside it. */
 .composer-wrap.compact:where(:not(.touch)) {
   padding: var(--space-6) var(--space-10) var(--space-5);
 }
@@ -452,7 +452,10 @@
   /* Keep the inset outside the scrollport so only complete lines show at its limit. */
   padding: 0 var(--space-4);
   border-block: var(--pad-block) solid transparent;
-  flex: 9999 1 calc(50% - var(--space-4) / 2);
+  width: auto;
+  min-width: calc(50% - var(--space-4) / 2);
+  max-width: 100%;
+  flex: 9999 1 auto;
 }
 
 .compact:where(:not(.touch)) .composer > .actions {
