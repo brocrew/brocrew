@@ -91,5 +91,5 @@
 /* Also over an assistant that was dragged to where they stand. */
 .notice-region > .toast-stack {
   position: relative;
-  z-index: 1;
+  z-index: 2;
 }

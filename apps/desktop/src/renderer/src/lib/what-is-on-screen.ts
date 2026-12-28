@@ -1,4 +1,4 @@
-import { ON_SCREEN_CHARS } from '../../../shared/text-budgets'
+import { asManyAsFit } from './as-many-as-fit'
 
 /** Whatever stands for a card or a conversation carries its id in one of these. */
 const ID = ['data-request-id', 'data-session-id', 'data-conversation'] as const
@@ -22,9 +22,7 @@ function isInSight(element: Element): boolean {
   cutTo({ top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth })
   for (let around = element.parentElement; around !== null; around = around.parentElement)
     if (getComputedStyle(around).overflowY !== 'visible') cutTo(around.getBoundingClientRect())
-  return (
-    bottom - top > Math.min(12, own.height / 2) && right - left > Math.min(12, own.width / 2)
-  )
+  return bottom - top > Math.min(12, own.height / 2) && right - left > Math.min(12, own.width / 2)
 }
 
 /** A graph's cards line by line, as they stand; the page holds them in another order. */
@@ -68,19 +66,6 @@ function rowsIn(place: Element | null): string[] {
       `${String(seen.size)}. ${saysOf(row)} (${name === 'data-request-id' ? 'request' : 'conversation'} ${id})`,
     ]
   })
-}
-
-const MORE = 'More stands there than fits here.'
-/** Whole lines only, as many as may be told. */
-export function asManyAsFit(lines: readonly string[]): string {
-  const all = lines.join('\n')
-  if (all.length <= ON_SCREEN_CHARS) return all
-  let told = ''
-  for (const line of lines) {
-    if (told.length + line.length + MORE.length + 2 > ON_SCREEN_CHARS) break
-    told += `${line}\n`
-  }
-  return `${told}${MORE}`
 }
 
 /**

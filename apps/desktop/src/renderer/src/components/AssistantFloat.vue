@@ -211,7 +211,7 @@ const chord = chordSaid(platformHere(), 'J')
 </script>
 
 <template>
-  <div ref="root" class="assistant" :class="[look, { 'by-hand': place }]" :style="place ?? {}">
+  <div ref="root" class="stand" :class="[look, { 'by-hand': place }]" :style="place ?? {}">
     <span class="glow outer" :style="glow" aria-hidden="true"></span>
     <span class="glow inner" :style="glow" aria-hidden="true"></span>
     <button
@@ -316,8 +316,10 @@ const chord = chordSaid(platformHere(), 'J')
 </template>
 
 <style scoped>
-.assistant {
+.stand {
   position: relative;
+  /* Its glow lies over the window that comes out of it. */
+  z-index: 1;
   width: 56px;
   height: 56px;
   flex: none;
@@ -328,18 +330,18 @@ const chord = chordSaid(platformHere(), 'J')
   --low: var(--assistant-rest);
 }
 
-.assistant.listening {
+.stand.listening {
   --high: var(--assistant-live-high);
   --low: var(--assistant-live);
 }
 
-.assistant:is(.opening, .writing, .working) {
+.stand:is(.opening, .writing, .working) {
   --high: var(--assistant-busy-high);
   --low: var(--assistant-busy);
 }
 
 /* A share of the room left, across and down: whole in the window, whatever its size. */
-.assistant.by-hand {
+.stand.by-hand {
   position: fixed;
   top: calc(var(--titlebar-h) + var(--down) * (100vh - var(--titlebar-h) - 56px));
   left: calc(var(--across) * (100vw - 56px));
@@ -406,7 +408,7 @@ const chord = chordSaid(platformHere(), 'J')
   stroke: none;
 }
 
-.assistant:is(.writing, .working) .sign {
+.stand:is(.writing, .working) .sign {
   animation: fade 1.25s ease-in-out infinite;
 }
 
@@ -442,6 +444,11 @@ const chord = chordSaid(platformHere(), 'J')
     flip-inline,
     flip-block flip-inline;
   position-try-order: most-height;
+}
+
+/* Lifted off a dark page, where a shadow alone doesn't show. */
+:root[data-content-scheme='dark'] .popup {
+  background: color-mix(in oklab, var(--panel), var(--assistant-rest) 10%);
 }
 
 .out-of-it-enter-active,
@@ -514,8 +521,39 @@ const chord = chordSaid(platformHere(), 'J')
 }
 
 .answer,
-.trouble {
+.trouble,
+.popup > :deep([data-request-id]) {
   margin-top: 8px;
+}
+
+/* A long answer scrolls between the words it answers and the message box. */
+.answer {
+  --transcript-message-display: block;
+  --transcript-avatar-display: none;
+  overflow-y: auto;
+}
+
+.answer:has(~ [data-request-id]),
+.popup > :not(.answer) {
+  flex-shrink: 0;
+}
+
+/* Its button and the person's own words above it say already whose answer this is, and when. */
+.answer :deep(.msg-meta) {
+  display: none;
+}
+
+.answer :deep(.msg) {
+  margin: 0;
+}
+
+.popup .answer :deep(.msg-column) {
+  padding: 0;
+  background: none;
+}
+
+.answer :deep(.msg-body) {
+  color: var(--text);
 }
 
 .trouble {

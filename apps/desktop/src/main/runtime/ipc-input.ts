@@ -10,12 +10,7 @@ import { NOTHING_TO_SEND, hasSomethingToSend } from '../../shared/something-to-s
 import { OWN_INSTRUCTIONS_CHARS } from '../../shared/own-instructions'
 import { ownNotesTextFits, OWN_NOTES_TEXT_PROBLEM } from '../../shared/own-notes'
 import { INSTRUCTION_FILE_CAP } from './instructions'
-import {
-  INLINE_TEXT_CHARS,
-  MAX_HANDED_PATHS,
-  MAX_PATH_CHARS,
-  ON_SCREEN_CHARS,
-} from '../../shared/text-budgets'
+import { MAX_HANDED_PATHS, MAX_PATH_CHARS, ON_SCREEN_CHARS } from '../../shared/text-budgets'
 
 /** Ids are bounded so the renderer cannot make main work on an unbounded string. */
 const sessionId = z.string().min(1).max(200)

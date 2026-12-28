@@ -164,6 +164,10 @@ it('shows the words, the work and the answer, and nothing from before the window
   )
   await expect.poll(() => m.all('assistant-answer').length).toBe(1)
   expect(m.q('assistant-answer').querySelectorAll('ol > li')).toHaveLength(2)
+  expect(m.q('assistant-answer').clientWidth).toBeGreaterThan(300)
+  expect(m.q('assistant').querySelector('.msg-body')!.clientWidth, 'as wide as its window').toBe(
+    m.q('assistant-answer').clientWidth,
+  )
   expect(m.q('assistant-doing').textContent).toBe('')
   expect(m.q('assistant-button').dataset.look).toBe('rest')
 })
@@ -214,6 +218,23 @@ it('says why a turn failed, in the words the conversation has for it', async () 
   await expect
     .poll(() => m.all('assistant-trouble')[0]?.textContent)
     .toContain('The kitchen is closed.')
+})
+
+it('keeps the message box in sight under a long answer', async () => {
+  const { m, tells } = await screen()
+  await openIt(m)
+  await ask(m, 'Everything, please')
+  tells(
+    { type: 'user_turn', text: 'Everything, please' },
+    { type: 'assistant_message', text: 'A line of the answer.\n\n'.repeat(60) },
+  )
+  await expect.poll(() => m.all('assistant-answer').length).toBe(1)
+  const popup = m.q('assistant').getBoundingClientRect()
+  expect(popup.top).toBeGreaterThanOrEqual(0)
+  expect(box(m).getBoundingClientRect().bottom).toBeLessThan(popup.bottom)
+  expect(m.q('assistant-heard').getBoundingClientRect().top).toBeGreaterThan(popup.top)
+  const answer = m.q('assistant-answer')
+  expect(answer.scrollHeight).toBeGreaterThan(answer.clientHeight)
 })
 
 it('gives the words back when they did not go', async () => {
