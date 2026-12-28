@@ -375,6 +375,18 @@ it('closes on Escape: the sheet under it stays, and so does an agent at work', a
   expect(runtime.interrupt).not.toHaveBeenCalled()
 })
 
+it('gives the keyboard back to the page, also after a look at another program', async () => {
+  const { m } = await screen(1200, false)
+  const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
+  pageBox.focus()
+  await openIt(m)
+  // Back from there, the browser puts the keyboard where it was, and it comes from nowhere.
+  box(m).dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: null }))
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => isOpen(m)).toBe(false)
+  expect(document.activeElement).toBe(pageBox)
+})
+
 it('takes the first Escape from the page, and leaves it the second', async () => {
   // Wide enough that the agent's panel stands beside the conversation: over it, it goes first too.
   const { m } = await screen(1800, false)

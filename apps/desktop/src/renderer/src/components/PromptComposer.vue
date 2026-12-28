@@ -555,8 +555,15 @@ defineExpose({
     active: voiceActive,
     phase: voicePhase,
     nothing: heardNothing,
-    /** Whether a press on the microphone records, or first asks what should write it down. */
-    ready: computed(() => composer.voice.supported || speechPlugin.value !== null),
+    /**
+     * Whether it can record: something is there to write it down, and no failed recording is kept,
+     * which a new one would replace.
+     */
+    ready: computed(
+      () =>
+        recording.value.failure === null &&
+        (composer.voice.supported || speechPlugin.value !== null),
+    ),
   }),
   dropping,
   /** The conversation pane hands the drags that happen outside the box to the box's own gesture. */
