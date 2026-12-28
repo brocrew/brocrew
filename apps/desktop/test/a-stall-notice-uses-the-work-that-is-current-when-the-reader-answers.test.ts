@@ -1,3 +1,4 @@
+import { waitFor } from './lib/f093-host'
 import { expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { PieceRow } from '../src/shared/task-contracts'
@@ -22,7 +23,9 @@ async function aDelayedRead() {
     f.store.append(id, f.store.nextOrdinal(id), { type: 'session', state: 'started', ref: issued.ref }, 3)
     await issued.close()
   }
+  const announced: { what: string }[] = []
   const host = aLibraryHost(f.directory, {
+    announce: (message) => announced.push(message),
     store: f.store, createRuntime: () => runtime,
     afterFirstWindowLoad: new Promise<void>(() => {}),
     windowWriterStamp: windowWriterSampler(f.db, () => true),
@@ -43,7 +46,7 @@ async function aDelayedRead() {
   const queued = vi.spyOn(host, 'queueMessage').mockResolvedValue({ outcome: 'queued', messageId: 'fictional-notice' })
   const folded = vi.spyOn(f.store, 'piecesGivenBy')
   return {
-    host, reads, queued, folded, parent, holder,
+    host, reads, queued, folded, parent, holder, announced,
     notices: host['stallNotices'],
     move(state: 'working' | 'answered') { held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null })) },
     answer(index: number) { reads[index]!.resolve(() => []) },
@@ -138,10 +141,10 @@ it('a reply after the app closes neither reads the store nor tells a giver', asy
 it('sixty registration baselines issue no reads, refreshes or agent messages', async () => {
   const f = await aDelayedRead()
   try {
-    const refresh = vi.spyOn(f.host, 'theWorldMoved')
+    f.announced.length = 0
     for (let index = 0; index < 60; index++) f.notices.takeWhatItHolds('fictional-holder-' + index)
     expect(f.reads).toHaveLength(0)
-    expect(refresh).not.toHaveBeenCalled()
+    expect(f.announced).toHaveLength(0)
     expect(f.queued).not.toHaveBeenCalled()
   } finally { await f.close() }
 })
@@ -157,7 +160,7 @@ it('sixty first status reads can each refresh work, but send no giver message', 
         ? [{ ...row, owner: id, piece: id + '-work', state: 'working', stalledBecause: null, stalledAt: null }]
         : before(id, ...rest),
     )
-    const refresh = vi.spyOn(f.host, 'theWorldMoved')
+    f.announced.length = 0
     const pending = Array.from({ length: 60 }, (_, index) => {
       const holder = 'fictional-returning-' + index
       f.notices.takeWhatItHolds(holder)
@@ -166,8 +169,31 @@ it('sixty first status reads can each refresh work, but send no giver message', 
     expect(f.reads).toHaveLength(60)
     for (let index = 0; index < 60; index++) f.answer(index)
     await Promise.all(pending)
-    expect(refresh.mock.calls.filter(([what]) => what === 'work')).toHaveLength(60)
+    expect(f.announced.filter(({ what }) => what === 'work')).toHaveLength(60)
     expect(f.queued).not.toHaveBeenCalled()
+    expect(f.folded).not.toHaveBeenCalled()
+  } finally { await f.close() }
+})
+
+it('held words that start the next life do not send a false stall notice', async () => {
+  const f = await aDelayedRead()
+  try {
+    vi.mocked(f.host['deps'].store.piecesOwnedBy).mockRestore()
+    f.queued.mockRestore()
+    const queued = vi.spyOn(f.host, 'queueMessage')
+    const window = new RecordingSink('fictional-holder-window')
+    await f.host.send(f.holder.id, 'Fictional work before the close.', window)
+    expect(await f.host.queueMessage(f.holder.id, 'Fictional words after the close.', window)).toMatchObject({ outcome: 'queued' })
+    const reading = f.notices.tellWhoeverGaveTheWork(f.holder.id)
+    await f.host.close(f.holder.id, THE_APP_ITSELF)
+    await waitFor(() => {
+      const session = f.host['slots'].get(f.holder.id)?.session
+      return session !== undefined && session !== null && session !== f.holder
+    }, 'the held words to start another life')
+    for (let index = 0; index < f.reads.length; index++) f.answer(index)
+    await reading
+    await f.parent.telling
+    expect(queued.mock.calls.filter(([target]) => target === f.parent.id)).toHaveLength(0)
     expect(f.folded).not.toHaveBeenCalled()
   } finally { await f.close() }
 })
