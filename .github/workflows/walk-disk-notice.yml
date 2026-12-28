@@ -2,7 +2,7 @@ name: Walk the disk notice
 
 on:
   push:
-    branches: [walk-disk-notice]
+    branches: [walk-disk-notice-mac]
 
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022]
+        os: [macos-15]
     steps:
       - uses: actions/checkout@v7
         with:
