@@ -10,8 +10,10 @@ const MARKS = /<\|[a-z_]+\|>/g
 function textOf(answer: unknown): string {
   const text = (answer as { choices?: Array<{ message?: { content?: unknown } }> } | null)
     ?.choices?.[0]?.message?.content
-  if (typeof text !== 'string' || !text.includes(TEXT_BEGINS))
-    throw new EngineFailed('answered without text')
+  if (typeof text !== 'string') throw new EngineFailed('answered without text')
+  // Nothing but marks: it heard no words in this piece.
+  if (!text.replace(MARKS, '').trim()) return ''
+  if (!text.includes(TEXT_BEGINS)) throw new EngineFailed('answered without its mark')
   return text
     .slice(text.indexOf(TEXT_BEGINS) + TEXT_BEGINS.length)
     .replace(MARKS, '')

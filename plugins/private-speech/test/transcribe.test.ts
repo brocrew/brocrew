@@ -12,9 +12,12 @@ const alive = (pid: number) => {
     return false
   }
 }
-async function ready(options: Parameters<typeof plugin>[0] = {}) {
+async function ready(
+  options: Parameters<typeof plugin>[0] = {},
+  engineIs?: Parameters<typeof plugin>[1],
+) {
   const { engine } = await downloadServer()
-  const one = await plugin({ engine, ...options })
+  const one = await plugin({ engine, ...options }, engineIs)
   await one.act('download')
   await one.until('ready')
   const starts = () =>
@@ -102,6 +105,13 @@ describe.skipIf(process.platform === 'win32')('a recording', () => {
     expect(Number(short.text.split(' ')[1])).toBeLessThan(Number(all.trim().split(' ').at(-1)))
   })
 
+  it('keeps its text when one piece has no words', async () => {
+    const one = await ready({}, { wordless: true })
+    const answer = await one.transcribe(recording('long.webm'))
+    expect(answer.status).toBe(200)
+    expect((await answer.json()).text).toMatch(/^piece 1 piece 3/)
+  })
+
   it('stops when the person cancels', async () => {
     const one = await ready()
     const cancel = new AbortController()
@@ -146,9 +156,23 @@ describe.skipIf(process.platform === 'win32')('the engine’s program', () => {
     expect(alive(first)).toBe(false)
     expect((await one.view()).speech.state).toBe('none')
   })
+  it('ends at once when deleted while it is still starting', async () => {
+    const { engine } = await downloadServer()
+    // Never answers, and says that it runs.
+    const one = await plugin({ engine }, { script: '#!/bin/sh\necho $$ > pid\nexec sleep 60\n' })
+    await one.act('download')
+    const pid = path.join(one.folders.scratch, 'pid')
+    while (!fs.existsSync(pid) || !fs.readFileSync(pid, 'utf8').trim())
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    const began = performance.now()
+    expect((await one.act('delete')).status).toBe(200)
+    expect(performance.now() - began).toBeLessThan(2000)
+    expect(alive(Number(fs.readFileSync(pid, 'utf8')))).toBe(false)
+    expect((await one.view()).speech.state).toBe('none')
+  })
   it('that doesn’t start is told in a sentence', async () => {
     const { engine } = await downloadServer()
-    const one = await plugin({ engine }, '#!/bin/sh\nexit 1\n')
+    const one = await plugin({ engine }, { script: '#!/bin/sh\nexit 1\n' })
     await one.act('download')
     await one.until('ready')
     const answer = await one.transcribe(recording('short.webm'))

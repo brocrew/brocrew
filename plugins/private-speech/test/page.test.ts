@@ -45,10 +45,12 @@ describe('the settings page', () => {
     expect(labels(state)).toEqual(['Try again'])
   })
   it('offers a damaged download again', () => {
-    expect(labels(shown(view({ state: 'damaged' }), false))).toEqual(['Download again'])
+    const damaged = (done: number) => labels(shown(view({ state: 'damaged', done }), false))
+    expect(damaged(0)).toEqual(['Download again'])
+    // What arrived whole is kept, and can be deleted.
+    expect(damaged(1e9)).toEqual(['Download again', 'Delete download'])
   })
-  it('has something to say in every state', () => {
-    for (const state of ['checking', 'deleting'])
-      expect(shown(view({ state }), false)).toMatchObject({ bar: true })
+  it('shows that the download is being checked', () => {
+    expect(shown(view({ state: 'checking' }), false)).toMatchObject({ bar: true })
   })
 })

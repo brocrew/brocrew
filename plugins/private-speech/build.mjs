@@ -4,34 +4,13 @@ import { fileURLToPath } from 'node:url'
 import {
   bundledPackages,
   bundleServer,
+  copyNotices,
   digest,
   finalizePackage,
 } from '../shared/package-archive.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const supportFiles = ['base.css', 'settings.css', 'rpc.js', 'settings-load-state.js']
-
-function copyNotices(destination, packages) {
-  fs.mkdirSync(destination)
-  const notices = []
-  for (const [directory, { name, version, license }] of packages) {
-    const prefix = name.replace(/[^A-Za-z0-9_.-]/g, '-') + '-' + version
-    for (const file of fs.readdirSync(directory, { withFileTypes: true })) {
-      if (!file.isFile() || !/^(license|licence|copying|notice|patents)(\.|$)/i.test(file.name))
-        continue
-      fs.copyFileSync(
-        path.join(directory, file.name),
-        path.join(destination, prefix + '-' + file.name),
-      )
-    }
-    notices.push({ name, version, license: license ?? 'See license files' })
-  }
-  notices.sort((a, b) => a.name.localeCompare(b.name, 'en'))
-  fs.writeFileSync(
-    path.join(destination, 'dependencies.json'),
-    JSON.stringify(notices, null, 2) + '\n',
-  )
-}
 
 /** One archive per system, each with the engine's program for it. */
 export const PRIVATE_SPEECH_TARGETS = Object.freeze([

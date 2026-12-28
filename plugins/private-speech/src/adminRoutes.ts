@@ -61,7 +61,7 @@ export function registerAdminRoutes(
     if (!store.files())
       return failed(
         409,
-        store.state().state === 'downloading'
+        ['downloading', 'checking'].includes(store.state().state)
           ? 'Private Speech is still downloading.'
           : 'Download speech to text first, in Settings → Plugins → Private Speech.',
       )

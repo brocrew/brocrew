@@ -12,6 +12,7 @@ const channel = window.createPluginUiRpc(
   () => closed,
 )
 let last = ''
+let lastWords = ''
 function show(view) {
   const { says, bar, buttons = [] } = shown(view, asking)
   const progress = element('bar')
@@ -19,9 +20,12 @@ function show(view) {
   if (typeof bar === 'number') progress.value = bar
   else progress.removeAttribute('value')
   // Only what changed is drawn again, so a button keeps its focus while the numbers run.
-  element('says').replaceChildren(
-    ...says.map((line) => Object.assign(document.createElement('p'), { textContent: line })),
-  )
+  const words = JSON.stringify(says)
+  if (words !== lastWords)
+    element('says').replaceChildren(
+      ...says.map((line) => Object.assign(document.createElement('p'), { textContent: line })),
+    )
+  lastWords = words
   const now = JSON.stringify(buttons)
   if (now === last) return
   last = now
@@ -39,6 +43,18 @@ function show(view) {
   if (had) element('buttons').querySelector('button')?.focus()
 }
 
+/** Goes on looking after a read that failed, so the progress never stands still. */
+function lookAgain() {
+  again = setTimeout(
+    () =>
+      void refresh().catch(() => {
+        window.settingsLoadState.fail()
+        if (!closed) lookAgain()
+      }),
+    1000,
+  )
+}
+
 async function refresh() {
   clearTimeout(again)
   const view = await channel.rpc('read', { surface: 'private-speech' })
@@ -48,8 +64,7 @@ async function refresh() {
   element('status').textContent = ''
   delete element('status').dataset.tone
   window.settingsLoadState.ready()
-  if (['downloading', 'checking', 'deleting'].includes(view.speech.state))
-    again = setTimeout(() => void refresh().catch(window.settingsLoadState.fail), 1000)
+  if (['downloading', 'checking'].includes(view.speech.state)) lookAgain()
 }
 
 async function press(action) {

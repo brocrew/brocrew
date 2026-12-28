@@ -87,7 +87,7 @@ describe('the download', () => {
     faults.spoil = true
     const one = await plugin({ engine })
     await one.act('download')
-    expect(await one.until('damaged')).toEqual({ state: 'damaged', total: 500_000 })
+    expect(await one.until('damaged')).toEqual({ state: 'damaged', done: 0, total: 500_000 })
     expect(kept(one.folders.home)).toEqual(['made-up'])
     faults.spoil = false
     await one.act('download')
@@ -115,20 +115,5 @@ describe('the download', () => {
     await one.act('delete')
     expect((await one.view()).speech.state).toBe('none')
     expect(kept(one.folders.home)).toEqual([])
-  })
-
-  it('lets an older engine go only once the new one is checked', async () => {
-    const { engine, faults } = await downloadServer()
-    const one = await plugin({ engine })
-    const old = path.join(one.folders.home, 'engines', 'older')
-    fs.mkdirSync(old, { recursive: true })
-    faults.spoil = true
-    await one.act('download')
-    await one.until('damaged')
-    expect(fs.existsSync(old)).toBe(true)
-    faults.spoil = false
-    await one.act('download')
-    await one.until('ready')
-    expect(fs.existsSync(old)).toBe(false)
   })
 })

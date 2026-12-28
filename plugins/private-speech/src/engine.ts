@@ -7,7 +7,7 @@ export interface EngineFile {
 }
 /** What a person downloads to use a part of this plugin. */
 export interface Engine {
-  /** Names its folder. A changed engine gets a new id, so the old one stays until the new one is checked. */
+  /** Names its folder. */
   id: string
   files: readonly [model: EngineFile, sound: EngineFile]
 }

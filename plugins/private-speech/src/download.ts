@@ -7,7 +7,9 @@ import type { Engine, EngineFile } from './engine.js'
 
 /** What the settings page shows of an engine. Bytes are of the whole engine. */
 export type EngineState =
-  | { state: 'none' | 'ready' | 'damaged' | 'checking' | 'deleting' }
+  | { state: 'none' | 'ready' | 'checking' }
+  /** `done` is what arrived whole and is kept. */
+  | { state: 'damaged'; done: number }
   /** `missing` is what has to be freed on the disk. */
   | { state: 'no-room'; missing: number }
   | { state: 'downloading'; done: number }
@@ -119,10 +121,6 @@ export function engineStore(
       for (const file of engine.files) if (!isWhole(file)) await fetchFile(file, stop)
       checking = true
       for (const file of engine.files) if (!isWhole(file)) await checkFile(file, stop)
-      // Only now does an older engine go.
-      for (const other of fs.readdirSync(engines))
-        if (other !== engine.id)
-          await fs.promises.rm(path.join(engines, other), { recursive: true, force: true })
       onWhole()
     } catch (error) {
       if (stop.aborted) return
@@ -142,11 +140,10 @@ export function engineStore(
   return {
     total,
     state(): EngineState {
-      if (deleting) return { state: 'deleting' }
       if (checking) return { state: 'checking' }
       if (running) return { state: 'downloading', done: arrived() }
       if (isReady()) return { state: 'ready' }
-      if (ended === 'damaged') return { state: ended }
+      if (ended === 'damaged') return { state: ended, done: arrived() }
       // Rounded up to the next tenth of a GB, as the page shows it.
       if (ended === 'no-room')
         return { state: ended, missing: Math.ceil(Math.max(missing(), 1) / 1e8) * 1e8 }

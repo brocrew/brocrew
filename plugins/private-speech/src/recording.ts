@@ -18,19 +18,9 @@ async function* opusSound(file: string): AsyncGenerator<Float32Array[]> {
   try {
     const track = await input.getPrimaryAudioTrack().catch(() => null)
     if (!track || track.codec !== 'opus') return
-    const config = await track.getDecoderConfig()
-    const channels = config?.numberOfChannels ?? 1
+    const channels = (await track.getDecoderConfig())?.numberOfChannels ?? 1
     if (channels > 2) return
-    // Bytes 10 and 11 of an Opus header say how much of the beginning is only run-up.
-    const header = config?.description
-    const preSkip =
-      header && header.byteLength >= 12
-        ? (ArrayBuffer.isView(header)
-            ? new DataView(header.buffer, header.byteOffset, header.byteLength)
-            : new DataView(header)
-          ).getUint16(10, true)
-        : 0
-    const decoder = new OpusDecoder({ sampleRate: RATE, channels, preSkip })
+    const decoder = new OpusDecoder({ sampleRate: RATE, channels })
     await decoder.ready
     try {
       for await (const packet of new EncodedPacketSink(track).packets()) {

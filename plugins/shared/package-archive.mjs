@@ -83,6 +83,29 @@ function ustar(files) {
   return Buffer.concat([...chunks, Buffer.alloc(1024)])
 }
 
+/** The licence texts of everything that was bundled, and a list of them. */
+export function copyNotices(destination, packages) {
+  fs.mkdirSync(destination)
+  const notices = []
+  for (const [directory, { name, version, license }] of packages) {
+    const prefix = name.replace(/[^A-Za-z0-9_.-]/g, '-') + '-' + version
+    for (const file of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!file.isFile() || !/^(license|licence|copying|notice|patents)(\.|$)/i.test(file.name))
+        continue
+      fs.copyFileSync(
+        path.join(directory, file.name),
+        path.join(destination, prefix + '-' + file.name),
+      )
+    }
+    notices.push({ name, version, license: license ?? 'See license files' })
+  }
+  notices.sort((a, b) => a.name.localeCompare(b.name, 'en'))
+  fs.writeFileSync(
+    path.join(destination, 'dependencies.json'),
+    JSON.stringify(notices, null, 2) + '\n',
+  )
+}
+
 export function finalizePackage({ root, destination, sourceCommit, target, archiveName, receipt }) {
   const payload = path.join(destination, 'package')
   const files = filesBelow(payload)

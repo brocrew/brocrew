@@ -1,5 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { createServer, type AddressInfo } from 'node:net'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -45,92 +44,96 @@ export function engineProgram(
   { idleMs = IDLE_MS, startMs = START_MS } = {},
 ) {
   interface Running {
-    child: ChildProcess
-    exited: Promise<unknown>
-    address: string
-    key: string
+    /** Where it answers, once it has started. */
+    address: Promise<string>
+    /** Ends it at once, also while it is still starting. */
+    end: () => Promise<unknown>
   }
-  let running: Promise<Running> | undefined
+  let running: Running | undefined
   let idle: NodeJS.Timeout | undefined
   let asking = 0
 
-  async function start(): Promise<Running> {
-    const engine = files()
-    if (!engine) throw new EngineFailed('not downloaded')
-    const [target, port] = await Promise.all([
-      installProgram('speech-engine', program, sha256, bin),
-      freePort(),
-    ])
-    const key = randomBytes(32).toString('hex')
-    const args = ['-m', engine.model, '--mmproj', engine.sound, '--jinja', '-c', '8192', '-np', '1']
-    // With its marks, so that what it says about the text can be told from the text.
-    args.push(
-      '--special',
-      '--offline',
-      '--log-disable',
-      '--host',
-      '127.0.0.1',
-      '--port',
-      String(port),
-    )
-    const closed = process.platform === 'darwin'
-    const child = spawn(
-      closed ? '/usr/bin/sandbox-exec' : target,
-      closed ? ['-p', CLOSED_OFF, target, ...args] : args,
-      {
-        cwd: scratch,
-        // The key keeps other programs on this computer out. The end of its input tells the program
-        // that this plugin is gone, however that happened.
-        env: {
-          ...programEnvironment(home, scratch),
-          LLAMA_API_KEY: key,
-          BROCREW_END_WITH_INPUT: '1',
-        },
-        stdio: ['pipe', 'ignore', 'ignore'],
-        windowsHide: true,
-      },
-    )
-    child.stdin!.on('error', () => undefined)
+  function launch(): Running {
+    let ended = false
     let gone = false
-    const exited = new Promise((resolve) => {
-      child.once('error', resolve)
-      child.once('exit', resolve)
-    }).then(() => {
-      gone = true
-      running = undefined
-    })
-    const address = `http://127.0.0.1:${port}`
-    const until = Date.now() + startMs
-    while (!gone && Date.now() < until) {
-      const ready = await fetch(`${address}/health`, { signal: AbortSignal.timeout(2000) }).then(
-        ({ ok }) => ok,
-        () => false,
-      )
-      if (ready) return { child, exited, address, key }
-      await pause(100)
+    let kill = () => {}
+    let exited: Promise<unknown> = Promise.resolve()
+    const forget = () => {
+      if (running === mine) running = undefined
     }
-    logger.warn('engine did not start', { gone })
-    child.kill('SIGKILL')
-    await exited
-    throw new NotStarted('did not start')
+    async function begin() {
+      const engine = files()
+      if (!engine) throw new EngineFailed('not downloaded')
+      const [target, port] = await Promise.all([
+        installProgram('speech-engine', program, sha256, bin),
+        freePort(),
+      ])
+      if (ended) throw new EngineFailed('ended')
+      const args = ['-m', engine.model, '--mmproj', engine.sound, '--jinja', '-c', '8192']
+      // With its marks, so that what it says about the text can be told from the text.
+      args.push('-np', '1', '--special', '--offline', '--log-disable')
+      args.push('--host', '127.0.0.1', '--port', String(port))
+      const closed = process.platform === 'darwin'
+      const child = spawn(
+        closed ? '/usr/bin/sandbox-exec' : target,
+        closed ? ['-p', CLOSED_OFF, target, ...args] : args,
+        {
+          cwd: scratch,
+          env: programEnvironment(home, scratch),
+          stdio: 'ignore',
+          windowsHide: true,
+        },
+      )
+      kill = () => void child.kill('SIGKILL')
+      // However this plugin ends by itself, its engine goes with it.
+      process.once('exit', kill)
+      exited = new Promise<void>((resolve) => {
+        child.once('exit', () => resolve())
+        // Without a number it never ran.
+        child.once('error', () => child.pid === undefined && resolve())
+      }).then(() => {
+        gone = true
+        process.off('exit', kill)
+        forget()
+      })
+      const address = `http://127.0.0.1:${port}`
+      const until = Date.now() + startMs
+      while (!gone && Date.now() < until) {
+        const ready = await fetch(`${address}/health`, { signal: AbortSignal.timeout(2000) }).then(
+          ({ ok }) => ok,
+          () => false,
+        )
+        if (ready) return address
+        await pause(100)
+      }
+      if (ended) throw new EngineFailed('ended')
+      logger.warn('engine did not start', { gone })
+      kill()
+      await exited
+      throw new NotStarted('did not start')
+    }
+    const address = begin()
+    address.catch(forget)
+    const mine = {
+      address,
+      end: () => {
+        ended = true
+        forget()
+        kill()
+        return exited
+      },
+    }
+    return mine
   }
 
-  const started = () =>
-    (running ??= start().catch((error) => {
-      running = undefined
-      throw error
-    }))
+  const started = () => (running ??= launch()).address
   const rest = () => {
     clearTimeout(idle)
     if (asking === 0) idle = setTimeout(() => void stop(), idleMs).unref()
   }
-
   async function stop() {
     clearTimeout(idle)
-    const current = await running?.catch(() => undefined)
-    if (!current) return
-    current.child.kill('SIGKILL')
-    await current.exited
+    await running?.end()
   }
 
   return {
@@ -145,11 +148,11 @@ export function engineProgram(
       clearTimeout(idle)
       asking++
       try {
-        const { address, key } = await started()
+        const address = await started()
         signal.throwIfAborted()
         const response = await fetch(address + path, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
           redirect: 'error',
           signal,

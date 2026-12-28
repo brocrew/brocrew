@@ -32,17 +32,16 @@ export function shown({ speech, uses }, asking) {
       says: [`Ready. Uses ${size} of disk space.`, 'Choose Private Speech at the microphone.'],
       buttons: [['Delete download', 'ask']],
     }),
-    deleting: () => ({ says: ['Deleting…'], bar: true }),
     'no-room': () => ({
       says: [`Not enough disk space. Free up ${gb(speech.missing)} GB.`],
       buttons: [download('Try again')],
     }),
     damaged: () => ({
-      says: ['The download was damaged and has been deleted.'],
-      buttons: [download('Download again')],
+      says: ['The download was damaged.'],
+      buttons: [download('Download again'), ...(speech.done ? [['Delete download', 'ask']] : [])],
     }),
   }
-  if (asking && ['ready', 'stopped'].includes(speech.state))
+  if (asking && ['ready', 'stopped', 'damaged'].includes(speech.state))
     return {
       says: ['Delete the download? Private Speech stops working until you download it again.'],
       buttons: [

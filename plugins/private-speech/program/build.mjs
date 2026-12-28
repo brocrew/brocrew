@@ -4,7 +4,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const here = path.dirname(fileURLToPath(import.meta.url))
 /** llama.cpp b13735. Its license stands beside this file. */
 export const LLAMA_COMMIT = 'fd36a77cf9f29abaabf0ab43dbd0667110077e15'
 const OPTIONS = [
@@ -15,6 +14,8 @@ const OPTIONS = [
   'CMAKE_OSX_DEPLOYMENT_TARGET=14.0',
   // On Windows it brings its own runtime, so nothing has to be installed.
   'CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded',
+  // Would need a Microsoft file that Windows doesn't bring.
+  'GGML_OPENMP=OFF',
   // It never opens a secure connection, and has no page of its own.
   'LLAMA_OPENSSL=OFF',
   'LLAMA_BUILD_UI=OFF',
@@ -33,7 +34,6 @@ export function buildEngineProgram(work, out) {
   const from = 'https://github.com/ggml-org/llama.cpp.git'
   run('git', ['fetch', '--quiet', '--depth', '1', from, LLAMA_COMMIT], source)
   run('git', ['-c', 'core.autocrlf=false', 'checkout', '--quiet', 'FETCH_HEAD'], source)
-  run('git', ['apply', path.join(here, 'end-with-input.patch')], source)
   run('cmake', ['-S', source, '-B', build, ...OPTIONS.map((option) => `-D${option}`)])
   // As many as there are cores: more compilers than cores use up the memory of a hosted machine.
   run('cmake', [

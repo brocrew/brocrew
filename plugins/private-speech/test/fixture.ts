@@ -71,10 +71,13 @@ export async function downloadServer() {
 }
 
 /**
- * Stands in for the engine's program: it takes the same options, wants the same key, and answers
+ * Stands in for the engine's program: it takes the same options and answers
  * with what it was given. `notes` collects one line for each start and each piece.
  */
-export function standInProgram(folder: string, script?: string) {
+export function standInProgram(
+  folder: string,
+  { script, wordless = false }: { script?: string; wordless?: boolean } = {},
+) {
   const notes = path.join(folder, 'notes')
   fs.writeFileSync(notes, '')
   const file = path.join(folder, 'speech-engine')
@@ -86,19 +89,17 @@ const fs = require('node:fs')
 const { createServer } = require('node:http')
 const option = (name) => process.argv[process.argv.indexOf(name) + 1]
 const note = (line) => fs.appendFileSync(${JSON.stringify(notes)}, line + '\\n')
-if (process.env.BROCREW_END_WITH_INPUT) process.stdin.resume().on('end', () => process.exit(0))
 note('start ' + process.pid + ' ' + fs.existsSync(option('-m')) + ' ' + fs.existsSync(option('--mmproj')))
 let heard = 0
 createServer(async (req, res) => {
   if (req.url === '/health') return res.end('{}')
-  if (req.headers.authorization !== 'Bearer ' + process.env.LLAMA_API_KEY) return res.writeHead(401).end()
   let body = ''
   for await (const part of req) body += part
   const sound = Buffer.from(JSON.parse(body).messages[1].content[0].input_audio.data, 'base64')
   const seconds = (sound.length - 44) / 32000
   note('piece ' + seconds.toFixed(2))
   await new Promise((resolve) => setTimeout(resolve, Number(process.env.SLOW ?? 50)))
-  res.end(JSON.stringify({ choices: [{ message: { content: 'language En<asr_text>piece ' + ++heard + '<|im_end|>' } }] }))
+  res.end(JSON.stringify({ choices: [{ message: { content: ++heard === 2 && ${wordless} ? '<|im_end|>' : 'language En<asr_text>piece ' + heard + '<|im_end|>' } }] }))
 }).listen(Number(option('--port')), '127.0.0.1')
 `,
   )
@@ -112,10 +113,10 @@ createServer(async (req, res) => {
 /** The whole plugin on made-up files, spoken to the way the app does. */
 export async function plugin(
   options: Parameters<typeof startPrivateSpeech>[2] = {},
-  script?: string,
+  engineIs?: Parameters<typeof standInProgram>[1],
 ) {
   const root = temporary()
-  const program = standInProgram(root, script)
+  const program = standInProgram(root, engineIs)
   const folders = { home: path.join(root, 'home'), bin: '', scratch: '' }
   folders.bin = path.join(folders.home, 'bin')
   folders.scratch = path.join(folders.home, 'scratch')
