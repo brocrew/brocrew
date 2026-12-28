@@ -89,6 +89,7 @@ it.each([
   ['resource_paths', (path: string) => ({ resource_paths: [path] })],
   ['inputs', (path: string) => ({ inputs: [path] })],
   ['result_document', (path: string) => ({ result_document: path })],
+  ['recording', (path: string) => ({ recording: path })],
   ['a theme’s pictures', (path: string) => ({ assets: [{ name: 'a', path }] })],
 ])('wherever a tool names it: %s', async (_, input) => {
   const { decides, end } = await talk('ask')

@@ -7,6 +7,7 @@ import {
   dictationNote,
   dictationPlugins,
   transcribe,
+  transcribeWith,
 } from '../src/main/plugins/lifecycle/dictation'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
@@ -169,6 +170,20 @@ it('counts the time a plugin takes to start, and a cancel while it does', async 
   await expect(send()).rejects.toThrow()
 })
 
+it('says that a plugin that is not running was given nothing', async () => {
+  const notStarted = Promise.reject(new Error('fictional end'))
+  const { signal } = new AbortController()
+  expect(await transcribe(notStarted, 'fictional.webm', signal, 'fictional')).toEqual({ off: true })
+  const controller = {
+    screen: () => {
+      throw new Error('fictional: not running')
+    },
+  }
+  expect(await transcribeWith(controller, {} as never, ID, 'fictional.webm', signal)).toEqual({
+    off: true,
+  })
+})
+
 describe('a recording over the line to the plugins', () => {
   async function connected(answer: Parameters<typeof pluginServer>[0]) {
     const f = await fixture({}, ID)
@@ -254,7 +269,7 @@ describe('a recording over the line to the plugins', () => {
     const f = await connected((_, response) => json(response, 400, { error }))
     expect(await f.send()).toEqual({ error })
     error = 'fictional trouble '.repeat(2_000)
-    const cut = (await f.send()).error!
+    const cut = ((await f.send()) as { error: string }).error
     expect(cut).toMatch(/^fictional trouble .*…$/)
     expect(cut.length).toBeLessThanOrEqual(300)
     await f.lineStands()
