@@ -108,6 +108,54 @@ describe('ordinary reconciliation with worker preparation', () => {
     },
   )
 
+  it('defers an incomplete full sweep without forgetting a standing circle', async () => {
+    const f = fixture()
+    const held = deferred()
+    f.gate(held.promise)
+    const holders = Array.from({ length: 101 }, (_, at) => `holder-${at}`)
+    f.pieces(holders.map((holder, at) => ({
+      piece: `piece-${at}`,
+      label: `W1.${at + 1}`,
+      holder,
+      giver: 'giver',
+      disposition: 'waiting',
+      issue: null,
+      ...(at === 0 || at === 100 ? {
+        links: {
+          driving: false,
+          waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
+          line: { key: `wait-${at}`, at: 1 },
+          childKeyStem: `child-${at}:`,
+        },
+      } : {}),
+    })))
+    let incomplete = false
+    let mainReads = 0
+    const machine = new WorkReconciler({
+      ...f.reads,
+      preparePieces: async (group) => () =>
+        incomplete && group.has('holder-100') ? undefined : f.reads.pieces(group),
+      pieces: () => {
+        mainReads++
+        return []
+      },
+    })
+    try {
+      await machine.run()
+      await machine.run()
+      expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+      const before = [...f.receipts]
+      incomplete = true
+      await machine.run()
+      expect(mainReads).toBe(0)
+      expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+      expect(f.receipts).toEqual(before)
+    } finally {
+      machine.close()
+      held.resolve()
+    }
+  })
+
   it.each([
     ['a busy reply', 'busy', ['worker']],
     ['two moved replies', 'moved', ['worker', 'worker partly']],
