@@ -23,7 +23,7 @@ import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
 import { ownFoldersOf } from './storage/own-folders-in-the-app'
-import { startVoice } from './voice/start'
+import { startDictation, startVoice } from './voice/start'
 import { databaseFile } from './recovery/layout'
 import { aListingAsk, theListingAnswered } from './runtime/window-listing-postings'
 import { createRetainedRecoveryCopies } from './retained-recovery-copies'
@@ -238,6 +238,7 @@ let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
 let stopStorageIpc: (() => void) | undefined
 let stopVoiceIpc: (() => void) | undefined
+let dictation: ReturnType<typeof startDictation> | undefined
 const appDockLabel = createDockLabelLifetime(() => presentation.hidden)
 
 let soleAtThisLaunch = false
@@ -308,6 +309,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     phoneNotices: phoneAccess,
     migrationsAppliedOrNull,
     themes: () => themes,
+    textOfRecording: dictation?.textOf,
     soleAtThisLaunch: () => soleAtThisLaunch,
     databaseClosed: () => db === null,
     keepMemoryJournal: memoryJournal.acquire,
@@ -443,13 +445,11 @@ function registerIpc(
   }
   stopVoiceIpc = startVoice(
     ipcMain,
-    pluginController,
+    dictation!,
     (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
       event.senderFrame === event.sender.mainFrame,
-    (channel) => tellEveryWindow(BrowserWindow.getAllWindows(), channel, null, console.warn),
-    presentation.hidden,
   )
   installPluginUiRpc(pluginIpcMain)
   registerPluginSettings(
@@ -795,6 +795,7 @@ function start(ownership: HostGateVerdict): void {
       })
       await startupRecovery.openTheDatabaseOffMain()
       if (memoryJournal.closing || recoveryWindow.closedWhileChecking) return
+      dictation = startDictation(pluginController, presentation.hidden)
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
       host = await createRuntimeHost(database)

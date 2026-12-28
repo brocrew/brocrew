@@ -86,6 +86,7 @@ export const TOOL_NAMES = [
   'cancel_schedule',
   'show_to_person',
   'find_shown',
+  'transcribe_recording',
 ] as const
 
 export type ToolName = (typeof TOOL_NAMES)[number]

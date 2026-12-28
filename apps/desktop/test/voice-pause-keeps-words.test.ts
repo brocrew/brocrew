@@ -8,7 +8,7 @@ import { swiftDriver } from './lib/swift-driver'
  * the recognizer leaves at zero when it gives no timing.
  */
 const transcript = swiftDriver(
-  'transcript.swift',
+  ['transcript.swift', 'words.swift'],
   `
 var transcript = Transcript()
 while let line = readLine() {

@@ -19,6 +19,7 @@ import type { SkillsWindow } from '../../shared/skills-window'
 import type { SkillImportNotice } from '../../shared/recent-activity'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { ThemeStore } from '../themes/store'
+import type { TextOfRecording } from '../dictation/recordings'
 import type { MainThreadWork } from '../stall-watch'
 import type { TextPackRead } from '../skills/text-pack'
 import type { SessionRef } from '@brobot2/runtime'
@@ -85,6 +86,7 @@ export interface RuntimeHostDeps {
   skillImports?: (from: number, to: number) => Promise<readonly SkillImportNotice[]>
 
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
+  readonly textOfRecording?: TextOfRecording
   /** Times the host's synchronous work on the main thread. */
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
   /** The door: which connection a conversation is on, and starting an agent on it. */
