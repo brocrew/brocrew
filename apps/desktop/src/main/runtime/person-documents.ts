@@ -85,7 +85,10 @@ export interface DocumentFound {
 
 type ItsPlace = Pick<Placed, 'path' | 'server'>
 
+const placeKey = ({ path, server }: ItsPlace): string => `${server?.host ?? ''}\n${path}`
+
 interface DocumentShows {
+  readonly lastDocument: string
   readonly by: { conversation: string; at: number }[]
   firstShownAt?: number
   changedShownAt?: number
@@ -154,9 +157,9 @@ const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files 
 export class PersonDocuments {
   constructor(private readonly over: DocumentsOver) {}
 
-  /** Every document that can be asked for, each file once, the first that was added. */
-  private placed(): Placed[] {
-    const files = new Map<string, Placed>()
+  /** Every document that can be asked for, grouped by the file it names, oldest first. */
+  private placed(): Map<string, Placed[]> {
+    const files = new Map<string, Placed[]>()
     const servers = new Map<string, DocumentServer | null>()
     for (const row of this.over.store().all()) {
       let server: DocumentServer | null = null
@@ -166,10 +169,30 @@ export class PersonDocuments {
         if (cached === undefined) servers.set(row.connection, server)
         if (server === null) continue
       }
-      const file = `${server?.host ?? ''}\n${row.path}`
-      if (!files.has(file)) files.set(file, { ...row, server })
+      const placed = { ...row, server }
+      const key = placeKey(placed)
+      const history = files.get(key)
+      if (history === undefined) files.set(key, [placed])
+      else history.push(placed)
     }
-    return [...files.values()]
+    return files
+  }
+
+  /** Older builds could give the same file a second id after its first connection was removed. */
+  private described(files: readonly Placed[][]) {
+    const aliases = new Map<string, string>()
+    for (const history of files) {
+      for (let i = 1; i < history.length; i++) aliases.set(history[i]!.id, history[0]!.id)
+    }
+    const shown = this.whoShowed(aliases)
+    const rows: Placed[] = []
+    for (const history of files) {
+      const first = history[0]!
+      const lastId = shown.get(first.id)?.lastDocument
+      const last = history.length > 1 ? history.find((row) => row.id === lastId) : undefined
+      rows.push(last === undefined ? first : { ...first, title: last.title, about: last.about })
+    }
+    return { rows, shown }
   }
 
   /** Those whose file is there, with what it is now. One on a server is not asked for: `null`. */
@@ -190,8 +213,7 @@ export class PersonDocuments {
 
   /** The documents of the workspace, last changed first. */
   async list(): Promise<PersonDocument[]> {
-    const rows = this.placed()
-    const shown = this.whoShowed()
+    const { rows, shown } = this.described([...this.placed().values()])
     const listed = (await this.standing(rows)).map(({ row, now }) => {
       const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
       const { by = [], firstShownAt, changedShownAt } = shown.get(row.id) ?? {}
@@ -212,14 +234,15 @@ export class PersonDocuments {
   }
 
   /** Each document's latest meaningful show and the conversations that showed it, last first. */
-  private whoShowed(): ReadonlyMap<string, DocumentShows> {
+  private whoShowed(aliases: ReadonlyMap<string, string>): ReadonlyMap<string, DocumentShows> {
     const shown = new Map<string, DocumentShows>()
     const resolved = new Map<string, string | null>()
     for (const { document, conversation: id, at, firstShownAt, changedShownAt } of this.over
       .store()
       .shown()) {
-      const found = shown.get(document) ?? { by: [] }
-      shown.set(document, found)
+      const first = aliases.get(document) ?? document
+      const found = shown.get(first) ?? { by: [], lastDocument: document }
+      shown.set(first, found)
       if (firstShownAt !== null && firstShownAt < (found.firstShownAt ?? Infinity))
         found.firstShownAt = firstShownAt
       if (changedShownAt !== null && changedShownAt > (found.changedShownAt ?? -Infinity))
@@ -314,7 +337,13 @@ export class PersonDocuments {
         about: purpose,
         addedAt: this.over.now(),
       })
-    else store.describe(document, itsTitle, purpose)
+    else {
+      const connection =
+        already.connection !== null && this.over.server(already.connection) === null
+          ? place.server
+          : null
+      store.describe(document, itsTitle, purpose, connection)
+    }
     const shown = { path: found.path, server }
     this.over.tell(conversation, {
       type: 'document_shown',
@@ -331,7 +360,9 @@ export class PersonDocuments {
 
   /** The document a file is, once it was shown. */
   private at(path: string, server: DocumentServer | null): Placed | undefined {
-    return this.placed().find((row) => row.path === path && row.server?.host === server?.host)
+    const history = this.placed().get(placeKey({ path, server }))
+    if (history === undefined) return undefined
+    return history.length === 1 ? history[0] : this.described([history]).rows[0]
   }
 
   /** The document's own title, or its file name. */
@@ -349,9 +380,9 @@ export class PersonDocuments {
     const server = this.over.worksIn(conversation).server
     const mine = server === null ? null : (this.over.server(server)?.host ?? null)
     const asked = libraryWords(words)
-    const shown = this.whoShowed()
-    const rows = this.placed().filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
-    const found = (await this.standing(rows)).map(({ row }) => {
+    const { rows, shown } = this.described([...this.placed().values()])
+    const matches = rows.filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
+    const found = (await this.standing(matches)).map(({ row }) => {
       const last = shown.get(row.id)?.by[0]
       const one: DocumentFound = {
         title: row.title,
