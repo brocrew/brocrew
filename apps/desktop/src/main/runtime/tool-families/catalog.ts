@@ -94,6 +94,7 @@ export const TOOL_NAMES = [
   'cancel_schedule',
   'show_to_person',
   'find_shown',
+  'transcribe_recording',
 ] as const
 
 /** Beside those offered to everyone, those only the person's assistant has. */

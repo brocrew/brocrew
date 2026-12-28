@@ -22,10 +22,13 @@ export interface DictationState {
   /** The plugins there are to choose from, or null while that is not known. */
   readonly plugins: readonly DictationPlugin[] | null
 }
-/** `error` is the plugin's own sentence, or null when it gave no answer at all. */
+/**
+ * `error` is the plugin's own sentence, or null when it gave no answer at all; `off`: because it
+ * was not running, so it was given nothing.
+ */
 export type DictationResult =
   | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly error: string | null }
+  | { readonly ok: false; readonly error: string | null; readonly off?: true }
 
 export interface DictationClient {
   /** What is known now, at once; the plugins are asked beside it, and a change is told. */

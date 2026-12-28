@@ -915,6 +915,10 @@ export class RuntimeHost implements LiveHost {
     return this.deps.themes
   }
 
+  get textOfRecording(): RuntimeHostDeps['textOfRecording'] {
+    return this.deps.textOfRecording
+  }
+
   private readonly personsQuestions: PersonsQuestions
   /** Live hosts share the supplied writer's identity, independent of the scoped window view. */
   private readonly ledgerIdentity: object

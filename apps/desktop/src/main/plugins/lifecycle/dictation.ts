@@ -26,10 +26,10 @@ const cut = (words: string, longest: number): string =>
 
 /**
  * What a plugin says happens to recordings, or null when it does not turn speech into text.
- * `speech.transcribe` in its first version takes one WebM file with Opus sound, or, while one still
- * speaks, a WAV file of 16 bit, one channel, 16,000 a second: the file's ending tells which. It is
- * asked of the plugin's own server, and needs this sentence, which a person reads before choosing
- * it.
+ * `speech.transcribe` in its first version takes one file: WebM with Opus sound from dictation, or,
+ * while one still speaks, a WAV file of 16 bit, one channel, 16,000 a second, and any sound or video
+ * file from an agent. Its ending tells which. It is asked of the plugin's own server, and needs this
+ * sentence, which a person reads before choosing it.
  */
 export function dictationNote(manifest: PluginManifest): string | null {
   const offered = manifest.hooks?.some(
@@ -54,8 +54,14 @@ export interface DictationList {
   readonly installed: readonly string[]
   readonly plugins: readonly DictationPlugin[]
 }
-/** The plugin's own sentence when it could not, null once the text is written. */
-const Transcribed = z.strictObject({ error: z.string().max(LONGEST_SENTENCE).nullable() })
+/**
+ * `error` is the plugin's own sentence when it could not, null once the text is written. `off`: the
+ * plugin was not running, so it was given nothing.
+ */
+const Transcribed = z.union([
+  z.strictObject({ error: z.string().max(LONGEST_SENTENCE).nullable() }),
+  z.strictObject({ off: z.literal(true) }),
+])
 export type Transcribed = z.infer<typeof Transcribed>
 
 const Answer = z.object({ text: z.string().optional(), error: z.string().optional() })
@@ -104,7 +110,12 @@ export async function transcribeWith(
   file: string,
   signal: AbortSignal,
 ): Promise<Transcribed> {
-  const screen = controller.screen(handle, id)
+  let screen: ReturnType<typeof controller.screen>
+  try {
+    screen = controller.screen(handle, id)
+  } catch {
+    return { off: true }
+  }
   if (dictationNote(screen.package.manifest) === null) return refuse()
   return transcribe(screen.connection, file, signal, screen.workspaceId)
 }
@@ -152,7 +163,13 @@ export async function transcribe(
     else ends.addEventListener('abort', stop, { once: true })
   })
   ended.catch(() => undefined)
-  const admin = (await Promise.race([connection, ended])).admin()
+  let admin: ReturnType<PluginNodeReady['admin']>
+  try {
+    admin = (await Promise.race([connection, ended])).admin()
+  } catch (error) {
+    if (ends.aborted) throw error
+    return { off: true }
+  }
   const reply = await post(
     admin.url + '/transcribe',
     {

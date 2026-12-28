@@ -119,6 +119,7 @@ import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
 import { snapshotFor } from './provider-snapshots'
 import { ThemeStore } from './themes/store'
+import type { TextOfRecording } from './dictation/recordings'
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
 import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scratch-cwd'
 import { resourcesRoot } from './resources/resources'
@@ -150,6 +151,7 @@ export interface RuntimeHostWiring {
   ) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
+  textOfRecording?: TextOfRecording
   soleAtThisLaunch: () => boolean
   databaseClosed: () => boolean
   assertStarting?: (database: AppDatabase) => void
@@ -186,6 +188,7 @@ export async function composeRuntimeHost(
     waitingCountMoved,
     migrationsAppliedOrNull,
     themes,
+    textOfRecording,
     soleAtThisLaunch,
     databaseClosed,
     keepDraftLookups,
@@ -462,6 +465,7 @@ export async function composeRuntimeHost(
       () => windowChangeNotices.announce({ what: 'team-graph' }),
     ),
     themes: themes() ?? undefined,
+    textOfRecording,
     mainThreadWork,
     store,
     limitsWriterStamp: limitsWriterSampler(database, () => store.canReadFreshSnapshot?.() === true),

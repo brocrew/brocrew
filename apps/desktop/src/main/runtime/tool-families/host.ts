@@ -86,6 +86,7 @@ import type { PersonDocuments } from '../person-documents'
 import type { AgentSchedules, ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { ThemeStore } from '../../themes/store'
+import type { TextOfRecording } from '../../dictation/recordings'
 
 export interface AgentStatusRead {
   readonly card: AgentCard
@@ -99,6 +100,7 @@ export interface AgentStatusRead {
 
 export interface AgentToolHost {
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
+  readonly textOfRecording?: TextOfRecording
   receiptForSend(
     facts: import('../send-receipt').SendFacts,
   ): ReturnType<typeof import('../send-receipt').sendReceipt>
