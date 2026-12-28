@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { AskedOfWindow, AsksWindow } from '../../src/shared/asked-of-window'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { waitingCardReaders } from './a-waiting-page-with-every-card'
@@ -53,7 +54,7 @@ afterEach(async () => {
   await cleanUp()
 })
 
-async function screen(): Promise<Mounted> {
+async function screen(more: readonly RuntimeEvent[] = []): Promise<Mounted> {
   await page.viewport(1200, 800)
   const readers = waitingCardReaders()
   Object.assign(window.api.runtime, { ...readers })
@@ -70,6 +71,7 @@ async function screen(): Promise<Mounted> {
           { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'A line' } },
           { ordinal: 1, at: 2, event: permission('req_here') },
           { ordinal: 2, at: 3, event: { type: 'status', state: 'waiting_permission' } },
+          ...more.map((event, at) => ({ ordinal: 3 + at, at: 4 + at, event })),
         ],
         from: 0,
         hasOlder: false,
@@ -264,16 +266,19 @@ it('passes on words of the person’s own, and says what BroCrew refused', async
   })
 })
 
-it('leaves approvals, and what takes more than one answer, to the person’s press', async () => {
+it('leaves approvals to the person, and says which questions it cannot pass on yet', async () => {
   const m = await screen()
-  for (const target of ['req_here', 'req_q2'])
+  for (const [target, says] of [
+    ['req_here', 'Only the person can settle that, with a press on its card.'],
+    ['req_q2', 'This can’t be passed on yet. Open it for the person.'],
+  ] as const)
     for (const asked of [
       { kind: 'answer', target, words: 'yes' },
       { kind: 'to-do', target, done: true, words: '' },
     ] as const)
       await expect(answers(asked), `${asked.kind} ${target}`).resolves.toEqual({
         done: false,
-        says: 'Only the person can settle that, with a press on its card.',
+        says,
       })
   await expect(answers({ kind: 'answer', target: 'req_gone', words: 'yes' })).resolves.toEqual({
     done: false,
@@ -282,6 +287,23 @@ it('leaves approvals, and what takes more than one answer, to the person’s pre
   for (const door of [respondUserInput, answerAction, respondPermission, setApprovalMode])
     expect(door).not.toHaveBeenCalled()
   expect(m.all('permission-card')).toHaveLength(1)
+})
+
+it('tells a plan to approve from a question the agent’s own program asks', async () => {
+  const asked = { type: 'user_input_request', prompt: 'A fictional prompt' } as const
+  await screen([
+    { ...asked, id: 'req_plan', questions: [], consent: 'stop-planning' },
+    { ...asked, id: 'req_form', questions: [{ id: 'size', prompt: 'How many?', options: [] }] },
+  ])
+  await expect(answers({ kind: 'answer', target: 'req_plan', words: 'yes' })).resolves.toEqual({
+    done: false,
+    says: 'Only the person can settle that, with a press on its card.',
+  })
+  await expect(answers({ kind: 'answer', target: 'req_form', words: 'nine' })).resolves.toEqual({
+    done: false,
+    says: 'This can’t be passed on yet. Open it for the person.',
+  })
+  expect(respondUserInput).not.toHaveBeenCalled()
 })
 
 it('reads out everything that waits, with ids that can be answered or opened', async () => {
@@ -297,7 +319,9 @@ it('reads out everything that waits, with ids that can be answered or opened', a
   expect(says).toMatch(
     /Ada: .*\(id req_q1, conversation sess_ada\)\n {3}In full: The menu page .* before scrolling\?\n {3}Choices: Food first, Drinks first, Hours and prices\n {3}You can pass on their answer\./,
   )
-  expect(says).toMatch(/\(id req_q2, .*\)\n.*\n {3}It takes the person’s press\./)
+  expect(says).toMatch(
+    /\(id req_q2, .*\)\n.*\n {3}This can’t be passed on yet\. Open it for the person\./,
+  )
   expect(says).toMatch(/\(id req_todo, .*\)\n {3}You can pass on their answer\./)
 })
 

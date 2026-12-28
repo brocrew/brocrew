@@ -18,7 +18,7 @@ const VIA_ASSISTANT = 'via assistant'
 
 const did = (says: string): WindowDid => ({ done: true, says })
 const not = (says: string): WindowDid => ({ done: false, says })
-const NEEDS_A_PRESS = not('Only the person can settle that, with a press on its card.')
+const NOT_YET = 'This can’t be passed on yet. Open it for the person.'
 
 /** What a line's request goes by: the id each of the assistant's tools takes. */
 const idOf = ({ key, opens }: WaitingLine): string =>
@@ -69,9 +69,18 @@ export function useAskedOfWindow({
         : 'Not everything that waits could be read yet. Try again in a moment.',
     )
 
+  /** Why the assistant can't settle what goes by this id. */
+  function cannotSettle(id: string): WindowDid {
+    const line = lineOf(id)
+    if (line === undefined) return notWaiting()
+    return not(
+      line.question ? NOT_YET : 'Only the person can settle that, with a press on its card.',
+    )
+  }
+
   function whatWaits(): WindowDid {
     const lines = waiting.value.flatMap((line, at) => {
-      const { name, rest, opens } = line
+      const { name, rest, opens, question } = line
       const id = idOf(line)
       const where = 'sessionId' in opens ? `, conversation ${opens.sessionId}` : ''
       const part = takesWords(questionOf(id))
@@ -82,7 +91,9 @@ export function useAskedOfWindow({
         ...(part?.options.length
           ? [`   Choices: ${part.options.map(({ label }) => label).join(', ')}`]
           : []),
-        part || todoOf(id) ? '   You can pass on their answer.' : '   It takes the person’s press.',
+        part || todoOf(id)
+          ? '   You can pass on their answer.'
+          : `   ${question ? NOT_YET : 'It takes the person’s press.'}`,
       ]
     })
     if (readWhole())
@@ -155,7 +166,7 @@ export function useAskedOfWindow({
     const row = questionOf(target)
     const part = takesWords(row)
     if (todoOf(target)?.listed) return not('That is a to-do: say whether it is done.')
-    if (!row || !part) return lineOf(target) ? NEEDS_A_PRESS : notWaiting()
+    if (!row || !part) return cannotSettle(target)
     if (persons.presses.get(row.key)?.is === 'sending')
       return not('An answer to that is already on its way.')
     const choice = part.options.find(({ label }) => label.toLowerCase() === words.toLowerCase())
@@ -177,7 +188,7 @@ export function useAskedOfWindow({
     if (takesWords(questionOf(target)))
       return not('That is a question, not a to-do: give the person’s answer in words.')
     if (!card?.listed || card.pending || card.taken)
-      return lineOf(target) && !card ? NEEDS_A_PRESS : notWaiting()
+      return card ? notWaiting() : cannotSettle(target)
     await persons.answerTodo(
       card.row,
       done,
