@@ -224,7 +224,7 @@ export function agentToolsFor(
       createCompactAgentTool(host, by, me),
       createRenameConversationTool(host, me),
       createScheduleWorkTool(host, by),
-      createListSchedulesTool(host, by),
+      createListSchedulesTool(host, by, askWindow !== undefined),
       createCancelScheduleTool(host, by),
       createShowToPersonTool(host, me),
       createFindShownTool(host, me),

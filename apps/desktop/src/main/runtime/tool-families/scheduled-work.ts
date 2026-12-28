@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import type { Caller } from '../conversation-caller'
-import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
-import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
+import { scheduledSections, type ScheduledEntry } from '../../../shared/scheduled-sections'
+import type { AgentSchedules, ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
+import { dueReminderId, scheduledRepeatWords } from '../../../shared/scheduled-work-words'
 import { DAILY_TIME } from '../scheduled-work-time'
 import { answer, refusalAnswer } from './answers'
 import { documentedToolEnum, TOOL_INPUT_ENUMS } from './catalog'
@@ -98,19 +99,71 @@ const earlierDueWords = (count: number): string =>
 
 const repeatsWords = (row: ScheduledWorkRow): string => scheduledRepeatWords(row) ?? 'once'
 
+/** The rows of the Scheduled page, in its three parts and its order. */
+function everythingScheduled(
+  rows: readonly ScheduledWorkRow[],
+  mine: AgentSchedules,
+): AgentToolAnswer {
+  const yours = new Set([...mine.list(), ...mine.due()].map(({ id }) => id))
+  const { due, upcoming, delivered } = scheduledSections(rows)
+  const part = (
+    title: string,
+    entries: readonly ScheduledEntry[],
+    when: (entry: ScheduledEntry) => string,
+  ): string[] =>
+    entries.length === 0
+      ? []
+      : [
+          `${title}:`,
+          ...entries.map((entry) => {
+            const { row, dueAt } = entry
+            const id = dueAt === null ? row.id : dueReminderId(row.id, dueAt)
+            const to = row.to.kind === 'person' ? 'the person' : row.to.named
+            return [
+              `${id} · ${row.title}`,
+              row.text === row.title ? null : row.text.replace(/\s+/g, ' '),
+              row.kind,
+              `from ${row.from.named} to ${to}`,
+              when(entry),
+              scheduledRepeatWords(row),
+              row.held && `held: the conversation is ${row.held}`,
+              yours.has(id) && 'yours',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          }),
+        ]
+  const at = (time: number): string => new Date(time).toISOString()
+  const lines = [
+    ...part('Due, not dismissed', due, ({ dueAt }) => `due ${at(dueAt!)}`),
+    ...part('Upcoming', upcoming, ({ row }) => `next ${at(row.nextDueAt!)}`),
+    ...part('Delivered', delivered, ({ row }) => `delivered ${at(row.lastDelivery!.deliveredAt)}`),
+  ]
+  return answer(
+    { outcome: 'ok', due: due.length, upcoming: upcoming.length, delivered: delivered.length },
+    lines.length === 0 ? 'Nothing is scheduled.' : lines.join('\n'),
+  )
+}
+
 export function createListSchedulesTool(
-  host: Pick<AgentToolHost, 'schedulesOf' | 'addressOf'>,
+  host: Pick<AgentToolHost, 'schedulesOf' | 'addressOf' | 'isTheAssistant' | 'readScheduledWork'>,
   by: Caller,
+  /** It is the person's assistant, which reads what the person sees under Scheduled. */
+  forTheAssistant = false,
 ): AgentToolDefinition & { readonly name: 'list_schedules' } {
   return {
     name: 'list_schedules',
-    description:
-      "List your upcoming schedules with their ids, and your reminders that have come due and that the person hasn't dismissed. " +
-      'To change an upcoming one, cancel_schedule it, then schedule_work again.',
+    description: forTheAssistant
+      ? 'List everything the person you are talking with sees under Scheduled, whoever set it: what is due, what is coming and what was delivered, each with its id. ' +
+        'cancel_schedule cancels only what is marked as yours; to change that, cancel it, then schedule_work again.'
+      : "List your upcoming schedules with their ids, and your reminders that have come due and that the person hasn't dismissed. " +
+        'To change an upcoming one, cancel_schedule it, then schedule_work again.',
     input: {},
     call: async () => {
       const mine = host.schedulesOf(by)
       if (mine === null) return malformed(NOT_AN_AGENT)
+      if (forTheAssistant && host.isTheAssistant(by))
+        return everythingScheduled(host.readScheduledWork(), mine)
       const rows = mine.list()
       const due = mine.due()
       const to = (row: ScheduledWorkRow) =>
