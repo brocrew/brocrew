@@ -30,7 +30,7 @@ export interface AgentToolDefinition {
 
 /** The argument fields a BroCrew tool names files in. */
 export const TOOL_PATH_LISTS = ['resources', 'resource_paths', 'inputs'] as const
-export const TOOL_PATH_FIELDS = ['result_document'] as const
+export const TOOL_PATH_FIELDS = ['result_document', 'recording'] as const
 
 /** The files a call to a BroCrew tool names, as it names them. */
 export function filesNamedIn(args: Readonly<Record<string, unknown>>): string[] {

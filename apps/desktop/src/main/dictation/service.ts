@@ -12,6 +12,8 @@ import {
 import type { DictationList } from '../plugins/lifecycle/dictation'
 import type { PluginSettingsController } from '../plugins/settings'
 import { readSettingsObject, writeDictationChoice } from '../update-settings'
+import type { HeardOnThisMac } from '../voice/file'
+import { createRecordings, type TextOfRecording } from './recordings'
 
 /** Plugins start seconds after the app, and are away while they are updated. */
 const ASK_AGAIN = 3_000
@@ -22,28 +24,54 @@ const AT_ONCE = 4
 
 const Choice = z.object({ id: z.string(), name: z.string(), note: z.string() })
 
-/** The recordings on their way to a plugin; agents work in the temp folder, so not there. */
+/** The text of a recording is a file beside it. */
+const textBeside = async (file: string): Promise<string> =>
+  (await readFile(file + DICTATION_TEXT, 'utf8')).trim()
+
+export type OwnWay = (
+  file: string,
+  language: string | undefined,
+  asking: (is: boolean) => void,
+  signal: AbortSignal,
+) => Promise<HeardOnThisMac>
+
+/** The recordings on their way; agents work in the temp folder, so not there. */
 export const dictationFolder = (userData: string): string => join(userData, 'dictation')
 
 /**
- * Dictation through a plugin: which one a person chose for this computer, and each recording's way
- * through it. A recording and its text are files only while that takes.
+ * Speech as text: who does it on this computer, as a person chose, and each recording's way there,
+ * for dictation through a plugin and for agents. A recording and its text are files only while that
+ * takes.
  */
 export class DictationService {
   private readonly running = new Map<string, AbortController>()
   /** The running ones that are the beginning of a recording still going on. */
   private readonly soFar = new Set<string>()
+  /** How many recordings of agents a plugin has now. A person's words so far don't wait for them. */
+  private forAgents = 0
   /** The plugins there were to choose from when that was last known. */
   private known: readonly DictationPlugin[] | null = null
   private asking: Promise<void> | undefined
-  private closed = false
+  private readonly ending = new AbortController()
+  /** An agent's recording as text. */
+  readonly textOf: TextOfRecording
   constructor(
     private readonly folder: string,
     private readonly settingsFile: string,
     private readonly plugins: Pick<PluginSettingsController, 'dictationPlugins' | 'transcribe'>,
     /** The choice moved, or what there is to choose from. */
     private readonly changed: () => void,
+    /** This computer's own way to turn a file into text, where it has one. */
+    own?: OwnWay,
   ) {
+    this.textOf = createRecordings({
+      chosen: () => this.state().chosen,
+      through: (plugin, file) => this.forAnAgent(plugin, file),
+      own: own && ((file, language, asking) => own(file, language, asking, this.ending.signal)),
+      newFolder: () => this.newFolder(),
+      remove: (folder) => this.remove(folder),
+      textBeside,
+    })
     // What a quit or a crash in the middle of one left behind; nothing clears Windows' temp folder.
     try {
       rmSync(folder, { recursive: true, force: true })
@@ -91,7 +119,7 @@ export class DictationService {
   }
 
   private async askThePlugins(): Promise<void> {
-    for (let tries = 0; tries < TRIES && !this.closed; tries++) {
+    for (let tries = 0; tries < TRIES && !this.ending.signal.aborted; tries++) {
       if (tries > 0) await new Promise((again) => setTimeout(again, ASK_AGAIN).unref())
       const before = JSON.stringify(this.known)
       const list = await this.plugins.dictationPlugins?.().catch(() => undefined)
@@ -111,7 +139,8 @@ export class DictationService {
 
   /**
    * `soFar`: a piece of a recording still going on, as a WAV file, for the words while one speaks.
-   * It goes only when nothing else is on its way, and a whole recording takes its place at once.
+   * It goes only when nothing else a person said is on its way, and a whole recording takes its
+   * place at once.
    */
   async transcribe(
     id: string,
@@ -124,33 +153,60 @@ export class DictationService {
       this.running.get(early)?.abort()
       this.running.delete(early)
     }
-    if (this.running.size >= AT_ONCE)
+    if (this.running.size + this.forAgents >= AT_ONCE)
       return { ok: false, error: 'Other recordings are still on their way. Try again later.' }
     const abort = new AbortController()
     this.running.set(id, abort)
     if (soFar) this.soFar.add(id)
+    const signal = AbortSignal.any([abort.signal, this.ending.signal])
     let folder: string | undefined
     try {
-      mkdirSync(this.folder, { recursive: true, mode: 0o700 })
-      folder = await mkdtemp(join(this.folder, 'recording-'))
+      folder = await this.newFolder()
       const file = join(folder, soFar ? `recording${DICTATION_PIECE}` : 'recording.webm')
       await writeFile(file, recording, { mode: 0o600 })
-      if (!this.plugins.transcribe) return { ok: false, error: null }
-      const { error } = await this.plugins.transcribe(plugin, file, abort.signal)
-      if (error !== null) return { ok: false, error }
-      return { ok: true, text: (await readFile(file + DICTATION_TEXT, 'utf8')).trim() }
+      return await this.through(plugin, file, signal)
     } catch (error) {
-      if (abort.signal.aborted) return { ok: false, error: null }
+      if (signal.aborted) return { ok: false, error: null }
       console.warn(`Dictation through ${plugin} failed.`, error)
       // The window asks for no more pieces of this recording; nobody reads the sentence.
       return { ok: false, error: soFar ? 'The plugin did not answer the piece.' : null }
     } finally {
       if (this.running.get(id) === abort) this.running.delete(id)
       this.soFar.delete(id)
-      if (folder)
-        await rm(folder, { recursive: true, force: true, maxRetries: 5 }).catch((error: unknown) =>
-          console.warn('A recording could not be deleted.', error),
-        )
+      if (folder) await this.remove(folder)
+    }
+  }
+
+  private async through(
+    plugin: string,
+    file: string,
+    signal: AbortSignal,
+  ): Promise<DictationResult> {
+    if (!this.plugins.transcribe) return { ok: false, error: null }
+    const came = await this.plugins.transcribe(plugin, file, signal)
+    if ('off' in came) return { ok: false, error: null, off: true }
+    if (came.error !== null) return { ok: false, error: came.error }
+    return { ok: true, text: await textBeside(file) }
+  }
+
+  private async newFolder(): Promise<string> {
+    mkdirSync(this.folder, { recursive: true, mode: 0o700 })
+    return mkdtemp(join(this.folder, 'recording-'))
+  }
+
+  private async remove(folder: string): Promise<void> {
+    await rm(folder, { recursive: true, force: true, maxRetries: 5 }).catch((error: unknown) =>
+      console.warn('A recording could not be deleted.', error),
+    )
+  }
+
+  /** Has the plugin turn an agent's recording into text; closing the app ends it. */
+  private async forAnAgent(plugin: string, file: string): Promise<DictationResult> {
+    this.forAgents++
+    try {
+      return await this.through(plugin, file, this.ending.signal)
+    } finally {
+      this.forAgents--
     }
   }
 
@@ -159,7 +215,6 @@ export class DictationService {
   }
 
   close(): void {
-    this.closed = true
-    for (const abort of this.running.values()) abort.abort()
+    this.ending.abort()
   }
 }

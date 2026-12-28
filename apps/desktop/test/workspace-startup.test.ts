@@ -199,6 +199,8 @@ async function startup(
     registerThemeIpc: () => () => {},
     ipcMain: {},
     openTheDatabaseOffMain: async () => {},
+    startDictation: () => ({}),
+    pluginController: {},
     initDatabase: () => {
       databaseStarts++
       return {}

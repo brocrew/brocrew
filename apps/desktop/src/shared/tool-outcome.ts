@@ -37,7 +37,10 @@ export interface SendReceipt {
   )[]
 }
 
+/** How a recording's answer begins when there is no text of it. */
+export const NOT_TEXT = 'Not turned into text: '
+
 /** Refusals whose published text starts directly with the app's reason. */
 export function hasDirectRefusalOpening(text: string): boolean {
-  return text.startsWith('Not sent: ') || text.startsWith('Not answered: ')
+  return ['Not sent: ', 'Not answered: ', NOT_TEXT].some((opening) => text.startsWith(opening))
 }
