@@ -106,11 +106,9 @@ export function windowPlace(
   const file = updateSettingsOf(where).file
   const kept = keptWindow(file, where.userData)
   let filled = kept?.filled
-  const bounds: Partial<WindowPlace> = kept
-    ? fitOnScreen(kept.place, screenOf(kept.place))
-    : FIRST_WINDOW_SIZE
+  const asked = kept && fitOnScreen(kept.place, screenOf(kept.place))
   return {
-    bounds,
+    bounds: asked ?? FIRST_WINDOW_SIZE,
     show(window) {
       // Filling a window shows it, so it waits until the window may be seen.
       if (kept?.filled === 'maximized') window.maximize()
@@ -126,7 +124,7 @@ export function windowPlace(
       const ownPlace = (): WindowPlace => {
         const now = window.getNormalBounds()
         const left = (key: keyof WindowPlace): number =>
-          now[key] === opened[key] ? (bounds[key] ?? now[key]) : now[key]
+          asked && now[key] === opened[key] ? asked[key] : now[key]
         return { x: left('x'), y: left('y'), width: left('width'), height: left('height') }
       }
       // Noted while it fills nothing: a minimized one on a Mac can call the whole screen its own size.
