@@ -18,7 +18,7 @@ import {
   theDriveOf,
   withProviderFailure,
 } from './piece-fold'
-import type { AsTheCutLeftIt, PieceFold } from './piece-fold'
+import type { PieceFold } from './piece-fold'
 import {
   A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON,
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
@@ -29,6 +29,7 @@ import { TASK_IS_OPEN } from './work-report-contracts'
 import { readsAsWaitingOnPurpose } from './piece-waiting-on-purpose'
 import { NOT_STALLED, PieceRows } from './piece-rows'
 import { pieceHolds } from './piece-holds'
+import { pieceInterruptions } from './piece-interruptions'
 export { theStateAsRead } from './piece-waiting-on-purpose'
 
 /**
@@ -175,36 +176,6 @@ export function derivePieces(
    * turn row.
    */
   let driving = from?.driving ?? false
-  /**
-   * Interrupt bookkeeping: what an interrupted (or stop-asked) turn stalled is handed to the next
-   * turn; once that turn answers every piece it named it goes back to the cut work provisionally,
-   * and at its end anything not named since stands on its earlier stall again.
-   */
-  let cutByAnInterrupt = new Map<string, number>(from?.cutByAnInterrupt)
-  let theTurnNames = from?.theTurnNames ? new Set(from.theTurnNames) : null
-  let theTurnGoesBackTo = new Map<string, number>(from?.theTurnGoesBackTo)
-  /**
-   * What a stopped drive was driving, as the stop left each piece, for a next turn whose words
-   * asked for that stop to carry on.
-   */
-  let theCutTurnDrove = new Map<string, AsTheCutLeftIt>(from?.theCutTurnDrove)
-  const wentBackTo = new Map(from?.wentBackTo)
-  /**
-   * ⚑ **The drive that went back ends**: each piece it went back to that nothing named since stands
-   * as its earlier stall again ({@link wentBackTo}) — a stall it was handed, put back, so it names
-   * none of its own. Answers which.
-   */
-  const restoreTheEarlierStalls = (): string[] => {
-    const restored: string[] = []
-    for (const [piece, was] of wentBackTo) {
-      if (pieceRows.openRow(piece)?.state !== 'working') continue
-      stall(piece, was.cause, was.at, was.by, [], was.limit, was.login)
-      restored.push(piece)
-    }
-    wentBackTo.clear()
-    return restored
-  }
-
   /** Drive the target work; informational notes keep existing person waits and their pending holds. */
   const drivenAgain = (target: string | null, preservesPersonWait = false): void => {
     clearForDrive(target, preservesPersonWait)
@@ -311,84 +282,7 @@ export function derivePieces(
     }
   }
 
-  /** Keeps a stalled piece's stall, to stand again if the drive going back to it names nothing. */
-  const goBackTo = (piece: string, row: PieceRow, cause: TaskStallCause, at: number): void => {
-    wentBackTo.set(piece, {
-      cause,
-      at,
-      by: row.stalledBy,
-      ...(row.stoppedOnALimit === undefined ? {} : { limit: row.stoppedOnALimit }),
-      ...(row.stoppedOnALogin === undefined ? {} : { login: row.stoppedOnALogin }),
-    })
-  }
-
-  /**
-   * ⚑ **The open turn's owner has answered what it was started for, and the turn goes on: it goes
-   * back to what the interrupt cut** — each still stalled by that interrupt is driven again,
-   * remembering its stall ({@link wentBackTo}).
-   */
-  const goBackToWhatTheInterruptCut = (): void => {
-    for (const [piece, cutAt] of theTurnGoesBackTo) {
-      const held = pieceRows.openRow(piece)
-      if (held?.state !== 'stalled' || held.stalledAt !== cutAt) continue
-      if (held.stalledBecause === null) continue
-      goBackTo(piece, held, held.stalledBecause, cutAt)
-      drivenAgain(piece)
-    }
-    theTurnGoesBackTo = new Map()
-  }
-
-  /**
-   * ⚑ **A drive a stop cut has ended: note what it was driving, as the cut left it** — see
-   * {@link theCutTurnDrove}. `heldBefore` is the background's hold as the drive's end found it.
-   */
-  const noteWhatTheCutDrove = (
-    driven: readonly string[],
-    wentBack: readonly string[],
-    heldBefore: ReadonlySet<string>,
-  ): void => {
-    theCutTurnDrove = new Map()
-    for (const piece of [...driven, ...wentBack]) {
-      const row = pieceRows.openRow(piece)
-      if (row?.state === 'stalled' && row.stalledAt !== null) {
-        theCutTurnDrove.set(piece, { stalledAt: row.stalledAt, wentBack: wentBack.includes(piece) })
-      } else if (row?.state === 'waiting-on-the-person-who-asked') {
-        theCutTurnDrove.set(piece, { waitsOnItsPerson: true })
-      } else if (
-        row?.state === 'working' &&
-        heldForTheBackground.has(piece) &&
-        !heldBefore.has(piece)
-      ) {
-        theCutTurnDrove.set(piece, { heldForTheBackground: true })
-      }
-    }
-  }
-
-  /**
-   * ⚑ **The turn opened by words that asked for the stop carries on with what it cut** — each piece
-   * still as the cut left it is driven again: as this turn's own, or, where the cut drive had only
-   * gone back to it and this turn does not name it, provisionally again ({@link wentBackTo}).
-   */
-  const carryOnWithWhatTheCutDrove = (
-    cut: ReadonlyMap<string, AsTheCutLeftIt>,
-    startedFor: ReadonlySet<string> | null,
-  ): void => {
-    for (const [piece, how] of cut) {
-      const row = pieceRows.openRow(piece)
-      if (row === undefined) continue
-      if ('waitsOnItsPerson' in how) {
-        if (row.state === 'waiting-on-the-person-who-asked') drivenAgain(piece)
-      } else if ('heldForTheBackground' in how) {
-        if (row.state === 'working' && heldForTheBackground.has(piece)) drivenAgain(piece)
-      } else if (row.state === 'stalled' && row.stalledAt === how.stalledAt) {
-        if (row.stalledBecause === null) continue
-        if (how.wentBack && startedFor !== null && !startedFor.has(piece)) {
-          goBackTo(piece, row, row.stalledBecause, how.stalledAt)
-        }
-        drivenAgain(piece)
-      }
-    }
-  }
+  const interrupted = pieceInterruptions(from, pieceRows, heldForTheBackground, stall, drivenAgain)
 
   const checkState = (complete = false) => {
     options.checkState?.(
@@ -403,11 +297,7 @@ export function derivePieces(
         scheduled,
         heldForTheBackground,
         stalledAsItsWakeWasDue,
-        cutByAnInterrupt,
-        theTurnNames,
-        theTurnGoesBackTo,
-        theCutTurnDrove,
-        wentBackTo,
+        ...interrupted.diagnosticState(),
       ],
       complete,
     )
@@ -433,19 +323,7 @@ export function derivePieces(
       const substantive = parts.filter((one) => !aNoteExpectsNoReply(one))
       const named = parts.map(theDriveOf).filter((one): one is string => one !== null)
       const startedFor = parts.length > 0 && named.length === parts.length ? new Set(named) : null
-      theTurnNames = startedFor
-      const carriesOn =
-        event.askedForTheStop === true ? theCutTurnDrove : new Map<string, AsTheCutLeftIt>()
-      theCutTurnDrove = new Map()
-      theTurnGoesBackTo =
-        startedFor === null
-          ? new Map()
-          : new Map(
-              [...cutByAnInterrupt].filter(
-                ([piece]) => !startedFor.has(piece) && !carriesOn.has(piece),
-              ),
-            )
-      cutByAnInterrupt = new Map()
+      const carriesOn = interrupted.beginTurn(startedFor, event.askedForTheStop === true)
       // Record whose words drove each piece this turn drives; informational notes keep an existing
       // person wait.
       const drivesEvery = parts.length === 0 || named.length < parts.length
@@ -468,7 +346,7 @@ export function derivePieces(
         const followedUp = one.says === 'follow-up' ? theDriveOf(one) : null
         if (followedUp !== null) pieceRows.endTheWaitOf(followedUp)
       }
-      carryOnWithWhatTheCutDrove(carriesOn, startedFor)
+      interrupted.carryOnWithWhatTheCutDrove(carriesOn, startedFor)
       if (parts.length === 0) drivenAgain(null)
       for (const one of parts) drivenAgain(theDriveOf(one), aNoteExpectsNoReply(one))
       continue
@@ -476,7 +354,7 @@ export function derivePieces(
     if (event.type === 'work_given') {
       pieceRows.give(owner, event, entry.at)
       // An idle conversation's brief opens its turn before this row: that turn drives the piece.
-      if (aTurnIsOpen && theTurnNames?.has(event.piece)) workDrivenThisTurn.add(event.piece)
+      if (aTurnIsOpen && interrupted.turnNames(event.piece)) workDrivenThisTurn.add(event.piece)
       // ⚑ Work its owner took on for a person in a turn: whose words opened that turn drove it.
       if (event.givenBy === null && aTurnIsOpen && aPersonOpenedThisTurnFor !== null) {
         whoseWordsDroveItLast.set(event.piece, aPersonDrove(aPersonOpenedThisTurnFor, event.piece))
@@ -534,12 +412,7 @@ export function derivePieces(
         // The reply's summary is also its last status line.
         statusLine: { text: event.summary, by: owner, at: entry.at },
       })
-      // Once every piece the turn was started for is answered, it goes back to what an interrupt
-      // cut.
-      if (aTurnIsOpen && theTurnNames?.delete(event.piece) === true && theTurnNames.size === 0) {
-        theTurnNames = null
-        goBackToWhatTheInterruptCut()
-      }
+      if (aTurnIsOpen) interrupted.pieceAnswered(event.piece)
       continue
     }
     if (event.type === 'reply_undelivered') {
@@ -604,7 +477,7 @@ export function derivePieces(
         }
         drivenAgain(event.piece)
         // ⚑ Driven for real now, so its drive's end judges it as any other.
-        wentBackTo.delete(event.piece)
+        interrupted.drivenAgainAsItsOwn(event.piece)
       }
       continue
     }
@@ -612,10 +485,8 @@ export function derivePieces(
       // A drive the app went away in before its turn row came drove every open piece.
       aDriveNamedNothing()
       // Gone-back pieces keep their interrupt stall, not app_restarted.
-      restoreTheEarlierStalls()
-      cutByAnInterrupt = new Map()
-      theCutTurnDrove = new Map()
-      theTurnGoesBackTo = new Map()
+      interrupted.restoreTheEarlierStalls()
+      interrupted.forgetCut()
       // Only named waiting or working pieces stall, so the launch sweep stays idempotent. A piece
       // held for the background names what it waited on: nothing in the ledger ended it.
       const waitedOn = [...inTheBackground.values(), ...scheduled.values()]
@@ -670,8 +541,7 @@ export function derivePieces(
           event.state === 'failed' && event.onAKey === true,
           event.state === 'failed' && event.billingRefused === true,
         )
-        theCutTurnDrove = new Map()
-        if (asked !== null) noteWhatTheCutDrove(working, [], heldBefore)
+        interrupted.finishWake(asked !== null, working, heldBefore)
       }
       driving = false
       // The ask belongs to the drive it ended.
@@ -688,7 +558,7 @@ export function derivePieces(
           limitAtTurnEnd(event, entry.at) === undefined &&
           !(event.state === 'failed' && event.loginRefused === true) &&
           !(event.state === 'failed' && event.billingRefused === true))
-      const wentBack = restoreTheEarlierStalls()
+      const wentBack = interrupted.restoreTheEarlierStalls()
       const heldBefore = new Set(heldForTheBackground.keys())
       const working = cut
         ? [...pieceRows.openRows()]
@@ -706,21 +576,10 @@ export function derivePieces(
           ? failureAtTurnEnd(event, entry.ordinal)
           : undefined,
       )
-      // ⚑ What this turn had not gone back to yet is still cut, by the same stall.
-      cutByAnInterrupt = new Map(cut ? theTurnGoesBackTo : [])
-      for (const piece of cut ? [...wentBack, ...working] : []) {
-        const row = pieceRows.openRow(piece)
-        if (row?.state === 'stalled' && row.stalledAt !== null) {
-          cutByAnInterrupt.set(piece, row.stalledAt)
-        }
-      }
-      // ⚑ And what it was driving, for a next turn whose words asked for this stop.
-      noteWhatTheCutDrove(working, cut ? wentBack : [], heldBefore)
+      interrupted.finishTurn(cut, working, wentBack, heldBefore)
       aTurnIsOpen = false
       aPersonOpenedThisTurnFor = null
       driving = false
-      theTurnNames = null
-      theTurnGoesBackTo = new Map()
       // Cleared whether or not anything used it, so it never names the author of the next turn.
       asked = null
       continue
@@ -730,7 +589,7 @@ export function derivePieces(
       // wakes with no turn row end here as interrupted. Background commands die with the process,
       // the schedule and queue holds survive.
       aDriveNamedNothing()
-      restoreTheEarlierStalls()
+      interrupted.restoreTheEarlierStalls()
       // A session ended on a refused login: the cut drive and any due wake's work stall on the
       // login.
       const onARefusedLogin = event.state === 'errored' && event.loginRefused === true
@@ -765,10 +624,7 @@ export function derivePieces(
       )
       aTurnIsOpen = false
       driving = false
-      theTurnNames = null
-      cutByAnInterrupt = new Map()
-      theCutTurnDrove = new Map()
-      theTurnGoesBackTo = new Map()
+      interrupted.forgetTurn()
       asked = null
       continue
     }
@@ -804,7 +660,7 @@ export function derivePieces(
     }
     if (event.type === 'reopened') {
       stalledAsItsWakeWasDue.clear()
-      restoreTheEarlierStalls()
+      interrupted.restoreTheEarlierStalls()
       // Mark login stalls reopened, after restoring gone-back stalls so restored ones are marked
       // too.
       reopenedSinceItsLoginWasRefused = true
@@ -817,10 +673,7 @@ export function derivePieces(
       }
       aTurnIsOpen = false
       driving = false
-      theTurnNames = null
-      cutByAnInterrupt = new Map()
-      theCutTurnDrove = new Map()
-      theTurnGoesBackTo = new Map()
+      interrupted.forgetTurn()
       // A drive the last life never judged drives nothing now.
       aDriveWaitsForItsTurn = false
     }
@@ -836,8 +689,7 @@ export function derivePieces(
             .filter(([, held]) => held.state === 'working')
             .map(([piece]) => piece)
           endOfDrive(false, entry.at)
-          theCutTurnDrove = new Map()
-          if (asked !== null) noteWhatTheCutDrove(working, [], heldBefore)
+          interrupted.finishWake(asked !== null, working, heldBefore)
           asked = null
         }
         driving = false
@@ -881,11 +733,7 @@ export function derivePieces(
     pendingDriveAt,
     pendingDriveOrder,
     driving,
-    cutByAnInterrupt: new Map(cutByAnInterrupt),
-    theTurnNames: theTurnNames === null ? null : new Set(theTurnNames),
-    theTurnGoesBackTo: new Map(theTurnGoesBackTo),
-    theCutTurnDrove: new Map(theCutTurnDrove),
-    wentBackTo: new Map(wentBackTo),
+    ...interrupted.checkpoint(),
   })
 
   // A read between status working and its turn row sees the work driven at the drive's moment.
@@ -894,10 +742,12 @@ export function derivePieces(
   }
   aDriveNamedNothing()
 
-  pieceRows.project(heldForTheBackground.keys(), inTheBackground, scheduled, [
-    ...cutByAnInterrupt,
-    ...(aTurnIsOpen ? theTurnGoesBackTo : []),
-  ])
+  pieceRows.project(
+    heldForTheBackground.keys(),
+    inTheBackground,
+    scheduled,
+    interrupted.projectedStalls(aTurnIsOpen),
+  )
 
   checkState(true)
   return pieceRows.result()
