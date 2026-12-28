@@ -1,0 +1,39 @@
+name: Published plugin install and update
+on:
+  push:
+    branches: [walk-published-plugin-update]
+permissions:
+  contents: read
+jobs:
+  published-packages:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2022]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Install, start, answer a tool call, update and call again
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/plugin-receipt" "$RUNNER_TEMP/qualification-home"
+          printf '[]\n' > "$RUNNER_TEMP/plugin-receipt/results.json"
+          export PUBLISHED_PLUGIN_RECEIPT="$RUNNER_TEMP/plugin-receipt/results.json"
+          export HOME="$RUNNER_TEMP/qualification-home" CFFIXED_USER_HOME="$RUNNER_TEMP/qualification-home"
+          if [ "$RUNNER_OS" = Windows ]; then
+            export USERPROFILE="$HOME" APPDATA="$HOME/AppData/Roaming" LOCALAPPDATA="$HOME/AppData/Local"
+            mkdir -p "$APPDATA" "$LOCALAPPDATA"
+          fi
+          pnpm exec vitest run --project desktop apps/desktop/test/published-plugin-update.hosted.test.ts --maxWorkers=1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-plugin-results-${{ matrix.os }}
+          path: ${{ runner.temp }}/plugin-receipt/results.json
+          if-no-files-found: error
+          retention-days: 14
