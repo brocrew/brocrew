@@ -334,6 +334,7 @@ const chord = chordSaid(platformHere(), 'J')
         :state="cards.length > 0 ? 'frozen' : 'idle'"
         :placeholder="hearing?.ready ? 'Hold and speak, or type' : 'Type here'"
         aside
+        hears-along
         :submit="sendTyped"
         @dictated="spoken"
       />
