@@ -49,7 +49,10 @@ Promise.all(tried).then(() => (document.title = 'Ran, and managed: ' + got.join(
 function garden() {
   const at = fixtureFolder('fictional-given-file-')
   const named = (name: string): PhoneFile => ({ conversation: SESSION, path: join(at, name) })
-  writeFileSync(join(at, 'frost.md'), '# Frost dates\n\n- Bed 1: **12 April**\n- [x] Sown\n- [ ] Watered\n\n<b>raw</b>')
+  writeFileSync(
+    join(at, 'frost.md'),
+    '# Frost dates\n\n- Bed 1: **12 April**\n- [x] Sown\n- [ ] Watered\n\n<b>raw</b>',
+  )
   const [notes, bed] = ['notes.txt', 'bed.png'].map((name) => phoneFileUrl(named(name)))
   writeFileSync(join(at, 'plan.html'), A_PAGE_THAT_TRIES(notes!, bed!))
   writeFileSync(join(at, 'bed.png'), PICTURE)

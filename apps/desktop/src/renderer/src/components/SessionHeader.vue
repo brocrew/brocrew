@@ -22,6 +22,7 @@ import { askMeans, YOLO_MEANS } from '../lib/approval-mode'
 import { onAServer } from '@brobot2/shared'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 import ConversationTitleEditor from './ConversationTitleEditor.vue'
+import WhoseConversation from './WhoseConversation.vue'
 import { useProviderConnections } from '../composables/useProviderConnections'
 
 /**
@@ -242,12 +243,11 @@ const panelToggleName = computed(() =>
           }"
           data-cy="agent-standing"
         >
-          <span v-if="compactNavigation && identity" class="header-address">
-            {{ identity.address }} ·
-          </span>
-          <span v-if="compactNavigation && props.agentName" class="header-agent-name">
-            {{ props.agentName }} ·
-          </span>
+          <WhoseConversation
+            v-if="compactNavigation"
+            :address="identity?.address"
+            :agent-name="props.agentName"
+          />
           <MarkdownWords
             v-if="
               !unstarted && !(standing === 'disconnected' && liveness?.state === 'disconnected')
@@ -611,13 +611,6 @@ const panelToggleName = computed(() =>
   row-gap: 0;
 }
 
-/* The number stays whole, since it tells two conversations with one title apart; the name gives way. */
-.header-address {
-  flex: none;
-  opacity: 0.76;
-  white-space: nowrap;
-}
-
 .session-header.compact.with-back .agent-standing {
   min-width: 0;
   max-width: 100%;
@@ -626,17 +619,6 @@ const panelToggleName = computed(() =>
 
 .session-header.compact.with-back .header-state:empty {
   display: none;
-}
-
-.header-agent-name {
-  overflow: hidden;
-  min-width: 0;
-  max-width: 50%;
-  flex: 0 99 auto;
-  color: inherit;
-  opacity: 0.76;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .session-header.compact .agent-standing .standing-word {

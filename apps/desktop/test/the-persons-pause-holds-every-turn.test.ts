@@ -203,7 +203,7 @@ describe('the person’s pause holds every turn', () => {
     await host.pause('pause', window)
     await waitFor(() => saidPaused(busy)?.[0] === true, 'the message says it is paused')
     await host.pause('resume', window)
-    await waitFor(() => saidPaused(busy)?.length === 1 && !saidPaused(busy)![0], 'it says so no more')
+    await waitFor(() => saidPaused(busy)?.length === 1 && !saidPaused(busy)![0], 'says so no more')
     expect(waiting(busy)).toEqual(['words behind the turn'])
   })
 
