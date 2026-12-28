@@ -42,7 +42,12 @@ describe('reconciliation preparation stays off main', () => {
         close: () => engine.close(),
       }
       setHost(build(reader))
-      const given = vi.spyOn(store, 'piecesGivenBy')
+      const stacks: string[] = []
+      const originalGiven = store.piecesGivenBy.bind(store)
+      const given = vi.spyOn(store, 'piecesGivenBy').mockImplementation((...args) => {
+        stacks.push(new Error('main given-work read').stack ?? '')
+        return originalGiven(...args)
+      })
       const providerNotices = vi.spyOn(host['reconciliation'], 'reconcileProviderFailureNotices')
       loaded()
       await settle()
@@ -57,7 +62,7 @@ describe('reconciliation preparation stays off main', () => {
       await waitFor(() => notices(owner).length === 1, 'the reminder on the next ordinary tick')
       await cycle()
       expect(notices(owner)).toHaveLength(1)
-      expect(given).not.toHaveBeenCalled()
+      expect(stacks.join('\n')).toBe('')
     },
   )
 
