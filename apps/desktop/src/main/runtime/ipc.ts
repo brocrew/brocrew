@@ -13,6 +13,7 @@ import { DISCONNECTED_BLOCK } from '../../shared/runtime-ipc-parts/session-state
 import { startFailureOf } from '@brobot2/runtime'
 import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
+import { askedTwice } from '../asked-twice'
 import type { MainThreadWork } from '../stall-watch'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import { whyALaunchWasRefused } from './launch-refusal'
@@ -374,23 +375,25 @@ export async function executeRuntimeCommand(
     case 'readResource':
       return (
         namesADocument(command.resourceId)
-          ? await host.personDocuments.read(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.read(command.resourceId))
           : host.readResourceForAPerson(command.resourceId)
       ) satisfies Answer<'readResource'>
     case 'drawResource':
       return (
         namesADocument(command.resourceId)
-          ? await host.personDocuments.draw(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.draw(command.resourceId))
           : host.drawResourceForAPerson(command.resourceId)
       ) satisfies Answer<'drawResource'>
     case 'revealResource':
       return (
         namesADocument(command.resourceId)
-          ? await host.personDocuments.reveal(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.reveal(command.resourceId))
           : host.revealResource(command.resourceId)
       ) satisfies Answer<'revealResource'>
     case 'openDocument':
-      return (await host.openDocument(command.id)) satisfies Answer<'openDocument'>
+      return (await askedTwice(() =>
+        host.openDocument(command.id),
+      )) satisfies Answer<'openDocument'>
     case 'documents':
       return (await host.listDocuments()) satisfies Answer<'documents'>
     case 'documentNow':
@@ -398,9 +401,13 @@ export async function executeRuntimeCommand(
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
-      return (await host.openMessagePath(command)) satisfies Answer<'openMessagePath'>
+      return (await askedTwice(() =>
+        host.openMessagePath(command),
+      )) satisfies Answer<'openMessagePath'>
     case 'revealMessagePath':
-      return (await host.revealMessagePath(command)) satisfies Answer<'revealMessagePath'>
+      return (await askedTwice(() =>
+        host.revealMessagePath(command),
+      )) satisfies Answer<'revealMessagePath'>
     case 'filesKept':
       if (command.scope === 'tree' && command.withAdded === true)
         return (await host.filesKeptForWindow(

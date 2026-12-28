@@ -47,7 +47,11 @@ async function shown(pressed: OpenMessagePathResult) {
         () => true,
         {
           away: () => away.value,
-          panel: () => ({ open: (id) => opened.push(id), inSight: () => true }),
+          panel: () => ({
+            open: (id) => opened.push(id),
+            pressed: () => () => true,
+            inSight: () => true,
+          }),
         },
       )
       return () => h(TranscriptView, { items, who: 'BroBot', paths: paths.value })
