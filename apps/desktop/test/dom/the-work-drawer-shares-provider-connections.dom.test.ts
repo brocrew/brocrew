@@ -53,23 +53,28 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
   })
   const visible = ref(true)
   const readers = ref(0)
-  const m = mount(defineComponent({
-    setup() {
-      provide(CLIENT_PROVIDERS, client)
-      return () => h('div', [
-        Array.from({ length: readers.value }, (_, key) => h(Reader, { key })),
-        visible.value
-          ? h(WorkingTogether, {
-              conversation: OWNER,
-              reading: data.reading,
-              identities: data.identities,
-              canOpen: true,
-              capabilities: null,
-            })
-          : null,
-      ])
-    },
-  }), {}, { width: 560, height: 700 })
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, client)
+        return () =>
+          h('div', [
+            Array.from({ length: readers.value }, (_, key) => h(Reader, { key })),
+            visible.value
+              ? h(WorkingTogether, {
+                  conversation: OWNER,
+                  reading: data.reading,
+                  identities: data.identities,
+                  canOpen: true,
+                  capabilities: null,
+                })
+              : null,
+          ])
+      },
+    }),
+    {},
+    { width: 560, height: 700 },
+  )
 
   expect(m.all('model-picker')).toHaveLength(50)
   expect(read).toHaveBeenCalledTimes(1)
@@ -102,14 +107,15 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
 
   readers.value = 4
   await vi.waitFor(() =>
-    expect(m.all('held-connections').map((output) => output.textContent)).toEqual(Array(4).fill(name)),
+    expect(m.all('held-connections').map((output) => output.textContent)).toEqual(
+      Array(4).fill(name),
+    ),
   )
   expect(read).toHaveBeenCalledTimes(4)
   expect(listeners.size).toBe(1)
   m.unmount()
   expect(listeners.size).toBe(0)
 })
-
 
 it('mounts a picker with its card and opens it by mouse and keyboard after scrolling', async () => {
   const data = idlePanel(160)
@@ -126,23 +132,27 @@ it('mounts a picker with its card and opens it by mouse and keyboard after scrol
     connectionKinds: async () => [],
     onProvidersChanged: () => () => {},
   } as unknown as ClientApi
-  const m = mount(defineComponent({
-    setup() {
-      provide(CLIENT_PROVIDERS, client)
-      return () => h('div', { style: 'overflow-y: auto; height: 400px' }, [
-        h(WorkingTogether, {
-          conversation: OWNER,
-          reading: data.reading,
-          identities: data.identities,
-          canOpen: true,
-          capabilities: null,
-        }),
-      ])
-    },
-  }), {}, { width: 560, height: 700 })
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, client)
+        return () =>
+          h('div', { style: 'overflow-y: auto; height: 400px' }, [
+            h(WorkingTogether, {
+              conversation: OWNER,
+              reading: data.reading,
+              identities: data.identities,
+              canOpen: true,
+              capabilities: null,
+            }),
+          ])
+      },
+    }),
+    {},
+    { width: 560, height: 700 },
+  )
   const cell = (index: number) => m.q('cast-children-strip').children[index - 1] as HTMLElement
-  const picker = (index: number) =>
-    cell(index).querySelector('[data-cy="model-picker-panel"]')
+  const picker = (index: number) => cell(index).querySelector('[data-cy="model-picker-panel"]')
   await vi.waitFor(() => expect(cell(100).dataset.drawn).toBe('false'))
   expect(cell(100).querySelector('[data-cy="model-picker"]')).toBeNull()
   await page.getByRole('button', { name: 'Change model, now First model' }).click()
