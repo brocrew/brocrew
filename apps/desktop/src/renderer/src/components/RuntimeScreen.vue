@@ -627,8 +627,10 @@ onUnmounted(() => {
       </div>
 
       <AppTitleBar :info="info" :error="infoError" />
-      <PausedStrip />
-      <DiskStrip @open="openSettings('storage')" />
+      <div class="window-notices">
+        <PausedStrip />
+        <DiskStrip @open="openSettings('storage')" />
+      </div>
 
       <div class="shell" :data-rail="railFold.collapsed.value ? 'collapsed' : 'open'">
         <!-- ⛔ **`:agents` SURVIVES the AGENTS section that is gone** (570). `449` folds this roster
