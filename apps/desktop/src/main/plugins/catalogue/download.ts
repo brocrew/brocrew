@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { pluginSha256 } from '../package-digests'
 import { PluginVerificationError } from '../verification-error'
 /** Stop a silent archive transfer; real bytes restart this clock regardless of total duration. */
@@ -65,6 +67,18 @@ export async function downloadPluginBytes(options: {
   const work = async () => {
     let url = new URL(options.url)
     options.onProgress?.(0)
+    // Private build only: a file of the private plugin folder, checked as a download is.
+    if (url.hostname === 'private.invalid') {
+      const file = await readFile(fileURLToPath('file://' + url.pathname))
+      if (
+        file.length > options.maximum ||
+        (options.size !== undefined && file.length !== options.size) ||
+        (options.sha256 !== undefined && pluginSha256(file) !== options.sha256)
+      )
+        return invalid()
+      options.onProgress?.(file.length)
+      return file
+    }
     let reportedAt = performance.now()
     for (let hops = 0; hops <= 3; hops++) {
       if (signal.aborted) throw new PluginDownloadError('transport')
