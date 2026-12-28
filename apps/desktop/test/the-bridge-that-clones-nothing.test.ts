@@ -530,19 +530,9 @@ function preloadSurface(): Map<string, string> {
   expect(surface.get('storage')).toMatch(/^ {2}storage: storageBridge\(ipcRenderer\),/)
   surface.delete('storage')
   const storage = frozenBridge('storage')
-  expect([...storage.keys()].sort()).toEqual([
-    'checkOwnFolders',
-    'children',
-    'clearCache',
-    'freeSpace',
-    'measure',
-    'nearlyFull',
-    'ownFolders',
-    'pruneBackups',
-    'reveal',
-    'trashOwnFolders',
-    'watchCacheClear',
-  ])
+  expect(namesOf(storage)).toBe(
+    'checkOwnFolders children clearCache freeSpace measure nearlyFull ownFolders pruneBackups reveal trashOwnFolders watchCacheClear',
+  )
   for (const [name, body] of storage)
     surface.set(`storage.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
   expect(surface.get('voice')).toMatch(/^ {2}voice: voiceBridge\(ipcRenderer, process.platform\),/)
