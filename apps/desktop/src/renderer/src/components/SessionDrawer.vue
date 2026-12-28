@@ -301,7 +301,7 @@ const tabs = computed(() =>
   position: absolute;
   z-index: 6;
   top: 0;
-  right: 0;
+  right: var(--panel-right, 0);
   bottom: 0;
   width: var(--drawer-width, 100%);
   background-color: var(--chat-bg);

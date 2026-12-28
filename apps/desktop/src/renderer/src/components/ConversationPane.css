@@ -6,6 +6,8 @@
   flex: 1;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
+  /* A floating panel ends at the window's edge, not at that of a frame reaching past it. */
+  --panel-right: min(var(--past-window, 0px), 100% - var(--drawer-width));
 }
 
 .pane-top {
@@ -23,8 +25,8 @@
 
 /* In a narrow pane only the header gives up width. Keep the scrim off the toggle. */
 .pane-body[data-drawer='true'][data-fit='overlay'][data-below-header='false'] > .pane-top {
-  --panel-beside: var(--drawer-width);
-  margin-right: var(--drawer-width);
+  --panel-beside: calc(var(--drawer-width) + var(--past-window, 0px));
+  margin-right: var(--panel-beside);
 }
 
 .pane-body :deep(.drawer-scrim),
