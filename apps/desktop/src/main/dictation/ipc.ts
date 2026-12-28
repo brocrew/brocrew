@@ -6,7 +6,7 @@ import type { DictationService } from './service'
 export function registerDictationIpc(
   ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
   service: DictationService,
-  microphone: () => Promise<boolean>,
+  microphone: (ask: boolean) => Promise<boolean>,
   isAppWindow: (event: IpcMainInvokeEvent) => boolean,
 ): () => void {
   const only = (event: IpcMainInvokeEvent): void => {
@@ -21,9 +21,9 @@ export function registerDictationIpc(
     if (plugin !== null && typeof plugin !== 'string') throw new Error('Invalid dictation choice.')
     return service.choose(plugin)
   })
-  ipc.handle(DICTATION_CHANNELS.microphone, (event) => {
+  ipc.handle(DICTATION_CHANNELS.microphone, (event, ask: unknown) => {
     only(event)
-    return microphone()
+    return microphone(ask !== false)
   })
   ipc.handle(
     DICTATION_CHANNELS.transcribe,
