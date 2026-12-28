@@ -17,13 +17,13 @@ The app sends `POST /transcribe` under the plugin's admin path, with the admin t
 - Answer status 200 with `{ "text": "…" }`.
 - Otherwise answer an error status with `{ "error": "…" }`: one full sentence to the person, saying what they can do, never empty. The app shows your sentence to the person and cuts it after 300 characters. No codes such as `invalid`.
 - When the person cancels, the app closes the request. Stop the work, and any sending.
-- Set your own time limit and say in your sentence when it is reached. The app ends a request only after four hours. By default Node's `fetch` waits 300 seconds for a response to begin.
-- Up to four recordings can arrive at once from each workspace. An engine on the person's own computer takes them one after another.
+- Set your own time limit and say in your sentence when it is reached. The plugin host times out after four hours. By default Node's `fetch` waits 300 seconds for a response to begin.
+- Up to four recordings can be on their way at once from one running app, across its windows and workspaces. If your engine runs on the person's computer, take them one after another.
 - Send the recording only while handling this request, and keep the plugin running whatever goes wrong.
 
 ## An engine that runs on the computer
 
-- A plugin is at most 64 MB packed and 256 MB unpacked, so it downloads a model, and a bigger program, itself.
+- A plugin is at most 64 MiB packed and 256 MiB unpacked. Download a model or a program that doesn't fit.
 - A download starts in the background: a change on your settings page has to be answered within 150 seconds, and the page then reads the progress.
 - On a Mac the files of a package arrive without permission to run. Copy your program to your data folder and make it runnable there.
 - Run the engine in a process of its own, so that your settings page and Cancel still work while it loads or thinks.
