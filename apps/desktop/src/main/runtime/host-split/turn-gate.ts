@@ -21,10 +21,12 @@ import { ItsSignInMovedOn } from './sign-ins'
 import { REOPEN_LOOP_GUARD_MS } from './reopens'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import { ServerNotReached } from '@brobot2/runtime/remote'
+import { theAccountOfACut } from '../../restart-disposition'
 import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
+  identityOf(session: HostedSession): Promise<string | null>
   aReopenWouldEndSomething(session: HostedSession): boolean
   itStoppedUnder(session: HostedSession): boolean
   noPickIsOnItsWay(sessionId: string): Promise<void>
@@ -111,8 +113,14 @@ export class TurnGate {
   }
 
   /** For a turn with no words to hold, such as a compaction: it goes once a pick has ended. */
-  async readyWithNoWords(session: HostedSession): Promise<void> {
+  async readyWithNoWords(session: HostedSession, account?: string | null): Promise<void> {
     await this.host.noPickIsOnItsWay(session.id)
+    if (
+      account !== undefined &&
+      (account === null ||
+        theAccountOfACut(account, await this.host.identityOf(session)) !== 'same')
+    )
+      throw new Error('This turn waits for its original account.')
     await this.assertSignInCurrent(session, 'send', false)
   }
 

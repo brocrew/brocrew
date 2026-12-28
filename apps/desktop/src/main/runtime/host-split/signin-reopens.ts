@@ -18,11 +18,11 @@ import {
   THE_APP_ITSELF,
   type RuntimeEventSink,
 } from '../conversation-caller'
-import type { WhatAReopenWaitsFor, RefusedInputReference } from './reopens'
+import type { WhatAReopenWaitsFor, RefusedInputReference, RefusedTurnContinuation } from './reopens'
 import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import type { ReopenQueue } from '../reopen-queue'
-import { TurnInProgress, type SessionRef } from '@brobot2/runtime'
+import { TurnInProgress } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
 import type { FactsAQueueCarries } from '../message-records'
 import type { MailboxKind, ReopenedEvent } from '../../../shared/conversation-events'
@@ -36,6 +36,7 @@ import { logInfo } from '../../logging/log'
 
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
 interface SignInReopensHost {
+  identityOf(session: HostedSession): Promise<string | null>
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
   aReopenIsBeingDecidedFor(): Map<string, number>
@@ -94,7 +95,7 @@ interface SignInReopensHost {
     sessionId: string,
     decided: RefusedInputReference,
     refusedAt: number,
-    continuation?: { readonly text: string; readonly ref: SessionRef },
+    continuation?: RefusedTurnContinuation,
   ): Promise<'after-resume' | undefined>
   aReopenIsDecided(sessionId: string): void
   close(sessionId: string, by: Caller): Promise<void>
@@ -243,6 +244,7 @@ export class SignInReopens {
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
         const looksFirst = sameAccount && sameFailedThread
+        const account = looksFirst ? await this.host.identityOf(session) : null
         const carryOn =
           (looksFirst ||
             (!rejected &&
@@ -278,6 +280,7 @@ export class SignInReopens {
                 ? {
                     text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
                     ref: failedRef,
+                    account,
                   }
                 : undefined,
             )) === 'after-resume'

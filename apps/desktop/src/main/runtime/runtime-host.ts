@@ -563,6 +563,7 @@ import {
   type WhatAReopenWaitsFor,
   REOPEN_LOOP_GUARD_MS,
   type RefusedInputReference,
+  type RefusedTurnContinuation,
   type SetAsideFor,
   type BringingBack,
   whatACarryOnWouldAnswer,
@@ -5239,6 +5240,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly turnGate = new TurnGate({
+    identityOf: (session) => this.identityOf(session),
     noPickIsOnItsWay: (sessionId) => this.sessionSettings.noPickIsOnItsWay(sessionId),
     aReopenWouldEndSomething: (session) => this.signInReopening.aReopenWouldEndSomething(session),
     itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),
@@ -7633,7 +7635,7 @@ export class RuntimeHost implements LiveHost {
     sessionId: string,
     decided: RefusedInputReference,
     refusedAt: number,
-    continuation?: { readonly text: string; readonly ref: SessionRef },
+    continuation?: RefusedTurnContinuation,
   ): Promise<'after-resume' | undefined> {
     const again = async (): Promise<void> => {
       const ended = await this.carryOnAfterARepair(sessionId, decided, refusedAt, continuation)
@@ -7690,7 +7692,7 @@ export class RuntimeHost implements LiveHost {
     if (before === null) return
     try {
       this.turnGate.assertAcceptsMessages(before, 'send')
-      await this.turnGate.readyWithNoWords(before)
+      await this.turnGate.readyWithNoWords(before, continuation?.account)
     } catch (error) {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)
       return
@@ -7732,6 +7734,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly signInReopening = new SignInReopens(() => this.deps, {
+    identityOf: (session) => this.identityOf(session),
     slots: () => this.slots,
     launches: () => this.launches,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,

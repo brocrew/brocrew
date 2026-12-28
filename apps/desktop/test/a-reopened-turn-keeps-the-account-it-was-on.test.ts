@@ -24,6 +24,7 @@ class AccountCodex extends FakeRuntime {
   readonly sent: { account: string | null; text: string }[] = []
   readonly reopening = deferred()
   readonly mayReopen = deferred()
+  afterLaunch?: () => void
 
   constructor() {
     super('codex')
@@ -57,7 +58,9 @@ class AccountCodex extends FakeRuntime {
   override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
     this.reopening.resolve()
     await this.mayReopen.promise
-    return this.wire(await super.resume(ref, options), false)
+    const handle = this.wire(await super.resume(ref, options), false)
+    this.afterLaunch?.()
+    return handle
   }
 }
 
@@ -98,10 +101,11 @@ describe('an interrupted turn reopens on its account', () => {
   })
 
   it.each([
-    ['the same account', 'fictional-a', true],
-    ['another account', 'fictional-b', false],
-    ['an account that cannot be named', null, false],
-  ] as const)('continues only on %s after a delayed start', async (_case, account, continues) => {
+    ['the same account throughout', 'fictional-a', undefined, true],
+    ['another account at launch', 'fictional-b', undefined, false],
+    ['an unnamed account at launch', null, undefined, false],
+    ['a different account after launch', 'fictional-a', 'fictional-b', false],
+  ] as const)('checks %s after a delayed start', async (_case, account, later, continues) => {
     const { sessionId } = await host.createSession(
       { provider: 'codex', connectionId: 'codex:sign-in', model: 'fake-codex-a' },
       window,
@@ -112,6 +116,11 @@ describe('an interrupted turn reopens on its account', () => {
     // The old life has confirmed account A's new login; the new start has not read it yet.
     codex.account = account
     codex.revision++
+    if (later !== undefined)
+      codex.afterLaunch = () => {
+        codex.account = later
+        codex.revision++
+      }
     codex.mayReopen.resolve()
     await vi.waitFor(() =>
       expect(
