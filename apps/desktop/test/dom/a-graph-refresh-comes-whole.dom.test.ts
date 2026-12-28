@@ -102,17 +102,18 @@ describe.each([
       const before = top()
       runtime.forestReading.mockRejectedValue(new Error('The work ledger is unavailable'))
       await changedInItsTurn({ what: 'work' })
-      const said = () => m.all('forest-error').map((one) => one.textContent?.trim())
+      const said = () =>
+        m.all('forest-error').flatMap((one) => [...one.children].map((part) => part.textContent))
       await expect
         .poll(said, { timeout: 9_000 })
-        .toEqual(['Could not finish reading the graph. Try again'])
+        .toEqual(['Could not finish reading the graph.', 'Try again'])
       expect(cards(m)).toEqual([ROOT, 'first-helper'])
       expect(top()).toBe(before)
       // An agent at work has it read again. That fails too, and it goes on saying so.
       const reads = runtime.forestReading.mock.calls.length
       await changedInItsTurn({ what: 'work' })
       await expect.poll(() => runtime.forestReading.mock.calls.length).toBeGreaterThan(reads)
-      expect(said()).toHaveLength(1)
+      expect(said()).toHaveLength(2)
 
       const page = nextPageWaits('second-helper')
       m.q('forest-error').querySelector('button')!.click()

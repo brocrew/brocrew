@@ -536,7 +536,6 @@ function toggle(conversation: string): void {
         data-cy="forest-error"
       >
         <span class="words" :title="props.error">{{ props.error }}</span>
-        {{ ' ' }}
         <button type="button" @click="emit('retry')">Try again</button>
       </span>
       <span
@@ -729,6 +728,7 @@ function toggle(conversation: string): void {
 }
 .compact-count.failed button {
   flex: none;
+  padding-block: 0;
 }
 
 .context-parent {
