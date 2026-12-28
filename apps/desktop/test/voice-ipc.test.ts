@@ -2,8 +2,9 @@ import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import type { IpcMain, IpcMainInvokeEvent, IpcRenderer, WebContents } from 'electron'
 import { VOICE_SETTINGS, registerVoiceIpc } from '../src/main/voice/ipc'
+import type { VoiceNews } from '../src/main/voice/engine'
 import { VoiceService } from '../src/main/voice/service'
-import type { VoicePhase, VoiceResult } from '../src/shared/voice'
+import type { VoiceResult } from '../src/shared/voice'
 import { VOICE_CHANNELS } from '../src/shared/voice'
 import { voiceBridge } from '../src/preload/voice'
 
@@ -22,8 +23,9 @@ it('rejects foreign/subframe senders and cancels on renderer loss, navigation an
   const foreign = { sender: {} } as IpcMainInvokeEvent
   let resolve!: (result: VoiceResult) => void
   const cancel = vi.fn()
-  const engine = vi.fn((state: (phase: VoicePhase) => void) => {
-    state('permission')
+  const engine = vi.fn((state: (news: VoiceNews) => void) => {
+    state({ phase: 'permission' })
+    state({ phase: 'listening', level: 0.4 })
     return {
       result: new Promise<VoiceResult>((done) => {
         resolve = done
@@ -58,6 +60,11 @@ it('rejects foreign/subframe senders and cancels on renderer loss, navigation an
     await run
     expect(sender.listenerCount(name)).toBe(0)
   }
+  expect(sender.send).toHaveBeenCalledWith(VOICE_CHANNELS.state, {
+    id: 'fictional-session-12345',
+    phase: 'listening',
+    level: 0.4,
+  })
   const run = handlers.get(VOICE_CHANNELS.start)!(event, 'fictional-session-12345')
   release()
   expect(handlers.size).toBe(0)
@@ -83,6 +90,9 @@ it('exposes narrow platform-aware operations and rejects malformed status events
     id: 'fictional-session-12345',
     phase: 'listening',
   })
+  const news = { id: 'fictional-session-12345', phase: 'listening', level: 0.4, heard: 'Purple' }
+  emitter.emit(VOICE_CHANNELS.state, {}, { ...news, more: true })
+  expect(state).toHaveBeenLastCalledWith(news)
   release()
   expect(emitter.listenerCount(VOICE_CHANNELS.state)).toBe(0)
   await bridge.start('fictional-session-12345')

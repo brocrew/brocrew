@@ -1,15 +1,11 @@
-import { isVoiceId, type VoicePhase, type VoiceResult } from '../../shared/voice'
-import type { VoiceEngine, VoiceSession } from './engine'
+import { isVoiceId, type VoiceResult } from '../../shared/voice'
+import type { VoiceEngine, VoiceNews, VoiceSession } from './engine'
 
 export class VoiceService {
   private active: { owner: object; id: string; session: VoiceSession } | undefined
   constructor(private readonly engine: VoiceEngine) {}
 
-  async start(
-    owner: object,
-    id: unknown,
-    state: (phase: VoicePhase) => void,
-  ): Promise<VoiceResult> {
+  async start(owner: object, id: unknown, state: (news: VoiceNews) => void): Promise<VoiceResult> {
     if (!isVoiceId(id)) return { ok: false, error: 'protocol' }
     if (this.active) return { ok: false, error: 'busy' }
     try {

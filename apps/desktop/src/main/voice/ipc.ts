@@ -32,8 +32,8 @@ export function registerVoiceIpc(
       sender,
       () => service.cancel(sender, id),
       () =>
-        service.start(sender, id, (phase) => {
-          if (!sender.isDestroyed()) sender.send(VOICE_CHANNELS.state, { id, phase })
+        service.start(sender, id, (news) => {
+          if (!sender.isDestroyed()) sender.send(VOICE_CHANNELS.state, { id, ...news })
         }),
     )
   })
