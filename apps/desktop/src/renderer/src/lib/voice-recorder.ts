@@ -1,25 +1,30 @@
 import type { VoiceBridge, VoiceError, VoiceResult, VoiceState } from '../../../shared/voice'
+import { PIECE_RATE, soundPieces } from './sound-pieces'
 
 const SOUND = 'audio/webm;codecs=opus'
 /** How long the recorder goes on after Stop: the last word often ends after the press. */
 const AFTER_STOP = 200
 
+/** How soon to look again while there is too little sound for a piece. */
+const TOO_LITTLE = 100
 /** How often the loudness is measured. */
 const LOUDNESS_EVERY = 100
-/** How long after the last words so far came back the next try goes. */
-const SO_FAR_EVERY = 2_000
-/** Words so far only in the first part of a recording: each try sends all of it again. */
-const SO_FAR_FOR = 20_000
+/**
+ * When the first words so far are asked for, and the soonest each next try goes after the one
+ * before; it also waits for the answer.
+ */
+const SO_FAR_EVERY = 1_000
 
 /** Where one recording goes. */
 export interface Hearing {
   /** The whole recording, after Stop: whoever gets it sees to its text. */
   take(recording: Blob): void
   /**
-   * The words in the recording so far, or null. Left out, nothing goes before Stop. Cancelled by
-   * `signal`.
+   * The words in a piece of the recording going on, as a WAV file: '' for none, null when it gave
+   * way. It throws when the piece cannot be heard: before any answer came, no more go in this
+   * recording. Left out, nothing goes before Stop. Cancelled by `signal`.
    */
-  soFar?: (recording: Blob, signal: AbortSignal) => Promise<string | null>
+  soFar?: (sound: ArrayBuffer, signal: AbortSignal) => Promise<string | null>
 }
 
 interface Dictating {
@@ -81,11 +86,7 @@ export function voiceRecorder(
       const parts: Blob[] = []
       const recorder = new MediaRecorder(sound, { mimeType: SOUND })
       one.recorder = recorder
-      let gathered: (() => void) | undefined
-      recorder.addEventListener('dataavailable', ({ data }) => {
-        parts.push(data)
-        gathered?.()
-      })
+      recorder.addEventListener('dataavailable', ({ data }) => parts.push(data))
       // Also after an error or when the microphone is unplugged: what was said until then counts.
       recorder.addEventListener('stop', () => {
         over.abort()
@@ -96,7 +97,6 @@ export function voiceRecorder(
         end({ ok: true, text: '' })
       })
       recorder.start()
-      const began = performance.now()
       const now = { level: 0, heard: '' }
       const tell = (): void => {
         // After Stop the box says it transcribes, until the recording has ended.
@@ -104,46 +104,70 @@ export function voiceRecorder(
         for (const listener of listeners) listener({ id, phase: 'listening', ...now })
       }
       tell()
+      const { soFar } = hearing
+      const pieces = soFar && soundPieces()
+      let taker: ScriptProcessorNode | undefined
       try {
-        const context = (audio = new AudioContext())
+        // At the rate of the pieces where there are any: the browser converts the microphone's.
+        const context = (audio = new AudioContext(pieces ? { sampleRate: PIECE_RATE } : {}))
+        const source = context.createMediaStreamSource(sound)
         const analyser = context.createAnalyser()
-        context.createMediaStreamSource(sound).connect(analyser)
+        source.connect(analyser)
         const samples = new Float32Array(analyser.fftSize)
         meter = setInterval(() => {
           analyser.getFloatTimeDomainData(samples)
           now.level = loudness(samples)
           tell()
         }, LOUDNESS_EVERY)
+        if (pieces) {
+          // Its output stays silent; it plays only so that the sound passes through it.
+          taker = context.createScriptProcessor(4096, 1, 1)
+          taker.addEventListener('audioprocess', ({ inputBuffer }) =>
+            pieces.add(inputBuffer.getChannelData(0)),
+          )
+          source.connect(taker)
+          taker.connect(context.destination)
+        }
       } catch (error) {
-        // The loudness is an extra: the recording goes on without it.
-        console.warn('The loudness of the voice cannot be measured.', error)
+        // The loudness and the words so far are extras: the recording goes on without them.
+        console.warn('The sound of the voice cannot be followed.', error)
       }
-      const { soFar } = hearing
-      if (soFar)
+      if (soFar && pieces && taker) {
+        // Once the tries end, nobody takes the sound any more.
+        const following = taker
         void (async () => {
+          let next = SO_FAR_EVERY
+          let understood = false
           for (;;) {
-            await new Promise((done) => setTimeout(done, SO_FAR_EVERY))
+            await new Promise((done) => setTimeout(done, next))
             if (over.signal.aborted || recorder.state !== 'recording') return
-            if (performance.now() - began >= SO_FAR_FOR) return
-            // Everything recorded until now, as one file that begins like the whole one.
-            await new Promise<void>((done) => {
-              gathered = done
-              over.signal.addEventListener('abort', () => done(), { once: true })
-              recorder.requestData()
-            })
-            gathered = undefined
+            const piece = pieces.take()
+            if (!piece) {
+              next = TOO_LITTLE
+              continue
+            }
+            const sent = performance.now()
+            let words: string | null = null
+            try {
+              words = await soFar(piece.sound, over.signal)
+              understood ||= words !== null
+            } catch {
+              // A plugin that cannot hear the pieces hears only the whole recording; one that has
+              // answered tries the next, since a busy moment passes.
+              if (!understood) return
+            }
             if (over.signal.aborted) return
-            const recording = new Blob(parts, { type: 'audio/webm' })
-            // Nothing heard yet.
-            if (recording.size === 0) continue
-            const words = await soFar(recording, over.signal).catch(() => null)
-            if (over.signal.aborted) return
-            if (words) {
-              now.heard = words
+            next = Math.max(0, SO_FAR_EVERY - (performance.now() - sent))
+            // Nothing heard: the words shown stay, and a full piece leaves a gap that the text fills.
+            if (!words) continue
+            const heard = piece.heard(words)
+            if (heard !== now.heard) {
+              now.heard = heard
               tell()
             }
           }
-        })()
+        })().finally(() => following.disconnect())
+      }
       return await ended
     } catch (error) {
       return { ok: false, error: refusedBy(error) }

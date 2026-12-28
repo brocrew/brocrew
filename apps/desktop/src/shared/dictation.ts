@@ -7,6 +7,11 @@ export interface DictationPlugin {
   /** What happens to recordings, in the plugin's words. */
   readonly note: string
 }
+/**
+ * How the plugin gets a piece of a recording going on: a WAV file of 16 bit, one channel, 16,000 a
+ * second, with this ending. A whole recording ends in `.webm`.
+ */
+export const DICTATION_PIECE = '.wav'
 /** The text of a recording is written beside it, under its name with this at the end. */
 export const DICTATION_TEXT = '.txt'
 
@@ -30,8 +35,8 @@ export interface DictationClient {
   /** Whether the person allows the microphone; macOS asks them the first time. */
   microphone(): Promise<boolean>
   /**
-   * One WebM file with Opus sound, for the plugin named. `soFar` is the beginning of a recording
-   * still going on: it gives way to every whole one.
+   * One WebM file with Opus sound, for the plugin named. With `soFar`, a piece of a recording still
+   * going on instead, as a WAV file ({@link DICTATION_PIECE}): it gives way to every whole one.
    */
   transcribe(
     id: string,
