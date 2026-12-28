@@ -201,7 +201,9 @@ export class AgentDirectoryReads {
     const current = new Map(ids.map((id) => [id, this.host.theOneInItsPlace(id)]))
     const given = await this.host.openWorkOfEach([...new Set(current.values())])
     const reads = { ...this.host.cardReads(), given }
-    return new Map([...current].map(([id, sessionId]) => [id, this.cardFromReads(sessionId, reads)]))
+    return new Map(
+      [...current].map(([id, sessionId]) => [id, this.cardFromReads(sessionId, reads)]),
+    )
   }
 
   private cardFromReads(
