@@ -300,12 +300,18 @@ export function createMessageAgentTool(
             : [...kept.files, sendOverflowAttachment(prepared.overflow)]
         const context =
           it.is === 'queued-there' ? `About ${pieceLine(it.label, it.title)}.\n\n` : ''
-        const outgoingText = context + prepared.text + sendFilesSaid(kept.files)
+        const preparedWords = context + prepared.text
+        const outgoingText = preparedWords + sendFilesSaid(kept.files)
         const messageAct = `message_act_${randomUUID()}`
         const facts = {
           ...(about === null || it.is === 'queued-there' ? {} : { aboutPiece: about }),
           addressedAs: spelled,
           messageAct,
+          sentFileSuffix: {
+            wordsEnd: context.length + (prepared.preview ?? prepared.text).length,
+            filesStart: preparedWords.length,
+            fileCount: kept.files.length,
+          },
         }
         const holdingBeforeStart = host.holdAgentMessageForStart(
           agent,

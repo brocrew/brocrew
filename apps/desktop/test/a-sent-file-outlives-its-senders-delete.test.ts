@@ -79,6 +79,44 @@ describe('a sent file outlives its sender’s delete', () => {
     expect(deleted, JSON.stringify(deleted)).toMatchObject({ done: true, left: [] })
   }
 
+  it('shows the count when sent file names do not fit in the sender’s record', async () => {
+    const worker = await aBusyReader()
+    const peer = await world.personOpens('peer')
+    const names = Array.from(
+      { length: 10 },
+      (_, index) => `${String(index)}-${'notes'.repeat(10)}.md`,
+    )
+    const result = await world.toolsOf(peer).call('message_agent', {
+      agent: worker,
+      text: 'See these pages.',
+      resources: names.map(aFile),
+    })
+    expect(result).toMatchObject({ outcome: 'ok', delivery: 'queued' })
+    expect(world.rowsOf(peer, 'message_sent').at(-1)?.event).toMatchObject({
+      text: 'See these pages.\n\n10 files attached.',
+      clipped: true,
+    })
+    await reads(worker, 'See these pages.')
+    const received = turnsWith(worker, 'See these pages.').at(-1)?.event.text
+    for (const name of names) expect(received).toContain(name)
+  })
+
+  it('keeps the start of a long message with file instructions and no attachments', async () => {
+    const worker = await aBusyReader()
+    const peer = await world.personOpens('peer')
+    const instructions = Array.from(
+      { length: 10 },
+      () => `Read the file ${'notes'.repeat(30)}.md.`,
+    )
+    const text = `Instructions for later.\n\n${instructions.join('\n')}`
+    const result = await world.toolsOf(peer).call('message_agent', { agent: worker, text })
+    expect(result).toMatchObject({ outcome: 'ok', delivery: 'queued' })
+    expect(world.rowsOf(peer, 'message_sent').at(-1)?.event).toMatchObject({
+      text: text.slice(0, 1280),
+      clipped: true,
+    })
+  })
+
   it('stays readable when its message was still waiting, and goes when the receiver is deleted', async () => {
     const worker = await aBusyReader()
     const peer = await world.personOpens('peer')
