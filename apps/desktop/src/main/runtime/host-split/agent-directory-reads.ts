@@ -202,6 +202,22 @@ export class AgentDirectoryReads {
     return this.host.cardFor(slot, this.host.cardReads())
   }
 
+  /** The same cards, sharing one given-work read without the status failure details. */
+  async agentCards(ids: readonly string[]): Promise<ReadonlyMap<string, AgentCard | null>> {
+    if (ids.length === 0) return new Map()
+    const current = new Map(ids.map((id) => [id, this.host.theOneInItsPlace(id)]))
+    const given = await this.host.openWorkOfEach([...new Set(current.values())])
+    const reads = { ...this.host.cardReads(), given }
+    return new Map([...current].map(([id, sessionId]) => {
+      const slot = this.host.slots().get(sessionId)
+      const stopped = slot === undefined ? this.host.startable(sessionId) : null
+      const card = slot !== undefined
+        ? this.host.cardFor(slot, reads)
+        : stopped === null ? null : this.host.stoppedCard(stopped, reads)
+      return [id, card]
+    }))
+  }
+
   /**
    * Its card. What it gave that is still open is read in the window worker, as list_agents reads
    * it: each giver's fold reads every ledger it gave to.

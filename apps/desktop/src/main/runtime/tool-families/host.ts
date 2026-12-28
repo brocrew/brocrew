@@ -164,6 +164,7 @@ export interface AgentToolHost {
   ): Promise<ArchivedListed>
   whenItWasArchived(id: string): number | null
   agentCard(id: string, by: Caller, me: string | null): AgentCard | null
+  agentCards(ids: readonly string[]): Promise<ReadonlyMap<string, AgentCard | null>>
   agentStatus(id: string, by: Caller, me: string): Promise<AgentStatusRead | null>
   servicePieceForStatus(owner: string): string | null | undefined
   whatOpenedItsLastTurn(id: string): {

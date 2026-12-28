@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { answerOn } from './helpers/call-tool'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 
@@ -78,6 +78,10 @@ it.each(['board', 'piece', 'invalid wait'] as const)(
       const after = await answer(worker)
       expect(after).toEqual(before)
       expect(folded.mock.calls.map(([giver]) => giver)).not.toContain('coordinator')
+      const ids = ['coordinator', 'giver', 'worker', 'absent']
+      expect(await worker.agentCards(ids)).toEqual(new Map(ids.map((id) => [
+        id, main.agentCard(id, { ownerId: agentCallerId('coordinator') }, 'coordinator'),
+      ])))
     } finally {
       for (const host of hosts) await host.closeAll()
       engine.close()

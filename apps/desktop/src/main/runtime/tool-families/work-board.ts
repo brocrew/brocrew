@@ -231,7 +231,7 @@ const HOW_TO_LIST_MORE_PIECES =
 export function createListTasksTool(
   host: Pick<
     AgentToolHost,
-    | 'agentStatus'
+    | 'agentCards'
     | 'answersHeldFor'
     | 'madeByItsProfile'
     | 'nameByItsWork'
@@ -382,11 +382,8 @@ export function createListTasksTool(
        */
       const cards = new Map<string, AgentCard | null>()
       const readCardsOf = async (rows: readonly PieceRow[]): Promise<void> => {
-        await Promise.all(
-          [...new Set(rows.map((row) => row.owner))].map(async (owner) => {
-            cards.set(owner, (await host.agentStatus(owner, by, me))?.card ?? null)
-          }),
-        )
+        for (const [owner, card] of await host.agentCards([...new Set(rows.map((row) => row.owner))]))
+          cards.set(owner, card)
       }
       const cardOf = (owner: string): AgentCard | null => cards.get(owner) ?? null
       const ownerIs = (row: PieceRow): AgentCard['state'] | null => cardOf(row.owner)?.state ?? null

@@ -177,18 +177,14 @@ export class WorkReads {
    * Readable by name whoever holds or gave it. A root's record has no state,
    * questions or exchange of its own.
    */
-  async pieceRecordForRead(sessionId: string, spelled: string, selection?: TaskRecordSelection): Promise<PieceRecord> {
+  async pieceRecordForRead(_sessionId: string, spelled: string, selection?: TaskRecordSelection): Promise<PieceRecord> {
     const row = this.sources.pieceNamed(spelled)
     if (row === null) return { is: 'no-piece-by-that-name' }
-    const children = selection === undefined
-      ? this.sources.store.childrenOf(row.piece)
-      : selection.children === undefined
-        ? []
-        : this.sources.store.childrenOf(row.piece, selection.children, selection.limit)
+    const children = this.selectedChildren(row.piece, selection)
     const waits = await this.sources.prepareWaits([
       ...(row.parent === null ? [] : [row.owner]), ...children.map((child) => child.owner),
     ])
-    return this.pieceRecord(sessionId, spelled, selection, waits)
+    return this.recordFromRows(row, children, selection, waits)
   }
 
   pieceRecord(
@@ -199,15 +195,26 @@ export class WorkReads {
   ): PieceRecord {
     const row = this.sources.pieceNamed(spelled)
     if (row === null) return { is: 'no-piece-by-that-name' }
+    return this.recordFromRows(row, this.selectedChildren(row.piece, selection), selection, prepareWaits)
+  }
+
+  private selectedChildren(piece: string, selection?: TaskRecordSelection): readonly WorkRow[] {
+    return selection === undefined
+      ? this.sources.store.childrenOf(piece)
+      : selection.children === undefined
+        ? []
+        : this.sources.store.childrenOf(piece, selection.children, selection.limit)
+  }
+
+  private recordFromRows(
+    row: WorkRow,
+    childRows: readonly WorkRow[],
+    selection: TaskRecordSelection | undefined,
+    prepareWaits: WaitReadForAnswer,
+  ): PieceRecord {
     const unread = rowsUnreadOnce()
     const waiting = prepareWaits(unread)
     const { store } = this.sources
-    const childRows =
-      selection === undefined
-        ? store.childrenOf(row.piece)
-        : selection.children === undefined
-          ? []
-          : store.childrenOf(row.piece, selection.children, selection.limit)
     const children = this.foldChildren(childRows, waiting, unread)
     const resources =
       selection === undefined
