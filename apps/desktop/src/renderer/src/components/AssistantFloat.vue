@@ -5,6 +5,7 @@ import type { AssistantConversation } from '../composables/useAssistantConversat
 import { useDraggedPlace } from '../composables/useDraggedPlace'
 import { useHoldToSpeak } from '../composables/useHoldToSpeak'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
+import { joiningTheBox } from '../lib/drafts'
 import { requestDraft } from '../lib/session-record'
 import { chordHeld, chordSaid, platformHere } from '../lib/this-computer'
 import AssistantMessage from './AssistantMessage.vue'
@@ -34,7 +35,7 @@ const popup = ref<HTMLElement | null>(null)
 const box = ref<InstanceType<typeof PromptComposer> | null>(null)
 const underTheTitleBar = (): number =>
   parseFloat(getComputedStyle(root.value!).getPropertyValue('--titlebar-h')) || 0
-const { place, grip, isMoving, endsADrag } = useDraggedPlace(
+const { place, grip, letBe, isMoving, endsADrag } = useDraggedPlace(
   root,
   'brobot2.assistantPlace',
   underTheTitleBar,
@@ -137,6 +138,7 @@ function fromItsButton(): void {
 
 const { press, release, endsAHold } = useHoldToSpeak({
   begin() {
+    letBe()
     void openUp().then(() => {
       if (hearing.value?.ready && hearing.value.phase !== 'listening') void box.value?.dictate()
     })
@@ -168,7 +170,7 @@ watch(
 
 async function send(words: string): Promise<void> {
   draft.value = ''
-  if (!(await props.assistant.send(words)) && draft.value === '') draft.value = words
+  if (!(await props.assistant.send(words))) draft.value = joiningTheBox(draft.value, words)
 }
 /** Send goes away with the words, so the keyboard returns to the field. */
 function sendTyped(words: string): Promise<void> {

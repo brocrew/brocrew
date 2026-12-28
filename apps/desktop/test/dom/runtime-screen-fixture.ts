@@ -254,6 +254,7 @@ export function installRuntimeScreenFixture(): void {
   runtime.forestReading.mockReset().mockImplementation(async (scope) => readingOf([], scope))
   runtime.forestNodes.mockReset().mockResolvedValue({ nodes: forestWalk(), gone: [], readAt: 1 })
   runtime.createSession.mockReset()
+  runtime.assistantConversation.mockReset().mockResolvedValue(null)
   runtime.cancelLaunch.mockReset().mockResolvedValue(true)
   runtime.profiles.mockReset().mockResolvedValue([DEFAULT_PROFILE_ID])
   runtime.resolveLink.mockReset()
@@ -299,7 +300,7 @@ export function installRuntimeScreenFixture(): void {
 
 /** The person's assistant, whose program starts as the window opens. Answers how its events come. */
 export function anAssistant(sessionId: string, before: readonly TranscriptEvent[] = []) {
-  runtime.assistantConversation.mockResolvedValueOnce(sessionId)
+  runtime.assistantConversation.mockResolvedValue(sessionId)
   runtime.resume.mockImplementationOnce(async () => ({
     ...META,
     sessionId,

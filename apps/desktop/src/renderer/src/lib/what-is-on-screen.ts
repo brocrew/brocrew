@@ -1,3 +1,5 @@
+import { ON_SCREEN_CHARS } from '../../../shared/text-budgets'
+
 /** Whatever stands for a card or a conversation carries its id in one of these. */
 const ID = ['data-request-id', 'data-session-id', 'data-conversation'] as const
 const ROWS = ID.map((name) => `[${name}]`).join(',')
@@ -7,16 +9,43 @@ const A_ROW = 160
 /** How much of it can be seen: what a list has scrolled away, or cuts off, is not on the screen. */
 function isInSight(element: Element): boolean {
   if (!element.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return false
-  const { top, bottom, left, right } = element.getBoundingClientRect()
-  const seen = { top: Math.max(0, top), bottom: Math.min(window.innerHeight, bottom) }
-  if (right <= 0 || left >= window.innerWidth) return false
-  for (let around = element.parentElement; around !== null; around = around.parentElement) {
-    if (getComputedStyle(around).overflowY === 'visible') continue
-    const box = around.getBoundingClientRect()
-    seen.top = Math.max(seen.top, box.top)
-    seen.bottom = Math.min(seen.bottom, box.bottom)
+  // The side panel stands over a column that takes no press.
+  if (element.closest('[inert]')) return false
+  const own = element.getBoundingClientRect()
+  let { top, bottom, left, right } = own
+  const cutTo = (box: { top: number; bottom: number; left: number; right: number }): void => {
+    top = Math.max(top, box.top)
+    bottom = Math.min(bottom, box.bottom)
+    left = Math.max(left, box.left)
+    right = Math.min(right, box.right)
   }
-  return seen.bottom - seen.top > Math.min(12, (bottom - top) / 2)
+  cutTo({ top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth })
+  for (let around = element.parentElement; around !== null; around = around.parentElement)
+    if (getComputedStyle(around).overflowY !== 'visible') cutTo(around.getBoundingClientRect())
+  return (
+    bottom - top > Math.min(12, own.height / 2) && right - left > Math.min(12, own.width / 2)
+  )
+}
+
+/** A graph's cards line by line, as they stand; the page holds them in another order. */
+function asTheyStand(rows: readonly HTMLElement[]): HTMLElement[] {
+  const cards = rows
+    .flatMap((row) => {
+      const card = row.closest('.vue-flow__node')
+      return card === null ? [] : [{ row, box: card.getBoundingClientRect(), line: 0 }]
+    })
+    .sort((one, other) => one.box.top - other.box.top)
+  let first = cards[0]
+  for (const card of cards) {
+    const begins = card.box.top > first!.box.top + first!.box.height / 2
+    card.line = first!.line + (begins ? 1 : 0)
+    if (begins) first = card
+  }
+  cards.sort((one, other) => one.line - other.line || one.box.left - other.box.left)
+  return [
+    ...cards.map(({ row }) => row),
+    ...rows.filter((row) => row.closest('.vue-flow__node') === null),
+  ]
 }
 
 function saysOf(row: HTMLElement): string {
@@ -27,17 +56,31 @@ function saysOf(row: HTMLElement): string {
 /** The rows in sight, numbered from the top, each with the id the assistant's tools take. */
 function rowsIn(place: Element | null): string[] {
   const seen = new Set<string>()
-  return [...(place?.querySelectorAll<HTMLElement>(ROWS) ?? [])]
-    .filter((row) => !row.matches('.conversation-pane') && isInSight(row))
-    .flatMap((row) => {
-      const name = ID.find((one) => row.hasAttribute(one))!
-      const id = row.getAttribute(name)!
-      if (id === '' || seen.has(id)) return []
-      seen.add(id)
-      return [
-        `${String(seen.size)}. ${saysOf(row)} (${name === 'data-request-id' ? 'request' : 'conversation'} ${id})`,
-      ]
-    })
+  const rows = [...(place?.querySelectorAll<HTMLElement>(ROWS) ?? [])].filter(
+    (row) => !row.matches('.conversation-pane') && isInSight(row),
+  )
+  return asTheyStand(rows).flatMap((row) => {
+    const name = ID.find((one) => row.hasAttribute(one))!
+    const id = row.getAttribute(name)!
+    if (id === '' || seen.has(id)) return []
+    seen.add(id)
+    return [
+      `${String(seen.size)}. ${saysOf(row)} (${name === 'data-request-id' ? 'request' : 'conversation'} ${id})`,
+    ]
+  })
+}
+
+const MORE = 'More stands there than fits here.'
+/** Whole lines only, as many as may be told. */
+export function asManyAsFit(lines: readonly string[]): string {
+  const all = lines.join('\n')
+  if (all.length <= ON_SCREEN_CHARS) return all
+  let told = ''
+  for (const line of lines) {
+    if (told.length + line.length + MORE.length + 2 > ON_SCREEN_CHARS) break
+    told += `${line}\n`
+  }
+  return `${told}${MORE}`
 }
 
 /**
@@ -52,7 +95,7 @@ export function whatIsOnScreen(
   const sheet = [...document.querySelectorAll('.overlay-layer > *')].at(-1) ?? null
   const part = (title: string, lines: readonly string[]): string[] =>
     lines.length === 0 ? [] : ['', `${title}:`, ...lines]
-  return [
+  return asManyAsFit([
     `Page: ${page}`,
     ...(sheet
       ? part('In the window open in front', rowsIn(sheet))
@@ -64,5 +107,5 @@ export function whatIsOnScreen(
       'At work now',
       atWork.map(({ name, sessionId }) => `- ${name} (conversation ${sessionId})`),
     ),
-  ].join('\n')
+  ])
 }

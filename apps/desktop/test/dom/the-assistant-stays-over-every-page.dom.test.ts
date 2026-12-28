@@ -25,9 +25,13 @@ afterEach(async () => {
 
 const HERE = 'fictional-market'
 const DESK = 'fictional-desk'
+const YESTERDAY = [
+  { type: 'user_turn', text: 'Yesterday’s question' },
+  { type: 'assistant_message', text: 'Yesterday’s answer.' },
+] as const
 
 /** The window over a conversation with an approval, and the assistant's events. */
-async function screen(width = 1200, asks = true) {
+async function screen(width = 1200, asks = true, starts = true) {
   await page.viewport(width, 800)
   runtime.attachOpen.mockResolvedValueOnce([
     {
@@ -58,14 +62,25 @@ async function screen(width = 1200, asks = true) {
       },
     } as ResumedSession,
   ])
-  const tells = anAssistant(DESK, [
-    { type: 'user_turn', text: 'Yesterday’s question' },
-    { type: 'assistant_message', text: 'Yesterday’s answer.' },
-  ])
+  const tells = anAssistant(DESK, YESTERDAY)
+  if (!starts) {
+    runtime.resume.mockReset().mockRejectedValueOnce(new Error('signed out'))
+    runtime.look.mockImplementationOnce(async ({ sessionId }) => ({
+      ...META,
+      sessionId,
+      handover: 'recorded',
+      history: {
+        entries: YESTERDAY.map((event, at) => ({ ordinal: at + 1, at: at + 1, event })),
+        from: 0,
+        hasOlder: false,
+        turnAligned: true,
+      },
+    }))
+  }
   await sessions.attachOpen()
   const m = mount(RuntimeScreen, {}, { width, height: 800 })
   await expect.poll(() => m.all('assistant-button').length).toBe(1)
-  await expect.poll(() => sessions.isLive(DESK)).toBe(true)
+  if (starts) await expect.poll(() => sessions.isLive(DESK)).toBe(true)
   await settle()
   return { m, tells }
 }
@@ -208,6 +223,45 @@ it('gives the words back when they did not go', async () => {
   await ask(m, 'What is on the menu?')
   await expect.poll(() => box(m).value).toBe('What is on the menu?')
   expect(m.all('assistant-trouble')).toHaveLength(1)
+})
+
+it('gives them back beside what was typed since', async () => {
+  const { m } = await screen()
+  let refuse!: (cause: Error) => void
+  runtime.send.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+  await openIt(m)
+  await ask(m, 'What is on the menu?')
+  await userEvent.fill(box(m), 'And for how many?')
+  refuse(new Error('a fictional fault'))
+  await expect.poll(() => box(m).value).toBe('And for how many?\n\nWhat is on the menu?')
+})
+
+it('shows nothing old when its program cannot start with the window', async () => {
+  const { m } = await screen(1200, true, false)
+  await expect.poll(() => sessions.get(DESK)?.meta ?? null).not.toBeNull()
+  await openIt(m)
+  await settle()
+  expect(m.all('assistant-answer')).toHaveLength(0)
+  expect(m.all('assistant-heard')).toHaveLength(0)
+})
+
+it('goes when its conversation is deleted', async () => {
+  const { m } = await screen()
+  runtime.look.mockClear()
+  runtime.assistantConversation.mockResolvedValue(null)
+  sessions.forget(DESK, 'archived-or-deleted')
+  await expect.poll(() => m.all('assistant-button').length).toBe(0)
+  expect(runtime.look).not.toHaveBeenCalled()
+})
+
+it('asks once for a conversation that cannot be read', async () => {
+  await screen()
+  runtime.look.mockClear()
+  runtime.look.mockRejectedValueOnce(new Error('a fictional fault'))
+  sessions.forget(DESK, 'archived-or-deleted')
+  await expect.poll(() => runtime.look.mock.calls.length).toBe(1)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(runtime.look).toHaveBeenCalledOnce()
 })
 
 it('answers its own card there', async () => {

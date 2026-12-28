@@ -59,31 +59,38 @@ export function useAssistantConversation(options: {
   const items = computed(() => record.value?.control.items ?? [])
 
   /** Takes over what main says stands, and has its program running. */
-  async function standsNow(answer: Promise<string | null>): Promise<void> {
+  async function standsNow(answer: Promise<string | null>, words: string | null): Promise<void> {
     const chosen = await answer
     if (chosen === sessionId.value) return
     sessionId.value = chosen
-    said.value = null
-    if (chosen === null) return
-    await store.resume(chosen)
-    after.value = items.value.at(-1)?.id
+    said.value = words
+    isRead.value = false
+    if (chosen !== null) await store.resume(chosen)
   }
-  onMounted(async () => {
+  async function readWhatStands(words: string | null = null): Promise<void> {
     try {
-      await standsNow(runtime().assistantConversation())
+      await standsNow(runtime().assistantConversation(), words)
     } catch (cause) {
       console.warn('The assistant could not be read.', cause)
     }
-  })
+  }
+  onMounted(() => void readWhatStands())
   provide(ASSISTANT, {
     sessionId,
-    choose: (id) => standsNow(runtime().chooseAssistant({ sessionId: id })),
+    choose: (id) => standsNow(runtime().chooseAssistant({ sessionId: id }), null),
   })
-  // A conversation that doesn't run is let go when the person leaves its page; this one is still shown.
+  /** A conversation that can't be read is not asked for again until the person speaks to it. */
+  let cannotBeRead: string | null = null
+  // A conversation that doesn't run is let go when the person leaves its page, or when it is deleted.
   watch(
     () => sessionId.value !== null && record.value === null,
-    (gone) => {
-      if (gone) void store.look(sessionId.value!, 'again')
+    async (gone) => {
+      if (!gone) return
+      await readWhatStands()
+      const id = sessionId.value
+      if (id === null || record.value !== null || id === cannotBeRead) return
+      cannotBeRead = id
+      if ((await store.look(id, 'again')) !== null) cannotBeRead = null
     },
   )
 
@@ -91,12 +98,29 @@ export function useAssistantConversation(options: {
   const said = ref<string | null>(null)
   /** What the conversation ended with before them, or as the window started: all of that is old. */
   const after = ref<string | undefined>()
+  /** Whether that is known: a conversation whose program couldn't start is read later. */
+  const isRead = ref(false)
   const sending = ref(false)
   /** The person ended its work here and has said nothing to it since. */
   const isStopped = ref(false)
 
+  watch(
+    () => !isRead.value && (record.value?.meta ?? null) !== null,
+    (comes) => {
+      if (!comes) return
+      const last = items.value.reduce((at, item, now) => (item.kind === 'user' ? now : at), 0)
+      const theirs = items.value[last]
+      // The words that started its program are in what is read first, and are not old.
+      const isNew = theirs?.kind === 'user' && theirs.text === said.value
+      after.value = (isNew ? items.value.slice(0, last) : items.value).at(-1)?.id
+      isRead.value = true
+    },
+  )
+
   const news = computed(() =>
-    items.value.slice(items.value.findIndex((item) => item.id === after.value) + 1),
+    isRead.value
+      ? items.value.slice(items.value.findIndex((item) => item.id === after.value) + 1)
+      : [],
   )
   /** Where the person's last words stand in the news; -1 where there are none. */
   const heardAt = computed(() =>
@@ -180,6 +204,8 @@ export function useAssistantConversation(options: {
       if (id === null) return false
       said.value = words
       after.value = items.value.at(-1)?.id
+      isRead.value = record.value !== null && record.value.meta !== null
+      cannotBeRead = null
       sending.value = true
       isStopped.value = false
       try {
@@ -187,10 +213,7 @@ export function useAssistantConversation(options: {
         const intent = working.value ? 'interrupt' : 'now'
         const went = await options.submitTo(id, words, intent, options.onScreen())
         // Another conversation may have taken its place as it started.
-        if (went && record.value?.phase !== 'open') {
-          await standsNow(runtime().assistantConversation())
-          if (sessionId.value !== id) after.value = undefined
-        }
+        if (went && record.value?.phase !== 'open') await readWhatStands(words)
         if (!went) said.value = null
         return went
       } finally {
