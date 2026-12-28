@@ -369,10 +369,10 @@ export class CodexRequestLifecycle {
     const theFramesTurn =
       isRecord(params) && typeof params['turnId'] === 'string' ? params['turnId'] : ''
     const read = theFramesTurn === '' ? null : codexToolApproval(params)
-    const claimedTool =
+    const claimedCall =
       read === null ? null : this.context.mcpCalls.claim(read.serverName, read.tool)
     const toolApproval: ClaimedToolApproval | null =
-      read === null || claimedTool === null ? null : { ...read, tool: claimedTool }
+      read === null || claimedCall === null ? null : { ...read, ...claimedCall }
     const confirmsAServersForm =
       toolApproval === null && elicitation.mode === 'form' && elicitation.fields.length === 0
     const askable = elicitation.mode === 'form' && toolApproval === null && !confirmsAServersForm

@@ -184,7 +184,7 @@ const outputName = computed(() => {
       @click="!embedded && (open = !open)"
       v-button-keys
     >
-      <span class="wf-dot" :class="status"></span>
+      <span class="wf-dot" :class="away === null ? status : undefined"></span>
       <div class="wf-who">
         <strong data-cy="workflow-name">{{ run.name || 'workflow' }}</strong>
         <MarkdownWords
@@ -231,7 +231,11 @@ const outputName = computed(() => {
           :data-cy="`workflow-phase-head-${phase.index}`"
           @click="phaseControl(phase) && togglePhase(phase)"
         >
-          <span class="wf-chip" :class="phase.state" data-cy="workflow-phase-chip">
+          <span
+            class="wf-chip"
+            :class="away === null || phase.state !== 'running' ? phase.state : undefined"
+            data-cy="workflow-phase-chip"
+          >
             <template v-if="phase.state === 'done'">✓</template>
             <template v-else-if="phase.state === 'failed'">!</template>
             <template v-else>{{ phase.index }}</template>

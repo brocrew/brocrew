@@ -154,10 +154,11 @@ it.each([
     '“needs you” stays readable beside a long name',
     SERVER,
     'needs you: permission',
-    'permission',
+    'waiting',
     190,
   ],
-] as const)('%s', async (_, server, word, needing, width) => {
+  ['“needs you” of no kind stays readable too', SERVER, 'needs you', 'waiting', 150],
+] as const)('%s', async (_, server, word, standing, width) => {
   // As the menu draws it: the row's parts in a line of their own, under the title.
   const held = h(ConversationRow, {
     layout: 'contents',
@@ -168,14 +169,14 @@ it.each([
       plateLabel: 'Ada',
       head: 'brobot',
       title: 'Which flour keeps longest?',
-      status: { server, word, ...(needing ? { needing } : {}), place: 'bakery' },
+      status: { server, word, ...(standing ? { standing } : {}), place: 'bakery' },
     },
   })
   const m = mount(() => h('div', { style: { width: `${width}px` } }, [held]), {}, { width })
   await drawnReady()
   const part = (name: string) => m.host.querySelector<HTMLElement>(`[data-part='${name}']`)!
   const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
-  if (needing === undefined) {
+  if (standing === undefined) {
     expect([cut(part('provider')), cut(part('word'))]).toEqual([false, true])
   } else {
     // Whatever is cut after them, the words “needs you” are drawn.

@@ -115,6 +115,7 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
               status: {
                 provider: request.provider,
                 server: serverOf(request),
+                standing: 'waiting',
                 word: request.standing,
                 tail: request.who ? [request.who] : [],
               },

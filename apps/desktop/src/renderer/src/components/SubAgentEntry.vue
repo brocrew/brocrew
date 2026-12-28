@@ -3,7 +3,7 @@ import MarkdownWords from './MarkdownWords.vue'
 import type { PathsHere } from '../composables/useMessagePaths'
 import { computed } from 'vue'
 import { useOpenStep } from '../composables/useOpenSteps'
-import { subAgentFacets, type AgentFacets } from '../lib/agent-state'
+import { facetsOfState, subAgentFacets, type AgentFacets } from '../lib/agent-state'
 import type { SubAgentCard } from '../lib/transcript'
 import type { ChildWorkInput } from '../../../shared/runtime-ipc'
 import AgentState from './AgentState.vue'
@@ -29,17 +29,22 @@ const emit = defineEmits<{
 }>()
 const anonymous = computed(() => (props.card.origin === 'observed' ? 'nested agent' : 'agent'))
 const openLabel = computed(() => props.card.title || props.card.kind || anonymous.value)
-const status = computed(() =>
-  props.card.running ? 'running' : (props.card.outcome ?? 'unreported'),
-)
 const openStep = useOpenStep()
+/** Said of an agent last reported running, while its server is away. */
+const away = computed(() => (props.card.running ? openStep(props.card.agentId) : null))
+const status = computed(() => {
+  if (away.value !== null) return 'away'
+  return props.card.running ? 'running' : (props.card.outcome ?? 'unreported')
+})
 const statusLabel = computed(
   () =>
-    (props.card.running ? openStep(props.card.agentId) : null) ??
-    props.suppliedStatus ??
-    (status.value === 'unreported' ? 'ended' : status.value),
+    away.value ?? props.suppliedStatus ?? (status.value === 'unreported' ? 'ended' : status.value),
 )
-const facets = computed(() => props.suppliedFacets ?? subAgentFacets(props.card))
+const facets = computed(() =>
+  away.value === null
+    ? (props.suppliedFacets ?? subAgentFacets(props.card))
+    : facetsOfState({ is: 'disconnected' }),
+)
 const detail = computed(() => {
   const text = props.card.title
   if (!text || props.layout === 'row') return text

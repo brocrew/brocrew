@@ -99,7 +99,6 @@ const hasWord = computed(() => !!s.value.word?.trim())
 const beforeAge = computed(() => hasPrefix.value || hasWord.value)
 /** A row with no saved title yet says neither on this line, so it keeps its age. */
 const brief = computed(() => props.brief && props.row.canonical === true)
-/** A state longer than "disconnected" can be a whole sentence, such as what a wait is on. */
 const shortenProfileFirst = computed(
   () => (s.value.profile?.length ?? 0) > (s.value.word?.length ?? 0),
 )
@@ -479,10 +478,10 @@ const tailParts = computed(() =>
   flex: 0 1 auto;
 }
 /* What a person has to act on stays readable: there the server's name gives way to the state. */
-.names-a-server[data-needing] > .standing-part[data-part='provider'] {
+.names-a-server[data-standing='waiting'] > .standing-part[data-part='provider'] {
   flex: 0 1 auto;
 }
-.names-a-server[data-needing] > .standing-part[data-part='word'] {
+.names-a-server[data-standing='waiting'] > .standing-part[data-part='word'] {
   min-width: 10ch;
   flex: 0 1000 auto;
 }

@@ -131,6 +131,7 @@ export function elicitationCard(
     : toolApproval !== null
       ? {
           ...aToolApprovalCard(requestKey(id), toolApproval, approvalMode, providerHome),
+          ...(toolApproval.callId !== undefined && { toolCallId: toolApproval.callId }),
           ...cancelStopsNothing,
         }
       : {
