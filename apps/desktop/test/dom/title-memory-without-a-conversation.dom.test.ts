@@ -79,36 +79,35 @@ it('counts memory samples over ten minutes of work notices and samples a drawer 
   await expect.poll(() => screen.q('app-usage-memory').textContent).toContain('1.4 GB')
   const flush = () => vi.advanceTimersByTimeAsync(0)
   await flush()
-  runtime.processMemory.mockClear()
-
-  for (let minute = 0; minute < 10; minute += 1) {
-    await vi.advanceTimersByTimeAsync(15_000)
-    changed({ what: 'work' })
-    await vi.advanceTimersByTimeAsync(45_000)
+  async function samplesDuringTenMinutes(focused: boolean): Promise<number> {
+    vi.mocked(document.hasFocus).mockReturnValue(focused)
+    runtime.processMemory.mockClear()
+    for (let minute = 0; minute < 10; minute += 1) {
+      await vi.advanceTimersByTimeAsync(15_000)
+      changed({ what: 'work' })
+      await vi.advanceTimersByTimeAsync(45_000)
+    }
+    return runtime.processMemory.mock.calls.length
   }
-  expect(runtime.processMemory).toHaveBeenCalledTimes(20)
+
+  const foreground = await samplesDuringTenMinutes(true)
+  const background = await samplesDuringTenMinutes(false)
+  expect({ foreground, background }).toEqual({ foreground: 20, background: 0 })
+
+  runtime.processMemory.mockClear()
+  vi.mocked(document.hasFocus).mockReturnValue(true)
+  window.dispatchEvent(new Event('focus'))
+  await flush()
+  expect(runtime.processMemory).toHaveBeenCalledTimes(1)
 
   screen.q('drawer-tab-info').click()
   await flush()
-  expect(runtime.processMemory).toHaveBeenCalledTimes(21)
+  expect(runtime.processMemory).toHaveBeenCalledTimes(2)
   expect(screen.q('session-process-memory').textContent).toContain('240 MB')
 
   screen.q('drawer-tab-work').click()
   await flush()
-  expect(runtime.processMemory).toHaveBeenCalledTimes(22)
-
-  vi.mocked(document.hasFocus).mockReturnValue(false)
-  for (let minute = 0; minute < 10; minute += 1) {
-    await vi.advanceTimersByTimeAsync(15_000)
-    changed({ what: 'work' })
-    await vi.advanceTimersByTimeAsync(45_000)
-  }
-  expect(runtime.processMemory).toHaveBeenCalledTimes(22)
-
-  vi.mocked(document.hasFocus).mockReturnValue(true)
-  window.dispatchEvent(new Event('focus'))
-  await flush()
-  expect(runtime.processMemory).toHaveBeenCalledTimes(23)
+  expect(runtime.processMemory).toHaveBeenCalledTimes(3)
 
   const [stopped, ...running] = rows
   window.api.runtime.listResumable = async () => [
@@ -117,5 +116,5 @@ it('counts memory samples over ten minutes of work notices and samples a drawer 
   ]
   changed({ what: 'conversations' })
   await expect.poll(() => useWhoCalledWhom().processMemory.value.has(ids[0]!)).toBe(false)
-  expect(runtime.processMemory).toHaveBeenCalledTimes(23)
+  expect(runtime.processMemory).toHaveBeenCalledTimes(3)
 })
