@@ -31,7 +31,9 @@ export function personDocumentsIn(db: AppDatabase) {
     FROM person_document`
   const all = db.prepare(`${read} ORDER BY added_at, id`)
   const byId = db.prepare(`${read} WHERE id = ?`)
-  const describe = db.prepare('UPDATE person_document SET title = ?, about = ? WHERE id = ?')
+  const describe = db.prepare(`UPDATE person_document
+    SET title = ?, about = ?, connection = coalesce(?, connection)
+    WHERE id = ?`)
   const shown = db.prepare(`SELECT session_id AS conversation,
       json_extract(payload, '$.document') AS document, max(created_at) AS at,
       min(CASE WHEN json_extract(payload, '$.isNew') = 1 THEN created_at END) AS firstShownAt,
@@ -60,9 +62,9 @@ export function personDocumentsIn(db: AppDatabase) {
     },
     all: () => all.all() as DocumentRow[],
     find: (id: string) => byId.get(id) as DocumentRow | undefined,
-    /** Its title and what it is for, as said last. */
-    describe: (id: string, title: string, about: string | null): void => {
-      describe.run(title, about, id)
+    /** Its latest description, and an enabled connection when the original was removed. */
+    describe(id: string, title: string, about: string | null, connection: string | null = null) {
+      describe.run(title, about, connection, id)
     },
     /** The documents shown last in a conversation, by all its ids, the latest first: at most ten. */
     lately: (conversations: readonly string[]) =>
