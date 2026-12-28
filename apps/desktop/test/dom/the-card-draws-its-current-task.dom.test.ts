@@ -127,6 +127,33 @@ describe('the agent card draws its current task', () => {
     expect(cutsOf(brief), 'Show less did not cut the brief again').not.toEqual([])
   })
 
+  it('measuring the brief is over in one frame, however wide the panel is', async () => {
+    const late: string[] = []
+    const hear = (event: ErrorEvent): void => {
+      if (event.message.includes('ResizeObserver loop')) late.push(where)
+    }
+    window.addEventListener('error', hear)
+    let where = 'opened'
+    try {
+      const m = show(
+        answer({ workTakenIn: walk([incoming()], 'every-piece-of-work-this-one-was-given') }),
+        briefed(LONG_BRIEF.slice(0, 170)),
+        DRAWER_W_MIN,
+      )
+      await drawnReady()
+      expect(m.all('cast-work-brief-more')).toHaveLength(1)
+      for (const width of [DRAWER_W_MAX, DRAWER_W_MIN, DRAWER_W_MAX]) {
+        where = `${String(width)} wide`
+        m.host.style.width = `${String(width)}px`
+        await drawnReady()
+        expect(m.all('cast-work-brief-more')).toHaveLength(width === DRAWER_W_MIN ? 1 : 0)
+      }
+    } finally {
+      window.removeEventListener('error', hear)
+    }
+    expect(late).toEqual([])
+  })
+
   it('⛔ THE CONTROL — a brief that fits offers no Show more', async () => {
     const m = show(
       answer({ workTakenIn: walk([incoming()], 'every-piece-of-work-this-one-was-given') }),
