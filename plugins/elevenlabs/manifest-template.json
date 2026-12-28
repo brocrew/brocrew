@@ -1,7 +1,7 @@
 {
   "format": 2,
   "id": "elevenlabs",
-  "version": "0.1.7",
+  "version": "0.1.8-private.2",
   "sourceCommit": "0000000000000000000000000000000000000000",
   "platforms": [
     {
@@ -290,7 +290,7 @@
       },
       {
         "id": "dictation-note",
-        "text": "Recordings go to your ElevenLabs account, which keeps them and the text by default."
+        "text": "Your recordings and your agents', including other people's voices, go to your ElevenLabs account, also while you speak. It keeps them and the text by default."
       }
     ]
   },
