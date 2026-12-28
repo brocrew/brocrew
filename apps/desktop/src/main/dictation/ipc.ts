@@ -27,7 +27,13 @@ export function registerDictationIpc(
   })
   ipc.handle(
     DICTATION_CHANNELS.transcribe,
-    (event, id: unknown, plugin: unknown, recording: unknown): Promise<DictationResult> => {
+    (
+      event,
+      id: unknown,
+      plugin: unknown,
+      recording: unknown,
+      soFar: unknown,
+    ): Promise<DictationResult> => {
       only(event)
       if (!isDictationId(id) || typeof plugin !== 'string' || !(recording instanceof ArrayBuffer))
         throw new Error('Invalid recording.')
@@ -35,7 +41,7 @@ export function registerDictationIpc(
       return whileTheWindowLasts(
         event.sender,
         () => service.cancel(id),
-        () => service.transcribe(id, plugin, new Uint8Array(recording)),
+        () => service.transcribe(id, plugin, new Uint8Array(recording), soFar === true),
       )
     },
   )
