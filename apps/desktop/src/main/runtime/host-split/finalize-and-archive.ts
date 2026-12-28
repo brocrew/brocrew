@@ -66,7 +66,7 @@ interface FinalizeAndArchiveHost {
   release(slot: SessionSlot): void
   recordCommand(session: HostedSession, command: () => Promise<void>, table?: string): Promise<void>
   sessionLives(): SessionLives
-  settleTheNoticesFor(session: HostedSession): void
+  settleTheNoticesFor(session: HostedSession): void | Promise<void>
   stateMayHaveMoved(conversation: string): void
   stopProvider(session: HostedSession): Promise<boolean>
   tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void
@@ -168,7 +168,7 @@ export class FinalizeAndArchive {
       if (!(error instanceof RecordWriteFailed)) throw error
     }
 
-    this.host.settleTheNoticesFor(session)
+    await this.host.settleTheNoticesFor(session)
 
     // Whatever ended the stream, stop watching for silence in it — and let go. These two are the
     // steps that MUST happen: a session left in the map is one `closeAll()` will wait on forever,
