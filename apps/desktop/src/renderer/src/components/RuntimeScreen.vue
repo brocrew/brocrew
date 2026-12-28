@@ -540,6 +540,7 @@ provide(WAITING_CORNER, {
 })
 const { nativeDestination, finishNativeDestination, nextNativeDestination } =
   useDesktopAttentionNavigation(desktop, (target) => {
+    linkedHistory.value = null
     place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
     if (target.kind !== 'reminder') return lookForWhatIsYours('action')
   })
