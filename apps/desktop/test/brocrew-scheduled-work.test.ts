@@ -75,9 +75,60 @@ describe('BroCrew scheduled work', () => {
         appNotice: 'a-scheduled-reminder',
       }),
     )
+    await waitFor(
+      () =>
+        world
+          .ledger(recipient!)
+          .some(
+            (row) =>
+              row.type === 'user_turn' &&
+              row.sent?.includes('(sender), who is giving you') &&
+              row.sent.includes('Summarize the figures'),
+          ),
+      'the scheduled work to reach the recipient with its giver',
+    )
     await waitFor(() => world.handlesOf(recipient!).length === 2, 'recipient to wake')
     expect(world.handlesOf(sender!)).toHaveLength(1)
   })
+
+  it.each(['another profile', 'the same profile', 'a removed conversation'] as const)(
+    'names the sender of a reminder from %s',
+    async (from) => {
+      const at = world.clock + 60_000
+      const [sender, recipient] = await world.aFirstLife(
+        async ([source, target]) => {
+          world.store.append(
+            source!,
+            world.store.nextOrdinal(source!),
+            { type: 'titled', title: 'Figure review', author: { kind: 'person' } },
+            world.clock,
+          )
+          await schedule(source!, 'reminder', target!, when(at), 'Read the figures')
+        },
+        'sender',
+        from === 'the same profile' ? 'sender' : 'receiver',
+      )
+      if (from === 'a removed conversation') world.store.deleteTheTree([sender!])
+      world.restartsAt(at + 1)
+      const expected =
+        from === 'a removed conversation'
+          ? 'From a conversation that is no longer available'
+          : `From ${world.host.whatToCallTheConversation(sender!)} (conversation ${world.host.addressOf(sender!)} · Figure review)`
+      await waitFor(
+        () =>
+          world
+            .ledger(recipient!)
+            .some((row) => row.type === 'user_turn' && row.sent?.includes('Read the figures')),
+        'the reminder to reach the recipient',
+      )
+      expect(world.ledger(recipient!)).toContainEqual(
+        expect.objectContaining({
+          type: 'user_turn',
+          sent: expect.stringContaining(`${expected}\n\nRead the figures`),
+        }),
+      )
+    },
+  )
 
   it('rolls back the recipient record if delivery cannot commit and recovers after restart', async () => {
     const at = world.clock + 60_000
