@@ -37,7 +37,7 @@ import type {
 import { resolveConversationAddress } from '../../../shared/conversation-address'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { Provider } from '@brobot2/shared'
-import { windowReadWasBusy } from '../../database/window-reads'
+import { windowReadWasBusy } from '../../database'
 import type { SessionStore } from '../../db/session-store'
 
 /** What StallNotices reaches in RuntimeHost, each read only when called. */

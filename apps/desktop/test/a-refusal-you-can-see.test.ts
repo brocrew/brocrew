@@ -185,8 +185,6 @@ describe('405 · a refusal you can see', () => {
     archivedVisibleTo: (...args) => host.archivedVisibleTo(...args),
     whenItWasArchived: (...args) => host.whenItWasArchived(...args),
     profilesVisibleTo: (...args) => host.profilesVisibleTo(...args),
-    // ⚑ **F009 · one agent's record** — added because the interface gained it, which is what this
-    // seam is for.
     agentRecord: (...args) => host.agentRecord(...args),
     agentCard: (...args) => host.agentCard(...args),
     agentStatus: (...args) => host.agentStatus(...args),
