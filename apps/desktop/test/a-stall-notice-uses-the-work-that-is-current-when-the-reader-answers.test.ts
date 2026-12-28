@@ -252,7 +252,7 @@ it('a failed window refresh is reported without rejecting the notice read', asyn
   const f = await aDelayedRead()
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
   try {
-    vi.spyOn(f.host, 'theWorldMoved').mockImplementationOnce(() => {
+    vi.spyOn(f.notices['host'], 'theWorldMoved').mockImplementationOnce(() => {
       throw new Error('Fictional window refresh failed')
     })
     const reading = f.notices.sayWhatMoved('fictional-holder')
