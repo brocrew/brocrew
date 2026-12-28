@@ -1,3 +1,4 @@
+import { recordedReadKey } from '../../database/window-read-protocol'
 import { WindowReadUnavailable } from '../../database/window-reads'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { PerAnswerReads } from './per-answer-reads'
@@ -164,6 +165,10 @@ export class Reconciliation {
       if (this.host.launches().closed) return []
       const before = current()
       if (before === undefined) return undefined
+      // Do not write notices before knowing the expensive given-work facts are present.
+      const recorded = new Set(before.reads?.map((one) => one.key))
+      if ([...holders].some((holder) => !recorded.has(recordedReadKey(['piecesGivenBy', holder, 'open']))))
+        return undefined
       try {
         this.host
           .windowReading()
