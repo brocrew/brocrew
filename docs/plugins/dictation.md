@@ -13,7 +13,7 @@ A plugin can turn what a person dictates into text. The app records, the plugin 
 
 The app sends `POST /transcribe` under the plugin's admin path, with the admin token and the JSON body `{ "file": "<path>" }`. Answer in JSON.
 
-- The file is WebM with Opus sound, and its name ends in `.webm`. Only read it; the app deletes it.
+- Dictation sends WebM with Opus sound, in a file whose name ends in `.webm`. Only read it; the app deletes it.
 - Answer status 200 with `{ "text": "…" }`.
 - Otherwise answer an error status with `{ "error": "…" }`: one full sentence to the person, saying what they can do, never empty. The app shows your sentence to the person and cuts it after 300 characters. No codes such as `invalid`.
 - When the person cancels, the app closes the request. Stop the work, and any sending.
