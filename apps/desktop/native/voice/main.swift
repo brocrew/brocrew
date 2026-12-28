@@ -56,8 +56,8 @@ final class LocalVoice {
 
     func stop() {
         guard !ended, listening else { return }
-        // The sound goes on a little: the last word often ends after the press. Cancel meanwhile
-        // ends it without them.
+        // No more words so far or loudness, but the sound goes on a little: the last word often
+        // ends after the press. Cancel meanwhile ends it without them.
         listening = false
         emit(["state": "transcribing"])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
