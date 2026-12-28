@@ -7,6 +7,7 @@ import {
 } from '../database'
 import { workStateWord } from '../../shared/work-state-words'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { logInfo } from '../logging/log'
 import { questionKey } from './question-rails'
 import {
   TURN_BLOCK_WORDS,
@@ -173,7 +174,13 @@ export class TurnFacts {
       unmoved,
       atUse: () => {
         this.sources.checkCommitted()
-        return unmoved() ? facts : this.localTurnFacts(conversation, currentPiece).facts
+        // A reply can still arrive in a turn that has ended, and only as a message, which does not
+        // move the facts: what it asks is read again.
+        if (unmoved())
+          return { ...facts, replyQuestionTurn: this.replyQuestion(conversation, facts) }
+        if (!facts.helpersIncomplete)
+          console.warn(`turn block overtaken before use for ${conversation}`)
+        return this.localTurnFacts(conversation, currentPiece).facts
       },
     })
     const incomplete = (): PreparedTurnBlock => atUse(incompleteTurnBlock(), () => false)
@@ -190,7 +197,10 @@ export class TurnFacts {
       for (let attempt = 0; attempt < 2; attempt++) {
         this.sources.checkCommitted()
         const before = cache.sample(query)
-        if (before === null) return incomplete()
+        if (before === null) {
+          logInfo('turn-facts', `turn block not read for ${conversation}: no stamp could be taken`)
+          return incomplete()
+        }
         const identities = new Map<string, readonly string[]>()
         const reading = this.factsForTheTurnBlock(
           conversation,
@@ -234,13 +244,36 @@ export class TurnFacts {
             })
           )
         }
-        if (unmoved()) return atUse(facts, unmoved)
+        if (unmoved()) {
+          logInfo(
+            'turn-facts',
+            `turn block ${facts.helpersIncomplete ? 'read in part' : 'complete'} for ${conversation} after ${reads} reads in ${Date.now() - startedAt} ms, try ${attempt + 1}`,
+          )
+          return atUse(facts, unmoved)
+        }
       }
     } finally {
       clearTimeout(timer)
     }
+    console.warn(
+      `turn block overtaken twice for ${conversation} after ${reads} reads in ${Date.now() - startedAt} ms`,
+    )
     // None of the mixed pages may escape. The established incomplete block keeps the turn usable.
     return incomplete()
+  }
+
+  /** The ended turn whose reply asks the person something nobody recorded, if none waits on them. */
+  private replyQuestion(
+    conversation: string,
+    { nobodyWaiting }: Pick<TurnBlockFacts, 'nobodyWaiting'>,
+  ): string | null {
+    if (!nobodyWaiting) return null
+    try {
+      return this.sources.currentStore().replyQuestionWithoutARequest(conversation)
+    } catch {
+      // An unread reply supplies no hint; the independently read queue stays known.
+      return null
+    }
   }
 
   /** Read bounded current work and waits without staging or committing a turn snapshot. */
@@ -465,13 +498,7 @@ export class TurnFacts {
       ].sort()
       personWait = JSON.stringify(waitKeys)
       nobodyWaiting = waitKeys.length === 0
-      if (nobodyWaiting) {
-        try {
-          replyQuestionTurn = this.sources.currentStore().replyQuestionWithoutARequest(conversation)
-        } catch {
-          /* An unread reply supplies no hint; the independently read queue stays known. */
-        }
-      }
+      replyQuestionTurn = this.replyQuestion(conversation, { nobodyWaiting })
       return {
         helpers: [...helperRows.values()],
         waiting: local.facts.waiting,
