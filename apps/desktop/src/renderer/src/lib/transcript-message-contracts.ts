@@ -233,6 +233,8 @@ export interface AssistantItem {
   /** A provider-marked final paired to an observed human turn. */
   humanFinal?: true
   humanFinalPromptOrdinal?: number
+  /** The words a turn ended with, whoever they are for. */
+  endsTurn?: true
   providerMessageId?: string
   kind: 'assistant'
   id: string

@@ -10,6 +10,7 @@ import { PluginSupervisorError, Hex } from '../supervisor/protocol'
 import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
 import { DICTATION_FEATURE, dictationPlugins, transcribeWith } from './dictation'
+import { SPEAKING_FEATURE, SpeakingAgentShape, speakingPlugins, speakWith } from './speaking'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
 import type {
@@ -88,6 +89,14 @@ const Request = z.discriminatedUnion('kind', [
     pluginId: id,
     requestId: z.uuid(),
     file: z.string(),
+  }),
+  z.strictObject({ kind: z.literal('speaking-plugins'), met: z.array(id) }),
+  z.strictObject({
+    kind: z.literal('speak'),
+    pluginId: id,
+    requestId: z.uuid(),
+    file: z.string(),
+    agent: SpeakingAgentShape,
   }),
   z.strictObject({ kind: z.literal('detach') }),
 ])
@@ -305,6 +314,7 @@ export async function servePersonPluginControl(options: {
                 'installation-evidence-v1',
                 'updating-v1',
                 DICTATION_FEATURE,
+                SPEAKING_FEATURE,
                 ...(options.restartPlugin ? ['plugin-actions-v1'] : []),
                 ...(options.controller.preparedMutationFeature()
                   ? ['authors-v1', 'prepared-mutations-v1']
@@ -500,6 +510,19 @@ export async function servePersonPluginControl(options: {
                 request.pluginId,
                 request.file,
                 transfer!.signal,
+              ),
+            )
+          case 'speaking-plugins':
+            return speakingPlugins(options.controller, handle, visible, request.met)
+          case 'speak':
+            return withTransfer(request.requestId, request.pluginId, (transfer) =>
+              speakWith(
+                options.controller,
+                handle,
+                request.pluginId,
+                { file: request.file, agent: request.agent },
+                transfer!.signal,
+                (phase) => progress?.({ phase }),
               ),
             )
           case 'detach':
