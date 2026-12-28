@@ -1,4 +1,5 @@
 import { personOpener } from './helpers/person-opens-session'
+import { declineTurnEndReminders } from './helpers/giver-notice-host'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -76,11 +77,12 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = scratch.host({
+    // These receipts describe ended work; the automatic holder reminder must not start a new turn.
+    host = declineTurnEndReminders(scratch.host({
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
       ...syntheticHomesUnder(() => userData),
       now: tick,
-    })
+    }))
     window = new RecordingSink('webContents:1')
   })
 
@@ -154,9 +156,7 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     const first = await giveWork(pm, 'Migrate the schema', 'migrate the schema')
     const worker = first.worker
     const workerList = await answerOf(worker, 'list_tasks')
-    console.log('TASK_BEFORE_PM', store.piecesOwnedBy(worker).map((p) => [p.piece, p.state]), events(worker).slice(-6).map((e) => e.type))
     const pmList = await answerOf(pm, 'list_tasks')
-    console.log('TASK_AFTER_PM', store.piecesOwnedBy(worker).map((p) => [p.piece, p.state]), events(worker).slice(-6).map((e) => e.type))
     const replied = await answerOf(worker, 'reply_to_parent', {
       piece: first.label,
       outcome: 'done',
