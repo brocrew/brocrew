@@ -1,3 +1,11 @@
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { createReadStream } from 'node:fs'
+import http from 'node:http'
+import https from 'node:https'
+import { extname } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+
 export class SpeechError extends Error {
   /** `next`: what an agent hears besides the message, namely who can change it. */
   constructor(
@@ -118,10 +126,80 @@ async function head(response: Response, limit = 2000) {
 }
 
 /**
- * How long one recording may take to become text; the app waits longer. It stays under the 300 s
- * after which Node's fetch gives up by itself, which would read as "couldn't reach".
+ * How long one recording may take to become text. An agent may send hours of sound, and giving up
+ * on one that would have finished loses what was paid for it. The app waits longer than this.
  */
-const TRANSCRIBE_MS = 290_000
+const TRANSCRIBE_MS = 60 * 60_000
+
+/** By the endings ElevenLabs lists; it looks at the sound itself, so another ending still goes. */
+const TYPES: Record<string, string> = {
+  '.webm': 'audio/webm',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.mp3': 'audio/mpeg',
+  '.m4a': 'audio/mp4',
+  '.wav': 'audio/wav',
+  '.flac': 'audio/flac',
+  '.aac': 'audio/aac',
+  '.aiff': 'audio/aiff',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+}
+
+/**
+ * Posts a file as a form, read from disk as it goes so that a long video never sits in memory.
+ * Not `fetch`: it gives up after 300 s without an answer, and a failure while it streams a form
+ * throws an error nothing can catch, which would stop the plugin.
+ */
+async function postRecording(
+  url: URL,
+  key: string,
+  recording: { path: string; bytes: number },
+  signal: AbortSignal,
+) {
+  const boundary = randomUUID()
+  const field = (name: string, value: string) =>
+    `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
+  const ending = extname(recording.path).toLowerCase()
+  const before = Buffer.from(
+    field('model_id', 'scribe_v2') +
+      // No "(laughter)" or "(background noise)" in somebody's message.
+      field('tag_audio_events', 'false') +
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; ` +
+      `filename="recording${TYPES[ending] ? ending : ''}"\r\n` +
+      `Content-Type: ${TYPES[ending] ?? 'application/octet-stream'}\r\n\r\n`,
+  )
+  const after = Buffer.from(`\r\n--${boundary}--\r\n`)
+  const request = (url.protocol === 'https:' ? https : http).request(url, {
+    method: 'POST',
+    headers: {
+      'xi-api-key': key,
+      'content-type': `multipart/form-data; boundary=${boundary}`,
+      'content-length': before.length + recording.bytes + after.length,
+    },
+    signal,
+  })
+  const answered = once(request, 'response') as Promise<[http.IncomingMessage]>
+  // A refusal can come before the whole file is sent; the answer says it, not the sending.
+  const sending = pipeline(async function* () {
+    yield before
+    yield* createReadStream(recording.path)
+    yield after
+  }, request).catch(() => undefined)
+  const [response] = await answered
+  const ok = response.statusCode! >= 200 && response.statusCode! < 300
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of response) {
+    chunks.push(chunk)
+    size += chunk.length
+    // A refusal gives its reason at the start; a long one is never read.
+    if (!ok && size >= 2000) break
+  }
+  if (!ok) request.destroy()
+  await sending
+  return { ok, status: response.statusCode!, body: Buffer.concat(chunks).toString('utf8') }
+}
 
 export function elevenLabs(
   base = 'https://api.elevenlabs.io',
@@ -209,26 +287,19 @@ export function elevenLabs(
         throw new SpeechError('ElevenLabs could not list the voices.')
       }
     },
-    /** The words in a WebM recording, in whatever language they were spoken. */
-    async transcribe(key: string, recording: Blob, signal: AbortSignal) {
-      const form = new FormData()
-      form.set('model_id', 'scribe_v2')
-      // No "(laughter)" or "(background noise)" in somebody's message.
-      form.set('tag_audio_events', 'false')
-      form.set('file', recording, 'recording.webm')
-      // Sent as one block: a fetch that fails while it streams a form throws an error nothing
-      // can catch (ReadableStream is already closed), which would stop the plugin.
-      const encoded = new Response(form)
-      const body = {
-        type: encoded.headers.get('content-type')!,
-        data: await encoded.arrayBuffer(),
-      }
+    /** The words in a recording, in whatever language they were spoken. */
+    async transcribe(key: string, recording: { path: string; bytes: number }, signal: AbortSignal) {
       const deadline = AbortSignal.timeout(transcribeMs)
       try {
-        const response = await call('/v1/speech-to-text', key, signal, body, deadline)
-        const answer = await response.text()
+        const answer = await postRecording(
+          new URL('/v1/speech-to-text', base),
+          key,
+          recording,
+          AbortSignal.any([signal, deadline]),
+        )
+        if (!answer.ok) throw refusedBy(answer.status, answer.body.slice(0, 2000), false)
         try {
-          const { text } = JSON.parse(answer) as { text?: unknown }
+          const { text } = JSON.parse(answer.body) as { text?: unknown }
           if (typeof text === 'string') return text.trim()
         } catch {
           // Not the answer asked for, as with one that has no text.

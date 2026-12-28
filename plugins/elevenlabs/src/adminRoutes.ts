@@ -1,4 +1,4 @@
-import { openAsBlob } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import type { Express } from 'express'
 import type { Logger } from '../../shared/logger.js'
 import {
@@ -174,9 +174,13 @@ export function registerAdminRoutes(
   app.post('/v1/transcribe', async (req, res) => {
     const request = new AbortController()
     res.once('close', () => request.abort())
-    let recording: Blob
+    let recording: { path: string; bytes: number }
     try {
-      recording = await openAsBlob(req.body?.file, { type: 'audio/webm' })
+      const path: unknown = req.body?.file
+      if (typeof path !== 'string') throw new Error()
+      const found = await stat(path)
+      if (!found.isFile()) throw new Error()
+      recording = { path, bytes: found.size }
     } catch {
       return res.status(400).json({ error: "Couldn't read the recording." })
     }

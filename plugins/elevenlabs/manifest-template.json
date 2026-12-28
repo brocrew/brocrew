@@ -170,7 +170,7 @@
       },
       {
         "id": "privacy",
-        "text": "Text agents send and recordings you dictate go to ElevenLabs, using your credits."
+        "text": "Text agents send and recordings to transcribe go to ElevenLabs, using your credits."
       },
       {
         "id": "key",
@@ -290,12 +290,12 @@
       },
       {
         "id": "dictation-note",
-        "text": "Recordings go to your ElevenLabs account, which keeps them and the text by default."
+        "text": "Your recordings and your agents', including other people's voices, go to your ElevenLabs account, which keeps them and the text by default."
       }
     ]
   },
   "permissions": {
-    "description": "Text agents send goes to ElevenLabs to make speech, and recordings you dictate go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
+    "description": "Text agents send goes to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
     "resources": [
       {
         "id": "elevenlabs",
@@ -305,7 +305,7 @@
       },
       {
         "id": "dictation",
-        "label": "Recordings you dictate, sent to ElevenLabs",
+        "label": "Recordings you or your agents transcribe, sent to ElevenLabs",
         "read": true,
         "write": false
       }

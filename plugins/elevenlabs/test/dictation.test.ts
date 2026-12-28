@@ -27,12 +27,34 @@ it('turns a recording into its text, sending it to ElevenLabs only then', async 
   expect(f.provider.recordings).toEqual([])
   expect(await transcribe(f)).toMatchObject({ status: 200, body: { text: 'What was said.' } })
   expect(f.provider.recordings).toEqual([
-    { model: 'scribe_v2', events: 'false', name: 'recording.webm', bytes: 'made-up sound' },
+    {
+      model: 'scribe_v2',
+      events: 'false',
+      name: 'recording.webm',
+      type: 'audio/webm',
+      bytes: 'made-up sound',
+    },
   ])
   // More than one host frame: the app reads this answer with its own limit.
   const long = 'word '.repeat(10_000).trim()
   f.provider.hears(long)
   expect((await transcribe(f)).body).toEqual({ text: long })
+})
+
+it.each([
+  ['voice note.OGG', 'recording.ogg', 'audio/ogg'],
+  ['meeting.m4a', 'recording.m4a', 'audio/mp4'],
+  ['film.mp4', 'recording.mp4', 'video/mp4'],
+  ['sound.weird', 'recording', 'application/octet-stream'],
+])('sends an agent’s %s by its own kind, and its whole length', async (given, name, type) => {
+  const f = await boot()
+  const file = join(temporary(), given)
+  const sound = 'made-up sound '.repeat(200_000)
+  writeFileSync(file, sound)
+  expect((await transcribe(f, file)).status).toBe(200)
+  expect(f.provider.recordings).toEqual([
+    { model: 'scribe_v2', events: 'false', name, type, bytes: sound },
+  ])
 })
 
 it('is for the app alone', async () => {
