@@ -32,8 +32,11 @@ export interface DictationClient {
   read(): Promise<DictationState>
   choose(plugin: string | null): Promise<DictationState>
   onChanged(listener: () => void): () => void
-  /** Whether the person allows the microphone; macOS asks them the first time. */
-  microphone(): Promise<boolean>
+  /**
+   * Whether the person allows the microphone; macOS asks them the first time, unless `ask` is
+   * false: then only a yes given before counts.
+   */
+  microphone(ask?: boolean): Promise<boolean>
   /**
    * One WebM file with Opus sound, for the plugin named. With `soFar`, a piece of a recording still
    * going on instead, as a WAV file ({@link DICTATION_PIECE}): it gives way to every whole one.

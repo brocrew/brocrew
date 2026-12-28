@@ -297,7 +297,7 @@ it('clears at the start what a crash left behind', () => {
 })
 
 /** The app's windows on one side, plugins that never answer on the other. */
-function overTheBridge() {
+function overTheBridge(microphone: (ask: boolean) => Promise<boolean> = async () => true) {
   const s = service({
     transcribe: (_id, _file, signal) =>
       new Promise((_resolve, reject) =>
@@ -313,7 +313,7 @@ function overTheBridge() {
       removeHandler: (name: string) => handlers.delete(name),
     } as unknown as IpcMain,
     s.service,
-    async () => true,
+    microphone,
     (candidate) => candidate === event,
   )
   const bytes = sound.buffer.slice(0) as ArrayBuffer
@@ -336,6 +336,15 @@ it('ends a recording’s way when the person cancels, and only for the app’s o
   }
   expect(s.changed).toHaveBeenCalled()
   expect(s.handlers.size).toBe(0)
+})
+
+it('asks about the microphone unless the window says plainly not to', async () => {
+  const microphone = vi.fn(async (ask: boolean) => ask)
+  const s = overTheBridge(microphone)
+  expect(await s.ask(DICTATION_CHANNELS.microphone)).toBe(true)
+  expect(await s.ask(DICTATION_CHANNELS.microphone, 'no')).toBe(true)
+  expect(await s.ask(DICTATION_CHANNELS.microphone, false)).toBe(false)
+  expect(microphone.mock.calls).toEqual([[true], [true], [false]])
 })
 
 it('tells a piece of a recording going on from a whole one only by a plain yes', async () => {

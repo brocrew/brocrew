@@ -23,20 +23,27 @@ function microphone() {
   return { given, closed }
 }
 
-function recorder() {
+function recorder(allowed: (ask: boolean) => Promise<boolean> = async () => true) {
   const take = vi.fn<Hearing['take']>()
   const soFar = vi.fn<NonNullable<Hearing['soFar']>>(async () => 'Purple')
+  const ask = vi.fn(allowed)
   const bridge = voiceRecorder(
     () => ({ take, soFar }),
-    async () => true,
+    ask,
     async () => {},
   )
   const states: (VoiceState & { at: number })[] = []
   bridge.onState((state) => states.push({ ...state, at: performance.now() }))
   const listening = () => expect.poll(() => states.some((s) => s.phase === 'listening')).toBe(true)
-  return { bridge, take, soFar, states, listening }
+  return { bridge, take, soFar, ask, states, listening }
 }
 const id = () => crypto.randomUUID()
+
+it('tells whether the microphone is allowed already without asking anybody', async () => {
+  const r = recorder(async (ask) => ask)
+  expect(await r.bridge.isAllowed!()).toBe(false)
+  expect(r.ask).toHaveBeenCalledExactlyOnceWith(false)
+})
 
 it('records 0.2 s more after Stop, and from Stop on no longer says it listens', async () => {
   const mic = microphone()

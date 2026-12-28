@@ -38,12 +38,15 @@ export interface VoiceState {
 }
 export interface VoiceBridge {
   readonly supported: boolean
+  /**
+   * Whether the microphone is allowed already, asking nobody. Left out where starting may ask, or
+   * costs more than a moment.
+   */
+  isAllowed?(): Promise<boolean>
   start(id: string): Promise<VoiceResult>
   stop(id: string): Promise<void>
   cancel(id: string): Promise<void>
   openSettings(pane: VoiceSettingsPane): Promise<void>
-  /** Whether the microphone would open without a question to the person; left out where it isn't known. */
-  isAllowed?(): Promise<boolean>
   onState(listener: (state: VoiceState) => void): () => void
 }
 export function isVoiceId(id: unknown): id is string {

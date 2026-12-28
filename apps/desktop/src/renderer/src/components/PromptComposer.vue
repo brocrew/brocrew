@@ -186,7 +186,7 @@ const recorder = voiceRecorder(
           : undefined,
     }
   },
-  async () => (await composer.dictation?.microphone()) ?? false,
+  async (ask) => (await composer.dictation?.microphone(ask)) ?? false,
   (pane) => composer.voice.openSettings(pane),
 )
 const voice = useVoiceInput({

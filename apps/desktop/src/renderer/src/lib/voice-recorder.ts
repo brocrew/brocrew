@@ -56,8 +56,8 @@ function loudness(samples: Float32Array): number {
  */
 export function voiceRecorder(
   begin: () => Hearing,
-  /** Whether the person allows the microphone, once they have answered. */
-  allowed: () => Promise<boolean>,
+  /** Whether the person allows the microphone, once they have answered; without `ask`, a yes before. */
+  allowed: (ask: boolean) => Promise<boolean>,
   openSettings: VoiceBridge['openSettings'],
 ): VoiceBridge {
   const listeners = new Set<(state: VoiceState) => void>()
@@ -79,7 +79,7 @@ export function voiceRecorder(
     let meter: ReturnType<typeof setInterval> | undefined
     try {
       // Cancel can come while the person still answers the question for the microphone.
-      if (!(await allowed())) return { ok: false, error: 'microphone' }
+      if (!(await allowed(true))) return { ok: false, error: 'microphone' }
       if (!stillThis()) return await ended
       sound = await navigator.mediaDevices.getUserMedia({ audio: true })
       if (!stillThis()) return await ended
@@ -182,6 +182,7 @@ export function voiceRecorder(
   return {
     supported: true,
     start,
+    isAllowed: () => allowed(false),
     async stop(id) {
       // Only once it records: before that, Cancel ends it.
       if (running?.id !== id || !running.recorder || running.over.signal.aborted) return
