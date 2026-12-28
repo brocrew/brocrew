@@ -2,6 +2,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { wav } from '../src/pieces.js'
+import { RATE } from '../src/recording.js'
 import { downloadServer, plugin } from './fixture.js'
 
 const recording = (name: string) => fileURLToPath(new URL(`recordings/${name}`, import.meta.url))
@@ -53,6 +55,17 @@ describe.skipIf(process.platform === 'win32')('a recording', () => {
     const one = await ready()
     expect(await (await one.transcribe(recording('short.m4a'))).json()).toEqual({ text: 'piece 1' })
     expect(fs.readdirSync(one.folders.scratch)).toEqual([])
+  })
+
+  it('may be a live piece, and one without words is no fault', async () => {
+    const one = await ready()
+    const piece = path.join(one.folders.home, 'piece.wav')
+    const tone = Float32Array.from({ length: 2 * RATE }, (_, at) => Math.sin(at / 6) / 3)
+    fs.writeFileSync(piece, wav(tone))
+    expect(await (await one.transcribe(piece)).json()).toEqual({ text: 'piece 1' })
+    expect(Number(one.heard()[0].split(' ')[1])).toBeCloseTo(2, 1)
+    fs.writeFileSync(piece, wav(new Float32Array(2 * RATE)))
+    expect(await (await one.transcribe(piece)).json()).toEqual({ text: '' })
   })
 
   it('may be the beginning of one that is still being recorded', async () => {

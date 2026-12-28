@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { randomBytes } from 'node:crypto'
-import { EncodedPacketSink, FilePathSource, Input, MATROSKA, OGG, WEBM } from 'mediabunny'
+import { EncodedPacketSink, FilePathSource, Input, MATROSKA, OGG, WAVE, WEBM } from 'mediabunny'
 import { OpusDecoder } from 'opus-decoder'
 
 /** This file holds no sound that can be read here. */
@@ -12,23 +12,38 @@ export class Unreadable extends Error {}
 /** What the engine listens at, in samples a second. */
 export const RATE = 16_000
 
-/** Dictation and voice messages: Opus sound in WebM or Ogg, read the same way on every computer. */
-async function* opusSound(file: string): AsyncGenerator<Float32Array[]> {
-  const input = new Input({ source: new FilePathSource(file), formats: [WEBM, MATROSKA, OGG] })
+/**
+ * Dictation, live pieces and voice messages, read the same way on every computer: Opus sound in WebM
+ * or Ogg, and WAV as the engine listens to it. Anything else gives nothing.
+ */
+async function* knownSound(file: string): AsyncGenerator<Float32Array[]> {
+  const input = new Input({
+    source: new FilePathSource(file),
+    formats: [WEBM, MATROSKA, OGG, WAVE],
+  })
   try {
     const track = await input.getPrimaryAudioTrack().catch(() => null)
-    if (!track || track.codec !== 'opus') return
-    const channels = (await track.getDecoderConfig())?.numberOfChannels ?? 1
-    if (channels > 2) return
-    const decoder = new OpusDecoder({ sampleRate: RATE, channels })
-    await decoder.ready
-    try {
-      for await (const packet of new EncodedPacketSink(track).packets()) {
-        const { channelData, samplesDecoded } = decoder.decodeFrame(packet.data)
-        if (samplesDecoded) yield channelData
+    const config = await track?.getDecoderConfig()
+    if (!track || !config) return
+    const { sampleRate, numberOfChannels: channels } = config
+    const packets = new EncodedPacketSink(track).packets()
+    if (track.codec === 'pcm-s16' && sampleRate === RATE && channels === 1) {
+      for await (const { data } of packets) {
+        const bytes = new DataView(data.buffer, data.byteOffset, data.byteLength)
+        const sample = (_: unknown, at: number) => bytes.getInt16(at * 2, true) / 32768
+        yield [Float32Array.from({ length: data.byteLength >> 1 }, sample)]
       }
-    } finally {
-      decoder.free()
+    } else if (track.codec === 'opus' && channels <= 2) {
+      const decoder = new OpusDecoder({ sampleRate: RATE, channels })
+      await decoder.ready
+      try {
+        for await (const packet of packets) {
+          const { channelData, samplesDecoded } = decoder.decodeFrame(packet.data)
+          if (samplesDecoded) yield channelData
+        }
+      } finally {
+        decoder.free()
+      }
     }
   } finally {
     input.dispose()
@@ -48,27 +63,7 @@ async function* macSound(
       signal.throwIfAborted()
       throw new Unreadable()
     })
-    // The converter writes the sound last, behind the header block named "data".
-    const head = Buffer.alloc(8192)
-    const from = await fs.promises.open(plain)
-    let start: number
-    try {
-      await from.read(head, 0, head.length, 0)
-      start = head.indexOf('data') + 8
-    } finally {
-      await from.close()
-    }
-    if (start < 44) throw new Unreadable()
-    let odd: Buffer = Buffer.alloc(0)
-    for await (const read of fs.createReadStream(plain, { start, signal })) {
-      const bytes = Buffer.concat([odd, read as Buffer])
-      const samples = Float32Array.from(
-        { length: bytes.length >> 1 },
-        (_, at) => bytes.readInt16LE(at * 2) / 32768,
-      )
-      odd = bytes.subarray(samples.length * 2)
-      yield [samples]
-    }
+    yield* knownSound(plain)
   } finally {
     await fs.promises.rm(plain, { force: true })
   }
@@ -85,12 +80,15 @@ export async function* sound(
     channels.length === 1
       ? channels[0]
       : channels[0].map((left, at) => (left + channels[1][at]) / 2)
-  for await (const part of opusSound(file)) {
+  for await (const part of knownSound(file)) {
     signal.throwIfAborted()
     heard = true
     yield mono(part)
   }
   if (heard) return
   if (process.platform !== 'darwin') throw new Unreadable()
-  for await (const part of macSound(file, scratch, signal)) yield mono(part)
+  for await (const part of macSound(file, scratch, signal)) {
+    signal.throwIfAborted()
+    yield mono(part)
+  }
 }

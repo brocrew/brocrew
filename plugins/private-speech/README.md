@@ -12,7 +12,7 @@ Only the download, which comes from this plugin’s own release page. Recordings
 
 - `src/download.ts` brings the engine and keeps it.
 - `src/program.ts` runs it in a process of its own. It starts once right after the download, because the very first start on a computer takes about 17 seconds. Later it starts with the first recording, stays for five minutes after the last, and ends when the plugin does, however that happens.
-- `src/recording.ts` reads the recording: WebM and Ogg everywhere, on a Mac also whatever macOS can play.
+- `src/recording.ts` reads the recording: WebM, Ogg and 16 kHz WAV everywhere, on a Mac also whatever macOS can play.
 - `src/pieces.ts` cuts it at quiet places into pieces of 12 to 25 seconds. Recordings take turns piece by piece, so a long one doesn’t hold up a short one.
 
 The plugin follows [the page about dictation](../../docs/plugins/dictation.md) and brings no tools for agents. They use the app’s own.
