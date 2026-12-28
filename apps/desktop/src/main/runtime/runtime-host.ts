@@ -2734,6 +2734,10 @@ export class RuntimeHost implements LiveHost {
     return this.agentDirectoryReads.agentStatus(id, by, me)
   }
 
+  agentCards(ids: readonly string[]): Promise<ReadonlyMap<string, AgentCard | null>> {
+    return this.agentDirectoryReads.agentCards(ids)
+  }
+
   withinMessagingReach(sessionId: string, by: Caller, me: string | null = null): boolean {
     return this.agentDirectoryReads.withinMessagingReach(sessionId, by, me)
   }
@@ -3642,19 +3646,14 @@ export class RuntimeHost implements LiveHost {
   private async prepareWorkWaits(owners: readonly string[]): Promise<WaitReadForAnswer> {
     if (this.deps.windowReader === undefined) return (unread) => this.perAnswerReads.oneWaitReadPerAnswer(unread)
     const ids = [...new Set(owners.flatMap((id) => this.deliveryAndWindow.theIdsItStandsFor(id)))]
-    const facts = new Map(await Promise.all(ids.map(async (id) => {
-      try { return [id, await this.givenWorkInReader([id])] as const }
-      catch { return [id, null] as const }
-    })))
+    const fact = await this.givenWorkInReader(ids).catch(() => null)
     return (unread) => {
+      const given = fact === null ? null : withoutBrief(readWindowFact(fact, unread))
       const workOut = oncePerAnswer((id) => openGivenWork(
         this.deliveryAndWindow.theIdsItStandsFor(id),
-        (one) => {
-          const fact = facts.get(one)
-          return fact == null
+        (one) => given === null || !ids.includes(one)
             ? this.deps.store.piecesGivenBy(one, unread, 'open')
-            : withoutBrief(readWindowFact(fact, unread))
-        },
+            : given.filter((piece) => piece.giver === one),
       ))
       return this.perAnswerReads.oneWaitReadPerAnswer(unread, undefined, workOut)
     }

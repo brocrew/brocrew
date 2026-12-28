@@ -190,6 +190,7 @@ describe('405 · a refusal you can see', () => {
     agentRecord: (...args) => host.agentRecord(...args),
     agentCard: (...args) => host.agentCard(...args),
     agentStatus: (...args) => host.agentStatus(...args),
+    agentCards: (...args) => host.agentCards(...args),
     servicePieceForStatus: (...args) => host.servicePieceForStatus(...args),
     whatOpenedItsLastTurn: (...args) => host.whatOpenedItsLastTurn(...args),
     // ⚑ **D-016 · commit 7 · R1 — the one reading of an agent address**, delegated like every other
@@ -213,6 +214,7 @@ describe('405 · a refusal you can see', () => {
     listedBoard: (...args) => host.listedBoard(...args),
     answersHeldFor: (...args) => host.answersHeldFor(...args),
     pieceRecord: (...args) => host.pieceRecord(...args),
+    pieceRecordForRead: (...args) => host.pieceRecordForRead(...args),
     pieceIdForAddress: (...args) => host.pieceIdForAddress(...args),
     listConversationTasks: (...args) => host.listConversationTasks(...args),
     // ⚑ **D-024 · R3 · `list_tasks` with `made`** — added because the interface gained it, which is
