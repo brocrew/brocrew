@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef, type Ref } from 'vue'
 import { assistantRequest, isNamed } from '../lib/assistant-requests'
+import { joiningTheBox, takenOutOfTheBox } from '../lib/drafts'
 import type { WaitingLine } from '../lib/waiting-lines'
 import type { AssistantActs, Reachable } from './useAssistantActs'
 
@@ -52,7 +53,13 @@ export function useAssistantAnswers(
     if (!clear) say('Close what is open in front first.')
     return clear
   }
-  const working = computed(() => acts.reachable.value.filter((one) => one.working))
+  const everyone = computed(() => acts.reachable.value ?? [])
+  const working = computed(() => everyone.value.filter((one) => one.working))
+
+  /** Leaves what was typed after it: opening a conversation can take a while. */
+  const takeOut = (text: string): void => {
+    draft.value = draft.value.trimEnd() === text ? '' : takenOutOfTheBox(draft.value, text)
+  }
 
   function whoNeedsMe(): void {
     const lines = waiting()
@@ -78,7 +85,12 @@ export function useAssistantAnswers(
   }
 
   function which(head: string, from: readonly Reachable[], next: Then): void {
-    list.value = { head, lines: from.slice(0, MOST_LINES).map(lineOf), more: null }
+    const more = from.length - MOST_LINES
+    list.value = {
+      head,
+      lines: from.slice(0, MOST_LINES).map(lineOf),
+      more: more > 0 ? `${more} more in All conversations` : null,
+    }
     said.value = null
     then = next
   }
@@ -100,7 +112,12 @@ export function useAssistantAnswers(
     else say(why === 'failed' ? 'That didn’t work. Try again.' : `Couldn’t open ${name}.`)
   }
 
-  async function stop(one: { readonly sessionId: string; readonly name: string }): Promise<void> {
+  type One = Pick<Reachable, 'sessionId' | 'name'>
+  const isElsewhere = ({ sessionId }: One): boolean =>
+    everyone.value.some((one) => one.sessionId === sessionId && one.elsewhere)
+
+  async function stop(one: One): Promise<void> {
+    if (isElsewhere(one)) return say(`${one.name} is open in another window. Stop it there.`)
     if (!(await theWayIsClear())) return
     const did = await acts.stop(one.sessionId)
     if (did === 'stopping') say(`Stopping ${one.name}.`)
@@ -108,24 +125,21 @@ export function useAssistantAnswers(
     else notDone(one.name, did)
   }
 
-  async function tell(
-    one: { readonly sessionId: string; readonly name: string },
-    words: string,
-  ): Promise<void> {
-    const asked = draft.value
-    draft.value = ''
-    const did = (await clearTheWay())
-      ? await acts.tell(one.sessionId, words)
-      : { because: 'Close what is open in front first.' }
-    if (did === 'sent') return say(`Sent to ${one.name}.`)
-    if (did === 'queued') return say(`${one.name} gets it next.`)
-    // What was asked, whole, unless something new was typed meanwhile.
-    if (draft.value === '') draft.value = asked === '' ? `Tell ${one.name} ${words}` : asked
-    notDone(one.name, did)
+  /** Whether the words went. */
+  async function tell(one: One, words: string): Promise<boolean> {
+    if (isElsewhere(one)) say(`${one.name} is open in another window. Write there.`)
+    else if (words.startsWith('/')) say(`Write a command in ${one.name}’s own message box.`)
+    else if (await theWayIsClear()) {
+      const did = await acts.tell(one.sessionId, words)
+      if (did === 'sent') say(`Sent to ${one.name}.`)
+      else if (did === 'queued') say(`${one.name} gets it next.`)
+      else notDone(one.name, did)
+      return did === 'sent' || did === 'queued'
+    }
+    return false
   }
 
   function whomToStop(head: string): void {
-    draft.value = ''
     if (working.value.length === 0) {
       list.value = null
       return say('No one is working now.')
@@ -133,13 +147,13 @@ export function useAssistantAnswers(
     which(head, working.value, { is: 'stop' })
   }
 
-  async function answer(words: string): Promise<void> {
+  async function answer(words: string, asked: string): Promise<void> {
     if (words === '') return say('Write: Answer, then your words.')
     if (!(await theWayIsClear())) return
     const did = await acts.answer(words)
     if (typeof did === 'object') {
       if ('because' in did) return say(`Not sent. ${did.because}`)
-      draft.value = ''
+      takeOut(asked)
       return say(`Answered ${did.answered}.`)
     }
     say(
@@ -158,19 +172,24 @@ export function useAssistantAnswers(
     const next = endTheChoice()!
     const one = { sessionId: line.opens.sessionId, name: line.name }
     if (next.is === 'stop') await stop(one)
-    else await tell(one, next.words)
+    else if (!(await tell(one, next.words)))
+      draft.value = joiningTheBox(draft.value, `Tell ${one.name} ${next.words}`)
   }
 
   async function ask(text: string): Promise<void> {
-    const names = [...new Set(acts.reachable.value.map((one) => one.name))]
+    const names = [...new Set(everyone.value.map((one) => one.name))]
     const request = assistantRequest(text, names)
     const choosing = then !== null
     if (request === null || (request.is === 'pick' && !choosing))
       return say('Try: Who needs me? · Open the second. · Stop … · Tell … · Answer …')
     if ('number' in request) {
-      if (request.is === 'stop-number' && !(choosing && then?.is === 'stop'))
+      if (request.is === 'stop-number' && !(choosing && then?.is === 'stop')) {
+        if (acts.reachable.value === null)
+          return say('Still reading who is here. Ask again in a moment.')
+        takeOut(text)
         return whomToStop('Stop whom?')
-      draft.value = ''
+      }
+      takeOut(text)
       if (list.value === null) return whoNeedsMe()
       const line = list.value.lines[request.number - 1]
       // A number that isn't in the list: the list itself says so.
@@ -179,11 +198,15 @@ export function useAssistantAnswers(
       return
     }
     endTheChoice()
+    const isAboutSomeone = request.is.startsWith('stop') || request.is.includes('tell')
+    if (isAboutSomeone && acts.reachable.value === null)
+      return say('Still reading who is here. Ask again in a moment.')
     switch (request.is) {
       case 'who-needs-me':
-        draft.value = ''
+        takeOut(text)
         return whoNeedsMe()
       case 'stop-whom':
+        takeOut(text)
         return whomToStop('Stop whom?')
       case 'stop-everyone':
         return say('To stop everyone, use Pause at the top.')
@@ -191,9 +214,9 @@ export function useAssistantAnswers(
         return say(`Write just: Stop ${request.name}.`)
       case 'stop': {
         const fit = working.value.filter((one) => isNamed(one.name, request.name))
+        takeOut(text)
         if (fit.length === 0)
           return whomToStop(`No one called ${request.name} is working. Working now:`)
-        draft.value = ''
         if (fit.length === 1) return stop(fit[0]!)
         return which('Which one?', fit, { is: 'stop' })
       }
@@ -202,13 +225,16 @@ export function useAssistantAnswers(
       case 'nothing-to-tell':
         return say(`Tell ${request.name} what?`)
       case 'tell': {
-        const fit = acts.reachable.value.filter((one) => isNamed(one.name, request.name))
-        if (fit.length === 1) return tell(fit[0]!, request.words)
-        draft.value = ''
+        const fit = everyone.value.filter((one) => isNamed(one.name, request.name))
+        if (fit.length === 1) {
+          if (await tell(fit[0]!, request.words)) takeOut(text)
+          return
+        }
+        takeOut(text)
         return which('Which one?', fit, { is: 'tell', words: request.words })
       }
       case 'answer':
-        return answer(request.words)
+        return answer(request.words, text)
     }
   }
 

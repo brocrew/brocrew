@@ -294,6 +294,8 @@ defineExpose({
     state: composerState.value,
     blocked: messageBlocks.value[0]?.words ?? null,
     stops: interruptible.value,
+    /** A card waits for the person, also on a page drawn from its record. */
+    asks: panel.value.waiting > 0,
   }),
 })
 

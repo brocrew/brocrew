@@ -35,7 +35,7 @@ const SAMIR = line('Samir', ': Hang up the opening hours')
 function float(
   lines: readonly WaitingLine[],
   short: string | null = null,
-  agents: readonly Reachable[] = [],
+  agents: readonly Reachable[] | null = [],
 ) {
   const acts = {
     reachable: ref(agents),
@@ -330,6 +330,7 @@ const agent = (name: string, title: string, working = true): Reachable => ({
   name,
   title,
   working,
+  elsewhere: false,
 })
 const NORA = [agent('Nora', 'Canal'), agent('Nora', 'Seats'), agent('Nora', 'Old', false)]
 
@@ -370,6 +371,53 @@ it('passes the words on as they were said, also after asking to whom', async () 
   expect(said(m)).toBe('Which one?')
   await ask(m, 'The third')
   expect(acts.tell).toHaveBeenLastCalledWith('Old', 'we take the canal one')
+})
+
+it('says how many more there are than it shows', async () => {
+  const many = Array.from({ length: 7 }, (_, at) => agent('Nora', `Job ${at}`))
+  const { m } = float([], null, many)
+  for (const words of ['Stop', 'Stop Nora', 'Tell Nora yes']) {
+    await ask(m, words)
+    expect(texts(m)).toHaveLength(5)
+    expect(m.q('assistant').textContent).toContain('2 more in All conversations')
+  }
+})
+
+it.each(['Stop', 'Stop Nora', 'Stop the second', 'Tell Nora yes'])(
+  'does not say that nobody is there before it knows, for “%s”',
+  async (words) => {
+    const { m } = float([], null, null)
+    await ask(m, words)
+    expect(said(m)).toContain('Still reading who is here.')
+    expect(box(m).value).toBe(words)
+  },
+)
+
+it('asks where one of the two is open in another window, and does nothing there', async () => {
+  const there = { ...agent('Nora', 'Seats'), elsewhere: true }
+  const { m, acts } = float([], null, [NORA[0]!, there])
+  await ask(m, 'Stop Nora')
+  expect(said(m)).toBe('Which one?')
+  await ask(m, 'The second')
+  expect(said(m)).toBe('Nora is open in another window. Stop it there.')
+  expect(acts.stop).not.toHaveBeenCalled()
+})
+
+it('loses neither the words that were refused nor those typed meanwhile', async () => {
+  const { m, acts } = float([], null, [NORA[0]!])
+  let refuse!: (why: 'failed') => void
+  acts.tell.mockReturnValue(new Promise((done) => (refuse = done)))
+  await ask(m, 'Tell Nora yes')
+  await userEvent.type(box(m), ' and hurry')
+  refuse('failed')
+  await expect.poll(() => said(m)).toBe('That didn’t work. Try again.')
+  expect(box(m).value).toBe('Tell Nora yes and hurry')
+})
+
+it('sends no command', async () => {
+  const { m, acts } = float([], null, [NORA[0]!])
+  await ask(m, 'Tell Nora /compact')
+  expect(acts.tell).not.toHaveBeenCalled()
 })
 
 it('keeps the words in the box where they could not go', async () => {

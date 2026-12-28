@@ -35,7 +35,11 @@ afterEach(async () => {
 const EDITOR = 'sess_ada'
 type Doing = 'idle' | 'working' | 'waiting_permission'
 
-async function screen(doing: Doing, question?: readonly { label: string }[]): Promise<Mounted> {
+async function screen(
+  doing: Doing,
+  question?: readonly { label: string }[],
+  drawn: 'attached' | 'recorded' = 'attached',
+): Promise<Mounted> {
   await page.viewport(1200, 800)
   const [asked] = (await waitingCardReaders().questionsForAPerson()).rows
   const words = structuredClone(asked!) as unknown as {
@@ -55,7 +59,7 @@ async function screen(doing: Doing, question?: readonly { label: string }[]): Pr
       state: {
         is: doing === 'waiting_permission' ? 'needs-you' : doing === 'idle' ? 'idle' : 'active',
       },
-      running: 'in-a-window',
+      running: drawn === 'recorded' ? 'unwatched' : 'in-a-window',
       cwd: '/fictional/work',
       status: doing,
       named: null,
@@ -77,21 +81,21 @@ async function screen(doing: Doing, question?: readonly { label: string }[]): Pr
     ...(doing === 'waiting_permission' ? [permission('req_here')] : []),
     { type: 'status', state: doing },
   ]
-  runtime.attachOpen.mockResolvedValueOnce([
-    {
-      ...META,
-      sessionId: EDITOR,
-      profileId: 'editor',
-      status: doing,
-      handover: 'attached',
-      history: {
-        entries: events.map((event, at) => ({ ordinal: at, at: at + 1, event: event as never })),
-        from: 0,
-        hasOlder: false,
-        turnAligned: true,
-      },
-    } as ResumedSession,
-  ])
+  const here = {
+    ...META,
+    sessionId: EDITOR,
+    profileId: 'editor',
+    status: doing,
+    handover: drawn,
+    history: {
+      entries: events.map((event, at) => ({ ordinal: at, at: at + 1, event: event as never })),
+      from: 0,
+      hasOlder: false,
+      turnAligned: true,
+    },
+  } as ResumedSession
+  if (drawn === 'attached') runtime.attachOpen.mockResolvedValueOnce([here])
+  else runtime.look.mockResolvedValue(here)
   await sessions.attachOpen()
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
   await expect.poll(() => m.all('assistant-pill').length).toBe(1)
@@ -156,6 +160,24 @@ it.each(['Tell Editor yes', 'Stop Editor', 'Answer: yes'])(
   },
 )
 
+it.each(['Tell Editor yes', 'Stop Editor'])(
+  'does nothing to one on a page drawn from its record for “%s”',
+  async (words) => {
+    // The list still says that it works.
+    const m = await screen('waiting_permission', undefined, 'recorded')
+    const [row] = await window.api.runtime.listResumable()
+    runtime.listResumable.mockResolvedValue([{ ...row, state: { is: 'active' } }] as never)
+    m.unmount()
+    const again = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+    await expect.poll(() => again.all('assistant-pill').length).toBe(1)
+    await settle()
+    await ask(again, words)
+    await expect.poll(() => said(again)).toBe('Editor waits for your answer first.')
+    for (const done of [runtime.send, runtime.startAndSend, queueMessage, runtime.interrupt])
+      expect(done).not.toHaveBeenCalled()
+  },
+)
+
 it('answers the question on the screen where it takes only words', async () => {
   const m = await screen('idle', [])
   await ask(m, 'Answer: yes, take Martin')
@@ -164,6 +186,12 @@ it('answers the question on the screen where it takes only words', async () => {
   expect(JSON.stringify(respondUserInput.mock.calls[0])).toContain(
     'yes, take Martin\\n\\nvia assistant',
   )
+
+  // The list holds it until it is next read.
+  await ask(m, 'Answer: once more')
+  await expect.poll(() => said(m)).toBe('No question is open here.')
+  expect(respondUserInput).toHaveBeenCalledOnce()
+  expect(box(m).value).toBe('Answer: once more')
 })
 
 it('never makes a choice', async () => {

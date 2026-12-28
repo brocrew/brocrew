@@ -2,9 +2,10 @@ import { computed, nextTick, type Ref } from 'vue'
 import type ConversationPane from '../components/ConversationPane.vue'
 import { sendIntentFor } from '../components/PromptComposer.vue'
 import type { AttentionRequest } from '../lib/attention'
-import { aTurnIsRunning, takesAMessage } from '../lib/composer-state'
+import { aTurnIsRunning, takesAMessage, type ComposerState } from '../lib/composer-state'
 import { conversationTitle, type ListedConversation } from '../lib/conversation-list'
 import { answeredHere } from '../lib/owed-here'
+import { isAnApproval } from '../lib/persons-queue-rows'
 import { THE_AGENT } from '../lib/permission-offer'
 import type { PersonsQueue } from '../lib/persons-queue'
 import { oneAnswer } from '../lib/question-card'
@@ -17,14 +18,16 @@ export interface Reachable {
   readonly name: string
   readonly title: string
   readonly working: boolean
+  /** Open in another window, so that nothing can be done from here. */
+  readonly elsewhere: boolean
 }
 
 /** Why something was not done. `waits-for-you`: a card is open there, which only a press answers. */
 type NotDone = 'not-opened' | 'waits-for-you' | 'failed' | { readonly because: string }
 
 export interface AssistantActs {
-  /** The newest first. */
-  readonly reachable: Readonly<Ref<readonly Reachable[]>>
+  /** The newest first; null until the list was read. */
+  readonly reachable: Readonly<Ref<readonly Reachable[] | null>>
   readonly stop: (sessionId: string) => Promise<'stopping' | 'not-working' | NotDone>
   readonly tell: (sessionId: string, words: string) => Promise<'sent' | 'queued' | NotDone>
   /** Answers the one question open in the conversation on screen, where it takes only words. */
@@ -68,24 +71,40 @@ export function useAssistantActs(options: {
     return shown.value === sessionId ? (pane.value?.messageBox() ?? null) : null
   }
 
+  /** Whether an approval or a program's own question is open there, on the page or in the lists. */
+  function aCardWaits(
+    sessionId: string,
+    box: { readonly state: ComposerState; readonly asks: boolean },
+  ): boolean {
+    const there = (one: { readonly sessionId: string }): boolean => one.sessionId === sessionId
+    return (
+      box.state === 'frozen' ||
+      box.asks ||
+      live.value.some((one) => there(one) && !one.sent) ||
+      (persons.view.value?.rows ?? []).some(
+        (row) => there(row) && isAnApproval(row) && !answeredHere(row),
+      )
+    )
+  }
+
   return {
-    reachable: computed(() =>
-      (listed() ?? [])
-        // The list says it of this window's own conversations, too.
-        .filter((row) => !row.inAnotherWindow || store.isLive(row.sessionId))
-        .map((row) => ({
+    reachable: computed(
+      () =>
+        (listed() ?? null)?.map((row) => ({
           sessionId: row.sessionId,
           name: row.label,
           title: conversationTitle(row.label, row.named),
           working: isWorking(row.state),
-        })),
+          // The list says it of this window's own conversations, too.
+          elsewhere: row.inAnotherWindow && !store.isLive(row.sessionId),
+        })) ?? null,
     ),
 
     async stop(sessionId) {
       const box = await boxOf(sessionId)
       if (box === null) return 'not-opened'
       // Stopping there would refuse the card.
-      if (box.state === 'frozen') return 'waits-for-you'
+      if (aCardWaits(sessionId, box)) return 'waits-for-you'
       if (!aTurnIsRunning(box.state) || !box.stops) return 'not-working'
       await stopIt(sessionId)
       return store.get(sessionId)?.error ? 'failed' : 'stopping'
@@ -94,8 +113,8 @@ export function useAssistantActs(options: {
     async tell(sessionId, words) {
       const box = await boxOf(sessionId)
       if (box === null) return 'not-opened'
+      if (aCardWaits(sessionId, box) || !takesAMessage(box.state)) return 'waits-for-you'
       if (box.blocked !== null) return { because: box.blocked }
-      if (!takesAMessage(box.state)) return 'waits-for-you'
       const intent = sendIntentFor(box.state, false)
       if (!(await submitTo(sessionId, marked(words), intent))) return 'failed'
       return intent === 'queue' ? 'queued' : 'sent'
@@ -104,7 +123,11 @@ export function useAssistantActs(options: {
     async answer(words) {
       const here = shown.value
       const asked = (persons.view.value?.rows ?? []).filter(
-        (row) => row.sessionId === here && row.kind === 'a-question' && !answeredHere(row),
+        (row) =>
+          row.sessionId === here &&
+          row.kind === 'a-question' &&
+          !answeredHere(row) &&
+          persons.presses.get(row.key)?.is !== 'sending',
       )
       const others =
         live.value.filter((one) => one.sessionId === here && one.kind === 'question').length +
