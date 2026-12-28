@@ -7,12 +7,17 @@ import type { PersonsQueueRow } from '../lib/persons-queue'
 import type { WaitingLine } from '../lib/waiting-lines'
 import { parseLinkTarget } from '../../../shared/link-resolution'
 import type { AskedOfWindow, AsksWindow, WindowDid } from '../../../shared/asked-of-window'
-import type { LinkResolution } from '../../../shared/runtime-ipc'
+import { agentName, type AgentIdentityName, type LinkResolution } from '../../../shared/runtime-ipc'
+import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
+import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
+import { readableError } from '../lib/session-record'
+import type { StartEnded } from './useRuntimeConversations'
 import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 
 type Asked<Kind extends AskedOfWindow['kind']> = Extract<AskedOfWindow, { kind: Kind }>
-type ToOpen = Exclude<AskedOfWindow, Asked<'answer' | 'to-do' | 'waiting'>>
+type ToOpen = Asked<'conversation' | 'question' | 'page'>
+type ToWrite = Asked<'write' | 'start'>
 
 /** Stands under what the assistant passes on, for the person and for the agent who asked. */
 const VIA_ASSISTANT = 'via assistant'
@@ -46,6 +51,9 @@ export function useAskedOfWindow({
   resolveLink,
   pressLink,
   goToPage,
+  agents,
+  queueMessage,
+  startAs,
 }: {
   persons: PersonsQueue
   /** What Waiting on you lists, one line each. */
@@ -57,6 +65,11 @@ export function useAskedOfWindow({
   resolveLink: ResolveMessageLink
   pressLink: () => (answer: LinkResolution) => Promise<boolean>
   goToPage: (page: PlaceWord) => void
+  agents: () => readonly AgentIdentityName[] | null
+  /** The person's words to a conversation: now where it is free, else as its next. */
+  queueMessage: (input: SendInput) => Promise<QueueOutcome>
+  /** A new conversation with this agent, as its own form starts it. */
+  startAs: (profileId: string, words: string) => Promise<StartEnded>
 }): AsksWindow {
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
@@ -104,6 +117,18 @@ export function useAskedOfWindow({
     return lines.length === 0 ? not(short) : did([...lines, short].join('\n'))
   }
 
+  /** What this address, id or link leads to, or why nowhere. */
+  async function conversationCalled(target: string) {
+    const link =
+      parseLinkTarget(target) === null
+        ? `brocrew://conversation/${encodeURIComponent(target)}`
+        : target
+    const answer = await resolveLink(link)
+    if (answer.state === 'none') return not(`Nothing is called ${target}.`)
+    if (answer.opens === null) return not(linkFailureReason(answer))
+    return { ...answer, opens: answer.opens }
+  }
+
   /** The way there, or why there is none. */
   async function theWayTo({
     kind,
@@ -131,13 +156,8 @@ export function useAskedOfWindow({
         )
       }
     }
-    const link =
-      parseLinkTarget(target) === null
-        ? `brocrew://conversation/${encodeURIComponent(target)}`
-        : target
-    const answer = await resolveLink(link)
-    if (answer.state === 'none') return not(`Nothing is called ${target}.`)
-    if (answer.opens === null) return not(linkFailureReason(answer))
+    const answer = await conversationCalled(target)
+    if ('done' in answer) return answer
     return async () =>
       (await pressLink()(answer))
         ? did(`${answer.title ?? target} is open.`)
@@ -215,11 +235,71 @@ export function useAskedOfWindow({
     return not(after?.said ?? 'That to-do is not waiting for the person any more.')
   }
 
+  async function write({ kind, target, words }: ToWrite): Promise<WindowDid> {
+    // Anything after a command's name is an argument to it.
+    const named = theCommandItNames(words)
+    const isCommand = named !== null && LOOKS_LIKE_A_COMMAND.test(named.base)
+    const said = isCommand ? words : `${words}\n\n${VIA_ASSISTANT}`
+    return kind === 'write' ? writeInto(target, said) : startWith(target, said)
+  }
+
+  async function writeInto(target: string, text: string): Promise<WindowDid> {
+    const found = await conversationCalled(target)
+    if ('done' in found) return found
+    if (!('sessionId' in found.opens))
+      return not('That is an agent, not a conversation. Start a new one with them.')
+    const { sessionId } = found.opens
+    const name = found.title ?? target
+    try {
+      const { outcome } = await queueMessage({ sessionId, text, viaAssistant: true })
+      if (outcome === 'sent') return did(`Sent to ${name}.`)
+    } catch (cause) {
+      return not(readableError(cause))
+    }
+    const approval = waiting.value.some(
+      ({ opens, question }) =>
+        !question && 'requestId' in opens && opens.requestId && opens.sessionId === sessionId,
+    )
+    return did(
+      `It waits in line in ${name} and goes when its present turn ends.${
+        approval ? ' An approval is open there, and stays for the person.' : ''
+      }`,
+    )
+  }
+
+  async function startWith(called: string, text: string): Promise<WindowDid> {
+    const name = called.toLowerCase()
+    const known = agents()
+    if (known === null) return not('The agents could not be read yet. Try again in a moment.')
+    const bySlug = known.filter(({ slug }) => slug.toLowerCase() === name)
+    const found = bySlug.length
+      ? bySlug
+      : known.filter(({ slug }) => agentName(slug, known).toLowerCase() === name)
+    const [agent] = found
+    if (agent === undefined) return not(`There is no agent called ${called}.`)
+    if (found.length > 1)
+      return not(
+        `Several agents are called ${called}: ${found.map(({ slug }) => slug).join(', ')}.`,
+      )
+    await leaveEverySheet()
+    const ended = await keepingTheKeyboard(() => startAs(agent.slug, text))
+    const why = 'why' in ended && ended.why !== null ? ` ${ended.why}` : ''
+    if (ended.is === 'sent')
+      return did(`A new conversation with ${agentName(agent.slug, known)} is open, and it is sent.`)
+    if (ended.is === 'not-started') return not(`The conversation did not start.${why}`)
+    return not(
+      `The conversation is open, but the message was not sent.${
+        ended.inItsBox ? ' It stands in its message box.' : ''
+      }${why}`,
+    )
+  }
+
   return async (asked) => {
     if (asked.kind === 'waiting') return whatWaits()
     const target = asked.target.trim()
     if (asked.kind === 'answer') return answer({ ...asked, target })
     if (asked.kind === 'to-do') return settle({ ...asked, target })
+    if (asked.kind === 'write' || asked.kind === 'start') return write({ ...asked, target })
     return open({ ...asked, target })
   }
 }

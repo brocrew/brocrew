@@ -15,6 +15,7 @@ import type { AskedOfWindow, AsksWindow } from '../../src/shared/asked-of-window
 import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
+import { launchFacts } from '../lib/provider-launch-fixture'
 import { waitingCardReaders } from './a-waiting-page-with-every-card'
 import { META, mount, permission, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
@@ -31,16 +32,18 @@ const respondUserInput = vi.fn()
 const answerAction = vi.fn()
 const respondPermission = vi.fn()
 const setApprovalMode = vi.fn()
+const queueMessage = vi.fn()
 beforeEach(() => {
   installRuntimeScreenFixture()
   for (const door of [respondUserInput, answerAction])
     door.mockReset().mockResolvedValue({ outcome: 'taken' })
-  for (const door of [respondPermission, setApprovalMode]) door.mockReset()
+  for (const door of [respondPermission, setApprovalMode, queueMessage]) door.mockReset()
   Object.assign(window.api.runtime, {
     respondUserInput,
     answerAction,
     respondPermission,
     setApprovalMode,
+    queueMessage,
   })
   window.api = {
     ...window.api,
@@ -445,4 +448,147 @@ it('opens whatever it lists, and says what each takes', async () => {
     answers({ kind: 'answer', target: 'req_todo', words: 'yes' }),
   ).resolves.toMatchObject({ done: false, says: expect.stringContaining('to-do') })
   expect(m.all('assistant')).toHaveLength(1)
+})
+
+const writes = (target: string, words: string) => answers({ kind: 'write', target, words })
+const starts = (target: string, words: string) => answers({ kind: 'start', target, words })
+
+it('writes into a conversation as the person, marked, and leaves the page where it is', async () => {
+  const m = await screen()
+  await userEvent.fill(pageBox(m), 'half a thought')
+  linkTo(THERE, 'Harbour log')
+  queueMessage.mockResolvedValue({ outcome: 'sent' })
+  await expect(writes('W3', 'yes, publish it')).resolves.toEqual({
+    done: true,
+    says: 'Sent to Harbour log.',
+  })
+  expect(queueMessage.mock.calls).toEqual([
+    [{ sessionId: THERE, text: 'yes, publish it\n\nvia assistant', viaAssistant: true }],
+  ])
+  expect(pageBox(m).value).toBe('half a thought')
+  expect(document.activeElement).toBe(pageBox(m))
+  expect(m.all('permission-card')).toHaveLength(1)
+})
+
+it('says when the words wait in line, and that an approval there stays for the person', async () => {
+  await screen()
+  queueMessage.mockResolvedValue({ outcome: 'queued', messageId: 'held' })
+  linkTo(THERE, 'Harbour log')
+  const free = await writes(THERE, 'after that, the boat')
+  expect(free).toMatchObject({ done: true, says: expect.stringContaining('waits in line') })
+  expect(free.says).not.toContain('approval')
+  linkTo(HERE, 'Market')
+  expect((await writes(HERE, 'after that, the boat')).says).toContain('An approval is open there')
+  expect(respondPermission).not.toHaveBeenCalled()
+})
+
+it('passes on a command as it is, a path in words like any words', async () => {
+  await screen()
+  linkTo(THERE, 'Harbour log')
+  queueMessage.mockResolvedValue({ outcome: 'sent' })
+  await writes(THERE, '/compact keep the prices')
+  await writes(THERE, '/fictional/work is full')
+  expect(queueMessage.mock.calls.map(([input]) => input.text)).toEqual([
+    '/compact keep the prices',
+    '/fictional/work is full\n\nvia assistant',
+  ])
+})
+
+it('says why it could not write, and writes nothing to what is not a conversation', async () => {
+  await screen()
+  linkTo(THERE, 'Harbour log')
+  queueMessage.mockRejectedValue(new Error('This is open in another window. Write there.'))
+  await expect(writes(THERE, 'hello')).resolves.toEqual({
+    done: false,
+    says: 'This is open in another window. Write there.',
+  })
+  queueMessage.mockClear()
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'agent',
+    title: 'Editor',
+    status: null,
+    opens: { identityId: 'agent:editor' },
+  })
+  await expect(writes('brocrew://agent/editor', 'hello')).resolves.toMatchObject({ done: false })
+  expect(queueMessage).not.toHaveBeenCalled()
+})
+
+it('starts a conversation as the agent’s own form would, with the words in it', async () => {
+  const m = await screen()
+  useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
+  await expect.poll(() => m.all('start-as-agent').length).toBe(1)
+  const itsBox = () => m.q('start-as-agent').querySelector<HTMLTextAreaElement>('textarea')!
+  await userEvent.fill(itsBox(), 'half a thought')
+  useOverlays().close()
+  await settle()
+
+  runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'fresh', profileId: 'editor' })
+  runtime.send.mockResolvedValue(undefined)
+  await expect(starts('Editor', 'read the menu')).resolves.toEqual({
+    done: true,
+    says: 'A new conversation with Editor is open, and it is sent.',
+  })
+  expect(runtime.createSession.mock.lastCall![0]).toMatchObject({
+    profileId: 'editor',
+    approvalMode: 'ask',
+    model: expect.any(String),
+    connectionId: expect.any(String),
+  })
+  expect(runtime.send.mock.lastCall![0]).toEqual({
+    sessionId: 'fresh',
+    text: 'read the menu\n\nvia assistant',
+    viaAssistant: true,
+  })
+  await expect.poll(() => m.all('permission-card').length).toBe(0)
+  useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
+  await expect.poll(() => itsBox()?.value).toBe('half a thought')
+})
+
+it('says why a conversation did not start, and when its words did not go', async () => {
+  const m = await screen()
+  await expect(starts('Nobody', 'hello')).resolves.toEqual({
+    done: false,
+    says: 'There is no agent called Nobody.',
+  })
+  runtime.createSession.mockResolvedValueOnce({
+    refused: { reason: 'sign-in', said: 'a fictional reason' },
+  })
+  await expect(starts('editor', 'hello')).resolves.toEqual({
+    done: false,
+    says: 'The conversation did not start. a fictional reason',
+  })
+  expect(runtime.send).not.toHaveBeenCalled()
+
+  runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'fresh', profileId: 'editor' })
+  runtime.send.mockRejectedValueOnce(new Error('another fictional reason'))
+  await expect(starts('editor', 'hello')).resolves.toMatchObject({
+    done: false,
+    says: expect.stringMatching(
+      /open, but .* stands in its message box\. another fictional reason/,
+    ),
+  })
+  await expect.poll(() => pageBox(m)?.value).toBe('hello\n\nvia assistant')
+})
+
+it('starts nothing for an agent without a model chosen', async () => {
+  await screen()
+  Object.assign(window.api.runtime, {
+    providerLaunchChoices: async () => ({
+      ...launchFacts({
+        provider: 'codex',
+        notAsked: null,
+        standIn: null,
+        models: [],
+        lastPicked: null,
+        startsOn: null,
+      } as never),
+      defaultConnectionId: 'codex:sign-in',
+    }),
+  })
+  await expect(starts('editor', 'hello')).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('No model is chosen'),
+  })
+  expect(runtime.createSession).not.toHaveBeenCalled()
 })

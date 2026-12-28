@@ -91,7 +91,11 @@ export const TOOL_NAMES = [
 
 /** Beside those offered to everyone, those only the person's assistant has. */
 export type ToolName =
-  (typeof TOOL_NAMES)[number] | 'waiting_for_person' | 'open_in_window' | 'answer_for_person'
+  | (typeof TOOL_NAMES)[number]
+  | 'waiting_for_person'
+  | 'open_in_window'
+  | 'answer_for_person'
+  | 'write_for_person'
 
 /**
  * The sentences record is keyed by the members, so a member without a sentence is a compile error.

@@ -49,6 +49,13 @@ import type { SheetStart } from '../components/RuntimeOverlaySheets.vue'
 
 export { firstMessageBelongsTo } from '../lib/start-conversation'
 
+/** How a start the person didn't press themselves went; `why` is the app's own sentence. */
+export type StartEnded =
+  | { readonly is: 'sent' }
+  | { readonly is: 'not-started'; readonly why: string | null }
+  /** It opened, but the words didn't go. */
+  | { readonly is: 'not-sent'; readonly why: string | null; readonly inItsBox: boolean }
+
 /** Keeps conversation drafts through launch, send, queue, archive, deletion and sign-in reopen outcomes. */
 export function useRuntimeConversations({
   store,
@@ -150,6 +157,8 @@ export function useRuntimeConversations({
     navigated?(): void
     opened?(sessionId: string): void
     refused?: LaunchRefused | undefined
+    restored?(): void
+    viaAssistant?: true
   }
 
   const frontDoorLaunch = createLaunchGuard()
@@ -198,6 +207,7 @@ export function useRuntimeConversations({
       saveApproval: (mode) => agentStore.setApprovalDefault(mode),
       refused: told.refused,
       lists: modelLists,
+      viaAssistant: told.viaAssistant,
       opened(sessionId) {
         told.opened?.(sessionId)
         showConversation(sessionId, from)
@@ -210,8 +220,27 @@ export function useRuntimeConversations({
         }
         void refreshProfiles()
       },
-      restore: (id, text, paths) => restoreRefused(draftKey(id), text, paths),
+      restore: (id, text, paths) => {
+        told.restored?.()
+        restoreRefused(draftKey(id), text, paths)
+      },
     })
+  }
+
+  /** Starts a conversation with words the person's assistant passes on, and says how that went. */
+  async function startForThePerson(input: CreateSessionInput, words: string): Promise<StartEnded> {
+    let opened: string | null = null
+    let why: string | null = null
+    let inItsBox = false
+    const sent = await start(input, words, [], 'sheet', {
+      viaAssistant: true,
+      opened: (sessionId) => (opened = sessionId),
+      refused: (sentence) => (why = sentence),
+      restored: () => (inItsBox = true),
+    })
+    if (opened === null) return { is: 'not-started', why }
+    if (sent && !inItsBox) return { is: 'sent' }
+    return { is: 'not-sent', why: store.get(opened)?.error ?? null, inItsBox }
   }
 
   /** Closing and reopening moves the conversation onto the machine's current sign-in. */
@@ -411,6 +440,7 @@ export function useRuntimeConversations({
     frontDoorLaunch,
     startFromFrontDoor,
     startFromSheet,
+    startForThePerson,
     send,
     sendAnswer,
     sendAfterAttaching,

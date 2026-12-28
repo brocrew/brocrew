@@ -27,6 +27,17 @@ const toAnswer = z
     message: 'say what the person answered, or done for a to-do',
   })
 
+const toWrite = z
+  .object({
+    to: target,
+    agent: z.string().trim().default(''),
+    message: z.string().trim().min(1),
+  })
+  .refine(({ to, agent }) => (to === 'new') === (agent !== ''), {
+    path: ['agent'],
+    message: 'name the agent with to "new", and only then',
+  })
+
 async function asksOf<Asked>(
   askWindow: AsksWindow,
   schema: z.ZodType<Asked>,
@@ -88,6 +99,32 @@ export function createAnswerForPersonTool(
         done === undefined
           ? { kind: 'answer', target: question, words }
           : { kind: 'to-do', target: question, done, words },
+      ),
+  }
+}
+
+export function createWriteForPersonTool(
+  askWindow: AsksWindow,
+): AgentToolDefinition & { readonly name: 'write_for_person' } {
+  return {
+    name: 'write_for_person',
+    description:
+      'Write to an agent for the person you are talking with, when they tell you to: in a conversation, or in a new one with the agent they name. Write what they said, a yes included, and nothing they did not say. It goes out at once as their message, marked as sent by you. Tell them afterwards what you did. For anything you ask or say yourself, use message_agent. Approval cards and choices such as Ask or Auto stay with them: this cannot settle those.',
+    input: {
+      to: z
+        .string()
+        .describe('A conversation, by its address (W1.2), id or link; or new, to start one.'),
+      agent: z
+        .string()
+        .optional()
+        .describe('With new only: the name of the agent to start it with.'),
+      message: z.string().describe('What the person says to the agent.'),
+    },
+    call: (args) =>
+      asksOf(askWindow, toWrite, args, ({ to, agent, message }) =>
+        agent === ''
+          ? { kind: 'write', target: to, words: message }
+          : { kind: 'start', target: agent, words: message },
       ),
   }
 }

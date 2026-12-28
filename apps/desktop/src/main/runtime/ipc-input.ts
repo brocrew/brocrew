@@ -93,6 +93,7 @@ function sendShaped<K extends 'send' | 'sendInterrupting' | 'queueMessage' | 'st
       text: z.string(),
       attachments,
       onScreen: z.string().max(ON_SCREEN_CHARS).optional(),
+      viaAssistant: z.literal(true).optional(),
     })
     .refine((command) => hasSomethingToSend(command.text, command.attachments?.length ?? 0), {
       message: NOTHING_TO_SEND,

@@ -71,6 +71,7 @@ import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReading
 import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { useAskedOfWindow } from '../composables/useAskedOfWindow'
+import { theUntouchedForm } from '../lib/start-as-the-form-does'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
@@ -274,6 +275,7 @@ const {
   deletedFromTheSheet,
   startFromFrontDoor,
   startFromSheet,
+  startForThePerson,
   send,
   sendAfterAttaching,
   reopenSignIn,
@@ -512,6 +514,14 @@ const doInWindow = useAskedOfWindow({
   resolveLink: resolveMessageLink,
   pressLink: pressMessageLink,
   goToPage,
+  agents: () => agentStore.identities.value?.identities ?? null,
+  queueMessage: (input) => client.sessions.queueMessage(input),
+  startAs: async (profileId, words) => {
+    const form = await theUntouchedForm(modelLists, profileId, frontDoorApproval.value)
+    return 'why' in form
+      ? { is: 'not-started', why: form.why }
+      : startForThePerson(form.starts, words)
+  },
 })
 
 function onKey(event: KeyboardEvent): void {

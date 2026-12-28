@@ -34,6 +34,7 @@ import {
   createAnswerForPersonTool,
   createOpenInWindowTool,
   createWaitingForPersonTool,
+  createWriteForPersonTool,
 } from './tool-families/assistant'
 import type { AsksWindow } from '../../shared/asked-of-window'
 import {
@@ -234,6 +235,7 @@ export function agentToolsFor(
             createWaitingForPersonTool(askWindow),
             createOpenInWindowTool(askWindow),
             createAnswerForPersonTool(askWindow),
+            createWriteForPersonTool(askWindow),
           ]),
     ].map((definition) => {
       const tool = recordsWhatItRefused(definition)

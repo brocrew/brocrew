@@ -7,6 +7,8 @@ import {
 } from '../shared/asked-of-window'
 
 const ANSWERS_WITHIN_MS = 30_000
+/** Writing can start an agent's program first. */
+const WRITES_WITHIN_MS = 5 * 60_000
 
 const NO_WINDOW: WindowDid = {
   done: false,
@@ -22,6 +24,7 @@ export function asksTheWindow(
   appWindow: () => Pick<BrowserWindow, 'isDestroyed' | 'webContents'> | undefined,
   ipc: Pick<IpcMain, 'on'>,
   answersWithinMs = ANSWERS_WITHIN_MS,
+  writesWithinMs = WRITES_WITHIN_MS,
 ): AsksWindow {
   const waiting = new Map<number, { window: WebContents; end: (said: WindowDid) => void }>()
   let asks = 0
@@ -36,7 +39,8 @@ export function asksTheWindow(
     const ask = ++asks
     return new Promise((answer) => {
       const gone = (): void => end(NO_ANSWER)
-      const late = setTimeout(() => end(NO_ANSWER), answersWithinMs)
+      const writes = asked.kind === 'write' || asked.kind === 'start'
+      const late = setTimeout(() => end(NO_ANSWER), writes ? writesWithinMs : answersWithinMs)
       function end(said: WindowDid): void {
         waiting.delete(ask)
         clearTimeout(late)
