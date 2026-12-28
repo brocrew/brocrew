@@ -39,11 +39,6 @@ export function useFollowedFile<T extends Open>(
   let timer: ReturnType<typeof setInterval> | undefined
   let asking = false
   let asItWasAt = 0
-  /**
-   * The look that missed it first. A file that is written anew is away for a moment, so another
-   * look has to miss it too. Of one on a server the same look may be told of again.
-   */
-  let missedAt: number | null = null
   /** The look that found it changed when it then could not be read. */
   let unreadAt: number | null = null
 
@@ -63,12 +58,9 @@ export function useFollowedFile<T extends Open>(
       if (open.value !== file) return
       if (!said.ok) {
         if (said.reason === 'server-unavailable') now.value = { is: said.reason, at: asItWasAt }
-        else if (missedAt === null) missedAt = said.at
-        else if (missedAt !== said.at)
-          now.value = { is: IS_GONE.includes(said.reason) ? 'gone' : 'unreadable' }
+        else now.value = { is: IS_GONE.includes(said.reason) ? 'gone' : 'unreadable' }
         return
       }
-      missedAt = null
       if (said.as === file.result.as) {
         asItWasAt = said.at
         now.value = null
@@ -93,7 +85,7 @@ export function useFollowedFile<T extends Open>(
 
   watch(open, (file) => {
     now.value = null
-    missedAt = unreadAt = null
+    unreadAt = null
     asItWasAt = Date.now()
     if (look === undefined || !file?.result.ok || file.result.as === undefined) stop()
     else if (timer === undefined) {

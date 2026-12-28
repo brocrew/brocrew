@@ -22,7 +22,7 @@ let at = Date.now()
 /** What a look at it hears instead, while something is the matter. */
 let amiss: Exclude<DocumentNow, { ok: true }>['reason'] | null
 const looks = vi.fn(async (): Promise<DocumentNow> =>
-  amiss === null ? { ok: true, as: disk.as, at: ++at } : { ok: false, reason: amiss, at: ++at },
+  amiss === null ? { ok: true, as: disk.as, at: ++at } : { ok: false, reason: amiss },
 )
 const drawnAs: Partial<Record<DocumentForm, DrawnAs>> = {
   image: 'image/svg+xml',
@@ -236,12 +236,10 @@ it('keeps the row somebody reads where it is, and the cursor where somebody writ
   expect(document.activeElement).toBe(m.q('prompt-input'))
 })
 
-it('says that the file is gone, and nothing for the moment in which it is written anew', async () => {
+it('says that the file is gone, and nothing more once it is back', async () => {
   save('list.md', 'markdown', '200 cups')
   const m = await opened('beside')
   amiss = 'gone'
-  await look()
-  expect(now(m)).toEqual([])
   await look()
   expect(now(m)).toEqual(['File not found. This is its last version.'])
   expect(m.q('doc-rendered').textContent).toContain('200 cups')

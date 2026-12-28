@@ -1,5 +1,5 @@
 <script lang="ts">
-export const MISSING_ON_RESTORE = 'File missing. Remove it to send.'
+export const MISSING_ON_RESTORE = 'File not found. Remove it to send.'
 </script>
 
 <script setup lang="ts">

@@ -40,9 +40,9 @@ const marks = computed(() => {
 const listed = computed(() =>
   from.value === null ? all.value : (files?.shownIn(from.value) ?? []),
 )
-// A conversation that was deleted or archived, or that has no file left, is offered no more.
+// One that was deleted or archived is listed no more. Its files may only be away for a while.
 watch(
-  () => from.value !== null && (listed.value.length === 0 || files?.addressed(from.value) === null),
+  () => from.value !== null && files?.addressed(from.value) === null,
   (gone) => {
     if (gone) from.value = null
   },
@@ -95,7 +95,7 @@ useSlashToSearch(
 
 <template>
   <section class="documents-list" data-cy="documents-list">
-    <header v-if="all.length > 0" class="documents-head">
+    <header v-if="all.length > 0 || from !== null" class="documents-head">
       <div class="line">
         <DocumentsFrom v-model="from" />
         <span class="count" role="status" data-cy="documents-count">{{ count }}</span>
@@ -127,7 +127,7 @@ useSlashToSearch(
         @open-document="open"
       />
     </div>
-    <p v-else-if="all.length > 0" class="said" data-cy="documents-no-match">
+    <p v-else-if="all.length > 0 || from !== null" class="said" data-cy="documents-no-match">
       No file matches. Files sent with a question are in its conversation.
     </p>
     <div v-else-if="!files?.failed.value" class="documents-results">

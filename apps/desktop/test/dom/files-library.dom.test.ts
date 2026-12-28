@@ -239,7 +239,7 @@ it('🔴 with nothing handed over, Files leads to the conversation’s folder', 
       ? { ...answer, files: [], totalFiles: 0, totalKeeps: 0, scopeKeeps: 0, next: null }
       : answer
   }
-  const said = 'That folder is no longer there.'
+  const said = 'Folder not found.'
   const show = vi.fn<() => Promise<string | null>>(async () => null)
   const { s, m } = await ready(false, 1180, 880, empty, { name: 'W1', show })
   expect(text(m.q('files-empty'))).toContain('No files handed over yet.')

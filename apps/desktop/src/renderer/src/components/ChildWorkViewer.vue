@@ -270,7 +270,7 @@ const REFUSAL: Record<string, string> = {
 const NO_OUTPUT = 'This run did not report an output file'
 const OUTPUT_REFUSAL: Record<string, string> = {
   'no-output': `${NO_OUTPUT}.`,
-  gone: 'Output file is gone.',
+  gone: 'File not found.',
   unreadable: 'The output file is there, and could not be read.',
 }
 

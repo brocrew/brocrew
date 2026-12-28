@@ -24,6 +24,7 @@ import {
 } from '../../message-paths'
 import { realPathOf } from '../../read-text-file'
 import type { ServerFiles } from '../../remote-server/named-files'
+import { notBroughtSays } from '../../remote-server/ssh'
 import type { PersonDocuments } from '../person-documents'
 import type { PreparedSendFiles } from '../send-overflow'
 
@@ -76,8 +77,8 @@ export class LocationAccess {
   private async namedThere(sessionId: string, texts: readonly string[]): Promise<MessagePath[]> {
     const found = (await this.filesThere(sessionId)?.named(texts)) ?? []
     return texts.map((text, at): MessagePath => {
-      const absolute = found[at] ?? null
-      if (absolute === null) return { text, found: false }
+      const absolute = found[at]?.path
+      if (absolute === undefined) return { text, found: false }
       const name = posix.basename(absolute)
       return { text, found: true, absolute, name, kind: 'file', opens: false, onServer: true }
     })
@@ -89,7 +90,7 @@ export class LocationAccess {
       const files = this.filesThere(sessionId)
       const [there] = (await files?.named([text])) ?? []
       if (files === null || there == null) return { ok: false, reason: 'gone' }
-      const copy = await files.bring(there)
+      const copy = await files.bring(there.path)
       try {
         const kept = await this.keep(sessionId, [copy.path])
         const [file] = kept.ok ? kept.files : []
@@ -100,7 +101,8 @@ export class LocationAccess {
         copy.release()
       }
     } catch (error) {
-      return { ok: false, reason: 'failed', why: errorMessage(error) }
+      console.warn(`${text} was not brought from its server: ${errorMessage(error)}`)
+      return { ok: false, reason: 'failed', why: notBroughtSays(error) }
     }
   }
 

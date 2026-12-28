@@ -14,7 +14,7 @@ import type {
 } from '../../shared/person-documents'
 import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
-import { aMoment } from '../asked-twice'
+import { askedTwice } from '../asked-twice'
 import {
   documentsHere,
   isStanding,
@@ -212,36 +212,10 @@ export class PersonDocuments {
       })
   }
 
-  private lists = 0
-  /** The files that stood there when they were last listed, each with the last list that found it. */
-  private readonly stood = new Map<string, number>()
-
-  /** Those that stand there. One that has just left may only be written anew, and is asked twice. */
-  private async listed(rows: readonly Placed[]) {
-    const mine = ++this.lists
-    const find = async (asked: readonly Placed[]) => {
-      const there = await this.standing(asked)
-      for (const { row } of there)
-        this.stood.set(row.id, Math.max(mine, this.stood.get(row.id) ?? mine))
-      return there
-    }
-    const there = await find(rows)
-    const ids = new Set(there.map(({ row }) => row.id))
-    const left = rows.filter(({ id }) => this.stood.has(id) && !ids.has(id))
-    if (left.length === 0) return there
-    await aMoment()
-    const back = await find(left)
-    // One that a later list has found meanwhile stood there after this one missed it.
-    for (const { id } of left)
-      if (this.stood.get(id)! <= mine && !back.some(({ row }) => row.id === id))
-        this.stood.delete(id)
-    return [...there, ...back]
-  }
-
   /** The documents of the workspace, last changed first. */
   async list(): Promise<PersonDocument[]> {
     const { rows, shown } = this.described([...this.placed().values()])
-    const listed = (await this.listed(rows)).map(({ row, now }) => {
+    const listed = (await this.standing(rows)).map(({ row, now }) => {
       const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
       const { by = [], firstShownAt, changedShownAt } = shown.get(row.id) ?? {}
       const said: PersonDocument = {
@@ -503,43 +477,37 @@ export class PersonDocuments {
     return { ok: true, read } as const
   }
 
-  /**
-   * What was last heard of a file on a server, when, and how much had happened there by then.
-   * `unsure`: it was missed for the first time, which one that is written anew is for a moment.
-   */
-  private readonly heard = new Map<
-    string,
-    { said: DocumentNow; at: number; events: number; unsure: boolean }
-  >()
+  /** What was last heard of a file on a server, when, and how much had happened there by then. */
+  private readonly heard = new Map<string, { said: DocumentNow; at: number; events: number }>()
 
   /** How an open document stands now; of one on a server, mostly what was last heard. */
   async now(id: string): Promise<DocumentNow> {
     const row = this.one(id)
     const at = this.over.now()
-    if (row === null) return { ok: false, reason: 'no-such-resource', at }
-    if (row.server === null) return this.told(row, (await documentsHere.look([row.path]))[0]!, at)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    const look = async () => this.told(row, (await filesOf(row.server).look([row.path]))[0]!, at)
+    if (row.server === null) return askedTwice(look)
     const events = this.over.eventsOn(row.server.host)
     const last = this.heard.get(id)
     if (last !== undefined) {
-      const rests = events === last.events && !last.unsure
+      // One that could not be read, or whose server was away, may be back soon.
+      const rests = events === last.events && (last.said.ok || last.said.reason === 'gone')
       if (at - last.at < (rests ? ASKED_AT_REST_MS : ASKED_AFTER_EVENTS_MS)) return last.said
     }
-    const said = await row.server.files.look([row.path]).then(
-      ([looked]) => this.told(row, looked!, at),
-      () => ({ ok: false, reason: 'server-unavailable', at }) as const,
+    const said = await askedTwice(look).catch(
+      () => ({ ok: false, reason: 'server-unavailable' }) as const,
     )
     // Read again while it was looked at: what the read heard is newer.
     const newer = this.heard.get(id)
     if (newer !== undefined && newer !== last) return newer.said
-    this.heard.set(id, { said, at, events, unsure: !said.ok && last?.said.ok !== false })
+    this.heard.set(id, { said, at, events })
     return said
   }
 
   private told(row: Placed, looked: Looked, at: number): DocumentNow {
-    if (!isStanding(looked)) return { ...notRead(row, looked), at }
+    if (!isStanding(looked)) return notRead(row, looked)
     // A folder where the file was is not that file.
-    if (isFolder({ path: looked.path, server: row.server }))
-      return { ok: false, reason: 'gone', at }
+    if (isFolder({ path: looked.path, server: row.server })) return { ok: false, reason: 'gone' }
     return { ok: true, as: standsAs(looked), at }
   }
 
@@ -561,8 +529,7 @@ export class PersonDocuments {
     const text = hasText && bytes <= MAX_TEXT_RESOURCE_BYTES ? previewOf(head) : null
     const as = standsAs(found.read)
     const server = row.server === null ? {} : { server: row.server.name }
-    if (before)
-      this.heard.set(id, { said: { ok: true, as, at: before.at }, ...before, unsure: false })
+    if (before) this.heard.set(id, { said: { ok: true, as, at: before.at }, ...before })
     return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, as, ...server }
   }
 

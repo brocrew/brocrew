@@ -538,10 +538,7 @@ describe('D-032 · what Show in Finder says', () => {
     const m = viewer({ result: RESULT, drawing: DRAWS.res_png, reveal })
     const button = m.q('canonical-document-finder')
     expect(read(button)).toBe('Show in Explorer')
-    for (const said of [
-      'The file is no longer where this app kept it.',
-      'This app is not keeping a file with that id.',
-    ]) {
+    for (const said of ['File not found.', 'This app is not keeping a file with that id.']) {
       const before = asked
       button.click()
       await vi.waitFor(() => expect(asked).toBe(before + 1))
@@ -589,9 +586,7 @@ describe('D-032 · what Show in Finder says', () => {
     expect(m.all('canonical-document-revealed')).toHaveLength(0)
 
     await press()
-    expect(read(m.q('canonical-document-revealed'))).toBe(
-      'The file is no longer where this app kept it.',
-    )
+    expect(read(m.q('canonical-document-revealed'))).toBe('File not found.')
     await press()
     expect(read(m.q('canonical-document-revealed'))).toBe('No saved-file store available.')
     expect(asked).toEqual(['res_png', 'res_png', 'res_png'])
