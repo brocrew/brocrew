@@ -41,12 +41,16 @@ function onTop(element: HTMLElement): boolean {
   )
 }
 
-/** Each open host's own way to close, oldest first. */
-const closers: (() => void)[] = []
+/** Each open host, oldest first: its own way to close, and whether anything was written in it. */
+const hosts: { readonly close: () => void; isWrittenIn: boolean }[] = []
 
-/** Closes what is open in front, as its ✕ would. False where something stays open. */
+/**
+ * Closes what is open in front, as its ✕ would. False where something stays open: a sheet someone
+ * has written in holds words that may be kept nowhere else, so then nothing closes.
+ */
 export async function leaveEverySheet(): Promise<boolean> {
-  for (const close of [...closers].reverse()) close()
+  if (hosts.some((host) => host.isWrittenIn)) return false
+  for (const host of [...hosts].reverse()) host.close()
   await nextTick()
   return layers.value.length === 0
 }
@@ -192,18 +196,18 @@ watch(
  * Registered here, the first `.render.test.ts` that opens an overlay finds a component instead of a
  * `ReferenceError`. The `onUnmounted` below is its pair, and now both ends run in the same phase.
  */
-const close = (): void => emit('close')
+const host = { close: (): void => emit('close'), isWrittenIn: false }
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  closers.push(close)
+  hosts.push(host)
   layer = panel.value
   if (layer) layers.value.push(layer)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
-  closers.splice(closers.indexOf(close), 1)
+  hosts.splice(hosts.indexOf(host), 1)
   // `layer` rather than `panel`: the template ref is already cleared by the time this runs.
   const at = layer ? layers.value.indexOf(layer) : -1
   if (at >= 0) layers.value.splice(at, 1)
@@ -238,6 +242,7 @@ onUnmounted(() => {
       :aria-label="props.label"
       tabindex="-1"
       @mousedown="onBackdrop"
+      @input="host.isWrittenIn = true"
     >
       <slot />
 

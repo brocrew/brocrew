@@ -1,4 +1,5 @@
 import {
+  agentBookAnswers,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   runtime,
@@ -177,6 +178,21 @@ it('closes a sheet before it opens something behind it', async () => {
   expect(useOverlays().overlay.value).toBeNull()
   await settle()
   expect(document.activeElement).toBe(box(m))
+})
+
+it('leaves a sheet with half-written rules open, and opens nothing behind it', async () => {
+  const m = await screen()
+  Object.assign(window.api.runtime, agentBookAnswers().book)
+  useOverlays().open({ kind: 'agentProfile', profileSlug: 'editor', section: 'rules' })
+  await expect.poll(() => m.all('own-instructions-edit').length).toBe(1)
+  await userEvent.click(m.q('own-instructions-edit'))
+  await userEvent.type(m.q('own-instructions-text'), 'Always say')
+  await ask(m, 'Who needs me?')
+  runtime.look.mockClear()
+  await ask(m, 'Open the first')
+  expect(m.q('assistant-said').textContent).toContain('Close what is open in front first.')
+  expect((m.q('own-instructions-text') as HTMLTextAreaElement).value).toBe('Always say')
+  expect(runtime.look).not.toHaveBeenCalled()
 })
 
 it('closes on Escape and leaves the sheet under it open', async () => {
