@@ -107,7 +107,7 @@ export function shortList(
   return [[counted(lines.length), ...lines].join('\n'), ...(kept === '' ? [] : [kept])].join('\n\n')
 }
 
-function writeTheFullReply(tool: string, text: string): string {
+export function writeTheFullReply(tool: string, text: string): string {
   const folder = madeFolderOfReplies()
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
   const path = join(mkdtempSync(join(folder, `${stamp}-`)), `${tool}.txt`)
