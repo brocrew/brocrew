@@ -46,43 +46,40 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
     const api = window.api
     const archive = 'fictional-archive'
     let clicked: ((targets: readonly DesktopAttentionTarget[]) => void) | undefined
-    window.api = {
-      ...api,
-      onDesktopAttention(listener) {
-        clicked = listener
-        return () => {
-          clicked = undefined
-        }
-      },
-      runtime: {
-        ...api.runtime,
-        listResumable: async () => [{ ...workerRows(1)[0]!, worker: undefined }],
-        searchWork: async () => ({
-          ok: true,
-          page: {
-            hits: [
-              {
-                conversation: archive,
-                address: 'W90',
-                title: 'Archived draft',
-                line: 'Archived draft',
-                profile: null,
-                last_active_at: 1000,
-                status: null,
-                matched_tasks: [],
-                tasks_omitted: 0,
-                metadata: { provider: 'claude', archived_at: 2000, title_author: null },
-              },
-            ],
-            searched: 1,
-            rows_unread: 0,
-            ledgers_skipped: 0,
-            complete: true,
-            next_cursor: null,
-          },
-        }),
-      },
+    const subscribe = api.onDesktopAttention
+    const listResumable = api.runtime.listResumable
+    const searchWork = api.runtime.searchWork
+    api.onDesktopAttention = (listener) => {
+      clicked = listener
+      return () => {
+        clicked = undefined
+      }
     }
+    api.runtime.listResumable = async () => [{ ...workerRows(1)[0]!, worker: undefined }]
+    api.runtime.searchWork = async () => ({
+      ok: true,
+      page: {
+        hits: [
+          {
+            conversation: archive,
+            address: 'W90',
+            title: 'Archived draft',
+            line: 'Archived draft',
+            profile: null,
+            last_active_at: 1000,
+            status: null,
+            matched_tasks: [],
+            tasks_omitted: 0,
+            metadata: { provider: 'claude', archived_at: 2000, title_author: null },
+          },
+        ],
+        searched: 1,
+        rows_unread: 0,
+        ledgers_skipped: 0,
+        complete: true,
+        next_cursor: null,
+      },
+    })
     screenRuntime.resolveLink.mockResolvedValue({
       state: 'archived',
       kind: 'conversation',
@@ -113,8 +110,13 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
       expect(screen.all('linked-history')).toHaveLength(0)
       expect(screen.all('attention-request-settled-conversation')).toHaveLength(0)
     } finally {
-      screen.unmount()
-      window.api = api
+      try {
+        screen.unmount()
+      } finally {
+        api.onDesktopAttention = subscribe
+        api.runtime.listResumable = listResumable
+        api.runtime.searchWork = searchWork
+      }
     }
   })
 

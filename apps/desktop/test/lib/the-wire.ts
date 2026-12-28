@@ -66,6 +66,7 @@ export const NOT_THE_WIRE: ReadonlySet<string> = new Set([
   'onClosing',
   // 731 · main→renderer, the count of what waits on the person: a subscription, the number is main's.
   'onWaitingCount',
+  'onDesktopAttention', // Route-ready push; the listener stays in preload.
   // Native history gestures arrive as a push; the listener never crosses to main.
   'onNavigate',
   // 🔴 **534 · main→renderer, `runtime:changed`.** A subscription like the three above it, and the
