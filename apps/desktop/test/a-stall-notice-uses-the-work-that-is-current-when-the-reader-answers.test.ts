@@ -17,7 +17,6 @@ async function aDelayedRead() {
     f.store.create({ id, provider: 'codex', model: 'fake-codex-a', profileId: 'fictional-profile', cwd: f.directory, approvalMode: 'ask' })
   const root = f.store.ensurePersonalRoot('fictional-giver', 1)
   const piece = { piece: 'fictional-piece', parent: root.piece, givenBy: 'fictional-giver', title: 'Fictional work', brief: 'Return a fictional result.' }
-  f.store.recordGive({ ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] }, 1, { ...piece, type: 'work_given', label: root.label + '.1' }, 2)
   for (const id of ['fictional-giver', 'fictional-holder']) {
     const issued = await runtime.start({ providerHome: f.directory, cwd: f.directory, approvalMode: 'ask', model: 'fake-codex-a' })
     f.store.append(id, f.store.nextOrdinal(id), { type: 'session', state: 'started', ref: issued.ref }, 3)
@@ -33,6 +32,9 @@ async function aDelayedRead() {
   await host.resumeSession('fictional-holder', new RecordingSink('fictional-holder-window'))
   const parent = host['slots'].get('fictional-giver')!.session!
   const holder = host['slots'].get('fictional-holder')!.session!
+  f.store.recordGive({ ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] }, 1, { ...piece, type: 'work_given', label: root.label + '.1' }, 2)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  await parent.telling
   const original = f.store.piecesOwnedBy.bind(f.store)
   let held: readonly PieceRow[] = original('fictional-holder').map((row) => ({ ...row, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: Date.now() + 10 }))
   vi.spyOn(f.store, 'piecesOwnedBy').mockImplementation((id, ...rest) => id === 'fictional-holder' ? [...held] : original(id, ...rest))
@@ -141,5 +143,31 @@ it('sixty registration baselines issue no reads, refreshes or agent messages', a
     expect(f.reads).toHaveLength(0)
     expect(refresh).not.toHaveBeenCalled()
     expect(f.queued).not.toHaveBeenCalled()
+  } finally { await f.close() }
+})
+
+it('sixty first status reads can each refresh work, but send no giver message', async () => {
+  const f = await aDelayedRead()
+  try {
+    const store = f.host['deps'].store
+    const before = store.piecesOwnedBy.bind(store)
+    const row = before('fictional-holder')[0]!
+    vi.spyOn(store, 'piecesOwnedBy').mockImplementation((id, ...rest) =>
+      id.startsWith('fictional-returning-')
+        ? [{ ...row, owner: id, piece: id + '-work', state: 'working', stalledBecause: null, stalledAt: null }]
+        : before(id, ...rest),
+    )
+    const refresh = vi.spyOn(f.host, 'theWorldMoved')
+    const pending = Array.from({ length: 60 }, (_, index) => {
+      const holder = 'fictional-returning-' + index
+      f.notices.takeWhatItHolds(holder)
+      return f.notices.tellWhoeverGaveTheWork(holder)
+    })
+    expect(f.reads).toHaveLength(60)
+    for (let index = 0; index < 60; index++) f.answer(index)
+    await Promise.all(pending)
+    expect(refresh.mock.calls.filter(([what]) => what === 'work')).toHaveLength(60)
+    expect(f.queued).not.toHaveBeenCalled()
+    expect(f.folded).not.toHaveBeenCalled()
   } finally { await f.close() }
 })
