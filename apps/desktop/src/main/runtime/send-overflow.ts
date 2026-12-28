@@ -319,7 +319,9 @@ export function headAndItsFiles(
     if (suffix.length <= PREVIEW_CHARS) return { text: head + suffix, clipped: true }
 
     const summary =
-      fileCount === 0 ? '' : `\n\n${String(fileCount)} ${fileCount === 1 ? 'file' : 'files'} attached.`
+      fileCount === 0
+        ? ''
+        : `\n\n${String(fileCount)} ${fileCount === 1 ? 'file' : 'files'} attached.`
     const overflow = words.slice(wordsEnd, filesStart)
     const pointer = overflow.length + summary.length <= PREVIEW_CHARS ? overflow : ''
     return { text: head + pointer + summary, clipped: true }
