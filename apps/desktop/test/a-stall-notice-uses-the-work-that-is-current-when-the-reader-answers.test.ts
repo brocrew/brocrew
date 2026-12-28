@@ -11,6 +11,8 @@ import { RecordingSink } from './lib/host-fixture'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 
 async function aDelayedRead() {
+  const stackLimit = Error.stackTraceLimit
+  Error.stackTraceLimit = 40
   const f = filesLibraryFixture()
   const runtime = new FakeRuntime('codex')
   const engine = new WindowReadEngine(f.file)
@@ -62,6 +64,7 @@ async function aDelayedRead() {
       await host.closeAll()
       await parent.telling
       engine.close(); vi.restoreAllMocks(); f.close()
+      Error.stackTraceLimit = stackLimit
     },
   }
 }
