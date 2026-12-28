@@ -100,8 +100,16 @@ describe.each([
       const m = await shownWhole()
       const top = () => m.q(`forest-row-${ROOT}`).getBoundingClientRect().top
       const before = top()
-      runtime.forestReading.mockRejectedValue(new Error('The work ledger is unavailable'))
+      const unavailable = new Error('The work ledger is unavailable')
+      // Fails only once the clock is real again, so that the quiet second try has its wait on it.
+      const first = deferred<ForestReading>()
+      runtime.forestReading
+        .mockReset()
+        .mockImplementationOnce(() => first.promise)
+        .mockRejectedValue(unavailable)
       await changedInItsTurn({ what: 'work' })
+      await expect.poll(() => runtime.forestReading.mock.calls.length).toBe(1)
+      first.reject(unavailable)
       const said = () =>
         m.all('forest-error').flatMap((one) => [...one.children].map((part) => part.textContent))
       await expect

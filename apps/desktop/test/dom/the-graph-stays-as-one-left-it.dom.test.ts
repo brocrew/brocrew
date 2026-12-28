@@ -62,8 +62,10 @@ const topOf = (m: Mounted, id: string) => boxOf(m, id).top
 /** How far a card stands from where it stood. */
 const movedFrom = (m: Mounted, id: string, was: DOMRect) =>
   Math.hypot(boxOf(m, id).left - was.left, boxOf(m, id).top - was.top)
-const zoomOf = (m: Mounted) =>
-  new DOMMatrix(getComputedStyle(m.host.querySelector('.vue-flow__transformationpane')!).transform).a
+function zoomOf(m: Mounted): number {
+  const moved = m.host.querySelector('.vue-flow__transformationpane')!
+  return new DOMMatrix(getComputedStyle(moved).transform).a
+}
 async function wheel(m: Mounted, deltaY: number, deltaX = 0): Promise<void> {
   const pane = m.host.querySelector('.vue-flow__pane')!
   pane.dispatchEvent(new WheelEvent('wheel', { deltaX, deltaY, bubbles: true, cancelable: true }))
@@ -102,7 +104,8 @@ describe('a card that comes in between', () => {
     const { m, show } = await graph('kid-30')
     await userEvent.hover(m.q('forest-fit'))
     const reached = inView(m).at(-1)!
-    const press = m.q(`forest-row-${reached}`).querySelector<HTMLElement>('[data-cy="forest-open"]')!
+    const row = m.q(`forest-row-${reached}`)
+    const press = row.querySelector<HTMLElement>('[data-cy="forest-open"]')!
     await userEvent.keyboard('{Tab}')
     press.focus()
     expect(press.matches(':focus-visible')).toBe(true)
@@ -167,34 +170,31 @@ describe('coming back to a graph', () => {
   })
 })
 
-it.each([1000, 620, 480])(
-  'says at %i px that a refresh failed, and no card moves for it',
-  async (width) => {
-    const error = shallowRef<string | null>(null)
-    const props = { view: viewOf(tree()), current: 'kid-30' }
-    const m = mount(
-      defineComponent({
-        setup: () => () =>
-          h(
-            TeamForest,
-            { ...props, error: error.value },
-            { filters: () => h(ForestWindows, { window: 'day', counts: null }) },
-          ),
-      }),
-      {},
-      { width, height: 700 },
-    )
-    await calm()
-    const [toolbar, card] = ['forest-toolbar', 'forest-row-kid-30']
-    const height = m.q(toolbar).getBoundingClientRect().height
-    const before = m.q(card).getBoundingClientRect()
-    error.value = 'Could not finish reading the graph.'
-    await calm()
-    expect(m.q(toolbar).getBoundingClientRect().height).toBe(height)
-    expect(m.q(card).getBoundingClientRect().top).toBe(before.top)
-    const again = m.q('forest-error').querySelector('button')!
-    const [row, press] = [m.q('forest-error'), again].map((one) => one.getBoundingClientRect())
-    expect(press!.width).toBeGreaterThan(20)
-    expect(press!.right).toBeLessThanOrEqual(row!.right + 0.5)
-  },
-)
+it.each([1000, 620, 480])('says at %i px that a refresh failed, moving no card', async (width) => {
+  const error = shallowRef<string | null>(null)
+  const props = { view: viewOf(tree()), current: 'kid-30' }
+  const m = mount(
+    defineComponent({
+      setup: () => () =>
+        h(
+          TeamForest,
+          { ...props, error: error.value },
+          { filters: () => h(ForestWindows, { window: 'day', counts: null }) },
+        ),
+    }),
+    {},
+    { width, height: 700 },
+  )
+  await calm()
+  const [toolbar, card] = ['forest-toolbar', 'forest-row-kid-30']
+  const height = m.q(toolbar).getBoundingClientRect().height
+  const before = m.q(card).getBoundingClientRect()
+  error.value = 'Could not finish reading the graph.'
+  await calm()
+  expect(m.q(toolbar).getBoundingClientRect().height).toBe(height)
+  expect(m.q(card).getBoundingClientRect().top).toBe(before.top)
+  const again = m.q('forest-error').querySelector('button')!
+  const [row, press] = [m.q('forest-error'), again].map((one) => one.getBoundingClientRect())
+  expect(press!.width).toBeGreaterThan(20)
+  expect(press!.right).toBeLessThanOrEqual(row!.right + 0.5)
+})
