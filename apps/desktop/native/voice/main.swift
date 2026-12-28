@@ -56,12 +56,20 @@ final class LocalVoice {
 
     func stop() {
         guard !ended, listening else { return }
-        stopAudio()
-        request?.endAudio()
+        // No more words so far or loudness, but the sound goes on a little: the last word often
+        // ends after the press. Cancel meanwhile ends it without them.
+        listening = false
         emit(["state": "transcribing"])
-        let timeout = DispatchWorkItem { self.deliver(orElse: "timeout") }
-        finalLimit = timeout
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: timeout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            guard !self.ended else { return }
+            self.stopAudio()
+            self.request?.endAudio()
+            // The words heard so far must reach the app before its own limit of 15 s from
+            // "transcribing" ends this program.
+            let timeout = DispatchWorkItem { self.deliver(orElse: "timeout") }
+            self.finalLimit = timeout
+            DispatchQueue.main.asyncAfter(deadline: .now() + 14, execute: timeout)
+        }
     }
 
     func cancel() { finish(error: "cancelled") }

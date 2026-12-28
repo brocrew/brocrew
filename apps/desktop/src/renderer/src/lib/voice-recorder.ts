@@ -3,6 +3,8 @@ import { PIECE_RATE, soundPieces } from './sound-pieces'
 
 const SOUND = 'audio/webm;codecs=opus'
 
+/** How long the recorder goes on after Stop: the last word often ends after the press. */
+const AFTER_STOP = 200
 /** How soon to look again while there is too little sound for a piece. */
 const TOO_LITTLE = 100
 /** How often the loudness is measured. */
@@ -97,8 +99,8 @@ export function voiceRecorder(
       recorder.start()
       const now = { level: 0, heard: '' }
       const tell = (): void => {
-        // After Stop the box says it transcribes, until the recording has ended.
-        if (recorder.state !== 'recording') return
+        // From Stop on the box says it transcribes, until the recording has ended.
+        if (over.signal.aborted || recorder.state !== 'recording') return
         for (const listener of listeners) listener({ id, phase: 'listening', ...now })
       }
       tell()
@@ -181,9 +183,12 @@ export function voiceRecorder(
     supported: true,
     start,
     async stop(id) {
-      if (running?.id !== id) return
-      running.over.abort()
-      if (running.recorder?.state === 'recording') running.recorder.stop()
+      // Only once it records: before that, Cancel ends it.
+      if (running?.id !== id || !running.recorder || running.over.signal.aborted) return
+      const { recorder, over } = running
+      over.abort()
+      // Cancel meanwhile ends the recording without it.
+      if (recorder) setTimeout(() => recorder.state === 'recording' && recorder.stop(), AFTER_STOP)
     },
     async cancel(id) {
       if (running?.id !== id) return
