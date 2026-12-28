@@ -168,6 +168,7 @@ export interface SessionStore {
     text: string,
     attachments: readonly HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<FirstMessageCameTo | null>
   /**
    * `sessionId` names a reopen or start-and-send; omitted, the front door's new conversation.
@@ -231,6 +232,8 @@ export interface SessionStore {
     intent?: SendIntent,
     /** Carried by whichever bridge call the intent picks. */
     attachments?: readonly HandedPath[],
+    /** What is on the person's screen, told beside their words to their assistant only. */
+    onScreen?: string,
   ): Promise<boolean>
   /** `false` when the host call failed or this window holds no record. */
   queueMessage(sessionId: string, text: string): Promise<boolean>

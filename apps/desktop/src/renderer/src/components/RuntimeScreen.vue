@@ -5,7 +5,7 @@ import type { AppInfo } from '@brobot2/shared'
 import type { Provider, ProviderCapabilityMap, ResourceReading } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
-import { useAssistantActs } from '../composables/useAssistantActs'
+import { useAssistantConversation } from '../composables/useAssistantConversation'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
@@ -32,12 +32,10 @@ import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
-import {
-  COULD_NOT_READ_ALL,
-  STILL_READING,
-  waitingLines,
-  type WaitingLine,
-} from '../lib/waiting-lines'
+import { waitingLines, type WaitingLine } from '../lib/waiting-lines'
+import { whatIsOnScreen } from '../lib/what-is-on-screen'
+import { conversationTitle } from '../lib/conversation-list'
+import { isWorking } from '../lib/who-is-idle'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
@@ -73,7 +71,7 @@ import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReading
 import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { useAskedOfWindow } from '../composables/useAskedOfWindow'
-import type { PlaceWord } from '../../../shared/window-places'
+import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
 const client = useClientApi()
@@ -450,22 +448,40 @@ const waiting = computed(() =>
   waitingLines(persons, agentStore.identities.value, waitingHere.value, agentHeadingFor),
 )
 
-const waitingMayBeShort = computed(() => {
-  if (persons.looked.value && homeNeedsYou.value.quiet) return null
-  return persons.looked.value && homeNeedsYou.value.unread ? COULD_NOT_READ_ALL : STILL_READING
-})
+/** The page the person sees, as a line for their assistant. */
+function pageSays(): string {
+  const here = onScreenNow.value
+  if (here !== null) {
+    const row = listed().find((one) => one.sessionId === here)
+    const title = row ? conversationTitle(row.label, row.named) : 'a conversation'
+    return `the conversation “${title}” (conversation ${here})`
+  }
+  return place.value !== null && isWindowPlace(place.value)
+    ? WINDOW_PLACES[place.value].name
+    : 'a saved conversation'
+}
+const listed = () => useWhoCalledWhom().listedConversations.value ?? []
 
-const assistantActs = useAssistantActs({
-  listed: () => useWhoCalledWhom().listedConversations.value,
-  persons,
-  live: waitingHere,
+const assistant = useAssistantConversation({
+  runtime,
   store,
-  pane,
-  shown: onScreenNow,
-  goTo: goToTheWork,
+  submitTo: (sessionId, text, intent, onScreen) =>
+    submitTo(sessionId, text, intent, [], undefined, onScreen),
   stopIt,
-  submitTo: (sessionId, text, intent) => submitTo(sessionId, text, intent, []),
+  onScreen: () =>
+    whatIsOnScreen(
+      pageSays(),
+      listed()
+        .filter((row) => isWorking(row.state))
+        .map((row) => ({
+          name: conversationTitle(row.label, row.named),
+          sessionId: row.sessionId,
+        })),
+    ),
 })
+const assistantName = computed(
+  () => listed().find((row) => row.sessionId === assistant.sessionId.value)?.label ?? 'Assistant',
+)
 
 async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
   if ('settingsOf' in opens) {
@@ -897,11 +913,21 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
+        <!-- Only once the person has chosen a conversation for it, in that conversation's ⋯. -->
         <AssistantFloat
-          :waiting="waiting"
-          :short="waitingMayBeShort"
-          :open="openWaiting"
-          :acts="assistantActs"
+          v-if="assistant.sessionId.value !== null"
+          :assistant="assistant"
+          :who="assistantName"
+          @decide="
+            (id, decision, ordinal) =>
+              store.respondPermission(assistant.sessionId.value!, id, decision, ordinal)
+          "
+          @respond="
+            (id, response, ordinal) =>
+              store.respondUserInput(assistant.sessionId.value!, id, response, ordinal)
+          "
+          @open-document="(resource) => persons.openFile(resource)"
+          @open-conversation="goToTheWork(assistant.sessionId.value!)"
         />
       </div>
       <!-- Every open popup is drawn here, newest last. -->

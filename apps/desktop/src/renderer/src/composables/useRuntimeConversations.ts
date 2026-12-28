@@ -253,12 +253,21 @@ export function useRuntimeConversations({
     intent: SendIntent,
     attachments: HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<boolean> =>
-    sendFromConversation(store, sessionId, text, intent, attachments, {
-      firstChoice,
-      choice,
-      continueIt: (selected) => continueIt(sessionId, text, attachments, selected),
-    })
+    sendFromConversation(
+      store,
+      sessionId,
+      text,
+      intent,
+      attachments,
+      {
+        firstChoice,
+        choice,
+        continueIt: (selected) => continueIt(sessionId, text, attachments, selected, onScreen),
+      },
+      onScreen,
+    )
 
   /** A suggested answer pressed under a message. */
   async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
@@ -276,13 +285,14 @@ export function useRuntimeConversations({
     text: string,
     attachments: HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<boolean> {
     const from = view()
     // A send finished after the person left its conversation never moves them back to one.
     const watching = activeId.value === sessionId
     const answer: { came: FirstMessageCameTo | null } = { came: null }
     await draftSweep.reopening(sessionId, async () => {
-      answer.came = await store.startAndSend(sessionId, text, attachments, choice)
+      answer.came = await store.startAndSend(sessionId, text, attachments, choice, onScreen)
       return answer.came?.openHere ?? false
     })
     const came = answer.came

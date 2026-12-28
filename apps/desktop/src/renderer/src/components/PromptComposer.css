@@ -487,7 +487,8 @@
   }
 }
 
-/* The assistant's box: the page's own keeps the anchor, and the buttons stay beside the text. */
+/* The assistant's box: the page's own keeps the anchor. A round microphone, then the field; Send
+   comes once there is something to send. */
 .composer-wrap.aside {
   anchor-name: none;
   padding: 0;
@@ -496,14 +497,36 @@
 }
 
 .composer-wrap.aside .composer {
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
   box-shadow: none;
+  gap: var(--space-4);
 }
 
 .composer-wrap.aside .composer > textarea {
-  min-width: var(--space-28);
+  min-width: 0;
   flex: 1 1 0;
+  padding: 0 var(--space-6);
+  border: var(--border-width) solid var(--line-strong);
+  border-radius: var(--radius-card);
+  background: var(--panel-2);
+  line-height: 38px;
+}
+
+.composer-wrap.aside .composer > textarea:focus {
+  border-color: var(--assistant-rest);
 }
 
 .composer-wrap.aside .composer > .actions {
-  flex: 0 0 auto;
+  display: contents;
+}
+
+.composer-wrap.aside .dictation {
+  order: -1;
+}
+
+.composer-wrap.aside .send-button:disabled {
+  display: none;
 }

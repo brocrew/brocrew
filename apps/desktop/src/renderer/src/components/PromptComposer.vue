@@ -62,7 +62,7 @@ import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
 import { voiceRecorder } from '../lib/voice-recorder'
 import { wordsSoFar } from '../lib/kept-recording'
-import { appendDictation } from '../../../shared/voice'
+import { appendDictation, VOICE_ERRORS } from '../../../shared/voice'
 import { useDictationChoice } from '../composables/useDictationChoice'
 import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
@@ -196,20 +196,25 @@ const voice = useVoiceInput({
   allowed: () => canType.value,
   heard: (words) => emit('dictated', words),
 })
+/** Counts the presses, so that one taken back while it still reads the choice starts nothing. */
+let presses = 0
 async function dictate(): Promise<void> {
   const began = handing.value
+  const press = ++presses
   // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
   await dictation.read()
   // Meanwhile the person may have left this message box, or it holds another draft.
-  if (mounted && handing.value === began) await voice.start()
+  if (mounted && press === presses && handing.value === began) await voice.start()
 }
 const voiceActive = computed(() => voice.active.value || recording.value.sending)
 const voicePhase = computed(() => (recording.value.sending ? 'transcribing' : voice.phase.value))
 function cancelVoice(): void {
+  presses++
   if (recording.value.sending) recording.value.discard()
   else voice.cancel()
 }
 const voiceError = voice.error
+const heardNothing = computed(() => voiceError.value === VOICE_ERRORS.empty)
 const voiceSettingsPane = voice.settingsPane
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
 
@@ -457,7 +462,8 @@ const notices = computed<ComposerNotice[]>(() => [
           },
         },
       ]),
-  ...(!voiceError.value
+  // The window around a box aside says itself that nothing was heard.
+  ...(!voiceError.value || (props.aside && heardNothing.value)
     ? []
     : [
         {
@@ -518,13 +524,23 @@ defineExpose({
   focus(): void {
     box.value?.focus()
   },
-  /** As a press on Send. */
-  send: () => send(),
+  dictate,
+  /** Ends the recording and has it written down. */
+  stopDictating: () => voice.stop(),
+  /** Ends it and forgets what was said. */
+  dropDictation(): void {
+    cancelVoice()
+    voice.dismiss()
+  },
   /** What the microphone hears now, while a recording lasts and until its text is in. */
   hearing: reactive({
     level: voice.level,
     heard: computed(() => (voiceActive.value ? voice.heard.value : '')),
     active: voiceActive,
+    phase: voicePhase,
+    nothing: heardNothing,
+    /** Whether a press on the microphone records, or first asks what should write it down. */
+    ready: computed(() => composer.voice.supported || speechPlugin.value !== null),
   }),
   dropping,
   /** The conversation pane hands the drags that happen outside the box to the box's own gesture. */
@@ -684,7 +700,7 @@ defineExpose({
           <svg class="icon"><use href="#i-paperclip" /></svg>
         </button>
         <button
-          v-if="voiceActive"
+          v-if="voiceActive && !aside"
           type="button"
           class="voice-cancel"
           title="Stop and discard what was heard"
@@ -702,6 +718,7 @@ defineExpose({
             !canType || recording.failure !== null || (voiceActive && voicePhase !== 'listening')
           "
           :locked="voiceActive || recording.failure !== null"
+          :round="aside"
           @press="voicePhase === 'listening' ? voice.stop() : dictate()"
           @look="dictation.read()"
           @choose="(plugin) => dictation.choose(plugin)"
@@ -785,7 +802,7 @@ defineExpose({
     <div class="composer-foot">
       <!-- While listening the lit mic and its countdown say it; the words stay for a screen reader. -->
       <p
-        v-if="voiceActive"
+        v-if="voiceActive && !aside"
         class="voice-status"
         :class="{ 'bb-only-for-a-reader': voicePhase === 'listening' }"
         role="status"

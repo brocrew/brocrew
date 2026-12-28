@@ -17,6 +17,8 @@ const props = defineProps<{
   disabled: boolean
   /** A recording is made, on its way or kept: it stays with the one it began with. */
   locked: boolean
+  /** The assistant's: a round blue microphone, red while it listens. */
+  round?: boolean
 }>()
 const emit = defineEmits<{ press: []; look: []; choose: [plugin: string | null] }>()
 
@@ -44,7 +46,7 @@ function openPlugins(): void {
 </script>
 
 <template>
-  <div class="dictation" :class="{ listening }">
+  <div class="dictation" :class="{ listening, round }">
     <!-- Until something is chosen there is nothing to record for: a press opens the menu. -->
     <button
       type="button"
@@ -146,6 +148,24 @@ function openPlugins(): void {
   background: var(--accent-solid-bg);
   color: var(--accent-ink);
 }
+.round {
+  height: 40px;
+  border-radius: var(--radius-pill);
+  box-shadow: none;
+}
+.round .microphone {
+  width: 40px;
+  border-radius: var(--radius-pill);
+  background: var(--assistant-rest);
+  color: var(--assistant-sign);
+}
+.round.listening .microphone {
+  background: var(--assistant-live);
+}
+.round .microphone .icon {
+  width: 17px;
+  height: 17px;
+}
 .who {
   max-width: 10rem;
   padding: 0 var(--space-4);
@@ -153,6 +173,13 @@ function openPlugins(): void {
   gap: var(--space-3);
   font: inherit;
   font-size: var(--type-small);
+}
+.round .who {
+  padding: 0 var(--space-2);
+  border: 0;
+}
+.round .who span {
+  display: none;
 }
 .who span {
   overflow: hidden;
