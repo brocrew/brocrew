@@ -39,6 +39,7 @@ import type {
 import { resolveConversationAddress } from '../../../shared/conversation-address'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { Provider } from '@brobot2/shared'
+import { windowReadWasBusy } from '../../database/window-reads'
 import type { SessionStore } from '../../db/session-store'
 
 /** What StallNotices reaches in RuntimeHost, each read only when called. */
@@ -119,6 +120,9 @@ export class StallNotices {
   private readonly startedForARemovedServer = new Set<string>()
   /** Since when a conversation's server told this app only now what happened there. */
   private readonly toldLateFrom = new Map<string, number>()
+  /** Statuses in one wave share their expensive read; later statuses share the next wave. */
+  private heldToRead = new Map<string, Set<(pieces: readonly PieceRow[]) => boolean>>()
+  private readingHeld: Promise<void> | undefined
 
   constructor(
     private readonly readDeps: () => StallNoticesDeps,
@@ -215,8 +219,9 @@ export class StallNotices {
     if (happened !== undefined && !this.toldLateFrom.has(holder))
       this.toldLateFrom.set(holder, happened)
     return this.readWhatItHolds(holder, (composed) => {
-      this.sayWhenItsWorkMoved(holder, composed)
+      const moved = this.sayWhenItsWorkMoved(holder, composed, false)
       for (const piece of composed) this.tellIfNobodyHasYet(piece)
+      return moved
     })
   }
 
@@ -262,7 +267,7 @@ export class StallNotices {
    * every open piece driven until the words name one (`derivePieces`). ⚑ So the words' own row
    * compares again ({@link HostedSession.itsWorkWasReadBeforeItsWords}), and says what moved back.
    */
-  sayWhenItsWorkMoved(holder: string, composed: readonly PieceRow[]): void {
+  sayWhenItsWorkMoved(holder: string, composed: readonly PieceRow[], announce = true): boolean {
     const now = howItsWorkIsDrawn(composed)
     const before = this.host.heldAsLastRead().get(holder)
     this.host.heldAsLastRead().set(holder, now)
@@ -277,7 +282,8 @@ export class StallNotices {
               ? piece.state !== 'working' && piece.state !== 'waiting'
               : was !== drawn
           })
-    if (moved) this.host.theWorldMoved('work')
+    if (moved && announce) this.host.theWorldMoved('work')
+    return moved
   }
 
   sayWhetherALevelMovedItsWork(
@@ -289,12 +295,12 @@ export class StallNotices {
     const running = session.background.running.filter((one) => one.id !== ended)
     if (running.length > 0 || session.scheduled.jobs.length > 0) return
     void this.readWhatItHolds(session.id, (composed) =>
-      this.sayWhenItsWorkMoved(session.id, composed),
+      this.sayWhenItsWorkMoved(session.id, composed, false),
     )
   }
 
   sayWhatMoved(holder: string): void | Promise<void> {
-    return this.readWhatItHolds(holder, (composed) => this.sayWhenItsWorkMoved(holder, composed))
+    return this.readWhatItHolds(holder, (composed) => this.sayWhenItsWorkMoved(holder, composed, false))
   }
 
   takeWhatItHolds(holder: string): void {
@@ -324,32 +330,64 @@ export class StallNotices {
    */
   private readWhatItHolds(
     holder: string,
-    apply: (pieces: readonly PieceRow[]) => void,
+    apply: (pieces: readonly PieceRow[]) => boolean,
   ): void | Promise<void> {
     if (this.host.launches().closed) return
     try {
       const pieces = this.deps.store.piecesOwnedBy(holder)
-      if (
-        this.deps.windowReader === undefined ||
-        !pieces.some((piece) => TASK_IS_OPEN[piece.state])
-      ) {
-        apply(this.composedForItsGiver(pieces))
+      if (this.deps.windowReader === undefined || !pieces.some((piece) => TASK_IS_OPEN[piece.state])) {
+        if (apply(this.composedForItsGiver(pieces))) this.host.theWorldMoved('work')
         return
       }
-      return this.host
-        .openWorkOfEach([holder])
-        .then((given) => {
-          if (this.host.launches().closed) return
-          // Only the expensive given-work read crosses the await. Held work and delivery state
-          // are read now, so a late reply cannot report a piece that has since moved on.
-          apply(this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder), given))
-        })
-        .catch((error: unknown) => {
-          if (!this.host.launches().closed)
-            console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
-        })
+      const waiting = this.heldToRead.get(holder) ?? new Set()
+      waiting.add(apply)
+      this.heldToRead.set(holder, waiting)
+      return this.readingHeld ??= this.readHeldTogether()
     } catch (error) {
       console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
+    }
+  }
+
+  private async readHeldTogether(): Promise<void> {
+    // Registration and a burst of provider statuses finish before this read is sent.
+    await Promise.resolve()
+    try {
+      while (this.heldToRead.size > 0 && !this.host.launches().closed) {
+        const waiting = this.heldToRead
+        this.heldToRead = new Map()
+        let given: WorkOutOf | undefined
+        try {
+          given = await this.host.openWorkOfEach([...waiting.keys()])
+        } catch (error) {
+          if (this.host.launches().closed) return
+          if (windowReadWasBusy(error)) {
+            // A later status can ask again. A full reader must never move this fold to main.
+            for (const [holder, callbacks] of waiting) {
+              const pending = this.heldToRead.get(holder) ?? new Set()
+              for (const callback of callbacks) pending.add(callback)
+              this.heldToRead.set(holder, pending)
+            }
+            console.warn(`runtime host could not read held work: worker-busy`)
+            return
+          }
+          // A genuinely failed reader must not lose the notice. Compose today's way once.
+          console.warn(`runtime host could not read held work: ${errorMessage(error)}`)
+        }
+        if (this.host.launches().closed) return
+        let moved = false
+        for (const [holder, callbacks] of waiting) {
+          try {
+            const pieces = this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder), given)
+            for (const apply of callbacks) moved = apply(pieces) || moved
+          } catch (error) {
+            console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
+          }
+        }
+        if (moved) this.host.theWorldMoved('work')
+      }
+    } finally {
+      this.readingHeld = undefined
+      if (this.host.launches().closed) this.heldToRead.clear()
     }
   }
 
@@ -639,6 +677,7 @@ export class StallNotices {
       for (const piece of pieces) {
         if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
       }
+      return false
     })
   }
 

@@ -448,7 +448,7 @@ import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search
 import { WorkSearch } from './work-search'
 import { PersonsQuestions } from './persons-questions'
 import type { WindowReadQuery, WindowReadResult } from '../database/window-read-protocol'
-import { WindowReadMissed, WindowReadUnavailable } from '../database/window-reads'
+import { WindowReadMissed, WindowReadUnavailable, windowReadWasBusy } from '../database/window-reads'
 
 import type { AgentInstructionsReading, InstructionAskWaiting } from '../../shared/own-instructions'
 import { howTheRulesBegin } from '../../shared/own-instructions'
@@ -2857,7 +2857,11 @@ export class RuntimeHost implements LiveHost {
         if (result.kind !== 'board-given') throw new WindowReadUnavailable()
         return result.given
       },
-    )
+    ).catch((error: unknown) => {
+      if (windowReadWasBusy(error)) throw error
+      return undefined
+    })
+    if (given === undefined) return onMain()
     const waits = await this.prepareWorkWaits([
       sessionId,
       ...given.value.rows.filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.owner),
@@ -3638,7 +3642,12 @@ export class RuntimeHost implements LiveHost {
     const here = () =>
       givers.flatMap((giver) => this.deps.store.piecesGivenBy(giver, undefined, 'open'))
     if (this.deps.windowReader === undefined || givers.length === 0) return here()
-    return this.givenWorkInReader(givers).then((fact) => withoutBrief(readWindowFact(fact)))
+    return this.givenWorkInReader(givers)
+      .then((fact) => withoutBrief(readWindowFact(fact)))
+      .catch((error: unknown) => {
+        if (windowReadWasBusy(error)) throw error
+        return here()
+      })
   }
 
   private givenWorkInReader(givers: readonly string[]) {
@@ -3652,13 +3661,17 @@ export class RuntimeHost implements LiveHost {
     if (this.deps.windowReader === undefined)
       return (unread) => this.perAnswerReads.oneWaitReadPerAnswer(unread)
     const ids = [...new Set(owners.flatMap((id) => this.deliveryAndWindow.theIdsItStandsFor(id)))]
-    const fact = ids.length === 0 ? null : await this.givenWorkInReader(ids)
+    const fact = ids.length === 0 ? null : await this.givenWorkInReader(ids).catch((error: unknown) => {
+      if (windowReadWasBusy(error)) throw error
+      return null
+    })
     return (unread) => {
-      const given = fact === null ? [] : withoutBrief(readWindowFact(fact, unread))
+      const given = fact === null ? null : withoutBrief(readWindowFact(fact, unread))
       const workOut = oncePerAnswer((id) =>
         openGivenWork(this.deliveryAndWindow.theIdsItStandsFor(id), (one) => {
-          if (!ids.includes(one)) throw new WindowReadUnavailable()
-          return given.filter((piece) => piece.giver === one)
+          return given === null || !ids.includes(one)
+            ? this.deps.store.piecesGivenBy(one, unread, 'open')
+            : given.filter((piece) => piece.giver === one)
         }),
       )
       return this.perAnswerReads.oneWaitReadPerAnswer(unread, undefined, workOut)
