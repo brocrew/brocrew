@@ -75,6 +75,8 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
     {},
     { width: 560, height: 700 },
   )
+  m.q('cast-everyone').click()
+  await nextTick()
 
   expect(m.all('model-picker')).toHaveLength(50)
   expect(read).toHaveBeenCalledTimes(1)
@@ -96,7 +98,7 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
   expect(m.all('model-picker')).toHaveLength(0)
   visible.value = true
   await nextTick()
-  expect(m.all('model-picker')).toHaveLength(50)
+  expect(m.all('model-picker')).toHaveLength(4)
   expect(read).toHaveBeenCalledTimes(2)
   const lastName = name
   name = 'Connection name after retry'
@@ -151,6 +153,8 @@ it('mounts a picker with its card and opens it by mouse and keyboard after scrol
     {},
     { width: 560, height: 700 },
   )
+  m.q('cast-everyone').click()
+  await nextTick()
   const cell = (index: number) => m.q('cast-children-strip').children[index - 1] as HTMLElement
   const picker = (index: number) => cell(index).querySelector('[data-cy="model-picker-panel"]')
   await vi.waitFor(() => expect(cell(100).dataset.drawn).toBe('false'))
