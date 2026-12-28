@@ -44,8 +44,8 @@ export function viewOfTree(
 }
 
 /**
- * Where the drawing stands so that `card` is at `at` again, wherever the tree is then. In a pane
- * that has become smaller it moves as far as the whole card needs.
+ * Where the drawing stands so that `card` is at `at` again, wherever the tree is then. One past the
+ * right or lower edge, as in a pane that has become smaller, is brought in as far as it goes.
  */
 export function viewOfCard(
   card: Box,
