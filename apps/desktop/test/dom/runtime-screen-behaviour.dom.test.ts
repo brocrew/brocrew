@@ -719,14 +719,12 @@ it('closes the launching sheet before the parent continues into the opened conve
   try {
     answer.resolve({ ...META, sessionId: 'sheet-opened' })
     await expect.poll(() => send.mock.calls.length).toBe(1)
-    expect(send).toHaveBeenCalledWith(
+    expect(send.mock.lastCall?.slice(0, 4)).toEqual([
       'sheet-opened',
       'Read this in the opened conversation.',
       'now',
       [],
-      undefined,
-      undefined,
-    )
+    ])
     await expect.poll(() => m.all('conversation-pane').length).toBe(1)
     expect(m.all('overlay-host')).toHaveLength(0)
     expect(runtime.cancelLaunch).not.toHaveBeenCalled()

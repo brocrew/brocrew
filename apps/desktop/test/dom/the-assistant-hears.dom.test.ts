@@ -315,8 +315,10 @@ it('keeps what is being written down when it is closed, and sends it', async () 
 async function spokenToAPlugin() {
   const audio = new AudioContext()
   onTestFinished(() => audio.close())
-  const sound = audio.createMediaStreamDestination()
-  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockResolvedValue(sound.stream)
+  // Each recording closes the microphone it was given.
+  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(
+    async () => audio.createMediaStreamDestination().stream,
+  )
   const chosen = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Goes nowhere.' }
   let answer!: (result: DictationResult) => void
   const transcribe = vi.fn<DictationClient['transcribe']>(
