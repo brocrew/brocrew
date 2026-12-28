@@ -582,6 +582,23 @@ it.each(['after both shows', 'before the second show', 'before the second show i
         { id: newerId, title: 'Final baking list', conversations: ['rolls'] },
       ])
       equivalentServers = true
+
+      const restored = addServerConnection(db, { provider: 'claude', name: 'Oven', host })
+      expect(restored.id).toBe(first.id)
+      servers.set(first.id, { host, name: restored.name, files })
+      conversations.set('site', { cwd: '', server: second.id })
+      clock += 1_000
+      expect(
+        await documents.show('site', path, { title: 'Baking list after restore' }),
+      ).toMatchObject({ did: 'again' })
+      const kept = personDocumentsIn(db)
+      expect(kept.find(id)?.title).toBe('Baking list after restore')
+      expect(kept.find(newerId)?.title).toBe('Final baking list')
+      expect(kept.shown()).toContainEqual(
+        expect.objectContaining({ document: id, conversation: 'site' }),
+      )
+      disableConnectionRow(db, first.id, 'Oven (removed)')
+      servers.delete(first.id)
     }
 
     disableConnectionRow(db, second.id, 'Oven for Codex (removed)')
