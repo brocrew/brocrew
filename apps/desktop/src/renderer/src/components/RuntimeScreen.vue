@@ -243,6 +243,7 @@ const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TA
 const {
   appElement,
   archiveKey,
+  chosen,
   closeReading,
   agentIn,
   conversationName,
@@ -671,21 +672,22 @@ onUnmounted(() => {
           :waiting="conversationWaits"
           :collapsed="railFold.collapsed.value"
           @fold="railFold.toggle()"
-          @new-conversation="openLauncher"
-          @select="select"
+          @new-conversation="chosen(openLauncher)"
+          @select="(id) => chosen(() => openConversation(id))"
           :read-identities="readRailIdentities"
           :identity-revision="titleRevision"
           :search-conversations="searchConversations"
           :library-search-caller="librarySearchCaller"
-          @read-conversation="openFoundConversation"
-          @read-starred="readFromTheLibrary"
+          @read-conversation="(id) => chosen(() => openFoundConversation(id))"
+          @read-starred="(entry) => chosen(() => readFromTheLibrary(entry))"
           @reveal-library-entry="revealLibraryEntry"
           @go="
-            (destination) => {
-              linkedIdentity = null
-              libraryReveal = null
-              if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
-            }
+            (destination) =>
+              chosen(() => {
+                linkedIdentity = null
+                libraryReveal = null
+                if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
+              })
           "
           :agents="agentStore.identities.value"
         />

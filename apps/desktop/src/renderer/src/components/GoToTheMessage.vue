@@ -1,13 +1,6 @@
 <!-- The window's first Tab stop: to the message box, past the title bar, the menu and the header. -->
 <script setup lang="ts">
-import { messageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
-
-function go(): void {
-  const box = messageBoxOnScreen.value
-  // A panel floating over the conversation keeps Tab out of it; this press asks for the box.
-  box?.closest('[inert]')?.removeAttribute('inert')
-  box?.focus()
-}
+import { goToTheMessage, messageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
 </script>
 
 <template>
@@ -16,7 +9,7 @@ function go(): void {
     type="button"
     class="bb-button go-to-message"
     data-cy="go-to-message"
-    @click="go"
+    @click="goToTheMessage"
   >
     Go to the message
   </button>
