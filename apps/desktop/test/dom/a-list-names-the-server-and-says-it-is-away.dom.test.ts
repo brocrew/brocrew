@@ -72,7 +72,7 @@ function whole(part: HTMLElement): boolean {
   }
 }
 
-it('names the server in the list, says it is disconnected, and never cuts that word', async () => {
+it('names the server in the list and says it is disconnected, whole beside a server alone', async () => {
   const rows = [
     row('there', AWAY),
     row('here', { state: { is: 'idle' } }),
@@ -100,7 +100,10 @@ it('names the server in the list, says it is disconnected, and never cuts that w
     )
     expect(shown.textContent).toContain(SERVER)
     expect(word, `${id} does not say disconnected`).toBeDefined()
-    expect(whole(word!)).toBe(true)
+    // Beside an agent's name too, the server keeps its half and the state may be cut; the whole
+    // line is on the hover.
+    if (id === 'there') expect(whole(word!)).toBe(true)
+    expect(word!.closest('small')!.title).toContain('disconnected')
   }
   const here = m.q('open-session-here')
   await vi.waitFor(() => expect(here.textContent).toContain('Claude · idle'))
@@ -149,7 +152,7 @@ it.each([
 })
 
 it.each([
-  ['a short state is cut before the server’s name', 'Build box', 'in background', undefined, 130],
+  ['a short state is cut before the server’s name', 'Build box', 'disconnected', undefined, 150],
   [
     '“needs you” stays readable beside a long name',
     SERVER,
