@@ -40,13 +40,14 @@ async function aDelayedRead() {
   await parent.telling
   const original = f.store.piecesOwnedBy.bind(f.store)
   let held: readonly PieceRow[] = original('fictional-holder').map((row) => ({ ...row, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: Date.now() + 10 }))
-  vi.spyOn(f.store, 'piecesOwnedBy').mockImplementation((id, ...rest) => id === 'fictional-holder' ? [...held] : original(id, ...rest))
+  const heldRead = vi.spyOn(f.store, 'piecesOwnedBy').mockImplementation((id, ...rest) => id === 'fictional-holder' ? [...held] : original(id, ...rest))
   const reads: { resolve: (work: WorkOutOf) => void; reject: (error: unknown) => void }[] = []
   const workerReads = vi.spyOn(host, 'openWorkOfEach').mockImplementation(() => new Promise((resolve, reject) => reads.push({ resolve, reject })))
   const queued = vi.spyOn(host, 'queueMessage').mockResolvedValue({ outcome: 'queued', messageId: 'fictional-notice' })
   const folded = vi.spyOn(f.store, 'piecesGivenBy')
   return {
     host, reads, queued, folded, parent, holder, announced,
+    restoreHeldRead: () => heldRead.mockRestore(),
     notices: host['stallNotices'],
     move(state: 'working' | 'answered') { held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null })) },
     answer(index: number) { reads[index]!.resolve(() => []) },
@@ -178,7 +179,7 @@ it('sixty first status reads can each refresh work, but send no giver message', 
 it('held words that start the next life do not send a false stall notice', async () => {
   const f = await aDelayedRead()
   try {
-    vi.mocked(f.host['deps'].store.piecesOwnedBy).mockRestore()
+    f.restoreHeldRead()
     f.queued.mockRestore()
     const queued = vi.spyOn(f.host, 'queueMessage')
     const window = new RecordingSink('fictional-holder-window')
