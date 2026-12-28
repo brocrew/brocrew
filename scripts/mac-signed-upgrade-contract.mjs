@@ -101,15 +101,19 @@ export function computerSettingsKept(beforeBytes, afterBytes, fieldDiffFile) {
       record(windows) && Object.keys(windows).length > 0,
       'Window placement is invalid.',
     )
-    for (const place of Object.values(windows))
+    for (const kept of Object.values(windows)) {
+      requireEvidence(record(kept), 'Window placement is invalid.')
+      // A window that fills its screen says how, beside its own size.
+      const { filled, ...place } = kept
       requireEvidence(
-        record(place) &&
-          isDeepStrictEqual(Object.keys(place).sort(), ['height', 'width', 'x', 'y']) &&
+        isDeepStrictEqual(Object.keys(place).sort(), ['height', 'width', 'x', 'y']) &&
           ['x', 'y', 'width', 'height'].every((key) => Number.isFinite(place[key])) &&
           place.width > 0 &&
-          place.height > 0,
+          place.height > 0 &&
+          [undefined, 'maximized', 'fullscreen'].includes(filled),
         'Window placement is invalid.',
       )
+    }
   }
 }
 
