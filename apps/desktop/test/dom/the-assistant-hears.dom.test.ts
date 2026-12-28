@@ -312,7 +312,7 @@ it('keeps what is being written down when it is closed, and sends it', async () 
 })
 
 /** Speaks into the window's own microphone; a plugin writes it down once `answer` is called. */
-async function spokenToAPlugin() {
+async function speakingToAPlugin() {
   const audio = new AudioContext()
   onTestFinished(() => audio.close())
   // Each recording closes the microphone it was given.
@@ -337,11 +337,26 @@ async function spokenToAPlugin() {
   await expect.poll(() => f.m.all('dictation-who').length).toBe(1)
   await userEvent.click(f.m.q('voice-mic'))
   await expect.poll(f.look).toBe('listening')
-  await new Promise((resolve) => setTimeout(resolve, 150))
-  await userEvent.click(f.m.q('voice-mic'))
-  await expect.poll(() => transcribe.mock.calls.length).toBe(1)
   return { f, transcribe, cancel, answer: (result: DictationResult) => answer(result) }
 }
+
+async function spokenToAPlugin() {
+  const speaking = await speakingToAPlugin()
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  await userEvent.click(speaking.f.m.q('voice-mic'))
+  await expect.poll(() => speaking.transcribe.mock.calls.length).toBe(1)
+  return speaking
+}
+
+it('shows what a plugin has heard so far, and sends nothing of it yet', async () => {
+  const { f, transcribe, answer } = await speakingToAPlugin()
+  await expect.poll(() => transcribe.mock.calls.length, { timeout: 4_000 }).toBe(1)
+  answer({ ok: true, text: 'What is on' })
+  await expect.poll(() => f.m.q('assistant-heard').textContent).toContain('What is on')
+  expect(f.look()).toBe('listening')
+  expect(f.box().value).toBe('')
+  expect(f.assistant.send).not.toHaveBeenCalled()
+})
 
 it('keeps what a plugin is still writing down when it is closed, and sends it', async () => {
   const { f, cancel, answer } = await spokenToAPlugin()
