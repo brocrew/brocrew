@@ -241,7 +241,9 @@ const chord = chordSaid(platformHere(), 'J')
       v-bind="grip"
       @pointerdown="press"
       @mousedown.prevent
-      @click="endsADrag($event) || endsAHold($event) || (isOpen ? close($event.detail > 0) : openUp())"
+      @click="
+        endsADrag($event) || endsAHold($event) || (isOpen ? close($event.detail > 0) : openUp())
+      "
     >
       <svg class="sign" viewBox="-28 -28 56 56" aria-hidden="true">
         <rect x="-3.6" y="-12.5" width="7.2" height="14.5" rx="3.6" />
@@ -388,9 +390,7 @@ const chord = chordSaid(platformHere(), 'J')
   border: 0;
   border-radius: var(--radius-pill);
   background: linear-gradient(165deg, var(--high), var(--low));
-  box-shadow:
-    0 6px 18px rgb(0 0 0 / 30%),
-    inset 0 1px 0 rgb(255 255 255 / 33%);
+  box-shadow: var(--assistant-button-shadow);
   color: var(--assistant-sign);
   cursor: pointer;
   inset: 0;
@@ -470,10 +470,10 @@ const chord = chordSaid(platformHere(), 'J')
   flex-shrink: 0;
   padding: 16px 18px 14px;
   border: var(--border-width) solid var(--line-strong);
-  border-radius: 18px;
+  border-radius: var(--radius-lg);
   margin-block: var(--space-9);
-  background: var(--panel);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 30%);
+  background: var(--assistant-window);
+  box-shadow: var(--assistant-window-shadow);
   color: var(--text);
   inset: auto;
   overflow-y: auto;
@@ -485,13 +485,6 @@ const chord = chordSaid(platformHere(), 'J')
     flip-inline,
     flip-block flip-inline;
   position-try-order: most-height;
-}
-
-/* Lifted off a dark page, where a shadow alone doesn't show. */
-:root[data-content-scheme='dark'] .popup {
-  --panel-2: color-mix(in oklab, var(--panel), var(--assistant-rest) 18%);
-  --number: var(--assistant-rest-high);
-  background: color-mix(in oklab, var(--panel), var(--assistant-rest) 10%);
 }
 
 .out-of-it-enter-active,
@@ -578,7 +571,7 @@ const chord = chordSaid(platformHere(), 'J')
   /* Fades out at its end while there is more below. */
   animation: more-below linear both;
   animation-timeline: scroll(self);
-  mask-image: linear-gradient(#000 calc(100% - var(--more, 0px)), transparent);
+  mask-image: linear-gradient(currentcolor calc(100% - var(--more, 0px)), transparent);
 }
 
 @keyframes more-below {
@@ -650,7 +643,7 @@ const chord = chordSaid(platformHere(), 'J')
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-card);
   margin-top: 8px;
-  background: var(--panel-2);
+  background: var(--assistant-field);
   counter-increment: row;
 }
 
@@ -668,7 +661,7 @@ const chord = chordSaid(platformHere(), 'J')
 .answer :deep(ol > li)::before {
   position: absolute;
   left: 12px;
-  color: var(--number, var(--assistant-rest));
+  color: var(--assistant-number);
   content: counter(row);
   font-size: var(--type-reading);
   font-weight: var(--fw-semibold);

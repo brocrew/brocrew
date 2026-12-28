@@ -277,11 +277,17 @@
   --assistant-busy-high: #7d8ca6;
   --assistant-busy: #6b7a94;
   --assistant-sign: #ffffff;
+  --assistant-button-shadow: 0 6px 18px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 33%);
+  --assistant-window-shadow: 0 18px 50px rgb(0 0 0 / 30%);
   --surface-edge: rgba(226, 231, 241, 0.5);
 }
 /* A dark theme's content draws its own controls and scrollbars dark; a white card stays light. */
 :root[data-content-scheme='dark'] [data-chat-theme='light']:not([data-on-white]) {
   color-scheme: dark;
+  /* Lifted off a dark page, where a shadow alone doesn't show. */
+  --assistant-window: color-mix(in oklab, var(--panel), var(--assistant-rest) 10%);
+  --assistant-field: color-mix(in oklab, var(--panel), var(--assistant-rest) 18%);
+  --assistant-number: var(--assistant-rest-high);
 }
 [data-chat-theme='light'],
 [data-on-white] {
@@ -292,6 +298,10 @@
   --panel-2: #f7f6f2;
   --panel-3: #eceae4;
   --panel: #ffffff;
+  --assistant-window: var(--panel);
+  --assistant-field: var(--panel-2);
+  --assistant-number: var(--assistant-rest);
+  --assistant-line: var(--line);
   --surface-header-bg: #ffffff;
   --composer-bg: #ffffff;
   --drawer-bg: #f3f2ee;

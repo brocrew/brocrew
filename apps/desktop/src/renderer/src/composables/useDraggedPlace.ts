@@ -53,10 +53,7 @@ export function useDraggedPlace(
     const { width, height } = thing.value.getBoundingClientRect()
     const { top, gap } = room()
     const across = share(held.left + x - gap, window.innerWidth - width - 2 * gap)
-    const down = share(
-      held.top + y - top - gap,
-      window.innerHeight - top - height - 2 * gap,
-    )
+    const down = share(held.top + y - top - gap, window.innerHeight - top - height - 2 * gap)
     moving.value = `${across} ${down}`
   }
 
