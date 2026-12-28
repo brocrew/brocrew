@@ -505,6 +505,10 @@
   gap: var(--space-4);
 }
 
+.composer-wrap.aside .composer.frozen:has(textarea:placeholder-shown) {
+  padding: 0;
+}
+
 .composer-wrap.aside .composer > textarea {
   min-width: 0;
   flex: 1 1 0;

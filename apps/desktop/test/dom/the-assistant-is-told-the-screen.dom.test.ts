@@ -6,9 +6,9 @@ afterEach(() => document.body.replaceChildren())
 /** The ids it tells of a page with this in it, in their order. */
 function told(html: string): string[] {
   document.body.innerHTML = `<div class="shell"><main>${html}</main></div>`
-  return [...whatIsOnScreen('a fictional page', []).matchAll(/\((?:conversation|request) (\w+)\)/g)].map(
-    ([, id]) => id!,
-  )
+  return [
+    ...whatIsOnScreen('a fictional page', []).matchAll(/\((?:conversation|request) (\w+)\)/g),
+  ].map(([, id]) => id!)
 }
 const card = (id: string, left: number, top: number): string =>
   `<div class="vue-flow__node" style="position:absolute;left:${left}px;top:${top}px;width:100px;height:40px"><div data-conversation="${id}" style="height:40px">${id}</div></div>`
