@@ -163,6 +163,23 @@ export class TurnFacts {
     }
   }
 
+  /**
+   * The block without the work it gave, which is what a send waits for: its own task, questions and
+   * who waits on it are read as the turn goes. It says nothing of that work, not that it may be
+   * missing either.
+   */
+  turnBlockWithoutWorkGiven(conversation: string, currentPiece: string | null): PreparedTurnBlock {
+    return {
+      facts: incompleteTurnBlock(),
+      unmoved: () => false,
+      atUse: () => {
+        this.sources.checkCommitted()
+        const { facts } = this.localTurnFacts(conversation, currentPiece)
+        return { ...facts, helpersIncomplete: facts.questions === null }
+      },
+    }
+  }
+
   async prepareTurnBlock(
     conversation: string,
     currentPiece: string | null,

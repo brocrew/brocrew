@@ -4481,7 +4481,9 @@ export class RuntimeHost implements LiveHost {
 
   private async prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
     const [block, shown] = await Promise.all([
-      this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads),
+      this.assistant.isIt(session.id)
+        ? this.workReads.turnBlockWithoutWorkGiven(session.id, currentPiece)
+        : this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads),
       this.personDocuments.lately(session.id),
     ])
     return { ...block, atUse: () => ({ ...block.atUse(), shown }) }

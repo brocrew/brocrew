@@ -11,12 +11,8 @@ afterEach(async () => {
   for (const world of worlds.splice(0)) await world.cleanUp()
 })
 
-/**
- * The list of helpers in a turn block is read before the words go to the provider. A read of it
- * that is held back for as long as the test likes must not hold the Send: it waits two seconds,
- * goes with the incomplete block, and asks the reader nothing more.
- */
-it('a Send goes on once the helper list is slow, asks the reader nothing more, and says only less', async () => {
+/** A giver with a helper holding open work, whose list of helpers is held back once `hold` is called. */
+async function aGiverWhoseListIsHeld() {
   const world = aServiceWorld()
   worlds.push(world)
   world.anAgent('giver', 'normal')
@@ -39,17 +35,26 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
       close: () => reads.windowReader!.close(),
     },
   })
-  // A giver with a helper holding open work.
   const giver = await world.aPersonOpens(host, 'giver')
   acceptedGive(await world.gives(host, giver, 'helper'))
   await pollUntil(
     () => world.sent.some((one) => one.as === 'helper'),
     'the helper to be handed its brief',
   )
+  return { world, host, giver, asked, hold: () => (holding = true), release }
+}
+
+/**
+ * The list of helpers in a turn block is read before the words go to the provider. A read of it
+ * that is held back for as long as the test likes must not hold the Send: it waits two seconds,
+ * goes with the incomplete block, and asks the reader nothing more.
+ */
+it('a Send goes on once the helper list is slow, asks the reader nothing more, and says only less', async () => {
+  const { world, host, giver, asked, hold, release } = await aGiverWhoseListIsHeld()
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   let answered = false
   try {
-    holding = true
+    hold()
     const sending = host.send(giver, 'Go on without the list', world.window).then(() => {
       answered = true
     })
@@ -78,6 +83,31 @@ it('a Send goes on once the helper list is slow, asks the reader nothing more, a
         String(call[0]).startsWith(`turn block limit passed for ${giver} after 1 reads`),
       ),
     ).toHaveLength(1)
+  } finally {
+    release()
+  }
+})
+
+it('the assistant’s words never wait for that list, and it hears of its own work as before', async () => {
+  const { world, host, giver, asked, hold, release } = await aGiverWhoseListIsHeld()
+  vi.spyOn(host['assistant'], 'isIt').mockImplementation((one) => one === giver)
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  try {
+    hold()
+    await host.send(giver, 'How far is the helper?', world.window)
+    await pollUntil(
+      () => world.sent.some((one) => one.words.includes('How far is the helper?')),
+      'the words to reach the provider',
+    )
+    expect(asked).toEqual([])
+    expect(warned.mock.calls.filter((call) => String(call[0]).startsWith('turn block'))).toEqual([])
+    const added = whatThisAppAdded(
+      world.sent.find((one) => one.words.includes('How far is the helper?'))!.words,
+    )
+    expect(added).toContain('Your current work:')
+    expect(added).not.toContain('may be missing')
+    expect(added).not.toContain(TURN_BLOCK_WORDS.helpersHeading)
+    expect(added).not.toContain(TURN_BLOCK_WORDS.nobody)
   } finally {
     release()
   }
