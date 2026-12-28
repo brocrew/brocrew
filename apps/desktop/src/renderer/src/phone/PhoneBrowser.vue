@@ -87,6 +87,11 @@ const persons = usePersonsQueue()
 /** Why the phone has no link to the Mac, or null while it has one. */
 const linkError = ref<string | null>(null)
 const connected = ref(false)
+/**
+ * No link for longer than a computer that is there takes, so scanning again may be what helps. The
+ * page can't tell a BroCrew that was restarted from one that is asleep.
+ */
+const staysAway = ref(false)
 const conversationWaits = shallowRef<WhatEachConversationIsWaitingOn | null>(null)
 const pressed = ref(new Map<string, CardPress>())
 const nameOf = (slug: string) => agentName(slug, agentStore.identities.value?.identities ?? null)
@@ -298,11 +303,20 @@ let socket: WebSocket | undefined
 const isCurrentOpen = (readingFrom: WebSocket | undefined): readingFrom is WebSocket =>
   readingFrom === socket && readingFrom?.readyState === WebSocket.OPEN
 let stopped = false
-let previouslyConnected = false
+/** The computer took this phone's code, now or before this page was loaded. */
+let paired = false
 /** An attempt given up because the phone is back, until its end is heard and the next begins. */
 let dropped: WebSocket | null = null
 let retry = 0
 let retryTimer: ReturnType<typeof setTimeout> | undefined
+const STAYS_AWAY_AFTER_MS = 20_000
+let awayTimer: ReturnType<typeof setTimeout> | undefined
+/** Counts from the moment the link is lost, and anew each time the phone is looked at again. */
+function countTheWait(): void {
+  staysAway.value = false
+  clearTimeout(awayTimer)
+  awayTimer = setTimeout(() => (staysAway.value = true), STAYS_AWAY_AFTER_MS)
+}
 // The last delay repeats while the page is open, so the phone finds the Mac when it is back.
 const retryDelays = [0, 500, 1_000, 2_000, 5_000]
 
@@ -597,7 +611,9 @@ function connect(): void {
     ready: () => {
       connected.value = true
       linkError.value = null
-      previouslyConnected = true
+      staysAway.value = false
+      clearTimeout(awayTimer)
+      paired = true
       retry = 0
       const showing = selected.value
       // One the phone held is taken back, as his tap took it: a new window lets go of it. So is one
@@ -641,9 +657,13 @@ function connect(): void {
     closed: () => {
       if (socket !== next) return
       dropped = null
+      if (connected.value) countTheWait()
       connected.value = false
       linkError.value = 'Connection lost.'
-      if (!previouslyConnected) return
+      if (!paired) {
+        staysAway.value = true
+        return
+      }
       retryTimer = setTimeout(connect, retryDelays[Math.min(retry, retryDelays.length - 1)])
       retry += 1
     },
@@ -655,10 +675,11 @@ function wake(): void {
   retry = 0
   // One still opening began while the phone was away and may hang until it is given up. The next
   // begins once it is closed: a browser lets a second one to the same place wait for the first.
-  if (previouslyConnected && socket?.readyState === WebSocket.CONNECTING) {
+  if (paired && socket?.readyState === WebSocket.CONNECTING) {
     dropped = socket
     socket.close()
   }
+  if (!connected.value && paired) countTheWait()
   if (dropped === null) connect()
 }
 const onVisible = (): void => {
@@ -666,11 +687,15 @@ const onVisible = (): void => {
 }
 onMounted(async () => {
   try {
-    if (await wire.scan()) connect()
-    else linkError.value = 'Could not pair with your computer.'
+    if (await wire.scan()) {
+      paired = true
+      countTheWait()
+      connect()
+    } else linkError.value = 'Could not pair with your computer.'
   } catch (error) {
     linkError.value = readableError(error)
   }
+  staysAway.value = linkError.value !== null
   window.addEventListener('online', wake)
   document.addEventListener('visibilitychange', onVisible)
 })
@@ -679,6 +704,7 @@ onUnmounted(() => {
   stopLaunchChanges()
   stopHearingIdentityEvents()
   clearTimeout(retryTimer)
+  clearTimeout(awayTimer)
   window.removeEventListener('online', wake)
   document.removeEventListener('visibilitychange', onVisible)
   socket?.close()
@@ -695,6 +721,7 @@ onUnmounted(() => {
       ref="companion"
       mac="Computer"
       :connected="connected"
+      :stays-away="staysAway"
       :coverage-complete="coverageComplete"
       :minute="minute"
       :conversations="looked || initialRecent.length > 0 ? railRows : null"
