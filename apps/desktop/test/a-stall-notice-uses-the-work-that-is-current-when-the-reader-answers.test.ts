@@ -1,0 +1,137 @@
+import { expect, it, vi } from 'vitest'
+import { FakeRuntime } from '@brobot2/runtime/testing'
+import type { PieceRow } from '../src/shared/task-contracts'
+import type { WorkOutOf } from '../src/main/runtime/work-records'
+import { WindowReadEngine } from '../src/main/db/window-read-engine'
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
+import { THE_APP_ITSELF } from '../src/main/runtime/conversation-caller'
+import { RecordingSink } from './lib/host-fixture'
+import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
+
+async function aDelayedRead() {
+  const f = filesLibraryFixture()
+  const runtime = new FakeRuntime('codex')
+  const engine = new WindowReadEngine(f.file)
+  for (const id of ['fictional-giver', 'fictional-holder']) f.owner(id)
+  const root = f.store.ensurePersonalRoot('fictional-giver', 1)
+  const piece = { piece: 'fictional-piece', parent: root.piece, givenBy: 'fictional-giver', title: 'Fictional work', brief: 'Return a fictional result.' }
+  f.store.recordGive({ ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] }, 1, { ...piece, type: 'work_given', label: root.label + '.1' }, 2)
+  for (const id of ['fictional-giver', 'fictional-holder']) {
+    const issued = await runtime.start({ providerHome: f.directory, cwd: f.directory, approvalMode: 'ask' })
+    f.store.append(id, f.store.nextOrdinal(id), { type: 'session', state: 'started', ref: issued.ref }, 3)
+    await issued.close()
+  }
+  const host = aLibraryHost(f.directory, {
+    store: f.store, createRuntime: () => runtime,
+    afterFirstWindowLoad: new Promise<void>(() => {}),
+    windowWriterStamp: windowWriterSampler(f.db, () => true),
+    windowReader: { read: async (query) => engine.read(query), close: async () => {} },
+  })
+  await host.resumeSession('fictional-giver', new RecordingSink('fictional-window'))
+  await host.resumeSession('fictional-holder', new RecordingSink('fictional-holder-window'))
+  const parent = host['slots'].get('fictional-giver')!.session!
+  const holder = host['slots'].get('fictional-holder')!.session!
+  const original = f.store.piecesOwnedBy.bind(f.store)
+  let held: readonly PieceRow[] = original('fictional-holder').map((row) => ({ ...row, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: Date.now() + 10 }))
+  vi.spyOn(f.store, 'piecesOwnedBy').mockImplementation((id, ...rest) => id === 'fictional-holder' ? [...held] : original(id, ...rest))
+  const reads: { resolve: (work: WorkOutOf) => void; reject: (error: unknown) => void }[] = []
+  vi.spyOn(host, 'openWorkOfEach').mockImplementation(() => new Promise((resolve, reject) => reads.push({ resolve, reject })))
+  const queued = vi.spyOn(host, 'queueMessage').mockResolvedValue({ outcome: 'queued', messageId: 'fictional-notice' })
+  const folded = vi.spyOn(f.store, 'piecesGivenBy')
+  return {
+    host, reads, queued, folded, parent, holder,
+    notices: host['stallNotices'],
+    move(state: 'working' | 'answered') { held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null })) },
+    answer(index: number) { reads[index]!.resolve(() => []) },
+    async close() { await host.closeAll(); engine.close(); vi.restoreAllMocks(); f.close() },
+  }
+}
+
+it.each(['working', 'answered'] as const)('a delayed reply does not report work that is now %s', async (state) => {
+  const f = await aDelayedRead()
+  try {
+    const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    expect(f.reads).toHaveLength(1)
+    f.move(state)
+    f.answer(0)
+    await reading
+    await f.parent.telling
+    expect(f.queued).not.toHaveBeenCalled()
+    expect(f.folded).not.toHaveBeenCalled()
+  } finally { await f.close() }
+})
+
+it('replies arriving in reverse order deliver one notice', async () => {
+  const f = await aDelayedRead()
+  try {
+    const first = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    const second = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    f.answer(1)
+    await second
+    await f.parent.telling
+    f.answer(0)
+    await first
+    await f.parent.telling
+    expect(f.queued).toHaveBeenCalledTimes(1)
+    expect(f.folded).not.toHaveBeenCalled()
+  } finally { await f.close() }
+})
+
+it('a final notice completes after its holder has released its slot', async () => {
+  const f = await aDelayedRead()
+  try {
+    // A finalizer's notice belongs to the work, even after its provider life ends.
+    const reading = f.notices.settleTheNoticesFor(f.holder)
+    expect(f.reads).toHaveLength(1)
+    await f.host.close(f.holder.id, THE_APP_ITSELF)
+    expect(f.host['slots'].has(f.holder.id)).toBe(false)
+    for (let index = 0; index < f.reads.length; index++) f.answer(index)
+    await reading
+    await f.parent.telling
+    expect(f.queued).toHaveBeenCalledTimes(1)
+  } finally { await f.close() }
+})
+
+it('a failed reader leaves the notice available for the next read without a main fold', async () => {
+  const f = await aDelayedRead()
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    const failed = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    f.reads[0]!.reject(new WindowReadUnavailable('busy'))
+    await failed
+    expect(f.queued).not.toHaveBeenCalled()
+    const later = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    f.answer(1)
+    await later
+    await f.parent.telling
+    expect(f.queued).toHaveBeenCalledTimes(1)
+    expect(f.folded).not.toHaveBeenCalled()
+    expect(warning).toHaveBeenCalledTimes(1)
+  } finally { await f.close() }
+})
+
+it('a reply after the app closes neither reads the store nor tells a giver', async () => {
+  const f = await aDelayedRead()
+  try {
+    const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
+    await f.host.closeAll()
+    const owned = vi.spyOn(f.host['deps'].store, 'piecesOwnedBy')
+    owned.mockClear()
+    f.answer(0)
+    await reading
+    expect(owned).not.toHaveBeenCalled()
+    expect(f.queued).not.toHaveBeenCalled()
+  } finally { await f.close() }
+})
+
+it('sixty registration baselines issue no reads, refreshes or agent messages', async () => {
+  const f = await aDelayedRead()
+  try {
+    const refresh = vi.spyOn(f.host, 'theWorldMoved')
+    for (let index = 0; index < 60; index++) f.notices.takeWhatItHolds('fictional-holder-' + index)
+    expect(f.reads).toHaveLength(0)
+    expect(refresh).not.toHaveBeenCalled()
+    expect(f.queued).not.toHaveBeenCalled()
+  } finally { await f.close() }
+})
