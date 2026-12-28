@@ -22,9 +22,7 @@ import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
 import { ownFoldersOf } from './storage/own-folders-in-the-app'
-import { registerVoiceIpc } from './voice/ipc'
-import { VoiceService } from './voice/service'
-import { voiceHelperOf } from './voice/helper'
+import { startVoice } from './voice/start'
 import { databaseFile } from './recovery/layout'
 import { aListingAsk, theListingAnswered } from './runtime/window-listing-postings'
 import { createRetainedRecoveryCopies } from './retained-recovery-copies'
@@ -441,14 +439,15 @@ function registerIpc(
     tempFiles.stop()
     stopStorageCalls()
   }
-  stopVoiceIpc = registerVoiceIpc(
+  stopVoiceIpc = startVoice(
     ipcMain,
-    new VoiceService(voiceHelperOf(app)),
+    pluginController,
     (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
       event.senderFrame === event.sender.mainFrame,
-    (url) => shell.openExternal(url),
+    (channel) => tellEveryWindow(BrowserWindow.getAllWindows(), channel, null, console.warn),
+    presentation.hidden,
   )
   installPluginUiRpc(pluginIpcMain)
   registerPluginSettings(
