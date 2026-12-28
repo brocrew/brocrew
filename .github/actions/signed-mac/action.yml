@@ -45,52 +45,48 @@ runs:
         mkdir "$signing_dir"
         printf '%s' "$APPLE_API_KEY_P8" > "$signing_dir/notary.p8"
         echo "APPLE_API_KEY=$signing_dir/notary.p8" >> "$GITHUB_ENV"
-    - name: Build and package (app stapled before dmg and updater zip)
+    - name: Build the separately identified Preview
       shell: bash
       env:
-        BROCREW_RELEASE_BUILD: ${{ inputs.released }}
+        BROCREW_RELEASE_BUILD: '0'
         CSC_LINK: ${{ env.MAC_CERT_P12_BASE64 }}
         CSC_KEY_PASSWORD: ${{ env.MAC_CERT_P12_PASSWORD }}
-        OWNER: ${{ inputs.owner }}
-        REPO: ${{ inputs.repo }}
         VERSION: ${{ inputs.version }}
       run: |
         set -euo pipefail
-        feed=(-c.publish.provider=github "-c.publish.owner=$OWNER" "-c.publish.repo=$REPO")
         pnpm --filter @brobot2/desktop run build
-        pnpm --filter @brobot2/desktop exec electron-builder --mac dmg zip dir --arm64 --config electron-builder.yml \
+        pnpm --filter @brobot2/desktop exec electron-builder --mac dmg --arm64 --config electron-builder.yml \
+          -c.appId=com.brobot2.pluginspreview '-c.productName=BroCrew Plugins Preview' \
+          '-c.extraMetadata.brocrewAppData=BroCrew Plugins Preview' "-c.extraMetadata.version=$VERSION-preview.1" \
           -c.forceCodeSigning=true -c.mac.hardenedRuntime=true \
           -c.mac.timestamp=http://timestamp.apple.com/ts01 -c.mac.notarize=true -c.dmg.sign=true \
-          -c.artifactBuildCompleted=./build/notarize-dmg.mjs \
-          "-c.extraMetadata.version=$VERSION" "${feed[@]}" \
-          --publish never
-    - name: Install Claude Code (the newest tested version) outside the app
-      id: claude
-      shell: bash
-      run: node scripts/install-tested-claude.mjs
-
-    - name: Check signed app, stapled DMG and updater ZIP, and packaged behavior
-      env:
-        BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
-      shell: bash
-      run: node scripts/macos-packaged-check.mjs apps/desktop/dist/mac-arm64/BroCrew.app apps/desktop/dist/BroCrew-${{ inputs.version }}-arm64.dmg --developer-id apps/desktop/dist/BroCrew-${{ inputs.version }}-arm64-mac.zip
-    - name: Check the update files (version, sizes, sha512, where the app looks)
-      shell: bash
-      run: node scripts/release-check.mjs apps/desktop/dist ${{ inputs.version }} ${{ inputs.owner }}/${{ inputs.repo }} apps/desktop/dist/mac-arm64/BroCrew.app/Contents/Resources/app-update.yml
-    - name: Recovery real-entry check
+          -c.artifactBuildCompleted=./build/notarize-dmg.mjs --publish never
+    - name: Verify Preview identity and notarized distribution
       shell: bash
       env:
-        BROBOT_RECOVERY_EVIDENCE: ${{ runner.temp }}/recovery-evidence
-      run: node scripts/recovery-real-entry-check.mjs --packaged apps/desktop/dist/mac-arm64/BroCrew.app/Contents/MacOS/BroCrew
-    - name: Keep what the recovery check saw
-      if: always() && inputs.artifact_name != ''
-      continue-on-error: true
-      uses: actions/upload-artifact@v4
-      with:
-        name: recovery-evidence-${{ inputs.artifact_name }}
-        path: ${{ runner.temp }}/recovery-evidence
-        if-no-files-found: warn
-        retention-days: 30
+        VERSION: ${{ inputs.version }}
+      working-directory: apps/desktop
+      run: |
+        set -euo pipefail
+        dmg="dist/BroCrew Plugins Preview-$VERSION-preview.1-arm64.dmg"
+        mount="$(mktemp -d)"
+        hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+        trap 'hdiutil detach "$mount"' EXIT
+        app="$mount/BroCrew Plugins Preview.app"
+        plist="$app/Contents/Info.plist"
+        test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")" = com.brobot2.pluginspreview
+        node - "$app/Contents/Resources/app.asar" <<'NODE'
+        const { createRequire } = require('node:module')
+        const builder = createRequire(require.resolve('electron-builder'))
+        const asar = createRequire(builder.resolve('app-builder-lib'))('@electron/asar')
+        const metadata = JSON.parse(asar.extractFile(process.argv[2], 'package.json'))
+        if (metadata.brocrewAppData !== 'BroCrew Plugins Preview') throw new Error('Wrong Preview data folder')
+        NODE
+        test -x "$app/Contents/Resources/plugin-node/node"
+        codesign --verify --deep --strict "$app"
+        xcrun stapler validate "$app"
+        xcrun stapler validate "$dmg"
+        spctl --assess --type execute --verbose "$app"
     - name: Remove temporary signing credentials
       if: always()
       shell: bash
@@ -98,16 +94,20 @@ runs:
         set -euo pipefail
         signing_dir="$RUNNER_TEMP/mac-signing-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
         rm -rf "$signing_dir"
+    - name: Encrypt the signed Preview for its recipient
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        dmg="apps/desktop/dist/BroCrew Plugins Preview-$VERSION-preview.1-arm64.dmg"
+        shasum -a 256 "$dmg"
+        node .github/actions/signed-mac/encrypt-preview.mjs "$dmg" "$RUNNER_TEMP/private-preview-dmg"
     - id: assets
       if: inputs.artifact_name != ''
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.artifact_name }}
-        path: |
-          apps/desktop/dist/BroCrew-${{ inputs.version }}-arm64.dmg
-          apps/desktop/dist/BroCrew-${{ inputs.version }}-arm64.dmg.blockmap
-          apps/desktop/dist/BroCrew-${{ inputs.version }}-arm64-mac.zip
-          apps/desktop/dist/BroCrew-${{ inputs.version }}-arm64-mac.zip.blockmap
-          apps/desktop/dist/latest-mac.yml
+        path: ${{ runner.temp }}/private-preview-dmg/
         if-no-files-found: error
-        retention-days: 30
+        retention-days: 7
