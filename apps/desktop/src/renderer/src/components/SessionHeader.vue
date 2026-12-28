@@ -587,16 +587,6 @@ const panelToggleName = computed(() =>
   grid-column: 2;
 }
 
-/* A window narrower than the app scrolls sideways. The header's content ends at the window's edge, so
-   its buttons are in view before anything is scrolled. Beside a panel it ends earlier by itself. */
-@media (width < 800px) {
-  .session-header.has-conversation:not(.compact) {
-    padding-right: calc(
-      var(--space-12) + max(0px, var(--past-window, 0px) - var(--panel-beside, 0px))
-    );
-  }
-}
-
 /* A narrow header gives the title the room of the gaps, and some of that at its two ends. */
 @container (max-width: 450px) {
   .session-header.has-conversation:not(.compact) :deep(.conversation-row > .agent-state) {
