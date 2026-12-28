@@ -3,6 +3,15 @@ import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue'
 /** The message box on screen that takes typing, for the window's first Tab stop to go to. */
 export const messageBoxOnScreen = shallowRef<HTMLTextAreaElement | null>(null)
 
+/** Puts the keyboard in that box. False where there is none. */
+export function goToTheMessage(): boolean {
+  const box = messageBoxOnScreen.value
+  // A panel floating over the conversation keeps Tab out of it; whoever comes here asks for the box.
+  box?.closest('[inert]')?.removeAttribute('inert')
+  box?.focus()
+  return box !== null
+}
+
 /** Says which box that is, as one comes on screen, stops taking typing or goes. */
 export function useMessageBoxOnScreen(
   box: Ref<HTMLTextAreaElement | null>,

@@ -8,6 +8,8 @@ const { default: RuntimeScreen } =
 /** The Team page, on its graph. */
 export async function theTeamGraph(): Promise<Mounted> {
   const m = mount(RuntimeScreen, {})
+  // The window has the focus before, as with a person: coming to it later reads the graph again.
+  m.q('rail-team').focus()
   m.q('rail-team').click()
   await expect.poll(() => m.all('team-tab-forest').length).toBe(1)
   m.q('team-tab-forest').click()
