@@ -16,7 +16,7 @@ type WhatAReopenWaitsFor = 'its-turn' | 'a-person' | 'its-background-work' | 'it
 export interface RefusedTurnContinuation {
   readonly text: string
   readonly ref: SessionRef
-  readonly account: string | null
+  readonly account?: string | null
 }
 
 const REOPEN_LOOP_GUARD_MS = 10 * 60_000

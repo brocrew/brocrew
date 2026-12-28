@@ -244,7 +244,10 @@ export class SignInReopens {
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
         const looksFirst = sameAccount && sameFailedThread
-        const account = looksFirst ? await this.host.identityOf(session) : null
+        const account =
+          looksFirst && providerAuthPolicies[session.provider].copy.continuationNeedsAccount
+            ? await this.host.identityOf(session)
+            : undefined
         const carryOn =
           (looksFirst ||
             (!rejected &&
