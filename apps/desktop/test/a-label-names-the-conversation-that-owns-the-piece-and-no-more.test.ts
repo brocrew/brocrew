@@ -48,6 +48,21 @@ describe('a label names the conversation that owns the piece, and no more', () =
   const personOpens = personOpener(() => world, 'auto')
   const { ledger, latestHandle } = world
 
+  const changeCards = (
+    change: (card: ReturnType<RuntimeHost['agentCard']>, id: string) => ReturnType<RuntimeHost['agentCard']>,
+  ): (() => void) => {
+    const one = world.host.agentCard.bind(world.host)
+    const many = world.host.agentCards.bind(world.host)
+    const single = vi.spyOn(world.host, 'agentCard').mockImplementation((id, by, me) => change(one(id, by, me), id))
+    const batch = vi.spyOn(world.host, 'agentCards').mockImplementation(async (ids) =>
+      new Map([...(await many(ids))].map(([id, card]) => [id, change(card, id)])),
+    )
+    return () => {
+      single.mockRestore()
+      batch.mockRestore()
+    }
+  }
+
   const callOn = async (
     toolset: AgentToolset,
     name: ToolName,
@@ -858,13 +873,11 @@ describe('a label names the conversation that owns the piece, and no more', () =
       expect(premise.is).not.toBe('no-piece-by-that-name')
       if (premise.is === 'no-piece-by-that-name') throw new Error('the caller owns this root')
       expect(premise.children.find((child) => child.owner === ada)?.state).toBe('working')
-      const read = world.host.agentCard.bind(world.host)
-      const spy = vi.spyOn(world.host, 'agentCard').mockImplementation((id, by, me) => {
-        const card = read(id, by, me)
-        return id === ada && card !== null
+      const restoreCards = changeCards((card, id) =>
+        id === ada && card !== null
           ? { ...card, whose: { is: 'an-identity-this-app-cannot-name' } }
-          : card
-      })
+          : card,
+      )
       try {
         const said = await fullCall(brobotTools, 'ask_question', {
           agent: 'W1',
@@ -881,16 +894,13 @@ describe('a label names the conversation that owns the piece, and no more', () =
           'profile',
         )
       } finally {
-        spy.mockRestore()
+        restoreCards()
       }
     })
 
     it('does not reveal a helper identity outside the same card reach', async () => {
       const { brobot, brobotTools, ada } = await settledFamily()
-      const read = world.host.agentCard.bind(world.host)
-      const spy = vi
-        .spyOn(world.host, 'agentCard')
-        .mockImplementation((id, by, me) => (id === ada ? null : read(id, by, me)))
+      const restoreCards = changeCards((card, id) => (id === ada ? null : card))
       try {
         const said = await fullCall(brobotTools, 'ask_question', {
           agent: 'W1',
@@ -905,7 +915,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
           'owner',
         )
       } finally {
-        spy.mockRestore()
+        restoreCards()
       }
     })
 

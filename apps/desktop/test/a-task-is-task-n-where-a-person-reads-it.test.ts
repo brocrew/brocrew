@@ -154,7 +154,9 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     const first = await giveWork(pm, 'Migrate the schema', 'migrate the schema')
     const worker = first.worker
     const workerList = await answerOf(worker, 'list_tasks')
+    console.log('TASK_BEFORE_PM', store.piecesOwnedBy(worker).map((p) => [p.piece, p.state]), events(worker).slice(-6).map((e) => e.type))
     const pmList = await answerOf(pm, 'list_tasks')
+    console.log('TASK_AFTER_PM', store.piecesOwnedBy(worker).map((p) => [p.piece, p.state]), events(worker).slice(-6).map((e) => e.type))
     const replied = await answerOf(worker, 'reply_to_parent', {
       piece: first.label,
       outcome: 'done',
