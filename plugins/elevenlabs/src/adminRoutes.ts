@@ -176,7 +176,8 @@ export function registerAdminRoutes(
     res.once('close', () => request.abort())
     let recording: Blob
     try {
-      recording = await openAsBlob(req.body?.file, { type: 'audio/webm' })
+      const raw = String(req.body?.file).endsWith('.pcm')
+      recording = await openAsBlob(req.body?.file, { type: raw ? 'audio/pcm' : 'audio/webm' })
     } catch {
       return res.status(400).json({ error: "Couldn't read the recording." })
     }

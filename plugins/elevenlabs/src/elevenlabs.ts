@@ -215,7 +215,10 @@ export function elevenLabs(
       form.set('model_id', 'scribe_v2')
       // No "(laughter)" or "(background noise)" in somebody's message.
       form.set('tag_audio_events', 'false')
-      form.set('file', recording, 'recording.webm')
+      // Raw sound has no header, so ElevenLabs is told what it is: 16 kHz, 16 bit, one channel.
+      const raw = recording.type === 'audio/pcm'
+      if (raw) form.set('file_format', 'pcm_s16le_16')
+      form.set('file', recording, raw ? 'recording.pcm' : 'recording.webm')
       // Sent as one block: a fetch that fails while it streams a form throws an error nothing
       // can catch (ReadableStream is already closed), which would stop the plugin.
       const encoded = new Response(form)

@@ -45,7 +45,13 @@ export async function fakeProvider() {
   const lists: Array<{ search: string | null; page: string | null }> = []
   const syntheses: Array<{ voice: string; text: string; speed?: number }> = []
   const holds = new Map<string, Promise<void>>()
-  const recordings: Array<{ model: unknown; events: unknown; name: string; bytes: string }> = []
+  const recordings: Array<{
+    model: unknown
+    events: unknown
+    name: string
+    format?: unknown
+    bytes: string
+  }> = []
   let heard = ' What was said. '
   let silent = false
   let raw: string | undefined
@@ -112,6 +118,7 @@ export async function fakeProvider() {
         model: form.get('model_id'),
         events: form.get('tag_audio_events'),
         name: file.name,
+        ...(form.get('file_format') !== null && { format: form.get('file_format') }),
         bytes: await file.text(),
       })
       // A request never answered ends when the plugin drops it.

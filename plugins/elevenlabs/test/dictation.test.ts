@@ -35,6 +35,24 @@ it('turns a recording into its text, sending it to ElevenLabs only then', async 
   expect((await transcribe(f)).body).toEqual({ text: long })
 })
 
+it('tells ElevenLabs that a .pcm file is raw sound, and no other file', async () => {
+  const f = await boot()
+  const file = join(temporary(), 'piece.pcm')
+  writeFileSync(file, 'made-up samples')
+  expect((await transcribe(f, file)).status).toBe(200)
+  expect((await transcribe(f)).status).toBe(200)
+  expect(f.provider.recordings).toEqual([
+    {
+      model: 'scribe_v2',
+      events: 'false',
+      name: 'recording.pcm',
+      format: 'pcm_s16le_16',
+      bytes: 'made-up samples',
+    },
+    { model: 'scribe_v2', events: 'false', name: 'recording.webm', bytes: 'made-up sound' },
+  ])
+})
+
 it('is for the app alone', async () => {
   const f = await boot()
   expect((await f.request('/v1/transcribe', undefined, { file: recording() })).status).toBe(401)

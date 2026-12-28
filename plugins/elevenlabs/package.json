@@ -1,6 +1,6 @@
 {
   "name": "@brocrew/elevenlabs-plugin",
-  "version": "0.1.8-private.2",
+  "version": "0.1.8-private.3",
   "private": true,
   "type": "module",
   "description": "ElevenLabs speech for BroCrew agents",
