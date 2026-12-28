@@ -213,7 +213,11 @@ it('resumes and accepts its first message without folding its given work on main
     expect(sent).toHaveBeenCalledTimes(1)
     expect(folded.mock.calls.map(([giver]) => giver)).not.toContain('fictional-giver')
   } finally {
+    const telling = [...(host?.['slots'].values() ?? [])].flatMap((slot) =>
+      slot.session === null ? [] : [slot.session.telling],
+    )
     await host?.closeAll()
+    await Promise.all(telling)
     engine.close()
     vi.restoreAllMocks()
     f.close()
