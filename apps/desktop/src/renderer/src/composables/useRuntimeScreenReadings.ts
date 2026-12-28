@@ -26,6 +26,7 @@ import { pickInAConversation } from '../lib/model-lists'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
 import {
+  aGraphStands,
   aWholeGraphStands,
   type ForestSnapshot,
   oneQuietRetry,
@@ -242,26 +243,23 @@ export function useRuntimeScreenReadings({
       surface.value === 'team' && epoch === forestEpoch && window === forestWindow.value
     forestPending.value = true
     // What a failed refresh said stays until one has worked.
-    if (!aWholeGraphStands(theForest.value, scope)) forestError.value = null
-    let received = false
+    if (!aGraphStands(theForest.value, scope)) forestError.value = null
     const doing = atWorkNow()
     const complete = await readForestPages(store, scope, current, (snapshot) => {
-      received = true
       if (snapshot.complete || !aWholeGraphStands(theForest.value, scope))
         theForest.value = snapshot
     })
     const atWork = await doing
     if (!current()) return
     beingDone.value = atWork
-    const stands = aWholeGraphStands(theForest.value, scope)
     if (complete) teamRetry.reset()
-    else if (stands && teamRetry.mayTryAgain()) {
+    else if (aWholeGraphStands(theForest.value, scope) && teamRetry.mayTryAgain()) {
       void readWhoIsWorking(true)
       return
     }
     forestPending.value = false
     forestError.value = complete ? null : 'Could not finish reading the graph.'
-    if (!complete && !received && !stands) theForest.value = null
+    if (!complete && !aGraphStands(theForest.value, scope)) theForest.value = null
   }
   /**
    * What agents do has the graph read again in its turn, {@link GRAPH_SPACE_MS} after the last time
@@ -298,24 +296,21 @@ export function useRuntimeScreenReadings({
     ownForestFor.value = asked
     ownForestPending.value = true
     // What a failed refresh said stays until one has worked.
-    if (!aWholeGraphStands(ownForest.value, scope)) ownForestError.value = null
-    let received = false
+    if (!aGraphStands(ownForest.value, scope)) ownForestError.value = null
     const complete = await readForestPages(store, scope, current, (snapshot) => {
-      received = true
       if (!snapshot.complete && aWholeGraphStands(ownForest.value, scope)) return
       ownForest.value = snapshot
       castFacts.update({ forest: snapshot.forest })
     })
     if (!current()) return
-    const stands = aWholeGraphStands(ownForest.value, scope)
     if (complete) ownRetry.reset()
-    else if (stands && ownRetry.mayTryAgain()) {
+    else if (aWholeGraphStands(ownForest.value, scope) && ownRetry.mayTryAgain()) {
       void readOwnForest(true)
       return
     }
     ownForestPending.value = false
     ownForestError.value = complete ? null : 'Could not finish reading the graph.'
-    if (!complete && !received && !stands) ownForest.value = null
+    if (!complete && !aGraphStands(ownForest.value, scope)) ownForest.value = null
   }
   const readOwnForest = oneReadAtATime(readOwnForestOnce, { spaced: GRAPH_SPACE_MS })
   /** Also the way to try again: the window that is chosen already. */

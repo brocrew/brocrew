@@ -528,14 +528,16 @@ function toggle(conversation: string): void {
   >
     <div class="graph-toolbar" data-cy="forest-toolbar">
       <slot name="filters" />
-      <!-- Beside the cards that stay: a line above them would move them. -->
+      <!-- In the count's place, and no taller than it: a line of its own would move the cards. -->
       <span
         v-if="props.error && props.view"
         class="compact-count failed"
         role="status"
         data-cy="forest-error"
       >
-        {{ props.error }} <button type="button" @click="emit('retry')">Try again</button>
+        <span class="words" :title="props.error">{{ props.error }}</span>
+        {{ ' ' }}
+        <button type="button" @click="emit('retry')">Try again</button>
       </span>
       <span
         v-else
@@ -711,10 +713,22 @@ function toggle(conversation: string): void {
   white-space: nowrap;
 }
 
+/* Only the room the filters leave, so that they keep their one row. */
 .compact-count.failed {
+  display: flex;
+  min-width: 6em;
+  flex: 1 1 0;
+  justify-content: flex-end;
   color: var(--muted);
-  text-align: right;
-  white-space: normal;
+  gap: var(--space-2);
+}
+.compact-count.failed .words {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.compact-count.failed button {
+  flex: none;
 }
 
 .context-parent {
