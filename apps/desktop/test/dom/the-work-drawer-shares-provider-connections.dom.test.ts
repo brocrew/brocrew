@@ -117,7 +117,6 @@ it('reads connection metadata once for all work card pickers, and refreshes it t
   expect(listeners.size).toBe(0)
 })
 
-
 it('mounts a picker with its card and opens it by mouse and keyboard after scrolling', async () => {
   const data = idlePanel(160)
   railFacts().update({
@@ -133,23 +132,27 @@ it('mounts a picker with its card and opens it by mouse and keyboard after scrol
     connectionKinds: async () => [],
     onProvidersChanged: () => () => {},
   } as unknown as ClientApi
-  const m = mount(defineComponent({
-    setup() {
-      provide(CLIENT_PROVIDERS, client)
-      return () => h('div', { style: 'overflow-y: auto; height: 400px' }, [
-        h(WorkingTogether, {
-          conversation: OWNER,
-          reading: data.reading,
-          identities: data.identities,
-          canOpen: true,
-          capabilities: null,
-        }),
-      ])
-    },
-  }), {}, { width: 560, height: 700 })
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, client)
+        return () =>
+          h('div', { style: 'overflow-y: auto; height: 400px' }, [
+            h(WorkingTogether, {
+              conversation: OWNER,
+              reading: data.reading,
+              identities: data.identities,
+              canOpen: true,
+              capabilities: null,
+            }),
+          ])
+      },
+    }),
+    {},
+    { width: 560, height: 700 },
+  )
   const cell = (index: number) => m.q('cast-children-strip').children[index - 1] as HTMLElement
-  const picker = (index: number) =>
-    cell(index).querySelector('[data-cy="model-picker-panel"]')
+  const picker = (index: number) => cell(index).querySelector('[data-cy="model-picker-panel"]')
   await vi.waitFor(() => expect(cell(100).dataset.drawn).toBe('false'))
   expect(cell(100).querySelector('[data-cy="model-picker"]')).toBeNull()
   await page.getByRole('button', { name: 'Change model, now First model' }).click()
