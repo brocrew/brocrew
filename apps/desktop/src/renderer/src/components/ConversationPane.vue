@@ -70,6 +70,7 @@ import { aTurnIsRunning } from '../lib/composer-state'
 import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 import { useRowsWithTheFirstMessage } from '../composables/useRowsWithTheFirstMessage'
+import { provideOpenSteps } from '../composables/useOpenSteps'
 
 /** Reused across records without a key, so each open viewer names its session. */
 const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopActions: true })
@@ -89,6 +90,7 @@ function togglePanel() {
 const errorWords = computed(() => recordFailureWords(props.record))
 
 const transcript = computed(() => props.record.transcript)
+provideOpenSteps(() => transcript.value.items, away)
 
 const rowsWithTheFirst = useRowsWithTheFirstMessage(props)
 
@@ -578,7 +580,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :taken-without-this-window="takenWithoutThisWindow"
           :can-answer-questions="true"
           :paths="messagePaths"
-          :turn-running="control.status === 'working'"
+          :turn-running="control.status === 'working' && !away()"
           :still-thinking="stillThinking"
           :can-stop-turn="aTurnIsRunning(composerState) && interruptible"
           @decide="(id, decision, ordinal) => emit('decide', id, decision, ordinal)"
@@ -777,6 +779,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :draft="props.draft"
           :submit="props.submit && submit"
           :send-away="props.sendAway?.bind(null, props.record.sessionId)"
+          :server-away="away()"
           :awaiting-send="props.awaitingSend"
           :blocked="messageBlocks"
           :handing="props.handing"

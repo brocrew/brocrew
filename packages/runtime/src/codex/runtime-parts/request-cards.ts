@@ -66,7 +66,18 @@ export function approvalDetails(
       : readString(params, 'command') !== '' && !asksAboutAHost(params)
         ? 'run-a-command'
         : undefined
-  return { action, asks, detail, summary, agentReason, policysWords, scope, allowed, alwaysAnswer }
+  return {
+    toolCallId: readOptionalString(params, 'itemId'),
+    action,
+    asks,
+    detail,
+    summary,
+    agentReason,
+    policysWords,
+    scope,
+    allowed,
+    alwaysAnswer,
+  }
 }
 
 // isBlocking is reported data; the native request still waits for its answer in either case.
@@ -152,11 +163,12 @@ export function approvalCard(
   details: ReturnType<typeof approvalDetails>,
   fileChanges: readonly PatchTarget[],
 ): RuntimeEvent {
-  const { action, asks, detail, summary, agentReason, policysWords, scope } = details
+  const { action, asks, detail, summary, agentReason, policysWords, scope, toolCallId } = details
   const shellCommand = kind === 'command' ? commandInItsShell(detail) : undefined
   return {
     type: 'permission_request',
     id: requestKey(id),
+    ...(toolCallId ? { toolCallId } : {}),
     kind,
     ...(asks === undefined ? {} : { asks }),
     action,
