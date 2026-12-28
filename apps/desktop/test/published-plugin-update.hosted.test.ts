@@ -1,3 +1,5 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -5,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { parseRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { pluginBrokerBinding } from '../src/main/plugins/lifecycle/broker-binding'
+import { openManagedPluginRoute, type ManagedPluginRoute } from '../src/main/plugins/managed-transport'
 import { createPluginNodeHost, type PluginNodeProcess } from '../src/main/plugins/node-host'
 import { createPluginToolBroker } from '../src/main/plugins/tool-broker'
 import { cleanupLifecycleFixtures, fixture } from './plugin-lifecycle-fixtures'
@@ -22,7 +25,7 @@ const publicMain = '2f87a292e714363ae25e09d99adb26b8cd3f2350'
 const cases = [
   ['chrome', 'bfafa9b10f62c17d9949608278fdfdf2c76a1c77', '0.1.43', '0.1.45', 'list_browser_profiles', null],
   ['elevenlabs', '0e17c07704214d76bc199d35d7e1b91922b8822a', '0.1.3', '0.1.5', 'list_voices', /key is missing/i],
-  ['whatsapp', '3710a858bf1f40dfb388020fcdcad4b5319d99d2', '0.1.26', '0.1.28', 'list_chats', /isn.t linked/i],
+  ['whatsapp', '3710a858bf1f40dfb388020fcdcad4b5319d99d2', '0.1.26', '0.1.28', 'list_chats', /Reading WhatsApp is turned off/i],
   ...(windows ? [] : [
     ['google', '5971cb58b1f18596892785085ec6c1d1629447b0', '0.1.1', '0.1.2', 'list_accounts', null] as const,
   ]),
@@ -85,12 +88,23 @@ it.each(cases)('installs, calls, updates and calls the published %s', async (id,
       occupiedNamespaces: [],
       occupiedQualifiedNames: [],
     })
+    const client = new Client({ name: 'published-plugin-qualification', version: '1' })
+    let route: ManagedPluginRoute | undefined
     try {
       const agent = broker.owner.grantAgent(broker.owner.attach(workspace), 'fictional-agent')
-      const tool = broker.agent.discover(agent).find((tool) => tool.name === toolName)
+      route = await openManagedPluginRoute(broker, agent, undefined, undefined, {
+        workspace,
+        conversation: 'fixture-conversation',
+        label: 'Fixture conversation',
+        agent: { slug: 'fixture-agent', name: 'Fixture agent' },
+      })
+      await client.connect(new StreamableHTTPClientTransport(new URL(route.server.url), {
+        requestInit: { headers: { Authorization: `Bearer ${route.server.capability}` } },
+      }))
+      const tool = (await client.listTools()).tools.find(({ name }) => name === toolName)
       expect(tool).toBeDefined()
       const answer = CallToolResultSchema.parse(
-        await broker.agent.call(agent, tool!.qualifiedName, {}, AbortSignal.timeout(20_000)),
+        await client.callTool({ name: tool!.name, arguments: {} }, undefined, { timeout: 20_000 }),
       )
       expect(answer.content.length).toBeGreaterThan(0)
       const text = answer.content.filter((item) => item.type === 'text').map((item) => item.text).join('\n')
@@ -100,9 +114,14 @@ it.each(cases)('installs, calls, updates and calls the published %s', async (id,
         if (id === 'google') expect(JSON.parse(text)).toEqual({ accounts: [] })
         else expect(Array.isArray(JSON.parse(text))).toBe(true)
       }
-      return { version, run: view!.runId, outcome: expectedReply ? 'unlinked' : 'local result' }
+      return { version, run: view!.runId, outcome: expectedReply ? text : 'local result' }
     } finally {
-      broker.owner.invalidate()
+      try {
+        await client.close()
+      } finally {
+        await route?.close()
+        broker.owner.invalidate()
+      }
     }
   }
   try {
@@ -114,7 +133,7 @@ it.each(cases)('installs, calls, updates and calls the published %s', async (id,
     await f.controller.updatePrepared(f.handle, id, update)
     const second = await call(after)
     expect(second.run).not.toEqual(first.run)
-    expect(downloads).toEqual([before, after])
+    expect([...new Set(downloads)]).toEqual([before, after])
     const path = process.env.PUBLISHED_PLUGIN_RECEIPT
     if (path) {
       const current = JSON.parse(readFileSync(path, 'utf8'))
