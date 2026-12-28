@@ -47,8 +47,8 @@ export interface DocumentServer {
 
 interface DocumentsOver {
   store(): PersonDocumentStore
-  /** The server a connection reaches now; null once the connection was removed. */
-  server(connection: string): DocumentServer | null
+  /** A shown file can still use an enabled connection to the same SSH address. */
+  server(connection: string, shownFile?: boolean): DocumentServer | null
   /** Where a conversation works: its folder if it has one, and its connection when that is a server's. */
   worksIn(conversation: string): { readonly cwd: string; readonly server: string | null }
   /** How much has happened in the conversations open on this server. */
@@ -157,9 +157,15 @@ export class PersonDocuments {
   /** Every document that can be asked for, each file once, the first that was added. */
   private placed(): Placed[] {
     const files = new Map<string, Placed>()
+    const servers = new Map<string, DocumentServer | null>()
     for (const row of this.over.store().all()) {
-      const server = row.connection === null ? null : this.over.server(row.connection)
-      if (row.connection !== null && server === null) continue
+      let server: DocumentServer | null = null
+      if (row.connection !== null) {
+        const cached = servers.get(row.connection)
+        server = cached === undefined ? this.over.server(row.connection, true) : cached
+        if (cached === undefined) servers.set(row.connection, server)
+        if (server === null) continue
+      }
       const file = `${server?.host ?? ''}\n${row.path}`
       if (!files.has(file)) files.set(file, { ...row, server })
     }
@@ -416,7 +422,7 @@ export class PersonDocuments {
     if (named !== undefined) return named
     const row = this.over.store().find(id)
     if (row === undefined) return null
-    const server = row.connection === null ? null : this.over.server(row.connection)
+    const server = row.connection === null ? null : this.over.server(row.connection, true)
     return row.connection !== null && server === null ? null : { ...row, server }
   }
 

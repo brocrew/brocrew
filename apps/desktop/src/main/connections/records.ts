@@ -83,6 +83,18 @@ export function removedProviderConnection(
   return record?.enabled === false ? record : undefined
 }
 
+/** An enabled connection that reads files from exactly the same SSH address. */
+export function anotherConnectionToServer(
+  db: AppDatabase,
+  id: string,
+): ProviderConnection | undefined {
+  const previous = connectionRowOf(db, id)
+  if (previous?.enabled !== 0 || previous.ssh_host === null) return undefined
+  return SUPPORTED_PROVIDERS.flatMap((provider) => listProviderConnections(db, provider)).find(
+    (connection) => connection.sshHost === previous.ssh_host,
+  )
+}
+
 /** Every connection that takes a key. */
 export function keyConnectionIds(db: AppDatabase): string[] {
   return SUPPORTED_PROVIDERS.flatMap((provider) =>
