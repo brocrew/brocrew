@@ -61,7 +61,8 @@ export function useVoiceInput(options: {
         return
       if (result.ok) {
         options.draft.value = appendDictation(options.draft.value, result.text)
-        options.heard?.(result.text.trim())
+        // A plugin's words come later, into the draft itself.
+        if (result.text.trim() !== '') options.heard?.(result.text.trim())
         phase.value = 'idle'
       } else {
         failure.value = Object.hasOwn(VOICE_ERRORS, result.error) ? result.error : 'protocol'
