@@ -190,16 +190,13 @@ function drawn(): void {
 
 /** How each graph was left. Without a current conversation it is the Team page's. */
 const places = useGraphPlaces()
-const placeKey = (conversation: string | null | undefined): string => conversation ?? 'team'
+const placeKey = (): string => props.current ?? 'team'
 let viewed = false
-/** Whose graph the first view was taken for. */
-let viewedAs: string | null = null
 async function firstView(): Promise<void> {
   if (viewed || nodes.value.length === 0) return
   viewed = true
-  viewedAs = placeKey(props.current)
   await nextTick()
-  const left = places?.get(viewedAs)
+  const left = places?.get(placeKey())
   const looked = left && keptNode(left)
   if (looked && left.at) {
     follow(looked.id)
@@ -347,17 +344,11 @@ watch(
   { flush: 'post', immediate: true },
 )
 
-/** Keeps how a graph is left. */
-function leave(whose: string): void {
-  const place = viewedAs === whose ? whatIsLookedAt() : null
-  if (place?.at) places?.set(whose, place)
-}
-// Another conversation's graph may be drawn from the same reading at first.
-watch(
-  () => props.current,
-  (_, was) => leave(placeKey(was)),
-)
-onBeforeUnmount(() => leave(placeKey(props.current)))
+// Another conversation, tab or page always takes this drawing down.
+onBeforeUnmount(() => {
+  const place = viewed ? whatIsLookedAt() : null
+  if (place?.at) places?.set(placeKey(), place)
+})
 
 /** A control the keyboard reaches outside the view is brought into it. */
 function bringIntoView(event: FocusEvent): void {
