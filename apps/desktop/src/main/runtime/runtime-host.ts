@@ -6558,6 +6558,11 @@ export class RuntimeHost implements LiveHost {
     return this.assistant.conversation()
   }
 
+  isTheAssistant(by: Caller): boolean {
+    const speaking = sessionSpeakingAs(by)
+    return speaking !== null && this.assistant.isIt(speaking)
+  }
+
   chooseAssistant(sessionId: string | null): string | null {
     return this.assistant.choose(sessionId)
   }

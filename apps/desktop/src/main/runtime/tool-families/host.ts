@@ -83,7 +83,7 @@ import type { ResourceRefusal } from '../../resources/resources'
 import type { ProviderFailureEvidence, ResourceRow } from '../../db/session-store'
 import type { ToolName } from './catalog'
 import type { PersonDocuments } from '../person-documents'
-import type { AgentSchedules } from '../../../shared/scheduled-work-contract'
+import type { AgentSchedules, ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { ThemeStore } from '../../themes/store'
 
@@ -104,6 +104,10 @@ export interface AgentToolHost {
   ): ReturnType<typeof import('../send-receipt').sendReceipt>
   giveWork(input: unknown, by: Caller): Promise<GiveOutcome>
   schedulesOf(by: Caller): AgentSchedules | null
+  /** Whether the person chose this conversation as their assistant. */
+  isTheAssistant(by: Caller): boolean
+  /** Everything under Scheduled, whoever set it. */
+  readScheduledWork(): readonly ScheduledWorkRow[]
   readonly personDocuments: Pick<PersonDocuments, 'show' | 'find'>
   takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome>
   updateWork(input: UpdateWorkInput, by: Caller): Promise<UpdateWorkOutcome>

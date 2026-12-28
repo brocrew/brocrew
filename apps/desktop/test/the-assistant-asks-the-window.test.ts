@@ -216,6 +216,67 @@ it('tells the assistant what was on the screen as the person wrote, once and nob
   expect(await says(other, 'hello', list)).not.toContain("person's screen")
 })
 
+it('shows the assistant everything under Scheduled, and any other agent only its own', async () => {
+  const runtime = new ToolsHanded('claude')
+  const host = world.host({
+    createRuntime: () => runtime,
+    askWindow: async () => OPEN,
+    assistant: assistantKeptIn(world.dir),
+  })
+  const window = new RecordingSink('webContents:1')
+  const start = async () =>
+    (
+      await host.createSession(
+        {
+          provider: 'claude',
+          profileId: 'default',
+          approvalMode: 'auto',
+          cwd: world.dir,
+          model: 'fake-claude-a',
+        },
+        window,
+      )
+    ).sessionId
+  const toolOf = (at: number, name: string) =>
+    runtime.tools.at(at)!.tools.find((one) => one.name === name)!
+  await start()
+  const chosen = await start()
+  host.chooseAssistant(chosen)
+  await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
+  await host.resumeSession(chosen, window)
+  const daily = async (at: number, title: string) =>
+    (
+      (
+        await toolOf(at, 'schedule_work').call({
+          kind: 'reminder',
+          to: 'a-person',
+          title,
+          text: `${title}, please`,
+          daily_at: '09:00',
+        })
+      ).structured as { id: string }
+    ).id
+  const others = await daily(0, 'Water the plants')
+  const own = await daily(-1, 'Feed the cat')
+
+  const list = toolOf(-1, 'list_schedules')
+  expect(list.description).toContain('everything')
+  const lines = (await list.call({})).text.split('\n')
+  const rowOf = (id: string) => lines.find((line) => line.startsWith(id))
+  expect(lines[0]).toBe('Upcoming:')
+  expect(rowOf(others)).toMatch(/Water the plants, please .* to the person .* every day 09:00$/)
+  expect(rowOf(own)).toMatch(/Feed the cat, please .* every day 09:00 · yours$/)
+  expect((await toolOf(-1, 'cancel_schedule').call({ id: others })).structured).toMatchObject({
+    outcome: 'refused',
+  })
+
+  const elsewhere = toolOf(0, 'list_schedules')
+  expect(elsewhere.description).not.toContain('everything')
+  expect((await elsewhere.call({})).structured).toMatchObject({ schedules: [{ id: others }] })
+  host.chooseAssistant(null)
+  expect((await list.call({})).structured).toMatchObject({ schedules: [{ id: own }] })
+})
+
 it('ends a program at work once it has nothing left to do, not before', () => {
   let idle = false
   const close = vi.fn(async () => {})
