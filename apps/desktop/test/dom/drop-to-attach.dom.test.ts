@@ -289,8 +289,8 @@ describe('the drop target, while you are still holding it (218 §2)', () => {
   it('🔴 …and it goes DARK if the composer stops being able to take it mid-drag', async () => {
     // ⛔ **Found reviewing this dispatch's own diff.** Every handler is gated on `canStage`, so the
     // counter can only be raised when a drop is possible — but `canStage` can go FALSE while a drag
-    // is still in the air, and nothing lowers the counter for that. A permission card arriving turns
-    // a live conversation `frozen` mid-gesture, and the composer went on saying "Drop to attach"
+    // is still in the air, and nothing lowers the counter for that. A conversation that is opened
+    // again is `starting` mid-gesture, and the composer went on saying "Drop to attach"
     // over a drop it would then silently ignore. ⚠️ That is `106`'s exact shape, and the one this
     // feature's own refusal path exists to avoid.
     installBridge()
@@ -314,8 +314,8 @@ describe('the drop target, while you are still holding it (218 §2)', () => {
     await dragInto(view, carrying(dropped('notes.md', '/work/alpha/notes.md')))
     expect(visible(view.q('composer-drop-target')), 'the target never appeared').toBe(true)
 
-    // The card arrives. The drag is still held.
-    state.value = 'frozen'
+    // The conversation is opened again. The drag is still held.
+    state.value = 'starting'
     await nextTick()
 
     expect(view.host.querySelector('[data-cy="composer-drop-target"]')).toBeNull()
