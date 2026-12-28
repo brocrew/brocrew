@@ -298,6 +298,7 @@ const pluginRootNow = (): string | null =>
 function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
     firstWindowLoad: appWindows.firstWindowLoad,
+    isSetupWindow: appWindows.isSetupWindow,
     appOverTheLast: appWindows.appOverTheLast,
     firstListAccepted,
     mainThreadWork,

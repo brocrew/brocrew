@@ -21,7 +21,7 @@ import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell, type WebContents } from 'electron'
 import { ipcMain } from './app-ipc'
 import { asksTheWindow } from './ask-the-window'
 import { onAServer, providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
@@ -130,6 +130,8 @@ import { askingAs } from './window-read-askers'
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
   firstWindowLoad: Promise<void>
+  /** Whether it is the app's own window, and not one that recovers a workspace. */
+  isSetupWindow?: (contents: WebContents) => boolean
   /** What the app was doing over the last so many ms, for a slow read's line. */
   appOverTheLast?: Parameters<typeof startWindowReader>[1]
   firstListAccepted: Promise<void>
@@ -555,7 +557,10 @@ export async function composeRuntimeHost(
       )
       wiring.phoneNotices?.providersMoved(message)
     },
-    askWindow: asksTheWindow(() => BrowserWindow.getAllWindows(), ipcMain),
+    askWindow: asksTheWindow(
+      () => BrowserWindow.getAllWindows().find((one) => wiring.isSetupWindow?.(one.webContents)),
+      ipcMain,
+    ),
     assistant: assistantKeptIn(userData),
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),

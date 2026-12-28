@@ -21,6 +21,9 @@ export class ConversationIdle {
   /** One deadline per eligible live conversation. */
   private readonly idleCountdowns = new Map<string, ReturnType<typeof setTimeout>>()
 
+  /** To stop as soon as they are idle, and why. */
+  private readonly toStop = new Map<string, string>()
+
   constructor(
     private readonly operations: ConversationIdleOperations,
     idleStopAfterMs?: number,
@@ -34,6 +37,8 @@ export class ConversationIdle {
       this.cancel(conversation)
       return
     }
+    const why = this.toStop.get(conversation)
+    if (why !== undefined && this.stopNow(conversation, why)) return
     if (this.idleCountdowns.has(conversation)) return
     const countdown = setTimeout(
       () => void this.stopItIfStillIdle(conversation, countdown),
@@ -78,8 +83,14 @@ export class ConversationIdle {
   stopNow(conversation: string, why: string): boolean {
     if (this.operations.closed() || !this.isIdle(conversation)) return false
     this.cancel(conversation)
+    this.toStop.delete(conversation)
     void this.stop(conversation, `is idle and ${why}`)
     return true
+  }
+
+  /** Stops a running conversation's process now, or once it has nothing left to do. */
+  stopOnceIdle(conversation: string, why: string): void {
+    if (!this.stopNow(conversation, why)) this.toStop.set(conversation, why)
   }
 
   private isIdle(conversation: string): boolean {

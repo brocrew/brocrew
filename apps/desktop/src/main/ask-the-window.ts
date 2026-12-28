@@ -19,7 +19,7 @@ const NO_ANSWER: WindowDid = {
 
 /** Asks the window to do something, and answers what the window itself says of it. */
 export function asksTheWindow(
-  windows: () => readonly Pick<BrowserWindow, 'isDestroyed' | 'webContents'>[],
+  appWindow: () => Pick<BrowserWindow, 'isDestroyed' | 'webContents'> | undefined,
   ipc: Pick<IpcMain, 'on'>,
   answersWithinMs = ANSWERS_WITHIN_MS,
 ): AsksWindow {
@@ -30,8 +30,9 @@ export function asksTheWindow(
     if (one?.window === event.sender) one.end({ done: done === true, says: String(says) })
   })
   return (asked) => {
-    const window = windows().find((one) => !one.isDestroyed())?.webContents
-    if (window === undefined || window.isDestroyed()) return Promise.resolve(NO_WINDOW)
+    const itsWindow = appWindow()
+    if (!itsWindow || itsWindow.isDestroyed()) return Promise.resolve(NO_WINDOW)
+    const window = itsWindow.webContents
     const ask = ++asks
     return new Promise((answer) => {
       const gone = (): void => end(NO_ANSWER)
@@ -39,7 +40,7 @@ export function asksTheWindow(
       function end(said: WindowDid): void {
         waiting.delete(ask)
         clearTimeout(late)
-        window!.off('destroyed', gone)
+        window.off('destroyed', gone)
         answer(said)
       }
       waiting.set(ask, { window, end })

@@ -176,7 +176,7 @@ export function useRuntimeQueueActions({
         travel: (row) =>
           void goToCard(row.sessionId, { kind: 'question', requestId: row.requestId }),
         settle: (row, decision) => settleFromTheQueue(row, decision),
-        answer: (row, response) => answerFromTheQueue(row, response),
+        answer: answerFromTheQueue,
         move: (row, decision) => moveRequest(row.sessionId, row.requestId, decision),
         takeOver: (row) => void takeOverForTheQueue(row),
         open: (sessionId) => void goToTheWork(sessionId),
