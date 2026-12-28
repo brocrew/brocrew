@@ -89,6 +89,8 @@ interface ChangeTrackingHost {
   theAnswersItOwesMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
   theWorkItGaveMoved(conversation: string): void
+  /** What a conversation runs in the background, or a new life of one, may have moved it. */
+  whoIsLeftBehindMayHaveMoved(): void
   whatWasKept(
     keptOn: readonly { readonly piece: string; readonly resources: readonly string[] }[],
   ): readonly KeptFile[]
@@ -468,6 +470,7 @@ export class ChangeTracking {
 
   async sayWhatMoved(): Promise<void> {
     if (this.host.launches().closed) return
+    this.host.whoIsLeftBehindMayHaveMoved()
     // Another connection's commit is heard before what moved is said.
     this.deps.store.checkCommitted()
     const asked = [...this.host.statesToAsk()]

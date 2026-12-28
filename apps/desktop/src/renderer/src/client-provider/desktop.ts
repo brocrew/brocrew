@@ -17,6 +17,8 @@ type ProviderTransport = Pick<
   RuntimeBridge,
   | 'providerCatalogue'
   | 'providerUsage'
+  | 'keptOnThePreviousAccount'
+  | 'moveToTheCurrentAccount'
   | 'providerSetup'
   | 'providerVersions'
   | 'providerResources'
@@ -67,6 +69,8 @@ export function createDesktopProviderApi(
   return Object.freeze({
     providerCatalogue: () => runtime().providerCatalogue(),
     providerUsage: () => runtime().providerUsage(),
+    keptOnThePreviousAccount: () => runtime().keptOnThePreviousAccount(),
+    moveToTheCurrentAccount: (input) => runtime().moveToTheCurrentAccount(input),
     providerSetup: () => runtime().providerSetup(),
     providerVersions: (...tried) => runtime().providerVersions(...tried),
     providerResources: () => runtime().providerResources(),

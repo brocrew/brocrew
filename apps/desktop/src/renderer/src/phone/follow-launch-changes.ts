@@ -7,8 +7,14 @@ export function followLaunchChanges(
   lists: ModelLists,
 ): () => void {
   return client.onProvidersChanged((message) => {
-    if (message.what === 'usage') return
-    lists.forget(DEFAULT_PROFILE_ID, { retainAnswered: true, provider: message.provider })
-    void lists.reread(message.provider)
+    // Neither changes what a conversation can start on.
+    if (message.what === 'usage' || message.what === 'previous-account') return
+    if (message.what === 'models') return void lists.reread(message.provider)
+    lists.forget(DEFAULT_PROFILE_ID, {
+      retainAnswered: true,
+      provider: message.provider,
+      changed: message.what === 'login' ? 'sign-ins' : 'connections',
+    })
+    void lists.reread(message.provider, { leavingServers: true })
   })
 }

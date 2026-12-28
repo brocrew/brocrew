@@ -256,6 +256,7 @@ async function start(
         door: 'front-door',
         approvalChosen: identities.value?.defaultApprovalModeChosen,
         saveApproval: (mode) => agentStore.setApprovalDefault(mode),
+        lists: modelLists,
         opened(id) {
           opened(id)
           starting.value = false

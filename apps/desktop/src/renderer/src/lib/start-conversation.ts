@@ -2,6 +2,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { CreateSessionInput } from '../../../shared/runtime-ipc'
 import type { LaunchDoor, LaunchRefused, SessionStore } from './session-store'
 import { saveFirstApproval } from './first-approval'
+import type { ModelLists } from './model-lists'
 
 export type FirstMessageHome =
   /** Back on the page they were typed on — nothing opened to hold them. */
@@ -30,6 +31,8 @@ interface StartHooks {
   approvalChosen: boolean | undefined
   saveApproval(mode: 'ask' | 'auto'): Promise<string | null>
   refused?: LaunchRefused | undefined
+  /** Told of the model a person started on, which the next conversation starts on. */
+  lists: Pick<ModelLists, 'picked'>
   opened(sessionId: string): void
   restore(sessionId: string, text: string, attachments: HandedPath[]): void
 }
@@ -72,6 +75,9 @@ async function openAndSend(
       return false
     }
   }
+  const { provider, connectionId, model, reasoningEffort } = input
+  if (model !== undefined)
+    hooks.lists.picked({ provider, connectionId, model, effort: reasoningEffort ?? null })
   hooks.opened(sessionId)
   // Read before the send: a phone that links again meanwhile empties this store, not the record.
   const sending = store.get(sessionId)

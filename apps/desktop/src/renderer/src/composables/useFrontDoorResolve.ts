@@ -73,24 +73,29 @@ export function useFrontDoorResolve({
 
   /** Keyed per provider and profile, so a burst of credential changes coalesces. */
   const authRefreshes = new Map<string, () => Promise<void>>()
-  function authChangedFor(profileId: string, changedProvider?: Provider): void {
+  function authChangedFor(
+    profileId: string,
+    changedProvider?: Provider,
+    changed: 'sign-ins' | 'connections' = 'connections',
+  ): void {
     for (const provider of changedProvider
       ? [changedProvider]
       : (Object.keys(PROVIDER_NAME) as Provider[])) {
-      modelLists.forget(profileId, { retainAnswered: true, provider })
+      modelLists.forget(profileId, { retainAnswered: true, provider, changed })
       const key = `${provider}:${profileId}`
       let refresh = authRefreshes.get(key)
       if (!refresh) {
         refresh = oneReadAtATime(async () => {
           if (areActionableReadsClosed()) return
-          await Promise.all([
+          const round = Promise.all([
             readPrograms(),
             useProfileSignIn(provider, profileId, providerClient).check(),
-            modelLists.reread(provider),
-            ...listsShown.value
-              .filter((shown) => shown.provider === provider)
-              .map((shown) => modelLists.read(shown.provider, shown.profileId)),
+            modelLists.reread(provider, { leavingServers: true }),
           ])
+          // Not waited for: one on a server can take long to say that it is away.
+          for (const shown of listsShown.value)
+            if (shown.provider === provider) void modelLists.read(shown.provider, shown.profileId)
+          await round
         })
         authRefreshes.set(key, refresh)
       }
@@ -172,7 +177,9 @@ export function useFrontDoorResolve({
 
   function pickModelForActive(pick: PickedModel): Promise<WhatAPickBecame | null | undefined> {
     const id = activeId.value
-    return id === null ? Promise.resolve(undefined) : pickInAConversation(store, id, pick)
+    return id === null
+      ? Promise.resolve(undefined)
+      : pickInAConversation(store, id, pick, 'record', modelLists)
   }
 
   return {

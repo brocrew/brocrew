@@ -282,6 +282,7 @@ const {
   persons,
   desktop,
   launchChoices,
+  modelLists,
   firstChoice,
   refreshProfiles,
   say,

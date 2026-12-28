@@ -29,6 +29,9 @@ vi.mock('../src/renderer/src/composables/useProviderUsage', () => ({
     },
   }),
 }))
+vi.mock('../src/renderer/src/composables/useKeptOnThePreviousAccount', () => ({
+  useKeptOnThePreviousAccount: () => ({ value: [] }),
+}))
 vi.mock('../src/renderer/src/composables/useWhoCalledWhom', () => ({
   useWhoCalledWhom: () => ({
     forest: { value: null },
