@@ -227,8 +227,8 @@ export function useRuntimeNavigation({
       press instanceof KeyboardEvent || (press instanceof MouseEvent && press.detail === 0)
     const from = document.activeElement
     if ((await open()) === false || !withKeys) return
-    await nextTick()
     const opened = placeHere()?.key
+    await nextTick()
     await drawn()
     if (placeHere()?.key !== opened) return
     const on = document.activeElement
