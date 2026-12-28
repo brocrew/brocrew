@@ -334,7 +334,7 @@ export class StallNotices {
         compare: wanted.compare || waiting?.compare === true,
         tell: wanted.tell || waiting?.tell === true,
       })
-      return this.readingHeld ??= this.readHeldTogether()
+      return (this.readingHeld ??= this.readHeldTogether())
     } catch (error) {
       console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
     }

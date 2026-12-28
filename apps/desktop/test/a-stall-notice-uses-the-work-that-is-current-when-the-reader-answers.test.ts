@@ -187,13 +187,17 @@ it('a genuinely failed reader sends the notice by the old read once', async () =
   const f = await aDelayedRead()
   try {
     f.restoreWorkerRead()
-    const reader = vi.spyOn(f.host['deps'].windowReader!, 'read').mockRejectedValue(new WindowReadUnavailable('failed', 'worker-read-failed'))
+    const reader = vi
+      .spyOn(f.host['deps'].windowReader!, 'read')
+      .mockRejectedValue(new WindowReadUnavailable('failed', 'worker-read-failed'))
     await f.notices.tellWhoeverGaveTheWork('fictional-holder')
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
     expect(reader).toHaveBeenCalledTimes(1)
     expect(f.folded.mock.calls.map(([giver]) => giver)).toEqual(['fictional-holder'])
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('a busy reader keeps the notice for the next batch and never folds on main', async () => {
