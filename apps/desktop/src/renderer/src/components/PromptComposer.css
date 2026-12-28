@@ -513,9 +513,9 @@
   min-width: 0;
   flex: 1 1 0;
   padding: 0 var(--space-6);
-  border: var(--border-width) solid var(--line);
+  border: var(--border-width) solid var(--assistant-line);
   border-radius: var(--radius-card);
-  background: var(--panel-2);
+  background: var(--assistant-field);
   line-height: 38px;
 }
 

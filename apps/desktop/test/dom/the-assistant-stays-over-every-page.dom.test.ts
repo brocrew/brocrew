@@ -237,7 +237,7 @@ it('keeps the message box in sight under a long answer', async () => {
   const answer = m.q('assistant-answer')
   expect(answer.scrollHeight).toBeGreaterThan(answer.clientHeight)
   const fades = (): string => getComputedStyle(answer).getPropertyValue('--more')
-  await expect.poll(fades, 'there is more below').toBe('40px')
+  await expect.poll(fades, { message: 'there is more below' }).toBe('40px')
   answer.scrollTop = answer.scrollHeight
   await expect.poll(fades).toBe('0px')
 })
@@ -344,6 +344,7 @@ it('has a bright edge around the box while the keyboard is in it', async () => {
   const bright = edge()
   box(m).blur()
   await expect.poll(edge).not.toBe(bright)
+  expect(getComputedStyle(box(m)).borderTopWidth, 'a quiet edge is still an edge').toBe('1px')
 })
 
 it('stays whole in the window from every corner', async () => {
@@ -373,9 +374,11 @@ it('closes on Escape: the sheet under it stays, and so does an agent at work', a
 })
 
 it('takes the first Escape from the page, and leaves it the second', async () => {
-  const { m } = await screen(1200, false)
+  // Wide enough that the agent's panel stands beside the conversation: over it, it goes first too.
+  const { m } = await screen(1800, false)
   const [hear] = runtime.onEvent.mock.lastCall as unknown as [(message: unknown) => void]
-  hear({ sessionId: HERE, ordinal: 40, at: 50, event: { type: 'status', state: 'working' } })
+  hear({ sessionId: HERE, ordinal: 30, at: 50, event: { type: 'status', state: 'working' } })
+  await expect.poll(() => sessions.get(HERE)?.control.status).toBe('working')
   await openIt(m)
   const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
   await userEvent.click(pageBox)
