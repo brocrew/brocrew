@@ -1,12 +1,11 @@
 import {
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
-  runtime,
-  sessions,
+  openTheFictionalSource,
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
-import { META, mount } from './harness'
+import { mount } from './harness'
 import { settleFrames as settle } from './settle-dom'
 
 const { default: RuntimeScreen } =
@@ -23,15 +22,7 @@ afterEach(async () => {
 /** The app in a window this wide, with a conversation and its panel open. */
 async function windowOf(width: number) {
   await page.viewport(width, 700)
-  runtime.attachOpen.mockResolvedValueOnce([
-    {
-      ...META,
-      sessionId: 'fictional-source',
-      handover: 'attached',
-      history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
-    },
-  ])
-  await sessions.attachOpen()
+  await openTheFictionalSource()
   const m = mount(RuntimeScreen, {}, { width, height: 700 })
   // The app's own page scrolls sideways where the window is narrower than the app.
   m.host.id = 'app'
