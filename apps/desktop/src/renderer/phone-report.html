@@ -31,36 +31,20 @@
       li {
         margin: 4px 0;
       }
-      /* A checklist's boxes, as in the window; the written mark stays in them for copying. */
-      ul > .md-task {
-        list-style: none;
+      /* What the window's own checklist boxes are measured and drawn with. */
+      :root {
+        --space-1: 2px;
+        --space-2: 4px;
+        --space-9: 18px;
+        --border-width: 1px;
+        --radius-2xs: 4px;
       }
       .md-task-box {
-        position: relative;
-        display: inline-block;
         box-sizing: border-box;
-        overflow: hidden;
-        width: 1em;
-        height: 1em;
-        margin-right: 4px;
-        border: 1px solid;
-        border-radius: 4px;
-        text-indent: 2em;
-        vertical-align: -0.125em;
-        white-space: pre;
       }
-      ul > .md-task > .md-task-box,
-      ul > .md-task > p:first-child > .md-task-box {
-        margin-left: calc(-1em - 4px);
-      }
-      .md-task-box svg {
-        position: absolute;
-        inset: 0;
-        width: 100%;
-        height: 100%;
+      .icon {
         fill: none;
         stroke: currentcolor;
-        stroke-width: 3;
         stroke-linecap: round;
         stroke-linejoin: round;
       }
@@ -84,9 +68,6 @@
     </style>
   </head>
   <body>
-    <svg hidden>
-      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
-    </svg>
     <pre hidden></pre>
     <script type="module" src="./src/phone/report.ts"></script>
   </body>

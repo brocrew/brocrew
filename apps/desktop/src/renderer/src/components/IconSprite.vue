@@ -7,6 +7,7 @@
  * colour through `currentColor`, which is what lets one sprite serve a rail item, a button and a
  * state badge without any of them knowing about the others.
  */
+import { CHECK_MARK } from '../lib/check-mark'
 </script>
 
 <template>
@@ -67,7 +68,7 @@
     <symbol id="i-hourglass" viewBox="0 0 24 24">
       <path d="M7 3h10M7 21h10M8 3v5l8 8v5M16 3v5l-8 8v5" />
     </symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path :d="CHECK_MARK" /></symbol>
     <symbol id="i-alert" viewBox="0 0 24 24">
       <path d="M12 3 2.5 20h19z" />
       <path d="M12 9v4M12 17h.01" />

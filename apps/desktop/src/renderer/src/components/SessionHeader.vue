@@ -242,8 +242,11 @@ const panelToggleName = computed(() =>
           }"
           data-cy="agent-standing"
         >
+          <span v-if="compactNavigation && identity" class="header-address">
+            {{ identity.address }} ·
+          </span>
           <span v-if="compactNavigation && props.agentName" class="header-agent-name">
-            {{ [identity?.address, props.agentName].filter(Boolean).join(' · ') }} ·
+            {{ props.agentName }} ·
           </span>
           <MarkdownWords
             v-if="
@@ -608,7 +611,16 @@ const panelToggleName = computed(() =>
   row-gap: 0;
 }
 
+/* The number stays whole, since it tells two conversations with one title apart; the name gives way. */
+.header-address {
+  flex: none;
+  opacity: 0.76;
+  white-space: nowrap;
+}
+
 .session-header.compact.with-back .agent-standing {
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
 }
 
@@ -618,8 +630,9 @@ const panelToggleName = computed(() =>
 
 .header-agent-name {
   overflow: hidden;
+  min-width: 0;
   max-width: 50%;
-  flex: none;
+  flex: 0 99 auto;
   color: inherit;
   opacity: 0.76;
   text-overflow: ellipsis;

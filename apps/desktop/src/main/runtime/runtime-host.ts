@@ -5600,7 +5600,8 @@ export class RuntimeHost implements LiveHost {
         this.ledgerWrites.writeIntoItsLedger(id, { type: 'user_command', command: 'closed' })
       else this.noteUserCommand(id, 'closed', by)
     },
-    release: (id) => this.limitHold.releasedFromThePause(id),
+    release: (id) => this.limitHold.deliverReleasedUsageMail(id),
+    saysWhatItsWordsWaitFor: (id) => this.providerLimitReads.publishProviderLimitFactsSoon(id),
     compactBeforeTheNextInput: (...one) => this.compactionRequests.compactBeforeTheNextInput(...one),
     endProviderReads: () => this.launches.endWhatNoConversationHolds(),
   })
@@ -5883,8 +5884,7 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     quitRecorded: () => this.quitRecorded,
-    aPersonEndedItsWait: (conversation) =>
-      this.cutTurnContinuations.aPersonEndedItsWait(conversation),
+    aPersonEndedItsWait: (id) => this.cutTurnContinuations.aPersonEndedItsWait(id),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
     forgetModels: (provider, connectionId) =>

@@ -194,11 +194,13 @@ describe('the person’s pause holds every turn', () => {
     expect(turnsOf(idle)[0]).toContain('words sent to a free conversation')
   })
 
-  it('a message behind a running turn no longer says it is paused once the pause is lifted', async () => {
+  it('a message already behind a running turn says it is paused, and no longer once that is lifted', async () => {
     const host = buildHost()
     const busy = await aRunningTurn(host)
-    await host.pause('pause', window)
     await host.queueMessage(busy, 'words behind the turn', window)
+    await waitFor(() => saidPaused(busy)?.length === 1, 'the message is shown as waiting')
+    expect(saidPaused(busy)).toEqual([undefined])
+    await host.pause('pause', window)
     await waitFor(() => saidPaused(busy)?.[0] === true, 'the message says it is paused')
     await host.pause('resume', window)
     await waitFor(() => saidPaused(busy)?.length === 1 && !saidPaused(busy)![0], 'it says so no more')
