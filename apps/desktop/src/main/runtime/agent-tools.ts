@@ -236,7 +236,7 @@ export function agentToolsFor(
             createOpenInWindowTool(askWindow),
             createAnswerForPersonTool(askWindow),
             createWriteForPersonTool(askWindow),
-          ]),
+          ].map((tool) => ({ ...tool, readyFromTheStart: true }))),
     ].map((definition) => {
       const tool = recordsWhatItRefused(definition)
       if (

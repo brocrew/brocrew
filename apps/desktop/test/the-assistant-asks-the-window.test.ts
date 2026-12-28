@@ -116,7 +116,7 @@ it.each(['claude', 'codex'] as const)(
     const last = () => runtime.tools.at(-1)!
     const has = () =>
       ['waiting_for_person', 'open_in_window', 'answer_for_person', 'write_for_person'].every(
-        (one) => last().tools.some(({ name }) => name === one),
+        (one) => last().tools.some((tool) => tool.name === one && tool.readyFromTheStart),
       )
     const other = await start()
     const chosen = await start()
