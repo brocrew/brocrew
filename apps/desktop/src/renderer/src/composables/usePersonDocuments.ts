@@ -1,9 +1,23 @@
-import { inject, onScopeDispose, provide, shallowRef, watch, type InjectionKey } from 'vue'
+import {
+  computed,
+  inject,
+  onScopeDispose,
+  provide,
+  shallowRef,
+  watch,
+  type InjectionKey,
+} from 'vue'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { PersonDocument } from '../../../shared/person-documents'
 import type { ListedConversation } from '../lib/conversation-list'
 import { addressedTitle } from '../lib/conversation-row-view'
+import { fileKind } from '../lib/shown-files'
 import { useFilesAttention } from './useFilesAttention'
+import { usePersistentChoice } from './usePersistentToggle'
+
+/** The orders a person can choose for their files; as read, the last changed stands first. */
+export const FILE_ORDERS = { changed: 'Last changed', name: 'Name', kind: 'Kind' } as const
+export type FileOrder = keyof typeof FILE_ORDERS
 
 /** A conversation files were shown in, by its address and title. */
 export interface ConversationWithFiles {
@@ -25,7 +39,20 @@ export function createPersonDocuments(options: {
 }) {
   const attention = useFilesAttention(options.workspace)
   /** Null until the first answer. */
-  const documents = shallowRef<readonly PersonDocument[] | null>(null)
+  const read = shallowRef<readonly PersonDocument[] | null>(null)
+  const order = usePersistentChoice<FileOrder>(
+    'brobot2.filesOrder',
+    'changed',
+    (one): one is FileOrder => typeof one === 'string' && Object.hasOwn(FILE_ORDERS, one),
+  )
+  const documents = computed(() => {
+    if (read.value === null || order.value === 'changed') return read.value
+    const says = (one: PersonDocument): string =>
+      order.value === 'name' ? one.title : fileKind(one).word
+    return [...read.value].sort((one, other) =>
+      says(one).localeCompare(says(other), undefined, { numeric: true }),
+    )
+  })
   const failed = shallowRef(false)
   let reads = 0
 
@@ -35,7 +62,7 @@ export function createPersonDocuments(options: {
     try {
       const rows = await options.api.documents()
       if (mine !== reads) return
-      documents.value = rows
+      read.value = rows
       failed.value = false
     } catch {
       if (mine === reads) failed.value = true
@@ -48,7 +75,7 @@ export function createPersonDocuments(options: {
     options.workspace,
     () => {
       reads++
-      documents.value = null
+      read.value = null
       failed.value = false
       again()
     },
@@ -69,6 +96,7 @@ export function createPersonDocuments(options: {
 
   return {
     documents,
+    order,
     failed,
     refresh,
     attention,

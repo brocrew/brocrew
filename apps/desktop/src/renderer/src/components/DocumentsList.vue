@@ -15,6 +15,7 @@ import { useSlashToSearch } from '../composables/useSlashToSearch'
 import CardEmpty from './CardEmpty.vue'
 import DocumentsFrom from './DocumentsFrom.vue'
 import FileRows from './FileRows.vue'
+import FilesOrder from './FilesOrder.vue'
 import LoadingCards from './LoadingCards.vue'
 import SearchBox from './SearchBox.vue'
 
@@ -67,7 +68,7 @@ const shown = computed(() => {
     }
   }
   const matching = [...own, ...byConversation]
-  if (marks.value.size === 0) return matching
+  if (marks.value.size === 0 || files?.order.value !== 'changed') return matching
   const marked: PersonDocument[] = []
   const rest: PersonDocument[] = []
   for (const file of matching) (marks.value.has(file.id) ? marked : rest).push(file)
@@ -99,6 +100,7 @@ useSlashToSearch(
       <div class="line">
         <DocumentsFrom v-model="from" />
         <span class="count" role="status" data-cy="documents-count">{{ count }}</span>
+        <FilesOrder />
       </div>
       <SearchBox>
         <input
@@ -168,6 +170,7 @@ useSlashToSearch(
 }
 .count {
   flex: none;
+  margin-inline-start: auto;
 }
 .count,
 .said {

@@ -7,6 +7,7 @@ import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
 import CardEmpty from './CardEmpty.vue'
 import TaskBranch from './TaskBranch.vue'
+import WorkSearch from './WorkSearch.vue'
 
 /**
  * The whole tree of work a conversation has given out, one level for each arrow that is opened. It
@@ -87,6 +88,7 @@ function moved(event: KeyboardEvent): void {
 <template>
   <div ref="page" class="task-tree" data-cy="task-tree" @keydown="moved">
     <div class="column">
+      <WorkSearch :conversation="props.conversation" />
       <section v-if="root" :aria-label="root.label">
         <header class="own">
           <button

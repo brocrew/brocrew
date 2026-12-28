@@ -9,13 +9,7 @@ export const DRAWER_TABS = [
     id: 'open',
     label: 'Agent',
     icon: '#i-bot',
-    hint: 'Agent settings, current work and anything waiting for you.',
-  },
-  {
-    id: 'work',
-    label: 'Work',
-    icon: '#i-list',
-    hint: 'Work given to other agents, and its progress',
+    hint: 'Agent settings, current work, its agents and anything waiting for you.',
   },
   {
     // Retain the saved tab id when Changes moves into Files here.
@@ -50,7 +44,10 @@ export function isDrawerTab(value: unknown): value is DrawerTab {
 /** One set of bounds for the grid, floating drawer and resize control. */
 export const TRANSCRIPT_MIN = 560
 export const DRAWER_W_MIN = 360
+/** The widest floating panel, and the widest one nobody has dragged. */
 export const DRAWER_W_MAX = 560
+/** What a person who drags the panel wide keeps of the conversation beside it. */
+const BESIDE_MIN = 360
 const HEADER_MIN = 300
 
 export type DrawerFit = 'docked' | 'overlay'
@@ -71,18 +68,20 @@ export function limitDrawerWidth(
 }
 
 /** Keep a chosen width through a temporary squeeze. Until the first drag, let the pane decide. */
-export function drawerSize(available: number, preferred?: number, away = false) {
-  const fit = drawerFit(available)
+export function drawerSize(available: number, preferred?: number, away = false, whole = false) {
+  const fit = whole ? 'overlay' : drawerFit(available)
   const header = away ? 436 : HEADER_MIN
   // A floating panel can move below the header. Only a docked panel needs a column beside it.
-  const room = fit === 'docked' ? TRANSCRIPT_MIN : 0
-  const max = Math.min(DRAWER_W_MAX, Math.floor(available - room))
+  const max = Math.floor(
+    fit === 'docked' ? available - BESIDE_MIN : Math.min(DRAWER_W_MAX, available),
+  )
   const min = Math.min(DRAWER_W_MIN, max)
+  if (whole) return { fit, belowHeader: true, min, max, width: available }
   // The docked panel starts at 440 in a 1068 px pane and takes about a third of extra space.
   // Leave the header alongside a floating panel whenever the initial width can give way.
   const initial =
     fit === 'docked'
-      ? 440 + (available - 1068) * 0.34
+      ? Math.min(DRAWER_W_MAX, available - TRANSCRIPT_MIN, 440 + (available - 1068) * 0.34)
       : Math.min(394, Math.floor(available - header))
   const width = limitDrawerWidth(preferred ?? initial, { min, max })
   const belowHeader = available - width < header

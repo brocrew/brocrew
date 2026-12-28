@@ -78,7 +78,7 @@ const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopAction
 const emit = defineEmits<ConversationPaneEmits>()
 
 const away = () => props.record.meta?.liveness.state === 'disconnected'
-const { paneBody, size, remember } = useDrawerFit(away)
+const { paneBody, size, whole, remember } = useDrawerFit(away)
 const preview = usePanelPreview(props, paneBody)
 const { active: previewing, picture, showing, library } = preview
 // Moving the caret out from under the panel leaves the person's saved choice alone.
@@ -92,6 +92,13 @@ watch(
 const panelShown = computed(
   () => ((props.drawerOpen && !hiddenForTyping.value) || previewing.value) && !!props.record.meta,
 )
+// Only what was open is that wide: without the file or the panel the conversation is back.
+watch([previewing, panelShown, () => props.record.sessionId], () => (whole.value = false))
+function leaveWhole(): boolean {
+  const was = whole.value
+  whole.value = false
+  return was
+}
 
 function togglePanel() {
   const reveal = hiddenForTyping.value && !previewing.value
@@ -378,7 +385,7 @@ useEscapeStopsTheTurn(
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
-  () => preview.close() || dismiss(),
+  () => preview.close() || leaveWhole() || dismiss(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -832,7 +839,12 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
-      <DrawerDivider v-if="panelShown && size.max > size.min" :size="size" @resize="remember" />
+      <DrawerDivider
+        v-if="panelShown && size.max > size.min"
+        :size="size"
+        @resize="remember"
+        @whole="whole = true"
+      />
       <!-- The drawer reads current control state so scrolling into history cannot change the
            controls that apply to the live conversation. -->
       <SessionDrawer
@@ -845,10 +857,10 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :session-ref="control.ref"
         :capabilities="props.capabilities"
         :waiting="waitingOnYou"
-        :work="props.work ?? null"
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
+        v-model:whole="whole"
         @close="dismiss"
         @update:tab="showPanel"
         @navigate="focus"
