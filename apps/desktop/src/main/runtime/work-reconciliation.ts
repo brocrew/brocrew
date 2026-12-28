@@ -367,6 +367,7 @@ export class WorkReconciler {
       this.reads.providerFailures?.(holders)
       read = this.reads.pieces(holders)
     }
+    this.invalidateDisprovedCircles(read)
     this.forgetWatches(holders)
     const pieces = read.filter(
       (one) => one.disposition !== 'ended' && one.disposition !== 'unknown',
@@ -375,6 +376,21 @@ export class WorkReconciler {
       for (const target of piece.waitsFor ?? []) this.watch(piece.holder, target)
     this.settle(pieces, held)
     return read
+  }
+
+  private invalidateDisprovedCircles(read: readonly ReconciliationPiece[]): void {
+    let moved = false
+    for (const current of read) {
+      const circle = this.circles.get(current.piece)
+      if (circle === undefined || current.disposition === 'unknown') continue
+      const sameLink = circle.through === 'its-wait'
+        ? current.links?.waitsOnPiece === circle.waitsOn
+        : current.links?.waitsOnChildren?.includes(circle.waitsOn)
+      if (sameLink && itCarries(current.links, circle.waitKey)) continue
+      for (const member of circle.keys.keys())
+        if (this.judged.delete(member)) moved = true
+    }
+    if (moved) this.reads.verdictsMoved?.()
   }
 
   private forgetWatches(holders: ReadonlySet<string>): void {

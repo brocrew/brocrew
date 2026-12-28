@@ -1,5 +1,5 @@
 import type { ReconciliationReceipt } from '../src/shared/reconciliation-contracts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   WorkReconciler,
   unresolved,
@@ -157,12 +157,14 @@ describe('ordinary reconciliation with worker preparation', () => {
     }
   })
 
-  it('invalidates a standing circle when a read member changed its link during an incomplete sweep', async () => {
+  it.each(['key', 'link', 'unknown'] as const)('applies a readable %s change without judging an unread group', async (change) => {
     const { f, held, rows } = aCircleAcrossGroups()
     let incomplete = false
     const read: string[] = []
+    const moved = vi.fn()
     const machine = new WorkReconciler({
       ...f.reads,
+      verdictsMoved: moved,
       preparePieces: async (group) => () => {
         if (incomplete && group.has('holder-100')) return undefined
         read.push(...group)
@@ -176,9 +178,13 @@ describe('ordinary reconciliation with worker preparation', () => {
       expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
       expect(machine.howItStands('piece-100', 'wait-100')).toBe('standing')
       const before = [...f.receipts]
+      moved.mockClear()
       rows[0] = {
         ...rows[0]!,
-        links: { driving: false, line: { key: 'unrelated-wait', at: 200 }, childKeyStem: 'new-child:' },
+        ...(change === 'unknown' ? { disposition: 'unknown' } : {}),
+        links: change === 'link'
+          ? { ...rows[0]!.links!, waitsOnPiece: 'unrelated-piece' }
+          : { driving: false, line: { key: 'unrelated-wait', at: 200 }, childKeyStem: 'new-child:' },
       }
       f.pieces(rows)
       incomplete = true
@@ -186,8 +192,10 @@ describe('ordinary reconciliation with worker preparation', () => {
       await flush(machine)
       expect(read).toContain('holder-0')
       expect(read).not.toContain('holder-100')
-      expect(machine.howItStands('piece-0', 'wait-0')).toBe('broken')
-      expect(machine.howItStands('piece-100', 'wait-100')).toBe('broken')
+      const verdict = change === 'unknown' ? 'standing' : 'broken'
+      expect(machine.howItStands('piece-0', 'wait-0')).toBe(verdict)
+      expect(machine.howItStands('piece-100', 'wait-100')).toBe(verdict)
+      expect(moved).toHaveBeenCalledTimes(change === 'unknown' ? 0 : 1)
       expect(f.receipts).toEqual(before)
     } finally {
       machine.close()
