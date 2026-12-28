@@ -44,9 +44,14 @@ async function aDelayedRead() {
   const reads: { resolve: (work: WorkOutOf) => void; reject: (error: unknown) => void }[] = []
   const workerReads = vi.spyOn(host, 'openWorkOfEach').mockImplementation(() => new Promise((resolve, reject) => reads.push({ resolve, reject })))
   const queued = vi.spyOn(host, 'queueMessage').mockResolvedValue({ outcome: 'queued', messageId: 'fictional-notice' })
-  const folded = vi.spyOn(f.store, 'piecesGivenBy')
+  const foldStacks: string[] = []
+  const given = f.store.piecesGivenBy.bind(f.store)
+  const folded = vi.spyOn(f.store, 'piecesGivenBy').mockImplementation((...args) => {
+    foldStacks.push(new Error().stack ?? '')
+    return given(...args)
+  })
   return {
-    host, reads, queued, folded, parent, holder, announced,
+    host, reads, queued, folded, foldStacks, parent, holder, announced,
     restoreHeldRead: () => heldRead.mockRestore(),
     notices: host['stallNotices'],
     move(state: 'working' | 'answered') { held = held.map((row) => ({ ...row, state, stalledBecause: null, stalledAt: null })) },
@@ -71,7 +76,7 @@ it.each(['working', 'answered'] as const)('a delayed reply does not report work 
     await reading
     await f.parent.telling
     expect(f.queued).not.toHaveBeenCalled()
-    expect(f.folded).not.toHaveBeenCalled()
+    expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
   } finally { await f.close() }
 })
 
@@ -87,7 +92,7 @@ it('replies arriving in reverse order deliver one notice', async () => {
     await first
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
-    expect(f.folded).not.toHaveBeenCalled()
+    expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
   } finally { await f.close() }
 })
 
@@ -119,7 +124,7 @@ it('a failed reader leaves the notice available for the next read without a main
     await later
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
-    expect(f.folded).not.toHaveBeenCalled()
+    expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
     expect(warning).toHaveBeenCalledTimes(1)
   } finally { await f.close() }
 })
@@ -172,7 +177,7 @@ it('sixty first status reads can each refresh work, but send no giver message', 
     await Promise.all(pending)
     expect(f.announced.filter(({ what }) => what === 'work')).toHaveLength(60)
     expect(f.queued).not.toHaveBeenCalled()
-    expect(f.folded).not.toHaveBeenCalled()
+    expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
   } finally { await f.close() }
 })
 
@@ -195,6 +200,6 @@ it('held words that start the next life do not send a false stall notice', async
     await reading
     await f.parent.telling
     expect(queued.mock.calls.filter(([target]) => target === f.parent.id)).toHaveLength(0)
-    expect(f.folded).not.toHaveBeenCalled()
+    expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
   } finally { await f.close() }
 })
