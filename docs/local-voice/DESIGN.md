@@ -1,5 +1,9 @@
 # Local voice input on Mac
 
+This page is about the Mac's own way. A person can choose a plugin that turns speech into text
+instead, on every system: then the window records, and the plugin's own sentence says what happens
+to recordings.
+
 
 ## Engine
 
@@ -15,7 +19,7 @@ BroCrew keeps audio in memory in its core-owned helper and requires on-device re
 
 ## Interaction
 
-Mac only: a mic button next to Send (including Queue/Stop layouts). Hidden on Windows/Linux for now.
+A mic button next to Send (including Queue/Stop layouts). Where a plugin is there to choose, who turns speech into text stands beside it. On Windows and Linux, until a plugin is chosen, a press opens that menu and records nothing.
 
 - Idle: “Dictate”; hint: “Speech becomes text on this Mac. Review the text before sending.”
 - Waiting for macOS permission: “Waiting for permission…”; Cancel remains available.

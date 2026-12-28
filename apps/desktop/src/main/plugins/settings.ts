@@ -10,6 +10,7 @@ import { PluginSupervisorError } from './supervisor/protocol'
 import { managedPluginFailure } from '@brobot2/runtime/plugin-failure'
 import { displayedDetailsHash } from './mutation-disclosure'
 import { PluginListError } from './catalogue/list-error'
+import type { DictationList, Transcribed } from './lifecycle/dictation'
 import {
   openPluginConfigurationView,
   type PluginConfigurationView,
@@ -84,6 +85,10 @@ export interface PluginSettingsController {
   install(id: string, consent?: PluginMutationConsent): Promise<void>
   uninstall(id: string): Promise<PluginRemovalOutcome | void>
   screen(id: string): Promise<PluginUiHostOptions>
+  /** Absent where the plugin host is an older one that does not know dictation. */
+  dictationPlugins?(): Promise<DictationList>
+  /** Has a plugin write the text of the recording `file` beside it. */
+  transcribe?(id: string, file: string, signal: AbortSignal): Promise<Transcribed>
 }
 /** " after N ms, last <event>" for a plugin view's load, or "" when there is none. */
 function loadNote(value: unknown): string {

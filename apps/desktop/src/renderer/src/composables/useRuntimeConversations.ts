@@ -4,7 +4,7 @@ import { computed, inject, nextTick, onBeforeUnmount, type Ref } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
 import type { ClientDesktopApi } from '../../../shared/client-api'
-import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
+import { newAgentDraftSlot } from '../../../shared/saved-drafts'
 import type { AgentStore } from '../lib/agent-store'
 import type { PersonsQueue } from '../lib/persons-queue'
 import type {
@@ -18,6 +18,7 @@ import type { LaunchChoices } from '../lib/launch-choices'
 import {
   attachmentsNotRestored,
   createDraftBook,
+  draftedConversations,
   draftKey,
   draftSlot,
   handRefusedBack,
@@ -382,13 +383,6 @@ export function useRuntimeConversations({
     library.value?.reread()
   }
 
-  const draftedConversations = () => [
-    ...new Set(
-      [...drafts.keys(), ...drafts.paths.keys()]
-        .map(conversationOfSlot)
-        .filter((id): id is string => typeof id === 'string'),
-    ),
-  ]
   return {
     checkStatus,
     handBack,
@@ -398,7 +392,7 @@ export function useRuntimeConversations({
     deletedHere,
     deletedFromTheSheet,
     drafts,
-    draftedConversations,
+    draftedConversations: () => draftedConversations(drafts),
     draftKeyForActive,
     frontDoorApproval,
     frontDoorLaunch,

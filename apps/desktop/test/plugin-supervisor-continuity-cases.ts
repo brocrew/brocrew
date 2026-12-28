@@ -6,6 +6,7 @@ import {
   OWNER_WIRE,
   QUIT_RELEASE,
   REQUIRED_OWNER_FEATURES,
+  SERVICE_DICTATION_V1,
 } from '../src/main/plugins/supervisor/protocol'
 import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
 import { interpose } from './helpers/supervisor-interpose'
@@ -74,17 +75,23 @@ export function registerSupervisorContinuityTests({
     features: OWNER_WIRE.features.filter((feature) => !REQUIRED_OWNER_FEATURES.includes(feature)),
   }
 
-  async function leaveUnmarkedOwner(root: string, workspaceRoot: string) {
+  /** The service of a version from before dictation through a plugin. */
+  const beforeDictation = {
+    ...OWNER_WIRE,
+    features: OWNER_WIRE.features.filter((feature) => feature !== SERVICE_DICTATION_V1),
+  }
+
+  async function leaveUnmarkedOwner(root: string, workspaceRoot: string, wire = unmarkedWire) {
     owners.push(
       await PluginSupervisor.start({
         root,
         workspaceRoots: [],
-        wire: unmarkedWire,
+        wire,
         idleGraceMs: 600_000,
       }),
     )
     const leaving = await attach(root, workspaceRoot, {
-      wire: unmarkedWire,
+      wire,
       requiredOwnerFeatures: [],
     })
     const epoch = leaving.epoch
@@ -257,9 +264,12 @@ export function registerSupervisorContinuityTests({
     expect(older.epoch).toBe(epoch)
     expect(launch).not.toHaveBeenCalled()
   })
-  it('replaces an idle service required by a fix and lets an older app rejoin it', async () => {
+  it.each([
+    ['required by a fix', unmarkedWire],
+    ['from before dictation', beforeDictation],
+  ])('replaces an idle service %s and lets an older app rejoin it', async (_, wire) => {
     const { root, workspaces } = fixture()
-    const oldEpoch = await leaveUnmarkedOwner(root, workspaces[0]!)
+    const oldEpoch = await leaveUnmarkedOwner(root, workspaces[0]!, wire)
     const launch = vi.fn(async () => {
       owners.push(
         await PluginSupervisor.start({
@@ -274,7 +284,7 @@ export function registerSupervisorContinuityTests({
     expect(updated.epoch).not.toBe(oldEpoch)
     expect(await updated.close()).toBe(true)
     const rolledBack = await attach(root, workspaces[2]!, {
-      wire: unmarkedWire,
+      wire,
       requiredOwnerFeatures: [],
     })
     expect(rolledBack.epoch).toBe(updated.epoch)

@@ -8,6 +8,8 @@ export interface PlaceNavigator {
   readonly forwardTo: ComputedRef<string | null>
   back(): void
   forward(): void
+  /** Settings, where plugins are installed. */
+  openPlugins(): void
 }
 
 const NAVIGATOR: InjectionKey<PlaceNavigator> = Symbol('place navigator')
