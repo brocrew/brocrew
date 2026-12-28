@@ -236,6 +236,10 @@ it('keeps the message box in sight under a long answer', async () => {
   expect(m.q('assistant-heard').getBoundingClientRect().top).toBeGreaterThan(popup.top)
   const answer = m.q('assistant-answer')
   expect(answer.scrollHeight).toBeGreaterThan(answer.clientHeight)
+  const fades = (): string => getComputedStyle(answer).getPropertyValue('--more')
+  await expect.poll(fades, 'there is more below').toBe('40px')
+  answer.scrollTop = answer.scrollHeight
+  await expect.poll(fades).toBe('0px')
 })
 
 it('gives the words back when they did not go', async () => {

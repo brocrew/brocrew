@@ -158,6 +158,7 @@ function openPlugins(): void {
   border-radius: var(--radius-pill);
   background: var(--assistant-rest);
   color: var(--assistant-sign);
+  transition: background-color 0.2s ease-out;
 }
 .round.listening .microphone {
   background: var(--assistant-live);

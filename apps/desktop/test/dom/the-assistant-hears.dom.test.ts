@@ -132,6 +132,9 @@ it('opens and listens while it is held, and sends the words by themselves', asyn
   expect(f.m.q('assistant-heard').textContent).toContain('What is on')
   const inner = f.m.host.querySelector<HTMLElement>('.glow.inner')!
   expect(Number(inner.style.getPropertyValue('--inner'))).toBeGreaterThan(1.4)
+  await f.tell({ phase: 'listening', level: 0, heard: 'What is on' })
+  for (const glow of f.m.host.querySelectorAll<HTMLElement>('.glow'))
+    expect(glow.style.getPropertyValue('--outer'), 'no voice, no glow').toBe('1.09')
 
   f.up()
   expect(f.voice.stop).toHaveBeenCalledOnce()
