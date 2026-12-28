@@ -95,9 +95,7 @@ export function waitingLines(
           name,
           rest: isAnApproval(row) ? wants(row.liveCard, name) : askedOf(row),
           opens: { sessionId: row.sessionId, requestId: row.requestId },
-          ...(row.question?.words && !row.question.words.move
-            ? { question: true as const }
-            : questionOn(row.liveCard)),
+          ...(row.question?.words ? { question: true as const } : questionOn(row.liveCard)),
           at: row.blockedSince,
         }
       }),
