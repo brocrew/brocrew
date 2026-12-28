@@ -628,6 +628,7 @@ export function useRuntimeNavigation({
     forwardTo,
     back: () => void go(-1),
     forward: () => void go(1),
+    openPlugins: () => openSettings('plugins'),
   })
 
   const onAMac = /mac/i.test(platformHere())

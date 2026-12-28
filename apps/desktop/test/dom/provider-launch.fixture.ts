@@ -67,6 +67,7 @@ export function providerCardReadingProps(readings: readonly ProviderUsageReading
 export function provideIdlePlaceNavigator(): void {
   providePlaceNavigator({
     backTo: computed(() => null),
+    openPlugins: () => {},
     forwardTo: computed(() => null),
     back: () => {},
     forward: () => {},
