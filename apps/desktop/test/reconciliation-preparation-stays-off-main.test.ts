@@ -45,7 +45,10 @@ describe('reconciliation preparation stays off main', () => {
       const stacks: string[] = []
       const originalGiven = store.piecesGivenBy.bind(store)
       const given = vi.spyOn(store, 'piecesGivenBy').mockImplementation((...args) => {
-        stacks.push(new Error('main given-work read').stack ?? '')
+        const limit = Error.stackTraceLimit
+        Error.stackTraceLimit = 40
+        try { stacks.push(new Error('main given-work read').stack ?? '') }
+        finally { Error.stackTraceLimit = limit }
         return originalGiven(...args)
       })
       const providerNotices = vi.spyOn(host['reconciliation'], 'reconcileProviderFailureNotices')
