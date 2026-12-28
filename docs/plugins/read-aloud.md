@@ -10,7 +10,9 @@ A plugin can speak for the app: it reads an answer to the person who presses **R
 
 ## Say whether you're in use
 
-`GET /speak` under the plugin's admin path answers `{ "used": true }` when agents already speak through you, so the app keeps you chosen. It asks once.
+`GET /speak` under the plugin's admin path answers `{ "used": true }` when agents already speak through you, so the app keeps you chosen. That counts only for a plugin that was installed when the computer first had the choice; one installed later is picked in Settings.
+
+While you can't speak yet, for example before your voices are downloaded, answer `"ready": false` too. You're then not offered under **Who speaks**, and agents get none of your tools; a plugin already chosen stays chosen. Without the word you count as ready. Once you have said you're ready the app doesn't ask again. Until then it asks when the app starts, after an install or update, and when the card in Settings is opened.
 
 ## Read a text
 
