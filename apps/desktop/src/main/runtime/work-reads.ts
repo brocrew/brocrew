@@ -177,12 +177,17 @@ export class WorkReads {
    * Readable by name whoever holds or gave it. A root's record has no state,
    * questions or exchange of its own.
    */
-  async pieceRecordForRead(_sessionId: string, spelled: string, selection?: TaskRecordSelection): Promise<PieceRecord> {
+  async pieceRecordForRead(
+    _sessionId: string,
+    spelled: string,
+    selection?: TaskRecordSelection,
+  ): Promise<PieceRecord> {
     const row = this.sources.pieceNamed(spelled)
     if (row === null) return { is: 'no-piece-by-that-name' }
     const children = this.selectedChildren(row.piece, selection)
     const waits = await this.sources.prepareWaits([
-      ...(row.parent === null ? [] : [row.owner]), ...children.map((child) => child.owner),
+      ...(row.parent === null ? [] : [row.owner]),
+      ...children.map((child) => child.owner),
     ])
     return this.recordFromRows(row, children, selection, waits)
   }
@@ -195,7 +200,12 @@ export class WorkReads {
   ): PieceRecord {
     const row = this.sources.pieceNamed(spelled)
     if (row === null) return { is: 'no-piece-by-that-name' }
-    return this.recordFromRows(row, this.selectedChildren(row.piece, selection), selection, prepareWaits)
+    return this.recordFromRows(
+      row,
+      this.selectedChildren(row.piece, selection),
+      selection,
+      prepareWaits,
+    )
   }
 
   private selectedChildren(piece: string, selection?: TaskRecordSelection): readonly WorkRow[] {

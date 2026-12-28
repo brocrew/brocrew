@@ -300,7 +300,12 @@ export class StallNotices {
     // The next status read establishes this baseline without making registration wait for it.
     if (this.deps.windowReader !== undefined) return
     try {
-      this.host.heldAsLastRead().set(holder, howItsWorkIsDrawn(this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder))))
+      this.host
+        .heldAsLastRead()
+        .set(
+          holder,
+          howItsWorkIsDrawn(this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder))),
+        )
     } catch (error) {
       console.warn(
         `runtime host could not read what ${holder} holds as it started: ${errorMessage(error)}`,
@@ -323,19 +328,25 @@ export class StallNotices {
     if (this.host.launches().closed) return
     try {
       const pieces = this.deps.store.piecesOwnedBy(holder)
-      if (this.deps.windowReader === undefined || !pieces.some((piece) => TASK_IS_OPEN[piece.state])) {
+      if (
+        this.deps.windowReader === undefined ||
+        !pieces.some((piece) => TASK_IS_OPEN[piece.state])
+      ) {
         apply(this.composedForItsGiver(pieces))
         return
       }
-      return this.host.openWorkOfEach([holder]).then((given) => {
-        if (this.host.launches().closed) return
-        // Only the expensive given-work read crosses the await. Held work and delivery state
-        // are read now, so a late reply cannot report a piece that has since moved on.
-        apply(this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder), given))
-      }).catch((error: unknown) => {
-        if (!this.host.launches().closed)
-          console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
-      })
+      return this.host
+        .openWorkOfEach([holder])
+        .then((given) => {
+          if (this.host.launches().closed) return
+          // Only the expensive given-work read crosses the await. Held work and delivery state
+          // are read now, so a late reply cannot report a piece that has since moved on.
+          apply(this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder), given))
+        })
+        .catch((error: unknown) => {
+          if (!this.host.launches().closed)
+            console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
+        })
     } catch (error) {
       console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
     }

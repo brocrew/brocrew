@@ -382,7 +382,9 @@ export function createListTasksTool(
        */
       const cards = new Map<string, AgentCard | null>()
       const readCardsOf = async (rows: readonly PieceRow[]): Promise<void> => {
-        for (const [owner, card] of await host.agentCards([...new Set(rows.map((row) => row.owner))]))
+        for (const [owner, card] of await host.agentCards([
+          ...new Set(rows.map((row) => row.owner)),
+        ]))
           cards.set(owner, card)
       }
       const cardOf = (owner: string): AgentCard | null => cards.get(owner) ?? null
@@ -633,7 +635,11 @@ export function createListTasksTool(
           'after needs the next value from the last page for this piece and list',
         ])!
       }
-      const record = await host.pieceRecordForRead(me, named, taskRecordSelection(section, position))
+      const record = await host.pieceRecordForRead(
+        me,
+        named,
+        taskRecordSelection(section, position),
+      )
       if (record.is === 'no-piece-by-that-name') {
         return refusalAnswer(refuseTool('no-piece-by-that-name', { piece: named }))
       }
