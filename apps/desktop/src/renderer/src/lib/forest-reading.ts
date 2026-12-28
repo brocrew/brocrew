@@ -25,16 +25,21 @@ export interface ForestReader {
   ): Promise<ForestNodesPage | null>
 }
 
+/** Whether what is shown is a graph of this scope, whole or not. */
+export function aGraphStands(shown: ForestSnapshot | null, scope: ForestScope): boolean {
+  if (shown === null) return false
+  const of = shown.reading.scope
+  const conversation = (one: ForestScope): string | null =>
+    one.is === 'the-tree-of' ? one.conversation : null
+  return of.window === scope.window && conversation(of) === conversation(scope)
+}
+
 /**
  * Whether `shown` is a whole graph of `scope`. While it is, a refresh takes its place only once it
  * is whole too, so no card goes and comes back, and one that fails leaves it standing.
  */
 export function aWholeGraphStands(shown: ForestSnapshot | null, scope: ForestScope): boolean {
-  if (shown?.complete !== true) return false
-  const of = shown.reading.scope
-  const conversation = (one: ForestScope): string | null =>
-    one.is === 'the-tree-of' ? one.conversation : null
-  return of.window === scope.window && conversation(of) === conversation(scope)
+  return shown?.complete === true && aGraphStands(shown, scope)
 }
 
 /** A refresh that fails is tried once more by itself. When that fails too, the graph says so. */

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
+import ForestWindows from '../../src/renderer/src/components/ForestWindows.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { provideGraphPlaces } from '../../src/renderer/src/composables/useGraphPlaces'
 import type { ForestNode } from '../../src/shared/the-whole-forest'
@@ -165,3 +166,35 @@ describe('coming back to a graph', () => {
     expect(zoomOf(m)).toBeCloseTo(first, 3)
   })
 })
+
+it.each([1000, 620, 480])(
+  'says at %i px that a refresh failed, and no card moves for it',
+  async (width) => {
+    const error = shallowRef<string | null>(null)
+    const props = { view: viewOf(tree()), current: 'kid-30' }
+    const m = mount(
+      defineComponent({
+        setup: () => () =>
+          h(
+            TeamForest,
+            { ...props, error: error.value },
+            { filters: () => h(ForestWindows, { window: 'day', counts: null }) },
+          ),
+      }),
+      {},
+      { width, height: 700 },
+    )
+    await calm()
+    const [toolbar, card] = ['forest-toolbar', 'forest-row-kid-30']
+    const height = m.q(toolbar).getBoundingClientRect().height
+    const before = m.q(card).getBoundingClientRect()
+    error.value = 'Could not finish reading the graph.'
+    await calm()
+    expect(m.q(toolbar).getBoundingClientRect().height).toBe(height)
+    expect(m.q(card).getBoundingClientRect().top).toBe(before.top)
+    const again = m.q('forest-error').querySelector('button')!
+    const [row, press] = [m.q('forest-error'), again].map((one) => one.getBoundingClientRect())
+    expect(press!.width).toBeGreaterThan(20)
+    expect(press!.right).toBeLessThanOrEqual(row!.right + 0.5)
+  },
+)

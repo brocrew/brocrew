@@ -133,6 +133,21 @@ describe.each([
     await expect.poll(() => cards(m)).toEqual([ROOT, 'second-helper'])
   })
 
+  it('keeps what a first opening has got when it and the next reading fail', async () => {
+    const page = nextPageWaits('first-helper')
+    const m = await open()
+    await expect.poll(() => cards(m)).toEqual([ROOT])
+    page.resolve({ ...pageOf('first-helper'), gone: ['first-helper'] })
+    await expect.poll(() => m.all('forest-error').length).toBe(1)
+    runtime.forestReading.mockRejectedValue(new Error('The work ledger is unavailable'))
+    const reads = runtime.forestReading.mock.calls.length
+    await changedInItsTurn({ what: 'work' })
+    await expect.poll(() => runtime.forestReading.mock.calls.length).toBeGreaterThan(reads)
+    await forestDrawn()
+    expect(cards(m)).toEqual([ROOT])
+    expect(m.all('forest-error')).toHaveLength(1)
+  })
+
   it('still says so when the first opening fails', async () => {
     runtime.forestReading.mockRejectedValueOnce(new Error('The work ledger is unavailable'))
     const m = await open()
