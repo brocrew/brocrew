@@ -510,7 +510,7 @@ const panelToggleName = computed(() =>
 @media (width < 800px) {
   .session-header.has-conversation:not(.compact) {
     padding-right: calc(
-      var(--space-12) + max(0px, var(--app-min-w) - 100vw - var(--panel-beside, 0px))
+      var(--space-12) + max(0px, var(--past-window, 0px) - var(--panel-beside, 0px))
     );
   }
 }
