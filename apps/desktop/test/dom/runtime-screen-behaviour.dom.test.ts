@@ -31,7 +31,7 @@ import type { ResolvedMessageLink } from '../../src/renderer/src/lib/message-lin
 import { openPanel, openWorkPanel, panelRead } from './conversation-panel-screen'
 import { drawnReady } from './drawn'
 import { conv, forestOf, forestDrawn, readingOf } from './forest-fixture'
-import { mount, META, type Mounted } from './harness'
+import { mount, mousePress, META, type Mounted } from './harness'
 import { deferred } from '../helpers/test-timing'
 import { renderChatMarkdown } from '../../src/renderer/src/lib/markdown'
 
@@ -854,7 +854,7 @@ it.each(['B', 'A'] as const)(
     try {
       await expect.poll(() => readsA).toBe(1)
       expect(screen.all('cast-loading')).toHaveLength(1)
-      screen.q('open-session-fictional-target').click()
+      mousePress(screen.q('open-session-fictional-target'))
       await expect.poll(() => useWhoCalledWhom().loadingFor.value).toBe('fictional-target')
       answerB.resolve(b)
       await expect
@@ -868,7 +868,7 @@ it.each(['B', 'A'] as const)(
         expect(useWhoCalledWhom().reading.value?.read.readAt).toBe(200)
         expect(count()).toBe('(2)')
       }
-      screen.q('open-session-fictional-source').click()
+      mousePress(screen.q('open-session-fictional-source'))
       await expect.poll(() => readsA).toBe(2)
       expect(screen.all('cast-loading')).toHaveLength(1)
       secondA.resolve(a2)
@@ -970,7 +970,7 @@ it('serializes Work reads and keeps only the latest visible conversation after a
     await workChanged()
     await workChanged()
     await workChanged()
-    screen.q('open-session-fictional-target').click()
+    mousePress(screen.q('open-session-fictional-target'))
     await expect
       .poll(() =>
         runtime.whoCalledWhom.mock.calls.some(([input]) => input.sessionId === 'fictional-target'),
@@ -1008,7 +1008,7 @@ it('serializes Work reads and keeps only the latest visible conversation after a
     expect(read).toHaveBeenCalledTimes(4)
 
     read.mockReturnValueOnce(closing.promise)
-    screen.q('open-session-fictional-target').click()
+    mousePress(screen.q('open-session-fictional-target'))
     await expect.poll(() => read.mock.calls.length).toBe(5)
     await expect.poll(() => screen.all('work-row-current-target').length).toBe(1)
     expect(screen.all('work-row-arrived-after-leaving')).toHaveLength(0)

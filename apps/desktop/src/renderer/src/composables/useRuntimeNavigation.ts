@@ -219,7 +219,7 @@ export function useRuntimeNavigation({
    * Opens what a person chose in the left menu or its search. Chosen with the keyboard or by a
    * screen reader, it takes the keyboard into the page, which the whole menu parts it from: to the
    * message box, to the open tab of Settings, else to the title. `open` answers false where it
-   * didn't open. A field one has gone on to meanwhile keeps the keyboard.
+   * didn't open. Whoever has gone on to another page or a field meanwhile is left there.
    */
   async function chosen(open: () => unknown): Promise<void> {
     const press = window.event
@@ -228,7 +228,9 @@ export function useRuntimeNavigation({
     const from = document.activeElement
     if ((await open()) === false || !withKeys) return
     await nextTick()
+    const opened = placeHere()?.key
     await drawn()
+    if (placeHere()?.key !== opened) return
     const on = document.activeElement
     if (aDialogIsOpen() || (on !== from && on?.matches('input, textarea'))) return
     if (goToTheMessage()) return

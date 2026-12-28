@@ -6,10 +6,11 @@ import {
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { nextTick } from 'vue'
 import GoToTheMessage from '../../src/renderer/src/components/GoToTheMessage.vue'
 import type { LibraryEntry, ResumedSession, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { cmdK, currentRow, need } from './drive-the-palette'
-import { META, mount } from './harness'
+import { META, mount, mousePress, windowCleanup } from './harness'
 import { aDocument } from './person-documents.fixture'
 import { settleFrames as settle } from './settle-dom'
 
@@ -27,9 +28,11 @@ const { default: RuntimeScreen } =
  */
 
 beforeEach(installRuntimeScreenFixture)
-afterEach(() => {
+const cleanUp = windowCleanup()
+afterEach(async () => {
   vi.unstubAllGlobals()
   disposeRuntimeScreenFixture()
+  await cleanUp()
 })
 
 const SEEDS = 'fictional-seeds'
@@ -237,3 +240,18 @@ it.each(['the menu', 'Go to the message'])(
     expect(send.mock.calls[0]!.slice(0, 2)).toEqual([SEEDS, 'Hello'])
   },
 )
+
+it('leaves the panel of a conversation one has gone on to with the mouse meanwhile', async () => {
+  await page.viewport(800, 900)
+  const { m, row } = await screen(800)
+  // Pressed as by the keyboard, and gone on before that page is drawn.
+  m.q('rail-files').click()
+  await nextTick()
+  await nextTick()
+  mousePress(row(SEEDS))
+  await expect.poll(() => m.all('prompt-input').length).toBe(1)
+  await settle()
+  await settle()
+  expect(m.all('session-drawer')).toHaveLength(1)
+  expect(on()).not.toBe(m.q('prompt-input'))
+})
