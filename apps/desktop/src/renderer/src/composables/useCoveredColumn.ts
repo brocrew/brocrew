@@ -9,6 +9,7 @@ export function useCoveredColumn(
   column: () => HTMLElement | undefined,
   covered: () => boolean,
   closePanel: () => void,
+  hideForTyping: () => void,
 ) {
   const toggle = () =>
     column()?.parentElement?.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]')
@@ -44,7 +45,7 @@ export function useCoveredColumn(
   watchPostEffect(() => keepOut())
 
   /** Closes the panel if it covers the column. A focus in the panel goes to the panel's button. */
-  function uncover(): boolean {
+  function dismiss(): boolean {
     if (!covered()) return false
     const pane = column()?.parentElement
     const within = pane?.querySelector('.session-drawer')?.contains(document.activeElement)
@@ -52,7 +53,13 @@ export function useCoveredColumn(
     if (within) void nextTick(() => toggle()?.focus({ preventScroll: true }))
     return true
   }
+
+  function uncover(): boolean {
+    if (!covered()) return false
+    hideForTyping()
+    return true
+  }
   provide(uncoverTheBox, uncover)
 
-  return { keepOut, keyInColumn, uncover }
+  return { keepOut, keyInColumn, dismiss, uncover }
 }

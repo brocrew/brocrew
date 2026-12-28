@@ -138,15 +138,19 @@ it('leads there also before the window has been told what is on screen', async (
   expect(on()).toBe(m.q('prompt-input'))
 })
 
-it('leads there from its search too, so that one can write at once', async () => {
-  const { m, enter } = await screen()
-  await enter(m.q('rail-files'))
+async function chooseSeeds() {
   cmdK()
   await settle()
   for (let row = 0; row < 30 && !currentRow().includes(SEEDS); row++)
     await userEvent.keyboard('{ArrowDown}')
   expect(currentRow()).toContain(SEEDS)
   await userEvent.keyboard('{Enter}')
+}
+
+it('leads there from its search too, so that one can write at once', async () => {
+  const { m, enter } = await screen()
+  await enter(m.q('rail-files'))
+  await chooseSeeds()
   await expect.poll(on).toBe(m.q('prompt-input'))
   await userEvent.keyboard('Hello')
   expect((m.q('prompt-input') as HTMLTextAreaElement).value).toBe('Hello')
@@ -238,6 +242,50 @@ it.each(['the menu', 'Go to the message'])(
     await userEvent.keyboard('{Meta>}{Enter}{/Meta}')
     await expect.poll(() => send.mock.calls.length).toBe(1)
     expect(send.mock.calls[0]!.slice(0, 2)).toEqual([SEEDS, 'Hello'])
+  },
+)
+
+it.each(['automatic', 'closed first', 'reopened', 'reclosed'] as const)(
+  'keeps the chosen panel state when the window widens after search (%s)',
+  async (choice) => {
+    await page.viewport(1400, 900)
+    localStorage.setItem('brobot2.drawerOpen', 'true')
+    const { m, row } = await screen(1400)
+    mousePress(row('fictional-market'))
+    const active = () => m.q('conversation-pane').dataset.sessionId
+    await expect.poll(active).toBe('fictional-market')
+    const fit = () => m.all('session-drawer')[0]?.dataset.fit
+    const toggle = () => userEvent.click(m.q('toggle-session-panel'))
+    await expect.poll(fit).toBe('docked')
+    await page.viewport(1100, 900)
+    await expect.poll(() => m.q('side-rail').dataset.collapsed).toBe('true')
+    await userEvent.click(m.q('rail-fold'))
+    await expect.poll(fit).toBe('overlay')
+
+    if (choice === 'closed first') await toggle()
+    await chooseSeeds()
+    await expect.poll(active).toBe(SEEDS)
+    await expect.poll(on).toBe(m.q('prompt-input'))
+    expect(fit()).toBeUndefined()
+    await userEvent.keyboard('Half a sentence')
+    if (choice === 'reopened' || choice === 'reclosed') {
+      expect(localStorage.getItem('brobot2.drawerOpen')).toBe('true')
+      await toggle()
+      await expect.poll(fit).toBe('overlay')
+      if (choice === 'reclosed') {
+        await toggle()
+        await expect.poll(fit).toBeUndefined()
+      }
+    }
+
+    await page.viewport(1400, 900)
+    await expect
+      .poll(() => m.host.querySelector('.pane-body')?.getAttribute('data-fit'))
+      .toBe('docked')
+    const open = choice === 'automatic' || choice === 'reopened'
+    expect(fit()).toBe(open ? 'docked' : undefined)
+    expect(localStorage.getItem('brobot2.drawerOpen')).toBe(String(open))
+    expect((m.q('prompt-input') as HTMLTextAreaElement).value).toBe('Half a sentence')
   },
 )
 
