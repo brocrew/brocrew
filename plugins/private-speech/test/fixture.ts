@@ -98,7 +98,7 @@ createServer(async (req, res) => {
   const seconds = (sound.length - 44) / 32000
   note('piece ' + seconds.toFixed(2))
   await new Promise((resolve) => setTimeout(resolve, Number(process.env.SLOW ?? 50)))
-  res.end(JSON.stringify({ choices: [{ message: { content: 'language Darijapiece ' + ++heard } }] }))
+  res.end(JSON.stringify({ choices: [{ message: { content: 'language En<asr_text>piece ' + ++heard + '<|im_end|>' } }] }))
 }).listen(Number(option('--port')), '127.0.0.1')
 `,
   )

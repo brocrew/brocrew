@@ -3,18 +3,19 @@ import { EngineFailed } from './program.js'
 import { pieces, wav } from './pieces.js'
 import { sound } from './recording.js'
 
-/** fihrIA names the language it heard before the text, with nothing or a mark between them. */
-const LANGUAGES =
-  'Darija Arabic English French Spanish Italian Portuguese German Dutch Turkish Persian Hindi Chinese Cantonese Japanese Korean Russian Vietnamese Thai Indonesian Malay Filipino Swedish Danish Finnish Polish Czech Greek Romanian Hungarian Macedonian None'
-const HEARD = new RegExp(
-  `^\\s*language\\s+(?:${LANGUAGES.replaceAll(' ', '|')})?\\s*(?:<asr_text>)?\\s*`,
-)
+/** fihrIA names the language it heard, then this mark, then the text, and closes with a mark of its own. */
+const TEXT_BEGINS = '<asr_text>'
+const MARKS = /<\|[a-z_]+\|>/g
 
 function textOf(answer: unknown): string {
   const text = (answer as { choices?: Array<{ message?: { content?: unknown } }> } | null)
     ?.choices?.[0]?.message?.content
-  if (typeof text !== 'string') throw new EngineFailed('answered without text')
-  return text.replace(HEARD, '').trim()
+  if (typeof text !== 'string' || !text.includes(TEXT_BEGINS))
+    throw new EngineFailed('answered without text')
+  return text
+    .slice(text.indexOf(TEXT_BEGINS) + TEXT_BEGINS.length)
+    .replace(MARKS, '')
+    .trim()
 }
 
 /** Turns recordings into text with the engine on this computer. */

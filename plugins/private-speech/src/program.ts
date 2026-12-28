@@ -61,7 +61,16 @@ export function engineProgram(
     ])
     const key = randomBytes(32).toString('hex')
     const args = ['-m', engine.model, '--mmproj', engine.sound, '--jinja', '-c', '8192', '-np', '1']
-    args.push('--offline', '--log-disable', '--host', '127.0.0.1', '--port', String(port))
+    // With its marks, so that what it says about the text can be told from the text.
+    args.push(
+      '--special',
+      '--offline',
+      '--log-disable',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(port),
+    )
     const closed = process.platform === 'darwin'
     const child = spawn(
       closed ? '/usr/bin/sandbox-exec' : target,
