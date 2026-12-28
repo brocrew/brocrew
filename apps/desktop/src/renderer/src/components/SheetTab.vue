@@ -20,6 +20,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   padding: var(--space-8) var(--space-9);
+  padding-bottom: calc(var(--space-8) + var(--assistant-room, 0px));
   overflow-y: auto;
   gap: var(--space-7);
 }

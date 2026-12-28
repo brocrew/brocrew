@@ -243,6 +243,7 @@ export function useRuntimeQueueActions({
   }
 
   return {
+    goToCard,
     goToTheWork,
     openRequest,
     decideFromOverview,

@@ -478,6 +478,7 @@ async function openPlugins(): Promise<void> {
 .settings-simple {
   overflow-y: auto;
   padding: var(--space-12) var(--space-24);
+  padding-bottom: calc(var(--space-12) + var(--assistant-room, 0px));
 }
 .general-panel {
   gap: var(--space-8);

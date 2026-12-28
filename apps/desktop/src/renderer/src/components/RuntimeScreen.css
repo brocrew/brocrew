@@ -71,14 +71,18 @@
 
 .notice-region {
   position: fixed;
-  top: calc(var(--titlebar-h) + var(--space-9));
-  right: var(--space-9);
-  bottom: calc(anchor(--composer top, 0px) + var(--space-9));
+  top: var(--titlebar-h);
+  right: 0;
+  /* Over the messages; what stands between them and the message box can be pressed. */
+  bottom: anchor(--messages bottom, anchor(--composer top, 0px));
   z-index: 100;
   display: flex;
-  width: 300px;
+  width: calc(300px + 2 * var(--space-9));
+  box-sizing: border-box;
   flex-direction: column;
   justify-content: safe flex-end;
+  /* Inside the box, so that it doesn't cut the shadows off. */
+  padding: var(--space-9);
   gap: var(--space-4);
   overflow-y: auto;
   pointer-events: none;

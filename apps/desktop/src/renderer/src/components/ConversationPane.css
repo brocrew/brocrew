@@ -45,8 +45,15 @@
 
 /* The pane gives the conversation its height. Without this the browser also tries it at the height
    of its content, where it has no scrollbar, and lays every row out again for each streamed line. */
+/* The notices and the assistant stand on its lower edge. */
 .live-transcript {
+  anchor-name: --messages;
   contain: size;
+}
+
+/* Beside an open panel the assistant stands over the panel, not over the messages. */
+.pane-body[data-drawer='true'][data-fit='docked'] .live-transcript {
+  --assistant-room: 0px;
 }
 
 .plan-bar {

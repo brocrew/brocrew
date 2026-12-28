@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WaitingList } from '../lib/lists-behind'
+import { COULD_NOT_READ_ALL } from '../lib/waiting-lines'
 import {
   onlyPermissionsOwed,
   owedByList,
@@ -424,11 +425,7 @@ useFocusThatStays(() => page.value, '.one-card')
           role="status"
           data-cy="waiting-list-short"
         >
-          {{
-            props.stack
-              ? "Couldn't read everything waiting. Trying again…"
-              : "Couldn't read all of this list. Trying again…"
-          }}
+          {{ props.stack ? COULD_NOT_READ_ALL : "Couldn't read all of this list. Trying again…" }}
         </p>
         <span class="bar-spacer"></span>
         <select
@@ -647,7 +644,8 @@ useFocusThatStays(() => page.value, '.one-card')
   container: waiting-requests / inline-size;
   min-height: 0;
   flex: 1;
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-12) var(--assistant-room, 0px);
+  scroll-padding-bottom: var(--assistant-room, 0px);
   background: var(--attention-bg);
   overflow: auto;
   scrollbar-color: var(--scrollbar-thumb) transparent;

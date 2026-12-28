@@ -31,12 +31,14 @@ import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
+import { COULD_NOT_READ_ALL, waitingLines, type WaitingLine } from '../lib/waiting-lines'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
+import AssistantFloat from './AssistantFloat.vue'
 import PausedStrip from './PausedStrip.vue'
 import ConversationPane from './ConversationPane.vue'
 import MessageLinks from './MessageLinks.vue'
@@ -393,25 +395,27 @@ const {
   work,
   workRevision,
 } = readings
-const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQueueActions({
-  store,
-  attention,
-  castFacts: readings.castFacts,
-  persons,
-  agentStore,
-  agentHeadingFor,
-  rail,
-  pane,
-  todoDocument,
-  openConversation,
-  conversationOpenerFromHere,
-  onScreenNow,
-  stayAtThisNavigation,
-  runtime,
-  say,
-  moveRequest,
-  takeBackForAPerson,
-})
+const { decideFromOverview, openRequest, heldHere, goToCard, goToTheWork } = useRuntimeQueueActions(
+  {
+    store,
+    attention,
+    castFacts: readings.castFacts,
+    persons,
+    agentStore,
+    agentHeadingFor,
+    rail,
+    pane,
+    todoDocument,
+    openConversation,
+    conversationOpenerFromHere,
+    onScreenNow,
+    stayAtThisNavigation,
+    runtime,
+    say,
+    moveRequest,
+    takeBackForAPerson,
+  },
+)
 
 provide(WAITING_CORNER, {
   total: computed(() => homeNeedsYou.value.total),
@@ -422,6 +426,21 @@ provide(WAITING_CORNER, {
   openRequest,
   openAgent: (slug) => openProfile(slug, 'settings'),
 })
+
+const waiting = computed(() =>
+  waitingLines(persons, agentStore.identities.value, waitingHere.value, agentHeadingFor),
+)
+
+async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
+  if ('settingsOf' in opens) {
+    openProfile(opens.settingsOf, 'settings')
+    return true
+  }
+  const { sessionId, requestId } = opens
+  if (requestId === undefined) await goToTheWork(sessionId)
+  else await goToCard(sessionId, { kind: 'question', requestId })
+  return onScreenNow.value === sessionId
+}
 
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
@@ -824,6 +843,11 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
+        <AssistantFloat
+          :waiting="waiting"
+          :short="homeNeedsYou.unread ? COULD_NOT_READ_ALL : null"
+          :open="openWaiting"
+        />
       </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>
