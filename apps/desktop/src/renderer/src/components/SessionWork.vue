@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import { WORK_SEARCH_WORDS } from '../../../shared/work-search-words'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
-import WorkingTogether from './WorkingTogether.vue'
 import CardEmpty from './CardEmpty.vue'
 import WorkSearchDialog from './WorkSearchDialog.vue'
 import { workSearchQuery, type WorkSearchQuery } from '../../../shared/work-search'
-import type { AgentIdentity, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import { WORK_DOUBT_WORDS, type WorkGivenOutView } from '../lib/work-given-out'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 import GivenWorkRow from './GivenWorkRow.vue'
@@ -17,9 +15,6 @@ const props = defineProps<{
   conversation: string
   /** ⚑ `null` until the first read for this conversation lands. */
   view: WorkGivenOutView | null
-  capabilities?: ProviderCapabilityMap | null
-  /** ⚑ `null` until the identities read lands — a cold window names every row by its slug. */
-  identities: readonly AgentIdentity[] | null
 }>()
 
 const sessions = useClientApi().sessions
@@ -39,10 +34,6 @@ function searchWork(query: WorkSearchQuery) {
     ? sessions.searchWork({ conversation: props.conversation, query: parsed.data })
     : Promise.resolve({ ok: false as const, reason: 'invalid' as const })
 }
-
-const assigned = computed(
-  () => new Map(props.view?.rows.map((row) => [row.heading, row.said] as const)),
-)
 </script>
 
 <template>
@@ -117,15 +108,6 @@ const assigned = computed(
            an answered list is read again on every move of its work, so it is the current one. -->
       <p v-if="view.asOf" class="covers" data-cy="work-age">Last updated {{ view.asOf }}</p>
     </template>
-    <WorkingTogether
-      :reading="cast.reading.value"
-      :conversation="conversation"
-      :identities="identities"
-      :assigned="assigned"
-      :can-open="cast.goTo.value !== null"
-      :capabilities="capabilities ?? null"
-      @open-conversation="open"
-    />
   </section>
 </template>
 

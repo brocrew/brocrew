@@ -47,7 +47,7 @@ it('moves under Work and in Tasks alike, and stops with the lists', async () => 
           { 'data-cy': 'under-work' },
           h(SessionDrawer as never, {
             ...drawerProps({
-              tab: 'work',
+              tab: 'open',
               fit: 'docked',
               work: {
                 conversation: META.sessionId,

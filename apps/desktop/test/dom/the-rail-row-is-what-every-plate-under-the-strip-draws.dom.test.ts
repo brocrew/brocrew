@@ -80,7 +80,7 @@ function show(rail: ReadonlyMap<string, RailSays> | null, atWork: WhatIsBeingDon
     reading: { conversation: META.sessionId, read: READ, answered: true, atWork },
   })
   screenFacts().update({ railSays: rail })
-  return mount(SessionDrawer as never, drawerProps({ tab: 'work', identities: null }), {
+  return mount(SessionDrawer as never, drawerProps({ tab: 'open', identities: null }), {
     width: DRAWER_W_MIN,
     height: 900,
   })

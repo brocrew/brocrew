@@ -299,7 +299,7 @@ const castRead = (): WhoCalledWhom => ({
 })
 
 /** The drawer's Open tab — the parent's row above the agent, the child's tile in the band. */
-function drawer(tab: 'open' | 'work') {
+function drawer() {
   screenFacts().update({
     reading: {
       conversation: META.sessionId,
@@ -309,7 +309,7 @@ function drawer(tab: 'open' | 'work') {
     },
   })
   screenFacts().update({ goTo: null })
-  return mount(SessionDrawer as never, drawerProps({ tab, identities: null }), {
+  return mount(SessionDrawer as never, drawerProps({ tab: 'open', identities: null }), {
     width: DRAWER_W_MIN,
     height: 900,
   })
@@ -323,9 +323,8 @@ const tileOf = (m: ReturnType<typeof mount>, conversation: string): HTMLElement 
 
 describe('§4 · the cast: the child’s tile and the parent’s row', () => {
   it('🔴 a child and a parent nothing runs wear a plate with no process word', () => {
-    const work = drawer('work')
-    const m = drawer('open')
-    noProcessWord(plateIn(tileOf(work, CHILD), 'the child’s tile'), 'the child’s tile')
+    const m = drawer()
+    noProcessWord(plateIn(tileOf(m, CHILD), 'the child’s tile'), 'the child’s tile')
     noProcessWord(plateIn(m.q('came-from-open'), 'the parent’s row'), 'the parent’s row')
     expect(text(m.q('came-from-open'))).not.toMatch(GONE)
   })

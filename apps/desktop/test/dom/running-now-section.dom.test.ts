@@ -90,7 +90,7 @@ it('matches neighboring cards and keeps the instructions-to-first-card spacing',
   const run = view.q('panel-agents')
   const task = view.q('card-task')
   expect(view.all('card-files')).toHaveLength(0)
-  expect(view.all('cast-sub-agents')).toHaveLength(0)
+  expect(view.all('cast-sub-agents')).toHaveLength(1)
   const style = getComputedStyle(task)
   for (const other of [run]) {
     const actual = getComputedStyle(other)

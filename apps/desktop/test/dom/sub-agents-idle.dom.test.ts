@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import { defineComponent, h, nextTick } from 'vue'
+import { computed, defineComponent, h, nextTick, ref } from 'vue'
 import WorkingTogether from '../../src/renderer/src/components/WorkingTogether.vue'
 import { railFacts, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { conversationList } from '../../src/renderer/src/lib/conversation-list'
@@ -93,7 +93,6 @@ it.each([true, false])(
     expect(view.q('cast-idle-hidden').textContent).toBe('3 idle hidden')
     expect(view.all('cast-idle-empty')).toHaveLength(1)
     expect(view.q('cast-idle-empty').textContent?.trim()).toBe('All sub agents are idle.')
-    expect(view.all('cast-children-empty')).toHaveLength(0)
     if (!canOpen) {
       expect(view.q('working-together').querySelectorAll('button')).toHaveLength(0)
       expect(view.opened).not.toHaveBeenCalled()
@@ -232,9 +231,7 @@ it('distinguishes a real empty population from hidden idle cards', async () => {
   localStorage.setItem('brobot2.subAgents.showIdle', 'false')
   const view = show(idlePanel(0))
   await settle()
-  expect(count(view)).toBe('(0)')
-  expect(cards(view)).toEqual([])
-  expect(view.all('cast-children-empty')).toHaveLength(1)
+  expect(view.all('working-together')).toHaveLength(0)
   expect(view.all('cast-idle-empty')).toEqual([])
   expect(view.all('cast-idle-hidden')).toEqual([])
 })
@@ -248,6 +245,8 @@ it.each([undefined, 400])(
       for (let i = 0; i < 4; i++) await new Promise((done) => requestAnimationFrame(done))
       await settle()
     }
+    await settle()
+    view.q('cast-everyone').click()
     await settle()
     const strip = view.q('cast-children-strip')
     const cell = (n: number) => strip.children[n - 1] as HTMLElement
@@ -304,6 +303,8 @@ it('keeps a card with an open Compact now question drawn while a long list scrol
     await settle()
   }
   await settle()
+  view.q('cast-everyone').click()
+  await settle()
   await frames()
   const cell = (n: number) => view.q('cast-children-strip').children[n - 1] as HTMLElement
   cell(30).scrollIntoView({ block: 'center' })
@@ -325,4 +326,206 @@ it('keeps a card with an open Compact now question drawn while a long list scrol
   cell(30).scrollIntoView({ block: 'center' })
   await frames()
   expect(cell(30).querySelector('[data-cy="card-compact-door"]')).not.toBeNull()
+})
+
+const id = (n: number) => `fictional-reader-${String(n)}`
+/** To the heading: the middle of the page, where `unhover` goes, may lie on a longer list. */
+const leave = (view: { q: (hook: string) => HTMLElement }) =>
+  userEvent.hover(view.q('cast-sub-agents').querySelector('.title')!)
+/** The list of a conversation that can change, as the panel shows it. */
+function changing(data: ReturnType<typeof idlePanel>, from = data.rows.length) {
+  supply(data)
+  const conversation = ref(OWNER)
+  const known = ref(from)
+  const given = ref<{ to: string; givenAt: number }[]>([])
+  const shown = computed(() => {
+    const { read } = data.reading
+    const children = { ...read.children, rows: read.children.rows.slice(0, known.value) }
+    const rows = given.value.map((row, index) => ({
+      ...row,
+      piece: `fictional-piece-${String(index)}`,
+      label: `W95.${String(index + 1)}`,
+      title: 'Fictional draft',
+      from: OWNER,
+      fromIdentity: 'editor',
+      toIdentity: 'reader-1',
+      state: 'working' as const,
+      endedAt: null,
+    }))
+    const workGivenOut = { ...read.workGivenOut, rows }
+    return {
+      ...data.reading,
+      conversation: conversation.value,
+      read: { ...read, conversation: conversation.value, children, workGivenOut },
+    }
+  })
+  const view = mount(
+    defineComponent(
+      () => () =>
+        h(WorkingTogether, {
+          conversation: conversation.value,
+          reading: shown.value,
+          identities: data.identities,
+          canOpen: true,
+          capabilities: CAPABILITY_FIXTURE,
+          onOpenConversation: () => {
+            known.value = 5
+            conversation.value = 'fictional-next'
+          },
+        }),
+    ),
+    {},
+    { width: 560, height: 1000 },
+  )
+  return Object.assign(view, { opened: vi.fn(), conversation, known, given })
+}
+
+it('shows the four that matter now, and all once asked', async () => {
+  const data = idlePanel(6)
+  data.state(1, { is: 'active' })
+  data.state(2, { is: 'needs-you' })
+  data.state(0, { is: 'waiting-on-an-answer', from: 'Maple' })
+  const view = show(data)
+  await settle()
+  // The one that needs the person, the one at work, the one that waits, then the newest idle one.
+  expect(cards(view)).toEqual([id(3), id(2), id(1), id(6)])
+  expect(count(view)).toBe('(6)')
+  expect(view.all('cast-controls')).toEqual([])
+  expect(view.q('cast-everyone').textContent?.trim()).toBe('Show all 6')
+  await userEvent.click(view.q('cast-everyone'))
+  await settle()
+  expect(cards(view)).toEqual([1, 2, 3, 4, 5, 6].map(id))
+  expect(view.all('cast-controls')).toHaveLength(1)
+  expect(view.q('cast-everyone').textContent?.trim()).toBe('Show less')
+})
+
+it('puts the last given work first, whether or not the agent was started here', async () => {
+  const data = idlePanel(6)
+  const view = changing(data, 5)
+  view.given.value = [
+    { to: id(6), givenAt: 1 },
+    ...[1, 2, 3, 4, 5].map((n) => ({ to: id(n), givenAt: 10 + n })),
+  ]
+  await settle()
+  expect(cards(view)).toEqual([id(5), id(4), id(3), id(2)])
+  view.given.value = [...view.given.value, { to: id(6), givenAt: 20 }]
+  await settle()
+  expect(cards(view)).toEqual([id(6), id(5), id(4), id(3)])
+})
+
+it('moves no card under the pointer, also when a fifth agent comes', async () => {
+  const data = idlePanel(5)
+  const view = changing(data, 4)
+  await settle()
+  expect(cards(view)).toEqual([1, 2, 3, 4].map(id))
+  await userEvent.hover(view.q('cast-children-strip'))
+  view.known.value = 5
+  data.state(4, { is: 'needs-you' })
+  supply(data)
+  await settle()
+  expect(cards(view)).toEqual([1, 2, 3, 4, 5].map(id))
+  await leave(view)
+  await settle()
+  expect(cards(view)).toEqual([id(5), id(4), id(3), id(2)])
+})
+
+it('keeps the card that has the keyboard, and one that asks before it compacts', async () => {
+  screenFacts().update({ compact: async () => null })
+  const data = idlePanel(5)
+  const view = changing(data)
+  await settle()
+  expect(cards(view)).toEqual([id(5), id(4), id(3), id(2)])
+  const last = [...view.host.querySelectorAll<HTMLElement>('.agent-chip')].at(-1)!
+  last.focus()
+  data.state(0, { is: 'needs-you' })
+  supply(data)
+  await settle()
+  expect(document.activeElement).toBe(last)
+  const press = last
+    .closest('li')!
+    .querySelector<HTMLButtonElement>('[data-cy="card-run-compact"]')!
+  press.click()
+  await settle()
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  await settle()
+  expect(view.all('card-compact-door')).toHaveLength(1)
+  expect(cards(view)).toEqual([id(5), id(4), id(3), id(2)])
+  press.click()
+  await settle()
+  expect(cards(view)).toEqual([id(1), id(5), id(4), id(3)])
+})
+
+it('keeps a card that joined while the list was held, with its question', async () => {
+  screenFacts().update({ compact: async () => null })
+  const data = idlePanel(6)
+  const view = changing(data, 3)
+  await settle()
+  const chip = (n: number) =>
+    view.host.querySelector<HTMLElement>(`.agent-chip[data-conversation="${id(n)}"]`)!
+  chip(3).focus()
+  view.known.value = 4
+  await settle()
+  chip(4).focus()
+  const press = chip(4)
+    .closest('li')!
+    .querySelector<HTMLButtonElement>('[data-cy="card-run-compact"]')!
+  press.click()
+  await settle()
+  view.known.value = 6
+  data.state(4, { is: 'needs-you' })
+  supply(data)
+  await settle()
+  expect(cards(view).slice(0, 4)).toEqual([1, 2, 3, 4].map(id))
+  expect(cards(view)).toHaveLength(6)
+  expect(view.all('card-compact-door')).toHaveLength(1)
+  // All stand there already, and none can be put away while the question is open.
+  expect(view.all('cast-everyone')).toHaveLength(0)
+
+  // Its question goes with the card, and then holds nothing.
+  ;(document.activeElement as HTMLElement | null)?.blur()
+  view.known.value = 3
+  await settle()
+  expect(view.all('card-compact-door')).toHaveLength(0)
+  view.known.value = 6
+  await settle()
+  expect(cards(view)).toEqual([id(5), id(6), id(4), id(3)])
+})
+
+it('keeps the four and their order under the pointer when no more than four are left', async () => {
+  localStorage.setItem('brobot2.subAgents.showIdle', 'false')
+  const data = idlePanel(5)
+  for (let n = 0; n < 5; n++) data.state(n, { is: 'active' })
+  const view = changing(data)
+  await settle()
+  const four = [5, 4, 3, 2].map(id)
+  expect(cards(view)).toEqual(four)
+  await userEvent.hover(view.q('cast-children-strip'))
+  const top = view.q('cast-children-strip').getBoundingClientRect().top
+  data.state(0, { is: 'idle' })
+  supply(data)
+  await settle()
+  expect(cards(view)).toEqual(four)
+  expect(view.q('cast-children-strip').getBoundingClientRect().top).toBe(top)
+  await leave(view)
+  await settle()
+  expect(cards(view)).toEqual([2, 3, 4, 5].map(id))
+  expect(view.all('cast-controls')).toHaveLength(1)
+})
+
+it('holds nothing once the list or its conversation is gone from under the pointer', async () => {
+  const data = idlePanel(6)
+  const view = changing(data)
+  await settle()
+  await userEvent.click(view.host.querySelector('.agent-chip')!)
+  await settle()
+  expect(view.conversation.value).toBe('fictional-next')
+  expect(cards(view)).toEqual([id(5), id(4), id(3), id(2)])
+
+  await userEvent.hover(view.q('cast-children-strip'))
+  view.known.value = 0
+  await settle()
+  expect(view.all('cast-children-strip')).toHaveLength(0)
+  view.known.value = 6
+  await settle()
+  expect(cards(view)).toEqual([id(6), id(5), id(4), id(3)])
 })
