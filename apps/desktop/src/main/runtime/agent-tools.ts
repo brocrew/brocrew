@@ -31,6 +31,12 @@ import {
 } from './tool-families/scheduled-work'
 import { createFindShownTool, createShowToPersonTool } from './tool-families/shown-to-person'
 import {
+  createAnswerForPersonTool,
+  createOpenInWindowTool,
+  createWaitingForPersonTool,
+} from './tool-families/assistant'
+import type { AsksWindow } from '../../shared/asked-of-window'
+import {
   createCompactAgentTool,
   createInterruptAgentTool,
   createMessageAgentTool,
@@ -92,6 +98,8 @@ export function agentToolsFor(
   lists: ListsAsLastRead = {},
   connections: () => readonly ConnectionForAgents[] = () => [],
   modelsOf: ModelsOfAConnection = () => undefined,
+  /** Only the assistant has it. */
+  askWindow?: AsksWindow,
 ): AgentToolset {
   const by: Caller = { ownerId: agentCallerId(sessionId) }
   const me = sessionId
@@ -220,6 +228,13 @@ export function agentToolsFor(
       createCancelScheduleTool(host, by),
       createShowToPersonTool(host, me),
       createFindShownTool(host, me),
+      ...(askWindow === undefined
+        ? []
+        : [
+            createWaitingForPersonTool(askWindow),
+            createOpenInWindowTool(askWindow),
+            createAnswerForPersonTool(askWindow),
+          ]),
     ].map((definition) => {
       const tool = recordsWhatItRefused(definition)
       if (

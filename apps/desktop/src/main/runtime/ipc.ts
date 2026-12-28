@@ -59,6 +59,13 @@ export async function executeRuntimeCommand(
       return host.listingRefused(refusedDuringAQuit(command.kind))
     throw new Error(refusedDuringAQuit(command.kind))
   }
+  if (
+    command.kind === 'send' ||
+    command.kind === 'sendInterrupting' ||
+    command.kind === 'queueMessage' ||
+    command.kind === 'startAndSend'
+  )
+    host.assistant.sees(command.sessionId, command.onScreen)
   switch (command.kind) {
     case 'createSession':
       try {
@@ -164,6 +171,10 @@ export async function executeRuntimeCommand(
       return (await host.interrupt(command.sessionId, sink)) satisfies Answer<'interrupt'>
     case 'pause':
       return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
+    case 'assistantConversation':
+      return host.assistant.conversation() satisfies Answer<'assistantConversation'>
+    case 'chooseAssistant':
+      return host.assistant.choose(command.sessionId) satisfies Answer<'chooseAssistant'>
     case 'stopBackgroundWork':
       // No breadcrumb: the conversation is unchanged, and the stop arrives as its own event.
       return (await host.stopBackgroundWork(

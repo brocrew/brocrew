@@ -1,4 +1,5 @@
 import type { DesktopAttentionTarget } from '../../shared/desktop-attention'
+import type { AsksWindow } from '../../shared/asked-of-window'
 import type { WaitingByConversation } from '../../shared/attention-signals'
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
 import type {
@@ -116,6 +117,10 @@ export interface RuntimeHostDeps {
   providerHomesRoot?(): string
   /** Awaited before the host is constructed; owns memory operations and their shutdown. */
   memoryKnowledge?: MemoryService
+  /** Asks the person's window to do something; only the assistant is handed it. */
+  askWindow?: AsksWindow
+  /** The conversation the person chose as their assistant. Absent: nobody can choose one. */
+  assistant?: { read(): string | null; write(sessionId: string | null): void }
   /** Each provider's program version. Absent: each says it cannot be told. */
   providerVersions?(
     connection?: ProviderConnection,

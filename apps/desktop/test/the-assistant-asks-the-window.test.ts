@@ -1,0 +1,214 @@
+import { EventEmitter } from 'node:events'
+import type { BrowserWindow } from 'electron'
+import { expect, it, vi } from 'vitest'
+import type { AgentToolset, ResumeOptions, StartOptions } from '@brobot2/runtime'
+import { asksTheWindow } from '../src/main/ask-the-window'
+import { assistantKeptIn } from '../src/main/update-settings'
+import { onAskedOfWindow } from '../src/preload/asked-of-window'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { waitFor } from './helpers/test-timing'
+import { whatThisAppAdded } from './lib/what-this-app-adds'
+import type { WindowDid, AsksWindow } from '../src/shared/asked-of-window'
+import type { FakeRuntime } from '@brobot2/runtime/testing'
+import { CapturingRuntime, RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+
+const world = hostsOverAScratchDatabase('brobot2-opens-', { synthetic: true })
+const ASKED = { kind: 'page', target: 'Files' } as const
+const OPEN: WindowDid = { done: true, says: 'Files is open.' }
+
+/** Keeps the tools each start and each resume was handed. */
+class ToolsHanded extends CapturingRuntime {
+  readonly tools: AgentToolset[] = []
+  override start(options: StartOptions) {
+    this.tools.push(options.agentTools!)
+    return super.start(options)
+  }
+  override resume(ref: Parameters<FakeRuntime['resume']>[0], options: ResumeOptions) {
+    this.tools.push(options.agentTools!)
+    return super.resume(ref, options)
+  }
+}
+
+/** Main and one window on one wire; the page answers as `page` does, or never listens. */
+function oneWindow(page?: AsksWindow) {
+  const ipcMain = new EventEmitter()
+  const ipcRenderer = new EventEmitter()
+  const contents = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    send: (channel: string, ...args: unknown[]) => ipcRenderer.emit(channel, {}, ...args),
+  })
+  const toMain = {
+    on: ipcRenderer.on.bind(ipcRenderer),
+    off: ipcRenderer.off.bind(ipcRenderer),
+    send: (channel: string, ...args: unknown[]) =>
+      ipcMain.emit(channel, { sender: contents }, ...args),
+  }
+  if (page) onAskedOfWindow(toMain as never, page)
+  const window = { isDestroyed: () => false, webContents: contents }
+  return {
+    contents,
+    open: asksTheWindow(() => [window as unknown as BrowserWindow], ipcMain as never, 50),
+  }
+}
+
+it('asks the window, and answers what the window says', async () => {
+  const page = vi.fn<AsksWindow>(async () => OPEN)
+  await expect(oneWindow(page).open(ASKED)).resolves.toEqual(OPEN)
+  expect(page).toHaveBeenCalledExactlyOnceWith(ASKED)
+})
+
+it('never says that something was done when the window is closed, goes, fails or keeps silent', async () => {
+  const closed = asksTheWindow(() => [], new EventEmitter() as never)
+  await expect(closed(ASKED)).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('is closed'),
+  })
+  const going = oneWindow(() => new Promise(() => {}))
+  const answer = going.open(ASKED)
+  going.contents.emit('destroyed')
+  await expect(answer).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('not known'),
+  })
+  const failing = oneWindow(() => Promise.reject(new Error('a fictional fault')))
+  await expect(failing.open(ASKED)).resolves.toMatchObject({ done: false })
+  await expect(oneWindow().open(ASKED)).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('not known'),
+  })
+})
+
+it.each(['claude', 'codex'] as const)(
+  'on %s, only the conversation the person chose has the three tools, from its next message on',
+  async (provider) => {
+    const runtime = new ToolsHanded(provider)
+    const open = vi.fn<AsksWindow>(async () => OPEN)
+    const host = world.host({
+      createRuntime: () => runtime,
+      askWindow: open,
+      assistant: assistantKeptIn(world.dir),
+    })
+    const window = new RecordingSink('webContents:1')
+    const start = async () => {
+      const { sessionId } = await host.createSession(
+        {
+          provider,
+          profileId: 'default',
+          approvalMode: 'auto',
+          cwd: world.dir,
+          model: `fake-${provider}-a`,
+        },
+        window,
+      )
+      return sessionId
+    }
+    const last = () => runtime.tools.at(-1)!
+    const has = () =>
+      ['waiting_for_person', 'open_in_window', 'answer_for_person'].every((one) =>
+        last().tools.some(({ name }) => name === one),
+      )
+    const other = await start()
+    const chosen = await start()
+    expect(has()).toBe(false)
+    expect(host.assistant.conversation()).toBeNull()
+    expect(host.assistant.choose('sess_nobody')).toBeNull()
+
+    expect(host.assistant.choose(chosen)).toBe(chosen)
+    await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
+    await host.resumeSession(chosen, window)
+    expect(has()).toBe(true)
+    await host.close(other, window)
+    await host.resumeSession(other, window)
+    expect(has()).toBe(false)
+    await host.close(chosen, window)
+    await host.resumeSession(chosen, window)
+    expect(has()).toBe(true)
+
+    const { tools } = last()
+    const tool = tools.find(({ name }) => name === 'open_in_window')!
+    expect((await tool.call(ASKED)).text).toContain('Files is open.')
+    expect(open).toHaveBeenCalledExactlyOnceWith(ASKED)
+    open.mockResolvedValueOnce({ done: false, says: 'That question is no longer open.' })
+    const not = await tool.call({ kind: 'question', target: 'req_gone' })
+    expect(not.structured).toMatchObject({ outcome: 'not-done' })
+    expect(not.text).toContain('no longer open')
+    await tool.call({ kind: 'anything', target: 'Files' })
+    expect(open).toHaveBeenCalledTimes(2)
+
+    const answers = tools.find(({ name }) => name === 'answer_for_person')!
+    await answers.call({ question: 'req_a', answer: 'the canal one' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'answer',
+      target: 'req_a',
+      words: 'the canal one',
+    })
+    await answers.call({ question: 'req_b', done: false })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'to-do',
+      target: 'req_b',
+      done: false,
+      words: '',
+    })
+    await tools.find(({ name }) => name === 'waiting_for_person')!.call({})
+    expect(open).toHaveBeenLastCalledWith({ kind: 'waiting' })
+    await answers.call({ question: 'req_c' })
+    expect(open).toHaveBeenCalledTimes(5)
+
+    expect(host.assistant.choose(null)).toBeNull()
+    expect(assistantKeptIn(world.dir).read()).toBeNull()
+  },
+)
+
+it('tells the assistant what was on the screen as the person wrote, once and nobody else', async () => {
+  const runtime = new CapturingRuntime('claude')
+  const host = world.host({
+    createRuntime: () => runtime,
+    assistant: assistantKeptIn(world.dir),
+  })
+  const window = new RecordingSink('webContents:1')
+  const start = async () =>
+    (
+      await host.createSession(
+        {
+          provider: 'claude',
+          profileId: 'default',
+          approvalMode: 'auto',
+          cwd: world.dir,
+          model: 'fake-claude-a',
+        },
+        window,
+      )
+    ).sessionId
+  const chosen = await start()
+  host.assistant.choose(chosen)
+  await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
+  const other = await start()
+  await host.resumeSession(chosen, window)
+  const says = async (sessionId: string, text: string, onScreen?: string): Promise<string> => {
+    const ended = () =>
+      world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length
+    const before = ended()
+    await executeRuntimeCommand(host, window, {
+      kind: 'send',
+      sessionId,
+      text,
+      ...(onScreen === undefined ? {} : { onScreen }),
+    })
+    await waitFor(() => ended() > before, 'the turn to end')
+    const answers = world.store
+      .events(sessionId)
+      .flatMap(({ event }) => (event.type === 'assistant_message' ? [event.text] : []))
+    return whatThisAppAdded(answers.at(-1) ?? '')
+  }
+  const list = 'Waiting on you\n1. Ada asks about the menu (req_q1)'
+  expect(await says(chosen, 'open the first one', list)).toContain(
+    "On the person's screen as they wrote:\n  Waiting on you\n  1. Ada asks about the menu (req_q1)\n",
+  )
+  const typed = world.store
+    .events(chosen)
+    .flatMap(({ event }) => (event.type === 'user_turn' ? [event.text] : []))
+  expect(typed.join()).not.toContain('Ada asks')
+  expect(await says(chosen, 'thank you')).not.toContain("person's screen")
+  expect(await says(other, 'hello', list)).not.toContain("person's screen")
+})

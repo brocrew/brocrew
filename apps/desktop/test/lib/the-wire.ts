@@ -68,6 +68,8 @@ export const NOT_THE_WIRE: ReadonlySet<string> = new Set([
   'onWaitingCount',
   // Native history gestures arrive as a push; the listener never crosses to main.
   'onNavigate',
+  // Main asks the page to do something; its answer goes back by a message of its own.
+  'onAskedOfWindow',
   // 🔴 **534 · main→renderer, `runtime:changed`.** A subscription like the three above it, and the
   // MESSAGE it forwards is main's own — nothing in the renderer builds a payload for this channel,
   // which is what `361`'s rule is about.

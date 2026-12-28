@@ -68,6 +68,7 @@ export const TURN_BLOCK_WORDS = {
     `Your current goal, set by ${by === 'person' ? 'the person' : 'you'} ${ago}:`,
   keepCurrentRules:
     'Keep this up to date with update_work current_goal, and clear it when it no longer applies.',
+  onScreen: "On the person's screen as they wrote:",
   shown: 'Shown to the person here, latest first:',
   changeTheShown:
     'If one of these needs a change, change it rather than making another. find_shown lists the rest.',
@@ -156,6 +157,8 @@ export interface ShownLately {
 }
 
 export interface ExtraTurnFacts {
+  /** For the person's assistant: what was on their screen as they wrote. */
+  readonly onScreen?: string | null
   readonly scheduledWork?: readonly ScheduledWorkRow[]
   /** Reminders for the person this conversation made that came due and are not dismissed, newest first. */
   readonly dueReminders?: readonly DueReminder[]
@@ -479,6 +482,9 @@ export function whatThisAppAddsToATurn(turn: {
     THE_BLOCK_BEGINS,
     THE_BLOCK_SAYS,
     `${itIs}${lastWrote}`,
+    ...(turn.aPersonStartedIt && turn.extra?.onScreen
+      ? [TURN_BLOCK_WORDS.onScreen, ...turn.extra.onScreen.split('\n').map((line) => `  ${line}`)]
+      : []),
     ...(turn.questions === null ? [] : itsOpenQuestions(turn.questions, now)),
     ...(turn.waiting === null
       ? []

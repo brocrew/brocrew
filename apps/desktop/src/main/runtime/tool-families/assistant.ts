@@ -1,0 +1,105 @@
+import { z } from 'zod'
+import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
+import {
+  OPENS_IN_WINDOW,
+  type AskedOfWindow,
+  type AsksWindow,
+} from '../../../shared/asked-of-window'
+import { WINDOW_PLACES } from '../../../shared/window-places'
+import { answer, refusalAnswer } from './answers'
+import { documentedToolEnum, OPENS_IN_WINDOW_INPUT } from './catalog'
+import { refuseTool } from './refusals'
+
+const PAGES = Object.values(WINDOW_PLACES)
+  .map(({ name }) => name)
+  .join(', ')
+
+const target = z.string().trim().min(1).max(4096)
+const toOpen = z.object({ kind: z.enum(OPENS_IN_WINDOW), target })
+const toAnswer = z
+  .object({
+    question: target,
+    answer: z.string().trim().default(''),
+    done: z.boolean().optional(),
+  })
+  .refine(({ answer: words, done }) => done !== undefined || words !== '', {
+    path: ['answer'],
+    message: 'say what the person answered, or done for a to-do',
+  })
+
+async function asksOf<Asked>(
+  askWindow: AsksWindow,
+  schema: z.ZodType<Asked>,
+  args: Record<string, unknown>,
+  asked: (said: Asked) => AskedOfWindow,
+): Promise<AgentToolAnswer> {
+  const said = schema.safeParse(args)
+  if (!said.success)
+    return refusalAnswer(
+      refuseTool('malformed-request', {
+        problems: said.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
+      }),
+    )
+  const { done, says } = await askWindow(asked(said.data))
+  return answer({ outcome: done ? 'done' : 'not-done' }, says)
+}
+
+export function createOpenInWindowTool(
+  askWindow: AsksWindow,
+): AgentToolDefinition & { readonly name: 'open_in_window' } {
+  return {
+    name: 'open_in_window',
+    description:
+      'Open a conversation, an open question or a page in the window of the person you are talking with. It only opens: it answers, sends and changes nothing. The answer says whether it is open. If it is not, tell them so; never say something is open before this has said it is.',
+    input: {
+      kind: documentedToolEnum(OPENS_IN_WINDOW_INPUT, 'What to open.'),
+      target: z
+        .string()
+        .describe(
+          `For a conversation, its address (W1.2), id or link. For a question, its id. For a page, its name: ${PAGES}.`,
+        ),
+    },
+    call: (args) => asksOf(askWindow, toOpen, args, (said) => said),
+  }
+}
+
+export function createAnswerForPersonTool(
+  askWindow: AsksWindow,
+): AgentToolDefinition & { readonly name: 'answer_for_person' } {
+  return {
+    name: 'answer_for_person',
+    description:
+      "Give the person's own answer to a question an agent asked them, or mark a to-do an agent gave them, when they tell you to. Pass on what they said, and nothing they did not say. It goes out at once as their answer, marked as sent by you, so tell them afterwards what you sent. Approvals and choices such as Ask or Auto stay with them: this cannot give those.",
+    input: {
+      question: z.string().describe("The question's or the to-do's id."),
+      answer: z
+        .string()
+        .optional()
+        .describe(
+          'What they answered; where the question offers choices, the words of one of them. For a to-do, a note, if they gave one.',
+        ),
+      done: z
+        .boolean()
+        .optional()
+        .describe("For a to-do only: true for Done, false for Can't do it."),
+    },
+    call: (args) =>
+      asksOf(askWindow, toAnswer, args, ({ question, answer: words, done }) =>
+        done === undefined
+          ? { kind: 'answer', target: question, words }
+          : { kind: 'to-do', target: question, done, words },
+      ),
+  }
+}
+
+export function createWaitingForPersonTool(
+  askWindow: AsksWindow,
+): AgentToolDefinition & { readonly name: 'waiting_for_person' } {
+  return {
+    name: 'waiting_for_person',
+    description:
+      'Read everything that waits for the person you are talking with, in every conversation: questions, to-dos, approvals and work that stopped, the longest waiting first, as Waiting on you lists it. Each has the id that open_in_window and answer_for_person take. Read it before you say what waits, or that nothing does. list_questions is only for questions put to you.',
+    input: {},
+    call: (args) => asksOf(askWindow, z.object({}), args, () => ({ kind: 'waiting' })),
+  }
+}

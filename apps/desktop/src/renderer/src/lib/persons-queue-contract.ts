@@ -209,7 +209,7 @@ export interface PersonsQueue {
   /** The listed to-dos, plus cards this window still holds after the list dropped them. */
   readonly todoCards: ComputedRef<readonly TodoCard[]>
   /** Answer a to-do on its card — {@link PersonsQueueDoors.answerTodo}. */
-  answerTodo(row: TodoRow, done: boolean, note: string): void
+  answerTodo(row: TodoRow, done: boolean, note: string): Promise<void>
   /** Take away a to-do card the list no longer holds, once its answer is in. */
   dismissTodo(row: TodoRow): void
   /** Whether this screen can show a file: without a door its name is plain text. */
