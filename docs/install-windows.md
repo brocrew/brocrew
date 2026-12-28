@@ -42,6 +42,7 @@ Choose **New conversation** in the left rail, pick a Claude or Codex model, choo
 - **"Claude isn't set up" or "Claude isn't signed in", or the same for Codex**: open it in **Settings → Providers**. Press **Install Claude Code** if it says so, then add a key as above.
 - **"BroCrew found no Claude Code"**: if Claude Code is updating, try again in a moment. If not, press **Install Claude Code** in **Settings → Providers → Claude**, then start the conversation again.
 - **A key was refused**: open its connection in **Settings → Providers** and press **Check again**. If the provider still refuses it, press **Replace key**. See [API keys](api-keys.md#if-a-key-stops-working).
+- **Codex refuses every command and file change and never asks you**, although you chose Ask: your PC may have a machine-wide Codex setting for its Windows sandbox. Ask whoever set up the PC.
 - **Anything else**: write to <hello@brocrew.dev>, or open an issue on [GitHub](https://github.com/brocrew/brocrew/issues). Say what you did and what BroCrew said. Never include a key; issues are public.
 
 ## Updating and removing
