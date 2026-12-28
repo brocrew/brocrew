@@ -610,7 +610,7 @@ function chipWord(card: CastCard): string | undefined {
               </p>
             </div>
             <ModelPicker
-              v-if="pickerOf(card)"
+              v-if="nearView.drawn(card.conversation, index) && pickerOf(card)"
               :ref="
                 (picker) =>
                   picker
