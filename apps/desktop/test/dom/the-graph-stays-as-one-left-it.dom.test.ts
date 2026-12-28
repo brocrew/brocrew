@@ -269,10 +269,14 @@ describe('the room for the graph changes', () => {
     await room(m, 900)
     await room(m, 1000)
     expect(zoomOf(m)).toBeCloseTo(zoom, 5)
-    await show('root', [
-      ...small,
-      ...[14, 15, 16, 17].map((n) => card(`kid-${String(n)}`, 'root', 1_000 + n)),
-    ])
+    // It grows until it is just too tall to be seen whole.
+    const grown = [...small]
+    const ids = ['root', 'kid-10', 'kid-11', 'kid-12', 'kid-13']
+    for (let n = 14; wholeInView(m, ids); n++) {
+      ids.push(`kid-${String(n)}`)
+      grown.push(card(`kid-${String(n)}`, 'root', 1_000 + n))
+      await show('root', [...grown])
+    }
     const stood = boxOf(m, 'root')
     await room(m, 900)
     // No longer whole in view, it is not drawn smaller, and nothing jumps.
