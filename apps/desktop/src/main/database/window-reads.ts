@@ -54,8 +54,10 @@ class WindowReadMissed extends WindowReadUnavailable {
 
 /** A full reader is still healthy; callers may not replace that read with a main-thread fold. */
 export function windowReadWasBusy(error: unknown): boolean {
-  return error instanceof WindowReadUnavailable &&
+  return (
+    error instanceof WindowReadUnavailable &&
     (error.why === 'busy' || (error instanceof WindowReadMissed && error.missed === 'worker-busy'))
+  )
 }
 
 /**

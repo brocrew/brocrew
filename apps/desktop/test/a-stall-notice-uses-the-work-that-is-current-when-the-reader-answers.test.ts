@@ -132,7 +132,7 @@ it.each(['working', 'answered'] as const)(
     try {
       const reading = f.notices.tellWhoeverGaveTheWork('fictional-holder')
       await Promise.resolve()
-    expect(f.reads).toHaveLength(1)
+      expect(f.reads).toHaveLength(1)
       f.move(state)
       f.answer(0)
       await reading
@@ -159,7 +159,9 @@ it('statuses during a read share the next read and deliver one notice', async ()
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
     expect(f.folded, f.foldStacks.join('\n')).not.toHaveBeenCalled()
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('a final notice completes after its holder has released its slot', async () => {
@@ -193,7 +195,9 @@ it('a genuinely failed reader sends the notice by the old read once', async () =
     expect(f.queued).toHaveBeenCalledTimes(1)
     expect(f.folded.mock.calls.map(([giver]) => giver)).toEqual(['fictional-holder'])
     expect(warning).toHaveBeenCalledTimes(1)
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('a busy reader keeps the notice for the next batch and never folds on main', async () => {
@@ -214,7 +218,9 @@ it('a busy reader keeps the notice for the next batch and never folds on main', 
     await f.parent.telling
     expect(f.queued).toHaveBeenCalledTimes(1)
     expect(f.folded).not.toHaveBeenCalled()
-  } finally { await f.close() }
+  } finally {
+    await f.close()
+  }
 })
 
 it('a reply after the app closes neither reads the store nor tells a giver', async () => {
@@ -309,7 +315,10 @@ it('held words that start the next life do not send a false stall notice', async
     await f.parent.telling
     expect(queued.mock.calls.filter(([target]) => target === f.parent.id)).toHaveLength(0)
     // Partial reconciliation snapshots still use the existing main read; that is a separate fix.
-    expect(f.foldStacks.every((stack) => stack.includes('Reconciliation.reconciliationReading')), f.foldStacks.join('\n')).toBe(true)
+    expect(
+      f.foldStacks.every((stack) => stack.includes('Reconciliation.reconciliationReading')),
+      f.foldStacks.join('\n'),
+    ).toBe(true)
   } finally {
     await f.close()
   }
