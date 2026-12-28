@@ -1,6 +1,8 @@
 import type { VoiceBridge, VoiceError, VoiceResult, VoiceState } from '../../../shared/voice'
 
 const SOUND = 'audio/webm;codecs=opus'
+/** How long the recorder goes on after Stop: the last word often ends after the press. */
+const AFTER_STOP = 200
 
 interface Dictating {
   readonly id: string
@@ -70,7 +72,9 @@ export function voiceRecorder(
     supported: true,
     start,
     async stop(id) {
-      if (running?.id === id && running.recorder?.state === 'recording') running.recorder.stop()
+      const recorder = running?.id === id ? running.recorder : undefined
+      // Cancel meanwhile ends the recording without it.
+      if (recorder) setTimeout(() => recorder.state === 'recording' && recorder.stop(), AFTER_STOP)
     },
     async cancel(id) {
       if (running?.id !== id) return
