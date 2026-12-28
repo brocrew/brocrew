@@ -143,6 +143,7 @@ describe('ordinary reconciliation with worker preparation', () => {
     try {
       await machine.run()
       await machine.run()
+      for (let at = 0; at < 4; at++) await new Promise((resolve) => setImmediate(resolve))
       expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
       const before = [...f.receipts]
       incomplete = true
@@ -157,9 +158,9 @@ describe('ordinary reconciliation with worker preparation', () => {
   })
 
   it.each([
-    ['a busy reply', 'busy', ['worker']],
+    ['a busy reply', 'busy', ['worker', 'worker partly']],
     ['two moved replies', 'moved', ['worker', 'worker partly']],
-  ] as const)('falls back once after %s and rebuilds its watches', async (_, why, asked) => {
+  ] as const)('defers after %s without using main', async (_, why, asked) => {
     const f = fixture()
     const calls: string[] = []
     f.piece({ disposition: 'waiting', issue: null, waitsFor: ['dependency'] })
@@ -178,15 +179,8 @@ describe('ordinary reconciliation with worker preparation', () => {
 
     await machine.run(new Set(['holder']))
     await machine.run(new Set(['dependency']))
-    // The group's provider failures are settled after the worker's reply, before its pieces.
-    expect(calls).toEqual([
-      ...asked,
-      'provider',
-      'holder',
-      ...asked,
-      'provider',
-      'dependency,holder',
-    ])
+    // Unread work supplies neither a disposition nor dependency watches.
+    expect(calls).toEqual([...asked, ...asked])
   })
 
   it('asks once more after a moved reply, and takes what the second reply answers', async () => {
@@ -243,7 +237,7 @@ describe('ordinary reconciliation with worker preparation', () => {
       preparePieces: async (group, partly) => {
         const first = [...group][0]!
         asked.push(`${first}${partly === true ? ' partly' : ''}`)
-        // The first group's replies are both overtaken; the main thread reads it.
+        // The first group's replies are both overtaken; it waits for the next pass.
         if (first === 'holder-0') return () => undefined
         return () => {
           answered.push(...group)
@@ -258,11 +252,11 @@ describe('ordinary reconciliation with worker preparation', () => {
 
     await machine.run()
     expect(asked).toEqual(['holder-0', 'holder-0 partly', 'holder-100', 'holder-200'])
-    expect(answered).toEqual(holders)
-    // Every group's watches were rebuilt: a change in what they wait for walks them all again.
+    expect(answered).toEqual(holders.slice(100))
+    // Read groups rebuild their watches, while the deferred group stays unread.
     answered.length = 0
     await machine.run(new Set(['dependency']))
-    expect(new Set(answered)).toEqual(new Set(['dependency', ...holders]))
+    expect(new Set(answered)).toEqual(new Set(['dependency', ...holders.slice(100)]))
   })
 
   it('a usable prepared step settles the failures and answers the pieces itself', async () => {

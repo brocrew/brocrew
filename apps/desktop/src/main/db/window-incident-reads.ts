@@ -298,6 +298,9 @@ export class WindowIncidentReads {
         if (key === 'piecesGivenBy')
           return (giver: string, unread?: RowsUnread, only?: 'open') => {
             const read = only === 'open' ? recorded([key, giver, only], unread) : undefined
+            const scope = this.context.getStore()
+            if (read === undefined && scope?.active === true && scope.folds !== undefined)
+              throw new WindowReadUnavailable()
             return read === undefined
               ? store.piecesGivenBy(giver, unread, only)
               : withoutBrief(read.value as ReturnType<SessionStore['piecesGivenBy']>)
