@@ -967,7 +967,7 @@ describe('347 · the five tools', () => {
       // correction: it said *"a ninth"* while ten were published, which reads as though something
       // checked it.
       const SUBJECT: Record<
-        ToolName,
+        (typeof TOOL_NAMES)[number],
         | 'the agent'
         | 'the conversation'
         // ⚑ **D-016 · `give_work` names its agent by PROFILE** — the one conversation per helper per
@@ -1098,16 +1098,12 @@ describe('347 · the five tools', () => {
         cancel_schedule: 'a schedule it made',
         show_to_person: 'a file it saved',
         find_shown: 'nothing at all',
-        // Only the person's assistant has these; they reach the person's window and no agent.
-        waiting_for_person: 'nothing at all',
-        open_in_window: 'nothing at all',
-        answer_for_person: 'a question it was sent',
       }
       await personOpens(DEFAULT_PROFILE_ID)
       const offered = starts.at(-1)!.agentTools!
       for (const tool of offered.tools) {
         const shape = Object.keys(tool.input)
-        const names = SUBJECT[tool.name as ToolName]
+        const names = SUBJECT[tool.name as (typeof TOOL_NAMES)[number]]
         if (names === 'a theme') {
           expect(shape, tool.name).toContain(tool.name === 'save_theme' ? 'theme' : 'id')
           for (const aimed of REPLY_ADDRESSING_KEYS)
