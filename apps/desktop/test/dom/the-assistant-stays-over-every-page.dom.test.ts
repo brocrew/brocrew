@@ -93,6 +93,7 @@ async function openIt(m: Mounted): Promise<void> {
   await expect.poll(() => document.activeElement).toBe(box(m))
   // It grows out of its button first.
   await expect.poll(() => m.q('assistant').className).not.toContain('out-of-it')
+  await expect.poll(() => m.q('assistant').getAnimations()).toHaveLength(0)
 }
 async function ask(m: Mounted, words: string): Promise<void> {
   await userEvent.fill(box(m), words)
