@@ -458,7 +458,7 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
 
 function preloadSurface(): Map<string, string> {
   const preload = withoutProse(source('src/preload/index.ts'))
-  const runtimeAt = preload.indexOf('const runtime: RuntimeBridge = Object.freeze({')
+  const runtimeAt = preload.indexOf('const runtime = Object.freeze<RuntimeBridge>({')
   const apiAt = preload.indexOf('const api = Object.freeze({')
   const exposeAt = preload.indexOf('contextBridge.exposeInMainWorld')
   expect(

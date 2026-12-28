@@ -28,9 +28,9 @@ function tellThePage(): void {
 }
 
 /**
- * Send one command; it answers what `RuntimeCommandResults` says that command answers, the
- * same map main's dispatch is checked against, so a reply typed one way on one side and another way
- * on the other does not typecheck. The one cast is the wire's own: `invoke` answers `any`.
+ * Send one command; it answers what `RuntimeCommandResult` says that command answers, the same type
+ * main's dispatch is checked against, so a reply typed one way on one side and another way on the
+ * other does not typecheck. The one cast is the wire's own: `invoke` answers `any`.
  * What main said before its answer is told before it.
  */
 export async function command<K extends RuntimeCommandKind>(

@@ -1,15 +1,9 @@
 import { command } from './runtime-command'
-import type { WorkUnder, WorkUnderAsked } from '../shared/work-under'
-import type {
-  ForestScope,
-  ForestReading,
-  ForestListed,
-  ForestNodesPage,
-} from '../shared/the-whole-forest'
+import type { RuntimeBridge } from '../shared/runtime-ipc'
 
-export const forestBridge = {
+export const forestBridge: Pick<RuntimeBridge, 'forestReading' | 'forestNodes' | 'workUnder'> = {
   /** One forest reading (see `ForestReading`); the scope's literal is written here, field by field. */
-  forestReading: (scope: ForestScope): Promise<ForestReading> =>
+  forestReading: (scope) =>
     command({
       kind: 'forestReading',
       scope:
@@ -20,17 +14,14 @@ export const forestBridge = {
             : { is: 'the-tree-of', conversation: scope.conversation, window: scope.window },
     }),
   /** A later page of a forest reading's nodes (see `ForestNodesPage`). */
-  forestNodes: (
-    reading: ForestListed,
-    conversations: readonly string[],
-  ): Promise<ForestNodesPage> =>
+  forestNodes: (reading, conversations) =>
     command({
       kind: 'forestNodes',
       drawn: [...reading.members.admitted, ...reading.context, ...reading.behind],
       conversations: [...conversations],
     }),
   /** One page of a level of given work (see `WorkUnder`). */
-  workUnder: ({ level, of, list, past, limit }: WorkUnderAsked): Promise<WorkUnder> =>
+  workUnder: ({ level, of, list, past, limit }) =>
     command({
       kind: 'workUnder',
       level,
