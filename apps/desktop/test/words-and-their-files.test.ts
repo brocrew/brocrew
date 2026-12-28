@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { headAndItsFiles } from '../src/main/runtime/send-overflow'
+import { headAndItsFiles, sendFilesSaid } from '../src/main/runtime/send-overflow'
 import { filesOnScreen } from '../src/renderer/src/lib/files-kept'
 import { wordsAndTheirFiles } from '../src/renderer/src/lib/words-and-their-files'
 import type { KeptFile } from '../src/shared/runtime-ipc'
@@ -90,6 +90,23 @@ it('a long message still names its files in the sender’s own record', () => {
   expect(headAndItsFiles(WORDS + files, head)).toEqual({ text: WORDS + files })
   const own = `${'y'.repeat(2000)}\n\nRead the report before Monday.`
   expect(headAndItsFiles(own, head)).toEqual({ text: 'y'.repeat(1280), clipped: true })
+})
+
+it('shows how many files went when their names do not fit in the sender’s record', () => {
+  const head = (_: string, limit: number) => limit
+  const attachments = Array.from({ length: 6 }, (_, i) => {
+    const name = `${String(i)}${'x'.repeat(120)}.md`
+    return { name, path: `/tmp/resources/sent/${'0'.repeat(64)}/${name}` }
+  })
+  const words = 'y'.repeat(1300)
+  const five = sendFilesSaid(attachments.slice(0, 5))
+  expect(wordsAndTheirFiles(headAndItsFiles(words + five, head).text, null).files).toHaveLength(5)
+
+  const sent = words + sendFilesSaid(attachments)
+  const record = headAndItsFiles(sent, head)
+  expect(record).toEqual({ text: `${'y'.repeat(1280)}\n\n6 files attached.`, clipped: true })
+  expect(wordsAndTheirFiles(record.text, null).text).toContain('6 files attached.')
+  expect(wordsAndTheirFiles(sent, null).files).toHaveLength(6)
 })
 
 it('a file the entry shows anyway is not shown twice', () => {
