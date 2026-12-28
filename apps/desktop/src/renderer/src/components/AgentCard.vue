@@ -40,7 +40,7 @@ import type { AgentState as OneState } from '../../../shared/agent-state-contrac
 import type { HumanTurnAnswer } from '../../../shared/human-answer-contracts'
 
 import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { AgentFacets } from '../lib/agent-state'
@@ -55,7 +55,10 @@ import type { PanelEntry, SessionPanel as SessionPanelView } from '../lib/sessio
 import type { PlanItem } from '../lib/transcript'
 import { isVisibleIn } from '../lib/transcript-mode'
 
+import { agoWords } from '../lib/clock'
+import { useMinuteClock } from '../composables/useMinuteClock'
 import HumanAnswerDialog from './HumanAnswerDialog.vue'
+import MarkdownWords from './MarkdownWords.vue'
 import type { CastTask } from '../lib/working-together'
 import type { AgentPanelActs } from '../composables/useAgentPanel'
 import type { ConversationModelPick } from '../composables/useConversationModelPick'
@@ -230,9 +233,21 @@ const checklist = computed(() =>
     (item): item is PlanItem => item.kind === 'plan' && item.id === props.panel.todo?.itemId,
   ),
 )
-const humanAnswer = computed(() => {
-  const answer = props.state.humanAnswers.latest
-  return answer?.final == null ? null : answer
+/** The latest answer to the person, which stays until the next one is there. */
+const humanAnswer = shallowRef<HumanTurnAnswer | null>(null)
+watch(
+  [() => props.conversation, () => props.state.humanAnswers.latest?.final],
+  ([conversation], [before]) => {
+    const latest = props.state.humanAnswers.latest
+    if (latest?.final) humanAnswer.value = latest
+    else if (latest === null || conversation !== before) humanAnswer.value = null
+  },
+  { immediate: true },
+)
+const minute = useMinuteClock()
+const answeredAgo = computed(() => {
+  const at = humanAnswer.value?.final?.at
+  return at == null ? null : agoWords(at, minute.value)
 })
 const answerPopup = ref<HumanTurnAnswer | null>(null)
 /** The files this conversation was handed, named as its transcript names them. */
@@ -348,15 +363,29 @@ const sections = computed(() => {
       <p v-if="approval?.pendingLine" class="approval-pending" data-cy="card-approval-pending">
         {{ approval.pendingLine }}
       </p>
-      <button
-        v-if="humanAnswer"
-        type="button"
-        class="bb-link answer-link"
-        data-cy="card-human-answer"
-        @click="showAnswer"
-      >
-        Answer to you
-      </button>
+      <!-- The whole answer is here to read; its heading opens it large, with the question. -->
+      <div v-if="humanAnswer?.final" class="said" data-cy="card-latest">
+        <p class="said-head">
+          <button
+            type="button"
+            class="bb-link answer-link"
+            data-cy="card-human-answer"
+            @click="showAnswer"
+          >
+            Answer to you
+          </button>
+          <span v-if="answeredAgo" class="said-ago">{{ answeredAgo }}</span>
+        </p>
+        <MarkdownWords
+          class="said-text"
+          data-cy="card-latest-words"
+          :text="humanAnswer.final.text"
+          own-words
+          :session-id="props.conversation"
+          :documents="documentsNamed"
+          @open-document="emit('openDocument', $event)"
+        />
+      </div>
       <HumanAnswerDialog
         v-if="answerPopup"
         :answer="answerPopup"
