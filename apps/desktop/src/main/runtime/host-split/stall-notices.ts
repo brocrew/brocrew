@@ -123,7 +123,10 @@ export class StallNotices {
   /** Since when a conversation's server told this app only now what happened there. */
   private readonly toldLateFrom = new Map<string, number>()
   /** Statuses in one wave share their expensive read; later statuses share the next wave. */
-  private heldToRead = new Map<string, Map<HeldReadKind, (pieces: readonly PieceRow[]) => boolean>>()
+  private heldToRead = new Map<
+    string,
+    Map<HeldReadKind, (pieces: readonly PieceRow[]) => boolean>
+  >()
   private readingHeld: Promise<void> | undefined
 
   constructor(
@@ -220,11 +223,15 @@ export class StallNotices {
   tellWhoeverGaveTheWork(holder: string, happened?: number): void | Promise<void> {
     if (happened !== undefined && !this.toldLateFrom.has(holder))
       this.toldLateFrom.set(holder, happened)
-    return this.readWhatItHolds(holder, (composed) => {
-      const moved = this.sayWhenItsWorkMoved(holder, composed, false)
-      for (const piece of composed) this.tellIfNobodyHasYet(piece)
-      return moved
-    }, 'tell')
+    return this.readWhatItHolds(
+      holder,
+      (composed) => {
+        const moved = this.sayWhenItsWorkMoved(holder, composed, false)
+        for (const piece of composed) this.tellIfNobodyHasYet(piece)
+        return moved
+      },
+      'tell',
+    )
   }
 
   /** Its givers hear at once that a server was removed, those of a closed conversation too. */
@@ -302,7 +309,9 @@ export class StallNotices {
   }
 
   sayWhatMoved(holder: string): void | Promise<void> {
-    return this.readWhatItHolds(holder, (composed) => this.sayWhenItsWorkMoved(holder, composed, false))
+    return this.readWhatItHolds(holder, (composed) =>
+      this.sayWhenItsWorkMoved(holder, composed, false),
+    )
   }
 
   takeWhatItHolds(holder: string): void {
@@ -338,14 +347,17 @@ export class StallNotices {
     if (this.host.launches().closed) return
     try {
       const pieces = this.deps.store.piecesOwnedBy(holder)
-      if (this.deps.windowReader === undefined || !pieces.some((piece) => TASK_IS_OPEN[piece.state])) {
+      if (
+        this.deps.windowReader === undefined ||
+        !pieces.some((piece) => TASK_IS_OPEN[piece.state])
+      ) {
         if (apply(this.composedForItsGiver(pieces))) this.host.theWorldMoved('work')
         return
       }
       const waiting = this.heldToRead.get(holder) ?? new Map()
       waiting.set(kind, apply)
       this.heldToRead.set(holder, waiting)
-      return this.readingHeld ??= this.readHeldTogether()
+      return (this.readingHeld ??= this.readHeldTogether())
     } catch (error) {
       console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
     }
@@ -367,7 +379,8 @@ export class StallNotices {
             // A later status can ask again. A full reader must never move this fold to main.
             for (const [holder, callbacks] of waiting) {
               const pending = this.heldToRead.get(holder) ?? new Map()
-              for (const [kind, callback] of callbacks) if (!pending.has(kind)) pending.set(kind, callback)
+              for (const [kind, callback] of callbacks)
+                if (!pending.has(kind)) pending.set(kind, callback)
               this.heldToRead.set(holder, pending)
             }
             console.warn(`runtime host could not read held work: worker-busy`)
@@ -676,12 +689,16 @@ export class StallNotices {
   }
 
   settleTheNoticesFor(session: HostedSession): void | Promise<void> {
-    return this.readWhatItHolds(session.id, (pieces) => {
-      for (const piece of pieces) {
-        if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
-      }
-      return false
-    }, 'settle')
+    return this.readWhatItHolds(
+      session.id,
+      (pieces) => {
+        for (const piece of pieces) {
+          if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
+        }
+        return false
+      },
+      'settle',
+    )
   }
 
   /** Read any known conversation's transcript, including an empty one. */

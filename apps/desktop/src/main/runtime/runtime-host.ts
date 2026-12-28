@@ -448,7 +448,11 @@ import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search
 import { WorkSearch } from './work-search'
 import { PersonsQuestions } from './persons-questions'
 import type { WindowReadQuery, WindowReadResult } from '../database/window-read-protocol'
-import { WindowReadMissed, WindowReadUnavailable, windowReadWasBusy } from '../database/window-reads'
+import {
+  WindowReadMissed,
+  WindowReadUnavailable,
+  windowReadWasBusy,
+} from '../database/window-reads'
 
 import type { AgentInstructionsReading, InstructionAskWaiting } from '../../shared/own-instructions'
 import { howTheRulesBegin } from '../../shared/own-instructions'
@@ -2851,16 +2855,15 @@ export class RuntimeHost implements LiveHost {
     const onMain = () => ({ board: this.pieceBoard(sessionId), endedNotListed: {} })
     if (this.deps.windowReader === undefined) return onMain()
     const givers = [...this.deliveryAndWindow.theIdsItStandsFor(sessionId)]
-    const given = await this.windowReads.query(
-      { kind: 'board-given', givers, ...asked, kept: [...kept] },
-      (result) => {
+    const given = await this.windowReads
+      .query({ kind: 'board-given', givers, ...asked, kept: [...kept] }, (result) => {
         if (result.kind !== 'board-given') throw new WindowReadUnavailable()
         return result.given
-      },
-    ).catch((error: unknown) => {
-      if (windowReadWasBusy(error)) throw error
-      return undefined
-    })
+      })
+      .catch((error: unknown) => {
+        if (windowReadWasBusy(error)) throw error
+        return undefined
+      })
     if (given === undefined) return onMain()
     const waits = await this.prepareWorkWaits([
       sessionId,
@@ -3661,10 +3664,13 @@ export class RuntimeHost implements LiveHost {
     if (this.deps.windowReader === undefined)
       return (unread) => this.perAnswerReads.oneWaitReadPerAnswer(unread)
     const ids = [...new Set(owners.flatMap((id) => this.deliveryAndWindow.theIdsItStandsFor(id)))]
-    const fact = ids.length === 0 ? null : await this.givenWorkInReader(ids).catch((error: unknown) => {
-      if (windowReadWasBusy(error)) throw error
-      return null
-    })
+    const fact =
+      ids.length === 0
+        ? null
+        : await this.givenWorkInReader(ids).catch((error: unknown) => {
+            if (windowReadWasBusy(error)) throw error
+            return null
+          })
     return (unread) => {
       const given = fact === null ? null : withoutBrief(readWindowFact(fact, unread))
       const workOut = oncePerAnswer((id) =>
