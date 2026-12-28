@@ -51,6 +51,11 @@ export const APP_STATE_FILES: readonly AppStateFile[] = [
     why: 'The conversations a person archived, named by their rows in the database.',
   },
   {
+    name: 'assistant.json',
+    restore: 'with-the-database',
+    why: 'The conversation the person chose as their assistant, named by its row in the database.',
+  },
+  {
     name: 'sign-in-changes.json',
     restore: 'kept-current',
     why:

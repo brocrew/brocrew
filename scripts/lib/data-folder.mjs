@@ -48,6 +48,12 @@ export const MANIFEST = Object.freeze([
     source: 'main/update-settings.ts (pauseKeptIn)',
   },
   {
+    name: 'assistant.json',
+    expect: 'file',
+    why: WORKSPACE,
+    source: 'main/update-settings.ts (assistantKeptIn)',
+  },
+  {
     name: 'left-on-servers.json',
     expect: 'file',
     why: WORKSPACE,
