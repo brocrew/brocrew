@@ -198,12 +198,13 @@ export async function sayWhatBecameOfThem(
   if (archived.length > 0) tell.archivedHere(archived)
 }
 
-/** Drop the window's unsent words and attached paths for conversations that no longer exist. */
+/** Drop the window's unsent words, attached paths and recordings for conversations that no longer exist. */
 export function dropTheirDrafts(drafts: DraftBook, gone: readonly string[]): void {
   for (const sessionId of gone) {
     const slot = draftKey(sessionId)
     drafts.write(slot, '')
     drafts.write(goalDraftSlot(sessionId), '')
     drafts.paths.write(slot, [])
+    drafts.paths.handing(slot).recording.discard()
   }
 }

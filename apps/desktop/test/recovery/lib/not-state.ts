@@ -30,6 +30,10 @@ export const NOT_STATE: readonly NotState[] = [
     why: "The person's own exported conversations, which a restore must not rewind.",
   },
   {
+    name: 'dictation',
+    why: 'Recordings on their way to a plugin, each deleted once it has its answer; a start empties it.',
+  },
+  {
     name: 'brobot-workspace',
     why: "The agents' default working folder and the person's files in it, which a restore must not rewind.",
   },
