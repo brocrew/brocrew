@@ -6,7 +6,7 @@ import {
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import type { ResumedSession, RuntimeBridge } from '../../src/shared/runtime-ipc'
+import type { LibraryEntry, ResumedSession, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { cmdK, currentRow, need } from './drive-the-palette'
 import { META, mount } from './harness'
 import { aDocument } from './person-documents.fixture'
@@ -131,6 +131,37 @@ it('leads there from its search too, so that one can write at once', async () =>
   await expect.poll(on).toBe(m.q('prompt-input'))
   await userEvent.keyboard('Hello')
   expect((m.q('prompt-input') as HTMLTextAreaElement).value).toBe('Hello')
+})
+
+it('leads to the title of a starred conversation that is only read', async () => {
+  const entry: LibraryEntry = {
+    id: 'codex:thread-fictional',
+    provider: 'codex',
+    providerSessionId: 'thread-fictional',
+    recordId: null,
+    cwd: '/fictional/garden',
+    title: 'Watering by hand',
+    preview: '',
+    createdAt: 1,
+    updatedAt: 1,
+    bytes: null,
+    origin: 'user-home',
+    onDisk: true,
+    readable: true,
+    derived: null,
+    lastEnding: null,
+    unresumableReason: null,
+    child: null,
+  }
+  window.api.runtime.listStarredConversations = vi.fn<RuntimeBridge['listStarredConversations']>(
+    async () => [entry],
+  )
+  const { m, enter } = await screen()
+  await expect.poll(() => m.all(`open-starred-${entry.id}`).length).toBe(1)
+  await enter(m.q(`open-starred-${entry.id}`))
+  await expect.poll(on).toBe(m.q('reading-title'))
+  expect(on().matches('h1')).toBe(true)
+  expect(on().textContent).toBe('Watering by hand')
 })
 
 it('leaves the keyboard on the button one pressed with the mouse', async () => {
