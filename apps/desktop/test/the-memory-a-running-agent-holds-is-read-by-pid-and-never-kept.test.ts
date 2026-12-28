@@ -96,6 +96,7 @@ const RESIDENT = new Map<number, number>([
 ])
 
 interface Rig {
+  readonly stopped: readonly string[]
   readonly host: RuntimeHost
   readonly userData: string
   readonly ledger: SessionStore
@@ -113,12 +114,16 @@ function buildRig(reader: Reader | null): Rig {
   const ledger = createSessionStore(db)
   const sessions = new FakeProviderSessions()
   const gates: Gate[] = []
+  const stopped: string[] = []
   let counter = 0
   let nextPid: number | undefined
   let nextGate: Promise<void> | null = null
   const host = new RuntimeHost({
     store: ledger,
     ...neutralHostDeps(() => userData),
+    announce: (notice) => {
+      stopped.push(...(notice.stopped ?? []))
+    },
     createRuntime: (provider: Provider) => {
       const runtime = new FakeRuntime(provider, { sessions })
       const start = runtime.start.bind(runtime)
@@ -149,6 +154,7 @@ function buildRig(reader: Reader | null): Rig {
   })
   return {
     host,
+    stopped,
     userData,
     ledger,
     open: async (pid, sink, gate = null) => {
@@ -310,7 +316,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
   })
 
   it('§2 · a conversation on its way out and one that has stopped are not read; the one still running is', async () => {
-    const { host, ledger, open } = aRig()
+    const { host, ledger, open, stopped } = aRig()
     const hold = deferred()
     const closing = await open(4101, null, hold)
     const running = await open(4102, null)
@@ -335,6 +341,8 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
       'the provider to announce its ending while the teardown is parked',
     )
     expect(host.sessionIds).toContain(closing)
+    expect(stopped).toContain(closing)
+    expect(stopped).not.toContain(running)
     listing.release()
     expect(keyed(await inFlight)).toEqual({ [running]: 1536 * MiB })
     expect(sorted(asked.at(-1) ?? [])).toEqual([4101, 4102])

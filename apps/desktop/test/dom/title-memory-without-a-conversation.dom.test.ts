@@ -53,6 +53,7 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
     conversations: [
       { conversation: 'fictional-worker', bytes: 360 * MB },
       { conversation: 'fictional-new-worker', bytes: 120 * MB },
+      { conversation: 'fictional-short-lived-worker', bytes: 96 * MB },
     ],
   })
   runtime.processMemory.mockClear()
@@ -60,6 +61,14 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
   window.dispatchEvent(new Event('focus'))
   await expect.poll(() => screen.all('app-usage-memory')[0]?.textContent).toContain('360 MB')
   expect(runtime.processMemory).toHaveBeenCalledTimes(1)
+
+  const memory = useWhoCalledWhom().processMemory
+  expect(memory.value.get('fictional-short-lived-worker')).toBe(96 * MB)
+  // This worker stops before any list has named it. The stop notice clears its memory
+  // immediately, even if the list still has not caught up.
+  changed({ what: 'conversations', stopped: ['fictional-short-lived-worker'] })
+  expect(memory.value.has('fictional-short-lived-worker')).toBe(false)
+  expect(memory.value.get('fictional-new-worker')).toBe(120 * MB)
 
   const rows = await window.api.runtime.listResumable()
   window.api.runtime.listResumable = async () => [
@@ -125,12 +134,7 @@ it('counts memory samples over ten minutes of work notices and samples a drawer 
   await flush()
   expect(runtime.processMemory).toHaveBeenCalledTimes(3)
 
-  const [stopped, ...running] = rows
-  window.api.runtime.listResumable = async () => [
-    { ...stopped!, running: 'not-running' },
-    ...running,
-  ]
-  changed({ what: 'conversations' })
-  await expect.poll(() => useWhoCalledWhom().processMemory.value.has(ids[0]!)).toBe(false)
+  changed({ what: 'conversations', stopped: [ids[0]!] })
+  expect(useWhoCalledWhom().processMemory.value.has(ids[0]!)).toBe(false)
   expect(runtime.processMemory).toHaveBeenCalledTimes(3)
 })

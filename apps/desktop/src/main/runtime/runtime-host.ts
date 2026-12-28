@@ -2095,8 +2095,8 @@ export class RuntimeHost implements LiveHost {
     workOutAsLastRead: () => this.workOutAsLastRead,
   })
 
-  private theWorldMoved(what: RuntimeChangeMessage['what']): void {
-    this.changeTracking.theWorldMoved(what)
+  private theWorldMoved(what: RuntimeChangeMessage['what'], stopped?: string): void {
+    this.changeTracking.theWorldMoved(what, stopped)
     if (what === 'conversations') this.scheduledWork.recipientMayHaveChanged()
   }
 
@@ -5895,7 +5895,7 @@ export class RuntimeHost implements LiveHost {
     runFinalize: (session, ending) => this.runFinalize(session, ending),
     deliver: (session, event) => this.deliver(session, event),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
-    theWorldMoved: (what) => this.theWorldMoved(what),
+    theWorldMoved: (what, stopped) => this.theWorldMoved(what, stopped),
     settledWithin: (promise, ms) => settledWithin(promise, ms),
   })
 
@@ -5974,7 +5974,7 @@ export class RuntimeHost implements LiveHost {
       settleTheNoticesFor: (session) => this.stallNotices.settleTheNoticesFor(session),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       stopProvider: (session) => this.teardown.stopProvider(session),
-      theWorldMoved: (what) => this.theWorldMoved(what),
+      theWorldMoved: (what, stopped) => this.theWorldMoved(what, stopped),
       announceStarredRecordsChanged: (ids) => this.libraryImport.announceStarredRecordsChanged(ids),
       stopTheTree: (tree) => this.finalizeAndArchive.stopTheTree(tree),
       aLaunchThatWroteNothing: (session, ending) =>

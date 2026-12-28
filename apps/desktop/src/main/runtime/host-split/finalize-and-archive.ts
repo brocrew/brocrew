@@ -71,7 +71,7 @@ interface FinalizeAndArchiveHost {
   stopProvider(session: HostedSession): Promise<boolean>
   tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void
   tellWhoeverGaveTheWork(holder: string): void
-  theWorldMoved(what: RuntimeChangeMessage['what']): void
+  theWorldMoved(what: RuntimeChangeMessage['what'], stopped?: string): void
   announceStarredRecordsChanged(ids: Iterable<string>): void
   stopTheTree(tree: readonly string[]): Promise<void>
   aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null
@@ -186,7 +186,7 @@ export class FinalizeAndArchive {
     this.host.workOutAsLastRead().delete(session.id)
     this.host.owedAsLastRead().delete(session.id)
     this.host.stateMayHaveMoved(session.id)
-    this.host.theWorldMoved('conversations')
+    this.host.theWorldMoved('conversations', session.id)
     this.host.announceTheWorkItHolds(session.id)
     this.host.launches().finish(session.launch, session.terminated ?? undefined)
     const startsForWhatItHeld = (): boolean =>
