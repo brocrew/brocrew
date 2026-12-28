@@ -1,0 +1,209 @@
+import { computed, inject, onMounted, provide, ref, watch, type InjectionKey, type Ref } from 'vue'
+import type { ClientScreenApi } from '../../../shared/client-screen-api'
+import { activityLine, activityWords } from '../lib/agent-state'
+import type { SendIntent, SessionStore } from '../lib/session-store'
+import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
+import {
+  isAwaitingAnswer,
+  type AssistantItem,
+  type PermissionItem,
+  type TranscriptItem,
+  type UserInputItem,
+} from '../lib/transcript'
+
+/** Which conversation is the person's assistant, for the menu a person chooses it in. */
+interface AssistantChoice {
+  readonly sessionId: Readonly<Ref<string | null>>
+  choose(sessionId: string | null): Promise<void>
+}
+const ASSISTANT: InjectionKey<AssistantChoice> = Symbol("the person's assistant")
+export const useAssistantChoice = (): AssistantChoice | null => inject(ASSISTANT, null)
+
+const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}…`
+
+type Card = (PermissionItem | UserInputItem) & Pick<TranscriptItem, 'ordinal'>
+/** A card open for the person here, not one another conversation answers. */
+const isOpenCard = (item: TranscriptItem): item is Card =>
+  (item.kind === 'permission' || item.kind === 'userInput') &&
+  isAwaitingAnswer(item) &&
+  item.routedTo === undefined
+
+/** Begins a turn that the person did not: another agent's message or report, or the app's own. */
+const comesFromOthers = (item: TranscriptItem): boolean =>
+  item.kind === 'relayed' ||
+  item.kind === 'workReport' ||
+  item.kind === 'appNotice' ||
+  item.kind === 'continuation'
+
+/**
+ * The conversation the person chose as their assistant, as the floating window shows it: what they
+ * said to it there last, what it does now, its answer and its cards. Its program starts with the
+ * window, so that the first words don't wait for it.
+ */
+export function useAssistantConversation(options: {
+  runtime: () => Pick<ClientScreenApi, 'assistantConversation' | 'chooseAssistant'>
+  store: SessionStore
+  submitTo: (
+    sessionId: string,
+    text: string,
+    intent: SendIntent,
+    onScreen: string,
+  ) => Promise<boolean>
+  stopIt: (sessionId: string) => Promise<void>
+  /** What the person sees now, in words. */
+  onScreen: () => string
+}) {
+  const { runtime, store } = options
+  const sessionId = ref<string | null>(null)
+  const record = computed(() => (sessionId.value === null ? null : store.get(sessionId.value)))
+  const items = computed(() => record.value?.control.items ?? [])
+
+  /** Takes over what main says stands, and has its program running. */
+  async function standsNow(answer: Promise<string | null>): Promise<void> {
+    const chosen = await answer
+    if (chosen === sessionId.value) return
+    sessionId.value = chosen
+    said.value = null
+    if (chosen === null) return
+    await store.resume(chosen)
+    after.value = items.value.at(-1)?.id
+  }
+  onMounted(async () => {
+    try {
+      await standsNow(runtime().assistantConversation())
+    } catch (cause) {
+      console.warn('The assistant could not be read.', cause)
+    }
+  })
+  provide(ASSISTANT, {
+    sessionId,
+    choose: (id) => standsNow(runtime().chooseAssistant({ sessionId: id })),
+  })
+  // A conversation that doesn't run is let go when the person leaves its page; this one is still shown.
+  watch(
+    () => sessionId.value !== null && record.value === null,
+    (gone) => {
+      if (gone) void store.look(sessionId.value!, 'again')
+    },
+  )
+
+  /** The last words sent from the window; the conversation's own line of them comes later. */
+  const said = ref<string | null>(null)
+  /** What the conversation ended with before them, or as the window started: all of that is old. */
+  const after = ref<string | undefined>()
+  const sending = ref(false)
+  /** The person ended its work here and has said nothing to it since. */
+  const isStopped = ref(false)
+
+  const news = computed(() =>
+    items.value.slice(items.value.findIndex((item) => item.id === after.value) + 1),
+  )
+  /** Where the person's last words stand in the news; -1 where there are none. */
+  const heardAt = computed(() =>
+    news.value.reduce((last, item, now) => (item.kind === 'user' ? now : last), -1),
+  )
+  /** What came since the person spoke; nothing while their words are still on the way. */
+  const since = computed(() =>
+    said.value !== null && heardAt.value === -1 ? [] : news.value.slice(heardAt.value + 1),
+  )
+
+  const answer = computed(
+    () =>
+      since.value
+        .filter(
+          (item): item is Extract<TranscriptItem, AssistantItem> =>
+            item.kind === 'assistant' &&
+            item.parentToolCallId === undefined &&
+            (item.text !== '' || (item.shown?.length ?? 0) > 0),
+        )
+        .at(-1) ?? null,
+  )
+  const cards = computed(() => items.value.filter(isOpenCard))
+  const starting = computed(
+    () =>
+      sessionId.value !== null &&
+      (record.value?.phase === 'opening' || store.isLaunching(sessionId.value)),
+  )
+  const working = computed(() => record.value?.control.status === 'working')
+  watch(working, (now) => {
+    if (now) isStopped.value = false
+  })
+
+  /** What it does now, or null while it waits for words or is already answering in them. */
+  const doing = computed(() => {
+    if (cards.value.length > 0) return null
+    if (sending.value) return starting.value ? 'Starting…' : 'Sending…'
+    if (!working.value || !record.value) return null
+    const { control, phase } = record.value
+    if (control.streamingId !== null) return null
+    const line = activityLine({
+      phase,
+      status: control.status,
+      activity: control.activity,
+      streaming: false,
+      liveness: record.value.meta?.liveness.state ?? null,
+    })
+    return sentence(line === null ? 'working' : activityWords(line))
+  })
+
+  /** Why the last words didn't go, or got no answer. */
+  const trouble = computed(() => {
+    if (sending.value || working.value || isStopped.value) return null
+    if (record.value?.error) return record.value.error
+    const last = since.value
+      .filter((item) => item.kind === 'notice' || item === answer.value)
+      .at(-1)
+    return last?.kind === 'notice' && last.level !== 'info' ? last.text : null
+  })
+
+  return {
+    sessionId,
+    record,
+    /** The person's last words, until it wrote something that answers someone else. */
+    said: computed(() => {
+      const at = since.value.findIndex((item) => item === answer.value)
+      if (since.value.slice(0, Math.max(at, 0)).some(comesFromOthers)) return null
+      const item = news.value[heardAt.value]
+      return item?.kind === 'user' ? item.text : said.value
+    }),
+    doing,
+    answer,
+    cards,
+    trouble,
+    hasStopped: computed(() => isStopped.value && !working.value),
+    /** The documents its links may open, as in the conversation itself. */
+    documents: computed(() => everyResourceAReportNames(items.value, true)),
+
+    /** False where the words didn't go; they are the caller's to keep. */
+    async send(words: string): Promise<boolean> {
+      const id = sessionId.value
+      if (id === null) return false
+      said.value = words
+      after.value = items.value.at(-1)?.id
+      sending.value = true
+      isStopped.value = false
+      try {
+        // It hears them now, not after what it was doing.
+        const intent = working.value ? 'interrupt' : 'now'
+        const went = await options.submitTo(id, words, intent, options.onScreen())
+        // Another conversation may have taken its place as it started.
+        if (went && record.value?.phase !== 'open') {
+          await standsNow(runtime().assistantConversation())
+          if (sessionId.value !== id) after.value = undefined
+        }
+        if (!went) said.value = null
+        return went
+      } finally {
+        sending.value = false
+      }
+    },
+    /** Ends its turn, so that it hears what comes next at once; a card that waits stays. */
+    async stop(): Promise<void> {
+      if (sessionId.value === null || !working.value) return
+      isStopped.value = true
+      await options.stopIt(sessionId.value)
+    },
+  }
+}
+
+export type AssistantConversation = ReturnType<typeof useAssistantConversation>

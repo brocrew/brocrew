@@ -627,7 +627,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       leftWhileBusy.delete(sessionId)
     },
 
-    async startAndSend(sessionId, text, attachments, choice) {
+    async startAndSend(sessionId, text, attachments, choice, onScreen) {
       // Events from the start and first turn can arrive before the answer; hold them as
       // `resume` does.
       const starting = slot(sessionId)
@@ -651,6 +651,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
               text,
               ...(attachments.length === 0 ? {} : { attachments: overTheWire(attachments) }),
               ...(choice === undefined ? {} : { choice }),
+              ...(onScreen === undefined ? {} : { onScreen }),
               launchKey,
             }),
           (said) => {

@@ -12,8 +12,6 @@ import { isAnApproval, type PersonsQueueRow } from './persons-queue-rows'
 
 /** Said wherever everything that waits is listed and a list couldn't be read. */
 export const COULD_NOT_READ_ALL = "Couldn't read everything waiting. Trying again…"
-/** Before the first look has answered, and while a count is ahead of its lists. */
-export const STILL_READING = 'Still reading what waits. Ask again in a moment.'
 
 /** What a line leads to: a card in a conversation, a conversation, or an agent's settings. */
 type WaitingLineOpens =

@@ -17,6 +17,7 @@ export function sendFromConversation(
     choice: ConversationStartChoice | undefined
     continueIt(choice: ConversationStartChoice | undefined): Promise<boolean>
   },
+  onScreen?: string,
 ): Promise<boolean> {
   const starting = store.isLaunching(sessionId)
   const record = store.get(sessionId)
@@ -26,5 +27,5 @@ export function sendFromConversation(
       return Promise.resolve(false)
     return launch.continueIt(selected)
   }
-  return store.send(sessionId, text, starting ? 'queue' : intent, attachments)
+  return store.send(sessionId, text, starting ? 'queue' : intent, attachments, onScreen)
 }

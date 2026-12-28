@@ -1,5 +1,6 @@
 import {
   agentBookAnswers,
+  anAssistant,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   runtime,
@@ -189,9 +190,10 @@ it('says what is not there, and stays where the person is', async () => {
 })
 
 it('keeps what is typed in a message box, and the keyboard where it was', async () => {
+  anAssistant('fictional-desk')
   const m = await screen()
   await userEvent.fill(pageBox(m), 'half a thought')
-  await userEvent.click(m.q('assistant-pill'))
+  await userEvent.click(m.q('assistant-button'))
   const itsBox = document.activeElement as HTMLTextAreaElement
   expect(m.q('assistant').contains(itsBox)).toBe(true)
   linkTo(THERE, 'Harbour log')
@@ -331,6 +333,7 @@ it.each([
 ] as const)(
   'settles an offer to move a request: %s, %s, %o',
   async (words, decision, ack, says) => {
+    anAssistant('fictional-desk')
     const m = await screen([], [OFFER])
     const decideMoveRequest = vi.fn().mockResolvedValue(ack)
     Object.assign(window.api.runtime, { decideMoveRequest })
@@ -343,7 +346,7 @@ it.each([
     })
     expect(decideMoveRequest).not.toHaveBeenCalled()
 
-    await userEvent.click(m.q('assistant-pill'))
+    await userEvent.click(m.q('assistant-button'))
     const itsBox = document.activeElement
     await expect(answers({ kind: 'answer', target: 'req_move', words })).resolves.toEqual({
       done: ack.outcome !== 'refused',
@@ -422,6 +425,7 @@ it('does not say that it sent an answer to a question that had just ended', asyn
 })
 
 it('opens whatever it lists, and says what each takes', async () => {
+  anAssistant('fictional-desk')
   const m = await screen()
   const { says } = await answers({ kind: 'waiting' })
   const stopped = /W5\.1.*\(id ([^,)]+)/.exec(says)![1]!

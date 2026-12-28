@@ -1,0 +1,272 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
+import { computed, defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
+import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue'
+import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
+import type { ClientComposerApi } from '../../src/shared/client-composer-api'
+import type { DictationClient, DictationResult } from '../../src/shared/dictation'
+import type { VoiceBridge, VoiceResult, VoiceState } from '../../src/shared/voice'
+import { desktopClient } from '../lib/desktop-client'
+import { mount, permission, record, unmountAll } from './harness'
+
+afterEach(() => {
+  unmountAll()
+  vi.restoreAllMocks()
+  localStorage.clear()
+})
+
+/** The assistant's button with a microphone that says what the test tells it to. */
+function floating(dictation?: DictationClient) {
+  let end!: (result: VoiceResult) => void
+  let news: ((state: VoiceState) => void) | undefined
+  let id = ''
+  const voice = {
+    supported: true,
+    start: vi.fn((token: string) => {
+      id = token
+      return new Promise<VoiceResult>((resolve) => (end = resolve))
+    }),
+    stop: vi.fn(async () => {}),
+    cancel: vi.fn(async () => {}),
+    openSettings: vi.fn(async () => {}),
+    onState(next) {
+      news = next
+      return () => {}
+    },
+  } satisfies VoiceBridge
+  const unused = (): never => {
+    throw new Error('Unexpected call')
+  }
+  const composer: ClientComposerApi = {
+    voice,
+    ...(dictation ? { dictation } : {}),
+    chooseAttachment: unused,
+    pathForDroppedFile: unused,
+    handDroppedPaths: unused,
+    pasteImage: unused,
+  }
+  const doing = ref<string | null>(null)
+  const held = record([permission('req_1')])
+  const assistant = {
+    sessionId: ref('fictional-desk'),
+    record: computed(() => held),
+    said: ref<string | null>(null),
+    doing,
+    answer: ref(null),
+    cards: ref<unknown[]>([]),
+    trouble: ref(null),
+    hasStopped: ref(false),
+    documents: ref([]),
+    send: vi.fn(async () => true),
+    /** The turn takes its time to end; nobody who speaks waits for it. */
+    stop: vi.fn(() => new Promise<void>(() => {})),
+  }
+  const client = desktopClient(
+    unused,
+    () => undefined,
+    undefined,
+    undefined,
+    () => composer,
+  )
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, client)
+        return () =>
+          h('div', { style: { position: 'fixed', right: '40px', bottom: '40px' } }, [
+            h(AssistantFloat as Component, { assistant, who: 'Desk' }),
+          ])
+      },
+    }),
+    {},
+  )
+  const button = () => m.q('assistant-button')
+  const point = (type: string, at: EventTarget, x = 0) =>
+    at.dispatchEvent(
+      new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: 0 }),
+    )
+  return {
+    m,
+    voice,
+    assistant,
+    doing,
+    button,
+    box: () => m.q('prompt-input') as HTMLTextAreaElement,
+    isOpen: () => button().ariaExpanded === 'true',
+    look: () => button().dataset.look,
+    down(on: Element = button()) {
+      vi.spyOn(on, 'setPointerCapture').mockReturnValue(undefined)
+      point('pointerdown', on)
+    },
+    move: (x: number, on: Element = button()) => point('pointermove', on, x),
+    up(on: Element = button()) {
+      point('pointerup', on)
+      on.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    },
+    tell: async (state: Omit<VoiceState, 'id'>) => {
+      news!({ id, ...state })
+      await nextTick()
+    },
+    finish: async (result: VoiceResult) => {
+      end(result)
+      await new Promise((resolve) => setTimeout(resolve))
+    },
+  }
+}
+
+const isSpokenTo = (f: ReturnType<typeof floating>) =>
+  expect.poll(() => f.voice.start.mock.calls.length).toBe(1)
+
+it('opens and listens while it is held, and sends the words by themselves', async () => {
+  const f = floating()
+  f.down()
+  await isSpokenTo(f)
+  expect(f.isOpen()).toBe(true)
+  expect(f.look()).toBe('opening')
+  expect(f.assistant.stop, 'whoever speaks is heard now').toHaveBeenCalledOnce()
+
+  await f.tell({ phase: 'listening', level: 0.8, heard: 'What is on' })
+  expect(f.look()).toBe('listening')
+  expect(f.m.q('assistant-doing').textContent).toBe('Listening…')
+  expect(f.m.q('assistant-heard').textContent).toContain('What is on')
+  const inner = f.m.host.querySelector<HTMLElement>('.glow.inner')!
+  expect(Number(inner.style.getPropertyValue('--inner'))).toBeGreaterThan(1.4)
+
+  f.up()
+  expect(f.voice.stop).toHaveBeenCalledOnce()
+  await nextTick()
+  expect(f.look()).toBe('writing')
+  await f.finish({ ok: true, text: 'What is on the menu?' })
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+  expect(f.box().value).toBe('')
+  expect(f.isOpen(), 'letting go is no press').toBe(true)
+})
+
+it('leaves spoken words in the box beside typed ones', async () => {
+  const f = floating()
+  await userEvent.click(f.button())
+  await userEvent.fill(f.box(), 'Tell the kitchen')
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening' })
+  f.up()
+  await f.finish({ ok: true, text: 'that we are late' })
+  expect(f.box().value).toBe('Tell the kitchen that we are late')
+  expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+it('leaves spoken words in the box while a card waits', async () => {
+  const f = floating()
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening' })
+  f.up()
+  f.assistant.cards.value = f.assistant.record.value.transcript.items
+  await nextTick()
+  await f.finish({ ok: true, text: 'Go on' })
+  expect(f.assistant.send).not.toHaveBeenCalled()
+  expect(f.box().value).toBe('Go on')
+})
+
+it('forgets a hold that ended before it listened, and says when it heard nothing', async () => {
+  const f = floating()
+  f.down()
+  await isSpokenTo(f)
+  f.up()
+  expect(f.voice.cancel).toHaveBeenCalledOnce()
+  await nextTick()
+  expect(f.look()).toBe('rest')
+
+  f.down()
+  await expect.poll(() => f.voice.start.mock.calls.length).toBe(2)
+  await f.tell({ phase: 'listening' })
+  f.up()
+  await f.finish({ ok: false, error: 'empty' })
+  expect(f.m.q('assistant-doing').textContent).toBe('I heard nothing.')
+  f.assistant.hasStopped.value = true
+  await nextTick()
+  expect(f.m.q('assistant-doing').textContent).toBe('Stopped. I heard nothing.')
+  expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+it('is moved by a drag, which neither speaks nor opens it', async () => {
+  const f = floating()
+  f.down()
+  f.move(-60)
+  await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  f.up()
+  expect(f.voice.start).not.toHaveBeenCalled()
+  expect(f.isOpen()).toBe(false)
+  await expect.poll(() => localStorage.getItem('brobot2.assistantPlace')).not.toBeNull()
+})
+
+it.each(['typing', 'closing'])('stops listening at %s, and sends nothing', async (how) => {
+  const f = floating()
+  await userEvent.click(f.button())
+  await userEvent.click(f.m.q('voice-mic'))
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening', heard: 'What is' })
+  if (how === 'typing') await userEvent.type(f.box(), 'x')
+  else await userEvent.click(f.m.q('assistant-close'))
+  expect(f.voice.cancel).toHaveBeenCalledOnce()
+  await f.finish({ ok: true, text: 'What is on the menu?' })
+  expect(f.assistant.send).not.toHaveBeenCalled()
+  expect(f.box().value).toBe(how === 'typing' ? 'x' : '')
+})
+
+it('keeps what is being written down when it is closed, and sends it', async () => {
+  const f = floating()
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening' })
+  f.up()
+  await nextTick()
+  await userEvent.click(f.m.q('assistant-close'))
+  expect(f.isOpen()).toBe(false)
+  expect(f.look()).toBe('writing')
+  await f.finish({ ok: true, text: 'What is on the menu?' })
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
+})
+
+it('keeps what a plugin is still writing down when it is closed, and sends it', async () => {
+  const audio = new AudioContext()
+  const sound = audio.createMediaStreamDestination()
+  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockResolvedValue(sound.stream)
+  const chosen = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Goes nowhere.' }
+  let answer!: (result: DictationResult) => void
+  const transcribe = vi.fn<DictationClient['transcribe']>(
+    () => new Promise((resolve) => (answer = resolve)),
+  )
+  const cancel = vi.fn(async () => {})
+  const f = floating({
+    read: async () => ({ chosen, plugins: [chosen] }),
+    choose: async () => ({ chosen, plugins: [chosen] }),
+    onChanged: () => () => {},
+    microphone: async () => true,
+    transcribe,
+    cancel,
+  })
+  await userEvent.click(f.button())
+  await expect.poll(() => f.m.all('dictation-who').length).toBe(1)
+  await userEvent.click(f.m.q('voice-mic'))
+  await expect.poll(f.look).toBe('listening')
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  await userEvent.click(f.m.q('voice-mic'))
+  await expect.poll(() => transcribe.mock.calls.length).toBe(1)
+  await userEvent.click(f.m.q('assistant-close'))
+  expect(f.isOpen()).toBe(false)
+  answer({ ok: true, text: 'What is on the menu?' })
+  await expect.poll(() => f.assistant.send.mock.calls).toEqual([['What is on the menu?']])
+  expect(cancel).not.toHaveBeenCalled()
+  await audio.close()
+})
+
+it('tells its work by its colour also while it is closed', async () => {
+  const f = floating()
+  expect(f.look()).toBe('rest')
+  f.doing.value = 'Reading…'
+  await nextTick()
+  expect(f.isOpen()).toBe(false)
+  expect(f.look()).toBe('working')
+})
