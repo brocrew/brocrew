@@ -61,6 +61,7 @@ import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
 import { voiceRecorder } from '../lib/voice-recorder'
+import { appendDictation } from '../../../shared/voice'
 import { useDictationChoice } from '../composables/useDictationChoice'
 import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
@@ -102,7 +103,7 @@ const props = withDefaults(
     /**
      * The draft's attachments and the work that adds to them, owned by the caller and kept per
      * conversation, so an answer that arrives after a switch still lands in its own draft. Mounts
-     * without a draft book get a private one.
+     * without a draft book keep them themselves, and a recording's words with them.
      */
     handing?: DraftHanding
     cwd?: string
@@ -127,7 +128,6 @@ const props = withDefaults(
     hasQueued: false,
     stopUnanswered: null,
     blocked: () => [],
-    handing: () => createAttachmentBook().handing('composer'),
     cwd: '',
     canAttach: false,
     touch: false,
@@ -154,12 +154,20 @@ const text = computed({
   get: () => props.draft ?? '',
   set: (value: string) => emit('update:draft', value),
 })
+/** The box's own, where its caller keeps no draft book: words that come later go into this box. */
+const ownHanding = createAttachmentBook((_, words) => {
+  text.value = appendDictation(text.value, words)
+  emit('dictated', words.trim())
+}).handing('composer')
+const handing = computed(() => props.handing ?? ownHanding)
+// A draft book outlives its box, and so does a recording kept in it; the box's own goes with it.
+onBeforeUnmount(() => ownHanding.recording.discard())
 const canType = computed(() => takesWriting(props.state))
 const composer = useClientApi().composer
 /** The plugin that turns speech into text here, or null for this computer's own way. */
 const dictation = useDictationChoice(composer.dictation)
 const speechPlugin = computed(() => dictation.state.value.chosen)
-const recording = computed(() => props.handing.recording)
+const recording = computed(() => handing.value.recording)
 const recorder = voiceRecorder(
   () => {
     const [kept, plugin, client] = [recording.value, speechPlugin.value, composer.dictation]
@@ -171,16 +179,16 @@ const recorder = voiceRecorder(
 const voice = useVoiceInput({
   bridge: () => (speechPlugin.value ? recorder : composer.voice),
   draft: text,
-  identity: () => props.handing,
+  identity: () => handing.value,
   allowed: () => canType.value,
   heard: (words) => emit('dictated', words),
 })
 async function dictate(): Promise<void> {
-  const { handing } = props
+  const began = handing.value
   // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
   await dictation.read()
   // Meanwhile the person may have left this message box, or it holds another draft.
-  if (mounted && props.handing === handing) await voice.start()
+  if (mounted && handing.value === began) await voice.start()
 }
 const voiceActive = computed(() => voice.active.value || recording.value.sending)
 const voicePhase = computed(() => (recording.value.sending ? 'transcribing' : voice.phase.value))
@@ -192,15 +200,15 @@ const voiceError = voice.error
 const voiceSettingsPane = voice.settingsPane
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
 
-const staged = computed<readonly HandedPath[]>(() => props.handing.staged)
+const staged = computed<readonly HandedPath[]>(() => handing.value.staged)
 
 /** Attachment work in flight (picker, drop or paste); a send waits for it. */
-const acquiringNow = computed(() => props.handing.acquiring)
+const acquiringNow = computed(() => handing.value.acquiring)
 
 async function acquire(
   work: () => Promise<readonly DraftAttachmentVerdict[] | null>,
 ): Promise<void> {
-  await props.handing.acquire(work)
+  await handing.value.acquire(work)
 }
 
 const canSendNow = computed(
@@ -351,7 +359,7 @@ function startSending(interrupting: boolean): Promise<void> {
 async function emitOnce(latch: SendLatch): Promise<void> {
   // Wait for pending attachments before checking content. An attachment-only send can be valid
   // once the file arrives.
-  if (acquiringNow.value && !(await attachedForSend(props.handing))) return
+  if (acquiringNow.value && !(await attachedForSend(handing.value))) return
   // Check again after waiting. A permission card, close or interrupt can land in the gap.
   // Leave the words and chips in the box if the send cannot go through.
   if (
@@ -381,7 +389,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   // A refusal from an earlier picker attempt does not describe the next message.
   attachRefusal.value = null
   // Clear the attachments with their message so they cannot ride along on the next one.
-  if (staged.value.length > 0) props.handing.stage([])
+  if (staged.value.length > 0) handing.value.stage([])
 }
 
 const {
@@ -397,7 +405,7 @@ const {
   detach,
 } = useComposerHanding({
   composer,
-  handing: () => props.handing,
+  handing: () => handing.value,
   canAttach: () => props.canAttach,
   canType,
   cwd: () => props.cwd,
@@ -426,8 +434,8 @@ const notices = computed<ComposerNotice[]>(() => [
     : [
         {
           key: 'attach-refused',
-          words: props.handing.refusalSummary ?? "Couldn't add the attachment.",
-          ...(props.handing.refusalSummary === attachRefusal.value
+          words: handing.value.refusalSummary ?? "Couldn't add the attachment.",
+          ...(handing.value.refusalSummary === attachRefusal.value
             ? {}
             : { detail: attachRefusal.value }),
           answer: true,

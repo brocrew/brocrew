@@ -104,12 +104,16 @@ async function messageBox(
   own = false,
   room = 250,
   boxOf = (draft: string) => draft,
+  /** Without a draft book, as in the assistant's window: the box keeps its words itself. */
+  alone = false,
 ) {
   const c = client(state, own)
   const openPlugins = vi.fn()
   const drafts = createDraftBook()
   drafts.write('first', 'Keep my draft')
   const on = ref<string | null>('first')
+  const words = ref('Keep my words')
+  const dictated: string[] = []
   const m = mount(
     defineComponent({
       setup() {
@@ -127,6 +131,15 @@ async function messageBox(
         return () =>
           h('div', { style: { paddingTop: `${room}px` } }, [
             on.value &&
+              alone &&
+              h(PromptComposer as Component, {
+                state: 'idle',
+                draft: words.value,
+                'onUpdate:draft': (text: string) => (words.value = text),
+                onDictated: (said: string) => dictated.push(said),
+              }),
+            on.value &&
+              !alone &&
               h(PromptComposer as Component, {
                 key: boxOf(on.value),
                 state: 'idle',
@@ -153,6 +166,8 @@ async function messageBox(
     openPlugins,
     drafts,
     on,
+    words,
+    dictated,
     mic,
     press,
     menuIsOpen: () => m.q('dictation-menu').matches(':popover-open'),
@@ -399,6 +414,30 @@ it('records, hands the sound to the plugin and puts its text into the draft', as
   expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
   expect(b.m.all('voice-status')).toHaveLength(0)
   expect(b.mic().disabled).toBe(false)
+})
+
+it('puts the text into a message box that has no draft book, as spoken words', async () => {
+  microphone()
+  const b = await messageBox(undefined, false, 250, undefined, true)
+  await b.speak()
+  await b.answer({ ok: true, text: ' Purple robot. ' })
+  expect(b.words.value).toBe('Keep my words Purple robot.')
+  expect(b.dictated).toEqual(['Purple robot.'])
+  expect(b.mic().disabled).toBe(false)
+})
+
+it('forgets its own recording when a box without a draft book goes away, also one on its way', async () => {
+  microphone()
+  const b = await messageBox(undefined, false, 250, undefined, true)
+  await b.speak()
+  b.on.value = null
+  await nextTick()
+  expect(b.dictation.cancel).toHaveBeenCalledExactlyOnceWith(
+    b.dictation.transcribe.mock.calls[0]![0],
+  )
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(b.words.value).toBe('Keep my words')
+  expect(b.dictated).toEqual([])
 })
 
 it('keeps the recording after a failure, through a trip elsewhere, until it is text', async () => {
