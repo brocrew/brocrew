@@ -16,6 +16,7 @@ import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { filesLibraryRevision } from '../src/main/database/files-library-windows'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
+import { give } from './helpers/give-fictional-work'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink } from './lib/host-fixture'
@@ -36,42 +37,6 @@ function fixture() {
   for (const id of ['giver', 'holder']) f.owner(id)
   give(f, 'given', 1, 'Fictional work')
   return f
-}
-
-/** The giver gives the holder one more piece under its root, numbered `number`. */
-function give(
-  f: ReturnType<typeof filesLibraryFixture>,
-  piece: string,
-  number: number,
-  title: string,
-  owner = 'holder',
-  giver = 'giver',
-) {
-  const root = f.store.ensurePersonalRoot(giver, 1)
-  f.store.recordGive(
-    {
-      piece,
-      parent: root.piece,
-      number,
-      owner,
-      givenBy: giver,
-      title,
-      brief: 'Report the result',
-      folder: null,
-      inputs: [],
-    },
-    f.store.nextOrdinal(owner),
-    {
-      type: 'work_given',
-      piece,
-      label: `${root.label}.${String(number)}`,
-      parent: root.piece,
-      givenBy: giver,
-      title,
-      brief: 'Report the result',
-    },
-    1 + number,
-  )
 }
 
 function hostWith(f: ReturnType<typeof fixture>, reader?: WindowStoreReader) {
