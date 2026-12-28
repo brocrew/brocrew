@@ -112,7 +112,6 @@ const work = (rowsUnread: number, rows: readonly WorkGivenOut[] = []) =>
         return () =>
           h(SessionWork, {
             conversation: 'sess_a',
-            identities: null,
             view: workGivenOutView({
               forConversation: 'sess_a',
               identities: null,
