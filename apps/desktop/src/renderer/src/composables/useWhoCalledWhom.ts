@@ -55,6 +55,8 @@ interface CastState {
    * conversation with no figure is not said to be stopped.
    */
   readonly memoryUnmeasured: string | null
+  /** Ask when a desktop drawer comes into view. */
+  readonly readProcessMemory: (() => void) | null
   /**
    * Files kept in the tree of the conversation on screen; null holds nothing, not an empty list.
    */
@@ -114,6 +116,7 @@ function refs(): CastRefs {
     railSays: shallowRef<ReadonlyMap<string, RailSays> | null>(null),
     processMemory: ref<ReadonlyMap<string, number>>(new Map()),
     memoryUnmeasured: ref<string | null>(null),
+    readProcessMemory: ref<(() => void) | null>(null),
     treeFiles: ref<FilesRead | null>(null),
     cardFiles: ref<FilesRead | null>(null),
     shownConversation: ref<string | null>(null),
@@ -159,6 +162,7 @@ export function screenFacts(): ScreenFacts {
         railSays: null,
         processMemory: new Map(),
         memoryUnmeasured: null,
+        readProcessMemory: null,
         treeFiles: null,
         cardFiles: null,
         shownConversation: null,

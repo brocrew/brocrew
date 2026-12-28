@@ -2,18 +2,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import {
   runtime,
+  changed,
   installRuntimeScreenFixture,
   disposeRuntimeScreenFixture,
 } from './runtime-screen-fixture'
 import { screenFacts, useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { mount } from './harness'
 import { openableRow } from './ordinary-rail-rows.fixture'
+import { openPanel, panelRead } from './conversation-panel-screen'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
 
 beforeEach(() => {
   installRuntimeScreenFixture()
+  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   screenFacts().update({ forest: null, processMemory: new Map(), memoryUnmeasured: null })
 })
 afterEach(() => {
@@ -47,9 +50,72 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
   runtime.processMemory.mockResolvedValue({
     conversations: [{ conversation: 'fictional-worker', bytes: 360 * MB }],
   })
-  vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   window.dispatchEvent(new Event('focus'))
   await nextTick()
   await expect.poll(() => screen.all('app-usage-memory')[0]?.textContent).toContain('360 MB')
   expect(runtime.forestReading).not.toHaveBeenCalled()
+})
+
+it('counts memory samples over ten minutes of work notices and samples a drawer on opening', async () => {
+  const bytes = 240 * 1024 ** 2
+  const ids = [
+    'fictional-source',
+    ...Array.from({ length: 5 }, (_, i) => `fictional-worker-${i}`),
+  ]
+  const rows = ids.map((sessionId) => ({
+    ...openableRow('/fictional/work', 1),
+    sessionId,
+    running: 'unwatched' as const,
+    state: { is: 'active' as const },
+  }))
+  window.api.runtime.listResumable = async () => rows
+  runtime.processMemory.mockResolvedValue({
+    conversations: ids.map((conversation) => ({ conversation, bytes })),
+  })
+  runtime.whoCalledWhom.mockResolvedValue(panelRead())
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+
+  const screen = await openPanel(RuntimeScreen)
+  await expect.poll(() => screen.q('app-usage-memory').textContent).toContain('1.4 GB')
+  const flush = () => vi.advanceTimersByTimeAsync(0)
+  await flush()
+  runtime.processMemory.mockClear()
+
+  for (let minute = 0; minute < 10; minute += 1) {
+    await vi.advanceTimersByTimeAsync(15_000)
+    changed({ what: 'work' })
+    await vi.advanceTimersByTimeAsync(45_000)
+  }
+  expect(runtime.processMemory).toHaveBeenCalledTimes(20)
+
+  screen.q('drawer-tab-info').click()
+  await flush()
+  expect(runtime.processMemory).toHaveBeenCalledTimes(21)
+  expect(screen.q('session-process-memory').textContent).toContain('240 MB')
+
+  screen.q('drawer-tab-work').click()
+  await flush()
+  expect(runtime.processMemory).toHaveBeenCalledTimes(22)
+
+  vi.mocked(document.hasFocus).mockReturnValue(false)
+  for (let minute = 0; minute < 10; minute += 1) {
+    await vi.advanceTimersByTimeAsync(15_000)
+    changed({ what: 'work' })
+    await vi.advanceTimersByTimeAsync(45_000)
+  }
+  expect(runtime.processMemory).toHaveBeenCalledTimes(22)
+
+  vi.mocked(document.hasFocus).mockReturnValue(true)
+  window.dispatchEvent(new Event('focus'))
+  await flush()
+  expect(runtime.processMemory).toHaveBeenCalledTimes(23)
+
+  const [stopped, ...running] = rows
+  window.api.runtime.listResumable = async () => [
+    { ...stopped!, running: 'not-running' },
+    ...running,
+  ]
+  changed({ what: 'conversations' })
+  await expect.poll(() => useWhoCalledWhom().processMemory.value.has(ids[0]!)).toBe(false)
+  expect(runtime.processMemory).toHaveBeenCalledTimes(23)
 })
