@@ -139,10 +139,35 @@ it.each([true, false])(
   },
 )
 
-it('a message corrected after the send stays as corrected', async () => {
-  const b = box()
-  await b.sends()
-  await userEvent.keyboard('{Backspace}')
-  await b.answer(true)
-  expect(b.area().value).toBe('Bake ry')
-})
+const OVER = [
+  ['deleted', '{Backspace}', ''],
+  ['typed over', 'Spelt', 'Spelt'],
+  ['typed over with the same first letter', 'Biscuits', 'Biscuits'],
+] as const
+
+for (const accepted of [true, false])
+  it.each(OVER)(
+    `%s while it is out, a message ${accepted ? 'that is taken stays away' : 'that is refused comes back'}`,
+    async (_what, keys, words) => {
+      const b = box()
+      await b.sends()
+      b.area().select()
+      await userEvent.keyboard(keys)
+      expect(b.area().value).toBe(words)
+      const both = words === '' ? SENT : `${SENT}\n\n${words}`
+      expect(b.book.saved()[0]?.text).toBe(both)
+      await b.answer(accepted)
+      expect(b.area().value).toBe(accepted ? words : both)
+    },
+  )
+
+it.each([true, false])(
+  'a message corrected after the send stays as corrected (taken: %s)',
+  async (accepted) => {
+    const b = box()
+    await b.sends()
+    await userEvent.keyboard('{Backspace}')
+    await b.answer(accepted)
+    expect(b.area().value).toBe('Bake ry')
+  },
+)

@@ -754,10 +754,10 @@ export function createDraftBook(): DraftBook {
       book.write(key, '')
     } else {
       onTheirWay.set(key, (now) => {
-        const added = writtenInto(text, now)?.trimStart()
-        if (!added) return now
+        const rest = restOnceItLeft(text, now)
+        if (rest === null) return now
         leave()
-        return added
+        return rest
       })
     }
     const handing = paths.handing(key)
@@ -869,19 +869,40 @@ export function withTheseToo(
   return { staged: merged, didNotFit }
 }
 
+/** How many letters two texts share from their beginning. */
+function sharedStart(one: string, other: string): number {
+  let at = 0
+  while (at < one.length && one[at] === other[at]) at += 1
+  return at
+}
+
 /**
  * What was written into a sent message since: after it, before it or in its midst. Null when the
  * message itself was changed. The space a phone's keyboard puts behind a word is not part of it.
  */
 function writtenInto(sent: string, draft: string): string | null {
   const words = sent.trimEnd()
-  let at = 0
-  while (at < words.length && draft[at] === words[at]) at += 1
+  const at = sharedStart(words, draft)
   if (at === words.length) return draft.slice(at)
   const rest = words.slice(at)
   const held = draft.trimEnd()
   const end = held.length - rest.length
   return end >= at && held.endsWith(rest) ? held.slice(at, end) : null
+}
+
+/**
+ * What stays in the box when the sent message leaves it: the words written since, or all of it once
+ * the message was deleted or typed over. Null while the message still stands there, corrected or
+ * not. Less than half of it left counts as gone, since new words can begin like the old ones.
+ */
+function restOnceItLeft(sent: string, draft: string): string | null {
+  const added = writtenInto(sent, draft)
+  if (added !== null) return added.trimStart() || null
+  const words = sent.trimEnd()
+  const start = sharedStart(words, draft)
+  const backwards = (text: string): string => [...text].reverse().join('')
+  const end = sharedStart(backwards(words.slice(start)), backwards(draft.slice(start).trimEnd()))
+  return (start + end) * 2 < words.length ? draft : null
 }
 
 /** What the box holds once `sent` went: words written since stay, and it does not. */
