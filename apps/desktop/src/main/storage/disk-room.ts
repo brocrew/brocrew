@@ -34,6 +34,10 @@ export function macRoom(path: string, platform = process.platform): Promise<numb
   })
 }
 
+function moreUsableRoom(bytes: number, offered: number | null): number {
+  return Math.max(bytes, offered ?? 0)
+}
+
 /**
  * The free room a person can use. `room` is nothing where a system has no figure of its own, and
  * on a volume it cannot speak for it is no help, so the larger of the two counts.
@@ -43,7 +47,7 @@ export async function usableFreeBytes(
   room: () => Promise<number | null>,
 ): Promise<number | null> {
   const [bytes, offered] = await Promise.all([free(), room()])
-  return bytes === null ? null : Math.max(bytes, offered ?? 0)
+  return bytes === null ? null : moreUsableRoom(bytes, offered)
 }
 
 /** The system's figure is asked for only when the plain one says the disk is nearly full. */
@@ -54,5 +58,5 @@ export async function diskNearlyFull(
   const bytes = await free()
   if (bytes === null) return null
   if (bytes >= NEARLY_FULL_BYTES) return false
-  return Math.max(bytes, (await room()) ?? 0) < NEARLY_FULL_BYTES
+  return moreUsableRoom(bytes, await room()) < NEARLY_FULL_BYTES
 }

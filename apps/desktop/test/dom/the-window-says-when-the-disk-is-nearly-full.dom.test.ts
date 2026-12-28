@@ -5,6 +5,7 @@ import { settleDom } from './settle-dom'
 
 afterEach(() => {
   unmountAll()
+  vi.useRealTimers()
   delete (window as unknown as { api?: unknown }).api
 })
 
@@ -44,28 +45,38 @@ describe('the line about a nearly full disk', () => {
     await expect.poll(warning).toBeNull()
   })
 
-  it('does not restore the warning when an older reading finishes after a newer one', async () => {
-    let finishOlderRead!: (value: boolean) => void
+  it('shows a slow low reading despite a burst of ticks and focus, then reads again once', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    let finishSlowRead!: (value: boolean) => void
+    let finishFollowUp!: (value: boolean) => void
     const slow = new Promise<boolean>((resolve) => {
-      finishOlderRead = resolve
+      finishSlowRead = resolve
+    })
+    const followUp = new Promise<boolean>((resolve) => {
+      finishFollowUp = resolve
     })
     const nearlyFull = vi
       .fn<() => Promise<boolean | null>>()
-      .mockResolvedValueOnce(true)
       .mockReturnValueOnce(slow)
-      .mockResolvedValue(false)
+      .mockReturnValueOnce(followUp)
     ;(window as unknown as { api: unknown }).api = { storage: { nearlyFull } }
     const strip = mount(DiskStrip, {})
     const warning = () => strip.host.querySelector('[data-cy="disk-strip"]')
-    await expect.poll(warning).not.toBeNull()
+    expect(nearlyFull).toHaveBeenCalledOnce()
 
+    vi.advanceTimersByTime(120_000)
     window.dispatchEvent(new Event('focus'))
     window.dispatchEvent(new Event('focus'))
-    await expect.poll(warning).toBeNull()
-    expect(nearlyFull).toHaveBeenCalledTimes(3)
+    expect(nearlyFull).toHaveBeenCalledOnce()
 
-    finishOlderRead(true)
+    finishSlowRead(true)
     await settleDom()
+    expect(nearlyFull).toHaveBeenCalledTimes(2)
+    expect(warning()).not.toBeNull()
+
+    finishFollowUp(false)
+    await settleDom()
+    expect(nearlyFull).toHaveBeenCalledTimes(2)
     expect(warning()).toBeNull()
   })
 })
