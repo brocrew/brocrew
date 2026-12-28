@@ -32,8 +32,14 @@ const props = withDefaults(
 const emit = defineEmits<{ navigate: [itemId: string] }>()
 const openStep = useOpenStep()
 const runs = computed(() => panelRuns(props.state, openStep))
-/** While the server is away nothing here is known to run, so no heading says that it does. */
+/** While the server is away nothing here is known to run. */
 const away = computed(() => openStep('') !== null)
+/** No heading says "Running now" over rows that are all unknown or waiting for a person. */
+const saysRunning = computed(
+  () =>
+    !away.value &&
+    (runs.value.active.length === 0 || runs.value.active.some((row) => row.status === 'Running')),
+)
 const recent = computed(() => runs.value.past.find((row) => row.failed))
 /** Everything the folded heading stands for: what runs now and what is coming up. */
 const held = computed(
@@ -116,7 +122,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
     @toggle="fold = shown ? 'true' : 'false'"
   >
     <template #title><span data-cy="running-now-title">Jobs</span></template>
-    <p v-if="!resting && !away" class="subheading first">Running now</p>
+    <p v-if="!resting && saysRunning" class="subheading first">Running now</p>
     <CardSection
       v-if="checklist"
       class="checklist"
@@ -146,7 +152,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
       </template>
       <PlanEntry :item="checklist" embedded compact />
     </CardSection>
-    <p v-if="resting && !away && runs.active.length" class="subheading">Running now</p>
+    <p v-if="resting && saysRunning && runs.active.length" class="subheading">Running now</p>
     <div data-cy="running-now-rows">
       <PanelRunRow
         v-for="run in runs.active"

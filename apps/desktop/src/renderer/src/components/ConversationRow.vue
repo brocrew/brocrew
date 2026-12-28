@@ -477,7 +477,14 @@ const tailParts = computed(() =>
 .names-a-server > .standing-part[data-part='word'] {
   flex: 0 1 auto;
 }
-/* What a person has to act on stays readable: there the server's name gives way to the state. */
+/* That a server is away is said whole, and what a person has to act on stays readable: there the
+   server's name gives way to the state. */
+.names-a-server[data-standing='disconnected'] > .standing-part[data-part='provider'] {
+  flex: 0 1 auto;
+}
+.names-a-server[data-standing='disconnected'] > .standing-part[data-part='word'] {
+  flex: none;
+}
 .names-a-server[data-standing='waiting'] > .standing-part[data-part='provider'] {
   flex: 0 1 auto;
 }

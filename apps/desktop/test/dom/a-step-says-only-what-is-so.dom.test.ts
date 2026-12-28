@@ -8,7 +8,7 @@ import { provideOpenSteps } from '../../src/renderer/src/composables/useOpenStep
 import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { openStepSays } from '../../src/renderer/src/lib/open-steps'
 import { panelRuns } from '../../src/renderer/src/lib/panel-runs'
-import type { TranscriptEvent } from '../../src/shared/runtime-ipc'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import {
   META,
   mount,
@@ -82,6 +82,7 @@ it.each([
   expect(waiting.pill().join()).toContain('waiting for you')
   expect(waiting.pill().join()).not.toContain('running')
   expect(waiting.jobs()).toEqual(['Waiting for you'])
+  expect(waiting.view.host.textContent).not.toContain('Running now')
 })
 
 it('names the server on a request’s card, and nothing for this computer', async () => {

@@ -327,7 +327,7 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
     await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
     const req = scopeOf(events)
     expect(new Set(Object.keys(req))).toEqual(
-      new Set(['type', 'id', 'kind', 'action', 'detail', 'scope']),
+      new Set(['type', 'id', 'toolCallId', 'kind', 'action', 'detail', 'scope']),
     )
     const serialized = JSON.stringify(req)
     for (const leak of [
