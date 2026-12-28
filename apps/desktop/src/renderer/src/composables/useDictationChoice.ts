@@ -15,15 +15,20 @@ export function useDictationChoice(client: DictationClient | undefined): {
 } {
   const state = ref<DictationState>(last)
   let asked = 0
-  /** The last answer asked for counts, whichever comes last. */
-  async function answer(ask: () => Promise<DictationState>): Promise<void> {
+  let latest = Promise.resolve()
+  /** The last answer asked for counts, whichever comes last; whoever asked before waits for it too. */
+  function answer(ask: () => Promise<DictationState>): Promise<void> {
     const mine = ++asked
-    try {
-      const said = await ask()
-      if (mine === asked) state.value = last = said
-    } catch (error) {
-      console.warn('What turns speech into text is not known.', error)
-    }
+    latest = (async () => {
+      try {
+        const said = await ask()
+        if (mine === asked) state.value = last = said
+      } catch (error) {
+        console.warn('What turns speech into text is not known.', error)
+      }
+      if (mine !== asked) await latest
+    })()
+    return latest
   }
   const read = async (): Promise<void> => {
     if (client) await answer(() => client.read())

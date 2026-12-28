@@ -163,6 +163,13 @@ const voice = useVoiceInput({
   identity: () => props.handing,
   allowed: () => canType.value,
 })
+async function dictate(): Promise<void> {
+  const { handing } = props
+  // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
+  await dictation.read()
+  // Meanwhile the person may have left this message box, or it holds another draft.
+  if (mounted && props.handing === handing) await voice.start()
+}
 const voiceActive = computed(() => voice.active.value || recording.value.sending)
 const voicePhase = computed(() => (recording.value.sending ? 'transcribing' : voice.phase.value))
 function cancelVoice(): void {
@@ -642,7 +649,7 @@ defineExpose({
             !canType || recording.failure !== null || (voiceActive && voicePhase !== 'listening')
           "
           :locked="voiceActive || recording.failure !== null"
-          @press="voicePhase === 'listening' ? voice.stop() : voice.start()"
+          @press="voicePhase === 'listening' ? voice.stop() : dictate()"
           @look="dictation.read()"
           @choose="(plugin) => dictation.choose(plugin)"
         />
