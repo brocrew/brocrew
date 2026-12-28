@@ -32,7 +32,7 @@ async function aDelayedRead() {
   await host.resumeSession('fictional-holder', new RecordingSink('fictional-holder-window'))
   const parent = host['slots'].get('fictional-giver')!.session!
   const holder = host['slots'].get('fictional-holder')!.session!
-  f.store.recordGive({ ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] }, 1, { ...piece, type: 'work_given', label: root.label + '.1' }, 2)
+  f.store.recordGive({ ...piece, owner: 'fictional-holder', number: 1, folder: null, inputs: [] }, f.store.nextOrdinal('fictional-holder'), { ...piece, type: 'work_given', label: root.label + '.1' }, 2)
   await new Promise<void>((resolve) => setImmediate(resolve))
   await parent.telling
   const original = f.store.piecesOwnedBy.bind(f.store)

@@ -561,6 +561,7 @@ export class StallNotices {
     piece: PieceAConversationGave,
     cause: TaskStallCause,
   ): Promise<void> {
+    if (this.host.launches().closed) return
     try {
       const held = await this.host.queueMessage(
         parent.id,
