@@ -64,8 +64,10 @@ describe('reconciliation preparation stays off main', () => {
       }
       setHost(build(reader))
       const given = vi.spyOn(store, 'piecesGivenBy')
-      const failureNotices: Pick<typeof host['reconciliation'], 'reconcileProviderFailureNotices'> =
-        host['reconciliation']
+      const failureNotices: Pick<
+        (typeof host)['reconciliation'],
+        'reconcileProviderFailureNotices'
+      > = host['reconciliation']
       const providerNotices = vi.spyOn(failureNotices, 'reconcileProviderFailureNotices')
       loaded()
       await settle()
@@ -101,19 +103,21 @@ describe('reconciliation preparation stays off main', () => {
       .filter(({ event }) => event.type === 'status' && event.state === 'idle').length
     let written = false
     const failureNotices: Pick<typeof check, 'reconcileProviderFailureNotices'> = check
-    const effects = vi.spyOn(failureNotices, 'reconcileProviderFailureNotices').mockImplementation(() => {
-      if (written) return
-      written = true
-      store.append(
-        owner,
-        store.nextOrdinal(owner),
-        {
-          type: 'status',
-          state: 'idle',
-        },
-        tick(),
-      )
-    })
+    const effects = vi
+      .spyOn(failureNotices, 'reconcileProviderFailureNotices')
+      .mockImplementation(() => {
+        if (written) return
+        written = true
+        store.append(
+          owner,
+          store.nextOrdinal(owner),
+          {
+            type: 'status',
+            state: 'idle',
+          },
+          tick(),
+        )
+      })
     const first = await check.preparePieces(new Set([owner]))
     expect(first).toBeTypeOf('function')
     expect(first!()).toBeUndefined()

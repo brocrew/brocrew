@@ -81,14 +81,22 @@ function aCircleAcrossGroups() {
   f.gate(held.promise)
   const holders = Array.from({ length: 101 }, (_, at) => `holder-${at}`)
   const rows: ReconciliationPiece[] = holders.map((holder, at) => ({
-    piece: `piece-${at}`, label: `W1.${at + 1}`, holder, giver: 'giver',
-    disposition: 'waiting', issue: null,
-    ...(at === 0 || at === 100 ? {
-      links: {
-        driving: false, waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
-        line: { key: `wait-${at}`, at: 1 }, childKeyStem: `child-${at}:`,
-      },
-    } : {}),
+    piece: `piece-${at}`,
+    label: `W1.${at + 1}`,
+    holder,
+    giver: 'giver',
+    disposition: 'waiting',
+    issue: null,
+    ...(at === 0 || at === 100
+      ? {
+          links: {
+            driving: false,
+            waitsOnPiece: at === 0 ? 'piece-100' : 'piece-0',
+            line: { key: `wait-${at}`, at: 1 },
+            childKeyStem: `child-${at}:`,
+          },
+        }
+      : {}),
   }))
   f.pieces(rows)
   return { f, held, holders, rows }
@@ -157,51 +165,61 @@ describe('ordinary reconciliation with worker preparation', () => {
     }
   })
 
-  it.each(['key', 'link', 'unknown'] as const)('applies a readable %s change without judging an unread group', async (change) => {
-    const { f, held, rows } = aCircleAcrossGroups()
-    let incomplete = false
-    const read: string[] = []
-    const moved = vi.fn()
-    const machine = new WorkReconciler({
-      ...f.reads,
-      verdictsMoved: moved,
-      preparePieces: async (group) => () => {
-        if (incomplete && group.has('holder-100')) return undefined
-        read.push(...group)
-        return f.reads.pieces(group)
-      },
-      pieces: () => { throw new Error('a missing preparation must not read on main') },
-    })
-    try {
-      await flush(machine)
-      await flush(machine)
-      expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
-      expect(machine.howItStands('piece-100', 'wait-100')).toBe('standing')
-      const before = [...f.receipts]
-      moved.mockClear()
-      rows[0] = {
-        ...rows[0]!,
-        ...(change === 'unknown' ? { disposition: 'unknown' } : {}),
-        links: change === 'link'
-          ? { ...rows[0]!.links!, waitsOnPiece: 'unrelated-piece' }
-          : { driving: false, line: { key: 'unrelated-wait', at: 200 }, childKeyStem: 'new-child:' },
+  it.each(['key', 'link', 'unknown'] as const)(
+    'applies a readable %s change without judging an unread group',
+    async (change) => {
+      const { f, held, rows } = aCircleAcrossGroups()
+      let incomplete = false
+      const read: string[] = []
+      const moved = vi.fn()
+      const machine = new WorkReconciler({
+        ...f.reads,
+        verdictsMoved: moved,
+        preparePieces: async (group) => () => {
+          if (incomplete && group.has('holder-100')) return undefined
+          read.push(...group)
+          return f.reads.pieces(group)
+        },
+        pieces: () => {
+          throw new Error('a missing preparation must not read on main')
+        },
+      })
+      try {
+        await flush(machine)
+        await flush(machine)
+        expect(machine.howItStands('piece-0', 'wait-0')).toBe('standing')
+        expect(machine.howItStands('piece-100', 'wait-100')).toBe('standing')
+        const before = [...f.receipts]
+        moved.mockClear()
+        rows[0] = {
+          ...rows[0]!,
+          ...(change === 'unknown' ? { disposition: 'unknown' } : {}),
+          links:
+            change === 'link'
+              ? { ...rows[0]!.links!, waitsOnPiece: 'unrelated-piece' }
+              : {
+                  driving: false,
+                  line: { key: 'unrelated-wait', at: 200 },
+                  childKeyStem: 'new-child:',
+                },
+        }
+        f.pieces(rows)
+        incomplete = true
+        read.length = 0
+        await flush(machine)
+        expect(read).toContain('holder-0')
+        expect(read).not.toContain('holder-100')
+        const verdict = change === 'unknown' ? 'standing' : 'broken'
+        expect(machine.howItStands('piece-0', 'wait-0')).toBe(verdict)
+        expect(machine.howItStands('piece-100', 'wait-100')).toBe(verdict)
+        expect(moved).toHaveBeenCalledTimes(change === 'unknown' ? 0 : 1)
+        expect(f.receipts).toEqual(before)
+      } finally {
+        machine.close()
+        held.resolve()
       }
-      f.pieces(rows)
-      incomplete = true
-      read.length = 0
-      await flush(machine)
-      expect(read).toContain('holder-0')
-      expect(read).not.toContain('holder-100')
-      const verdict = change === 'unknown' ? 'standing' : 'broken'
-      expect(machine.howItStands('piece-0', 'wait-0')).toBe(verdict)
-      expect(machine.howItStands('piece-100', 'wait-100')).toBe(verdict)
-      expect(moved).toHaveBeenCalledTimes(change === 'unknown' ? 0 : 1)
-      expect(f.receipts).toEqual(before)
-    } finally {
-      machine.close()
-      held.resolve()
-    }
-  })
+    },
+  )
 
   it.each([
     ['a busy reply', 'busy', ['worker', 'worker partly']],
