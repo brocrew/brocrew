@@ -2852,8 +2852,6 @@ export class RuntimeHost implements LiveHost {
         if (result.kind !== 'board-given') throw new WindowReadUnavailable()
         return result.given
       })
-      .catch(() => undefined)
-    if (given === undefined) return onMain()
     const waits = await this.prepareWorkWaits([
       sessionId, ...given.value.rows.filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.owner),
     ])
@@ -3635,7 +3633,6 @@ export class RuntimeHost implements LiveHost {
     if (this.deps.windowReader === undefined || givers.length === 0) return here()
     return this.givenWorkInReader(givers)
       .then((fact) => withoutBrief(readWindowFact(fact)))
-      .catch(here)
   }
 
   private givenWorkInReader(givers: readonly string[]) {
@@ -3648,14 +3645,15 @@ export class RuntimeHost implements LiveHost {
   private async prepareWorkWaits(owners: readonly string[]): Promise<WaitReadForAnswer> {
     if (this.deps.windowReader === undefined) return (unread) => this.perAnswerReads.oneWaitReadPerAnswer(unread)
     const ids = [...new Set(owners.flatMap((id) => this.deliveryAndWindow.theIdsItStandsFor(id)))]
-    const fact = await this.givenWorkInReader(ids).catch(() => null)
+    const fact = ids.length === 0 ? null : await this.givenWorkInReader(ids)
     return (unread) => {
-      const given = fact === null ? null : withoutBrief(readWindowFact(fact, unread))
+      const given = fact === null ? [] : withoutBrief(readWindowFact(fact, unread))
       const workOut = oncePerAnswer((id) => openGivenWork(
         this.deliveryAndWindow.theIdsItStandsFor(id),
-        (one) => given === null || !ids.includes(one)
-            ? this.deps.store.piecesGivenBy(one, unread, 'open')
-            : given.filter((piece) => piece.giver === one),
+        (one) => {
+          if (!ids.includes(one)) throw new WindowReadUnavailable()
+          return given.filter((piece) => piece.giver === one)
+        },
       ))
       return this.perAnswerReads.oneWaitReadPerAnswer(unread, undefined, workOut)
     }
