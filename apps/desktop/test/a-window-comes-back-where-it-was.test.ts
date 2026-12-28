@@ -22,8 +22,23 @@ function aWindow(bounds: WindowPlace) {
   const listeners = new Map<string, (() => void)[]>()
   return {
     bounds,
+    filled: undefined as 'maximized' | 'fullscreen' | undefined,
+    minimized: false,
+    visible: true,
     getNormalBounds() {
       return this.bounds
+    },
+    isVisible() {
+      return this.visible
+    },
+    isMinimized() {
+      return this.minimized
+    },
+    isMaximized() {
+      return !this.minimized && this.filled === 'maximized'
+    },
+    isFullScreen() {
+      return !this.minimized && this.filled === 'fullscreen'
     },
     on(event: string, listener: () => void) {
       listeners.set(event, [...(listeners.get(event) ?? []), listener])
@@ -32,6 +47,17 @@ function aWindow(bounds: WindowPlace) {
       for (const listener of listeners.get(event) ?? []) listener()
     },
   }
+}
+
+/** What is asked of a window as it is shown. */
+function shown(place: ReturnType<typeof windowPlace>): string[] {
+  const asked: string[] = []
+  place.show({
+    show: () => asked.push('show'),
+    maximize: () => asked.push('maximize'),
+    setFullScreen: (on) => asked.push(`full screen ${on ? 'on' : 'off'}`),
+  })
+  return asked
 }
 
 const workspace = (name: string) => ({ appData, userData: join(root, name), hidden: false })
@@ -55,6 +81,78 @@ describe('a window comes back where it was', () => {
       width: 1300,
       height: 820,
     })
+  })
+
+  it.each([
+    ['maximized', ['maximize', 'show']],
+    ['fullscreen', ['show', 'full screen on']],
+  ] as const)('comes back %s, and goes back to its own size from there', (filled, asked) => {
+    const window = aWindow({ x: 200, y: 60, width: 1100, height: 760 })
+    const first = windowPlace(workspace('home'), onScreens(SCREEN))
+    expect(shown(first)).toEqual(['show'])
+    first.follow(window)
+    window.filled = filled
+    // What a filled window on a Mac can call its own size.
+    window.bounds = SCREEN
+    window.emit('resized')
+    window.emit('close')
+    window.bounds = { x: 200, y: 60, width: 1100, height: 760 }
+    const back = windowPlace(workspace('home'), onScreens(SCREEN))
+    expect(back.bounds).toEqual(window.bounds)
+    expect(shown(back)).toEqual(asked)
+    expect(shown(windowPlace(workspace('work'), onScreens(SCREEN)))).toEqual(['show'])
+
+    // Closed from the task bar while it is minimized, or before it was shown, it still does.
+    back.follow(window)
+    window.minimized = true
+    window.emit('close')
+    expect(shown(windowPlace(workspace('home'), onScreens(SCREEN)))).toEqual(asked)
+    const early = aWindow(window.bounds)
+    early.visible = false
+    windowPlace(workspace('home'), onScreens(SCREEN)).follow(early)
+    early.emit('close')
+    expect(shown(windowPlace(workspace('home'), onScreens(SCREEN)))).toEqual(asked)
+
+    window.minimized = false
+    window.filled = undefined
+    window.emit('close')
+    expect(shown(windowPlace(workspace('home'), onScreens(SCREEN)))).toEqual(['show'])
+  })
+
+  it('does not grow at each start where it opens larger than asked', () => {
+    const left = { x: 60, y: 60, width: 902, height: 601 }
+    const first = aWindow(left)
+    windowPlace(workspace('home'), onScreens(SCREEN)).follow(first)
+    first.emit('close')
+    for (let start = 0; start < 3; start++) {
+      const place = windowPlace(workspace('home'), onScreens(SCREEN))
+      expect(place.bounds).toEqual(left)
+      const window = aWindow({ ...left, width: 908, height: 604 })
+      place.follow(window)
+      window.emit('close')
+    }
+    // Moved and pulled wider, it keeps what changed.
+    const place = windowPlace(workspace('home'), onScreens(SCREEN))
+    const window = aWindow({ ...left, width: 908, height: 604 })
+    place.follow(window)
+    window.bounds = { x: 90, y: 60, width: 1000, height: 604 }
+    window.emit('close')
+    expect(windowPlace(workspace('home'), onScreens(SCREEN)).bounds).toEqual({
+      x: 90,
+      y: 60,
+      width: 1000,
+      height: 601,
+    })
+  })
+
+  it('fills a screen that still exists when its own is gone', () => {
+    const window = aWindow({ x: 1600, y: 100, width: 1200, height: 800 })
+    windowPlace(workspace('home'), onScreens(SCREEN, SECOND_SCREEN)).follow(window)
+    window.filled = 'maximized'
+    window.emit('close')
+    const back = windowPlace(workspace('home'), onScreens(SCREEN))
+    expect(back.bounds.x! + back.bounds.width!).toBeLessThanOrEqual(SCREEN.x + SCREEN.width)
+    expect(shown(back)).toEqual(['maximize', 'show'])
   })
 
   it('keeps one place for each workspace', () => {
