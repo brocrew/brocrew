@@ -122,19 +122,10 @@ const isBare = computed(
 
 /** A room is never quite silent; a voice begins here. */
 const A_VOICE = 0.4
-/** How loud the voice was lately, the newest first: the outer glow follows the inner one. */
-const lately = ref<readonly number[]>([0, 0, 0, 0])
-watch(
-  () => hearing.value?.level ?? 0,
-  (level) => {
-    const voice = Math.min(1, Math.max(0, (level - A_VOICE) / 0.4))
-    lately.value = [voice, ...lately.value.slice(0, 3)]
-  },
-)
+/** The outer glow ends short of the window's edge and of the popup. */
 const glow = computed(() => {
-  const [now, ...before] = lately.value
-  const slow = before.reduce((sum, one) => sum + one, 0) / before.length
-  return { '--inner': 1.09 + now! * 0.42, '--outer': 1.09 + slow * 0.86 }
+  const voice = Math.min(1, Math.max(0, ((hearing.value?.level ?? 0) - A_VOICE) / 0.4))
+  return { '--inner': 1.09 + voice * 0.42, '--outer': 1.09 + voice * 0.51 }
 })
 
 /** Where the keyboard was before it came into the window. */
@@ -263,7 +254,7 @@ const chord = chordSaid(platformHere(), 'J')
       v-show="isOpen"
       ref="popup"
       class="popup"
-      :class="{ bare: isBare }"
+      :class="[look, { bare: isBare }]"
       aria-label="Assistant"
       data-cy="assistant"
       data-chat-theme="light"
@@ -341,6 +332,19 @@ const chord = chordSaid(platformHere(), 'J')
 </template>
 
 <style scoped>
+/* Colours by name, so that the button fades from one to the next. */
+@property --high {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --low {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
 .stand {
   position: relative;
   /* Its glow lies over the window that comes out of it. */
@@ -351,6 +355,9 @@ const chord = chordSaid(platformHere(), 'J')
   align-self: flex-end;
   anchor-name: --assistant;
   pointer-events: auto;
+  transition:
+    --high 0.2s ease-out,
+    --low 0.2s ease-out;
   --high: var(--assistant-rest-high);
   --low: var(--assistant-rest);
 }
@@ -403,7 +410,7 @@ const chord = chordSaid(platformHere(), 'J')
   width: 56px;
   height: 56px;
   border-radius: var(--radius-pill);
-  background: var(--low);
+  background: var(--assistant-live);
   position-anchor: --assistant;
   opacity: 0;
   pointer-events: none;
@@ -415,6 +422,11 @@ const chord = chordSaid(platformHere(), 'J')
 .listening .glow.inner {
   opacity: 0.42;
   transform: scale(var(--inner));
+}
+
+/* It follows the inner one. */
+.glow.outer {
+  transition-duration: 0.3s, 0.2s;
 }
 
 .listening .glow.outer {
@@ -555,6 +567,7 @@ const chord = chordSaid(platformHere(), 'J')
 .trouble,
 .popup > :deep([data-request-id]) {
   margin-top: 8px;
+  margin-bottom: 0;
 }
 
 /* A long answer scrolls between the words it answers and the message box. */
@@ -562,6 +575,21 @@ const chord = chordSaid(platformHere(), 'J')
   --transcript-message-display: block;
   --transcript-avatar-display: none;
   overflow-y: auto;
+  /* Fades out at its end while there is more below. */
+  animation: more-below linear both;
+  animation-timeline: scroll(self);
+  mask-image: linear-gradient(#000 calc(100% - var(--more, 0px)), transparent);
+}
+
+@keyframes more-below {
+  0%,
+  98% {
+    --more: 40px;
+  }
+
+  100% {
+    --more: 0px;
+  }
 }
 
 .answer:has(~ [data-request-id]),
@@ -595,6 +623,11 @@ const chord = chordSaid(platformHere(), 'J')
   margin-top: 12px;
 }
 
+/* The words above it say already that it opens or writes down. */
+.popup:is(.opening, .writing) :deep(.microphone:disabled) {
+  opacity: 1;
+}
+
 .popup.bare > :deep(.composer-wrap) {
   margin: 0 34px 0 0;
 }
@@ -624,10 +657,12 @@ const chord = chordSaid(platformHere(), 'J')
 /* What stands under a row's title is less than the title. */
 .answer :deep(ol > li:has(br)) {
   color: var(--muted);
+  font-size: var(--type-small);
 }
 
 .answer :deep(ol > li strong) {
   color: var(--text);
+  font-size: var(--type-reading);
 }
 
 .answer :deep(ol > li)::before {
@@ -635,10 +670,13 @@ const chord = chordSaid(platformHere(), 'J')
   left: 12px;
   color: var(--number, var(--assistant-rest));
   content: counter(row);
+  font-size: var(--type-reading);
   font-weight: var(--fw-semibold);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .stand,
+  .answer,
   .sign,
   .glow,
   .out-of-it-enter-active,
