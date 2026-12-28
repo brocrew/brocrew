@@ -111,6 +111,8 @@ type StallNoticesDeps = {
   readonly readAgentTranscript?: RuntimeHostDeps['readAgentTranscript']
 }
 
+type HeldReadKind = 'compare' | 'tell' | 'settle'
+
 /** Telling a giver its work stalled or moved, and the windows when a piece a conversation holds moved. */
 export class StallNotices {
   /** Who held given work on a server a person removed in this run: only that starts a giver. */
@@ -120,7 +122,7 @@ export class StallNotices {
   /** Since when a conversation's server told this app only now what happened there. */
   private readonly toldLateFrom = new Map<string, number>()
   /** Statuses in one wave share their expensive read; later statuses share the next wave. */
-  private heldToRead = new Map<string, Set<(pieces: readonly PieceRow[]) => boolean>>()
+  private heldToRead = new Map<string, Map<HeldReadKind, (pieces: readonly PieceRow[]) => boolean>>()
   private readingHeld: Promise<void> | undefined
 
   constructor(
@@ -221,7 +223,7 @@ export class StallNotices {
       const moved = this.sayWhenItsWorkMoved(holder, composed, false)
       for (const piece of composed) this.tellIfNobodyHasYet(piece)
       return moved
-    })
+    }, 'tell')
   }
 
   /** Its givers hear at once that a server was removed, those of a closed conversation too. */
@@ -330,6 +332,7 @@ export class StallNotices {
   private readWhatItHolds(
     holder: string,
     apply: (pieces: readonly PieceRow[]) => boolean,
+    kind: HeldReadKind = 'compare',
   ): void | Promise<void> {
     if (this.host.launches().closed) return
     try {
@@ -338,8 +341,8 @@ export class StallNotices {
         if (apply(this.composedForItsGiver(pieces))) this.host.theWorldMoved('work')
         return
       }
-      const waiting = this.heldToRead.get(holder) ?? new Set()
-      waiting.add(apply)
+      const waiting = this.heldToRead.get(holder) ?? new Map()
+      waiting.set(kind, apply)
       this.heldToRead.set(holder, waiting)
       return this.readingHeld ??= this.readHeldTogether()
     } catch (error) {
@@ -362,8 +365,8 @@ export class StallNotices {
           if (windowReadWasBusy(error)) {
             // A later status can ask again. A full reader must never move this fold to main.
             for (const [holder, callbacks] of waiting) {
-              const pending = this.heldToRead.get(holder) ?? new Set()
-              for (const callback of callbacks) pending.add(callback)
+              const pending = this.heldToRead.get(holder) ?? new Map()
+              for (const [kind, callback] of callbacks) if (!pending.has(kind)) pending.set(kind, callback)
               this.heldToRead.set(holder, pending)
             }
             console.warn(`runtime host could not read held work: worker-busy`)
@@ -377,7 +380,7 @@ export class StallNotices {
         for (const [holder, callbacks] of waiting) {
           try {
             const pieces = this.composedForItsGiver(this.deps.store.piecesOwnedBy(holder), given)
-            for (const apply of callbacks) moved = apply(pieces) || moved
+            for (const apply of callbacks.values()) moved = apply(pieces) || moved
           } catch (error) {
             console.warn(`runtime host could not read what ${holder} holds: ${errorMessage(error)}`)
           }
@@ -677,7 +680,7 @@ export class StallNotices {
         if (aStallItsGiverCanBeToldOf(piece)) this.tellIfNobodyHasYet(piece)
       }
       return false
-    })
+    }, 'settle')
   }
 
   /** Read any known conversation's transcript, including an empty one. */
