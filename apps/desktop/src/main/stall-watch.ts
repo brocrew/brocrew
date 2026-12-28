@@ -266,6 +266,8 @@ export interface StallWatch {
  * sight for most of it.
  * The line is written a turn later (setImmediate by default) so garbage collections that
  * started inside the span can be counted.
+ * Lines also carry this thread's CPU over the same span; classification keeps using process CPU.
+ * A thread CPU reading that failed is unknown, never zero.
  */
 export function startStallWatch(options: {
   readonly work: MainThreadWork
@@ -275,6 +277,8 @@ export function startStallWatch(options: {
   readonly now?: () => number
   /** Microseconds of CPU the process has used (`process.cpuUsage`, user + system). */
   readonly cpuMicros?: () => number
+  /** This thread's CPU, apart from workers in the same process (`process.threadCpuUsage`). */
+  readonly threadCpuMicros?: () => number
   readonly tickMs?: number
   readonly floorMs?: number
   readonly setInterval?: (tick: () => void, ms: number) => unknown
@@ -289,6 +293,15 @@ export function startStallWatch(options: {
       const used = process.cpuUsage()
       return used.user + used.system
     })
+  const threadCpuMicros = (): number | null => {
+    try {
+      if (options.threadCpuMicros !== undefined) return options.threadCpuMicros()
+      const used = process.threadCpuUsage()
+      return used.user + used.system
+    } catch {
+      return null
+    }
+  }
   const tickMs = options.tickMs ?? STALL_TICK_MS
   const floorMs = options.floorMs ?? STALL_FLOOR_MS
   const later = options.later ?? ((run: () => void) => void setImmediate(run))
@@ -297,6 +310,7 @@ export function startStallWatch(options: {
   options.work.clear()
   let last = now()
   let lastCpu = cpuMicros()
+  let lastThreadCpu = threadCpuMicros()
   let collections: { startTime: number; duration: number }[] = []
   let counts = {
     ticks: 0,
@@ -310,11 +324,19 @@ export function startStallWatch(options: {
   }
   // Back-to-back ticks each late by at least RUN_STEP_MS but under the floor: one block of
   // work after another, which looks like a single freeze.
-  let run: { from: number; cpuFrom: number; lateMs: number; ticks: number } | null = null
+  let run: {
+    from: number
+    cpuFrom: number
+    threadCpuFrom: number | null
+    lateMs: number
+    ticks: number
+  } | null = null
   const report = (span: {
     from: number
     to: number
     cpuMs: number
+    threadCpuFrom: number | null
+    threadCpuTo: number | null
     lateMs: number
     ticks: number
   }): void => {
@@ -325,12 +347,17 @@ export function startStallWatch(options: {
         .reduce((sum, entry) => sum + entry.duration, 0)
       collections = collections.filter((entry) => entry.startTime > span.to)
       const spanMs = span.to - span.from
+      const threadCpu =
+        span.threadCpuFrom === null || span.threadCpuTo === null
+          ? 'unknown'
+          : `${Math.round((span.threadCpuTo - span.threadCpuFrom) / 1000)} ms`
+      const cpuSaid = `; main-thread CPU ${threadCpu}; process CPU ${Math.round(span.cpuMs)} ms`
       if (span.cpuMs >= span.lateMs / 2) {
         counts.stalls += 1
         say(
-          span.ticks === 1
+          (span.ticks === 1
             ? aStallSays(spanMs, during, gcMs)
-            : aRunSays(spanMs, span.ticks, span.lateMs, span.cpuMs, during, gcMs),
+            : aRunSays(spanMs, span.ticks, span.lateMs, span.cpuMs, during, gcMs)) + cpuSaid,
         )
         return
       }
@@ -343,9 +370,9 @@ export function startStallWatch(options: {
       else {
         counts.waits += 1
         say(
-          span.ticks === 1
+          (span.ticks === 1
             ? aWaitSays(spanMs, span.cpuMs, during, gcMs)
-            : aRunSays(spanMs, span.ticks, span.lateMs, span.cpuMs, during, gcMs),
+            : aRunSays(spanMs, span.ticks, span.lateMs, span.cpuMs, during, gcMs)) + cpuSaid,
         )
       }
     })
@@ -353,28 +380,45 @@ export function startStallWatch(options: {
   const tick = (): void => {
     const at = now()
     const cpu = cpuMicros()
+    const threadCpu = threadCpuMicros()
     const lateMs = at - last - tickMs
     const from = last
     const cpuBefore = lastCpu
+    const threadCpuBefore = lastThreadCpu
     last = at
     lastCpu = cpu
+    lastThreadCpu = threadCpu
     counts.ticks += 1
     counts.lastTickAt = at
     counts.longestLateMs = Math.max(counts.longestLateMs, lateMs)
     if (lateMs >= floorMs) {
-      const started = run ?? { from, cpuFrom: cpuBefore, lateMs: 0, ticks: 0 }
+      const started = run ?? {
+        from,
+        cpuFrom: cpuBefore,
+        threadCpuFrom: threadCpuBefore,
+        lateMs: 0,
+        ticks: 0,
+      }
       run = null
       report({
         from: started.from,
         to: at,
         cpuMs: (cpu - started.cpuFrom) / 1000,
+        threadCpuFrom: started.threadCpuFrom,
+        threadCpuTo: threadCpu,
         lateMs: started.lateMs + lateMs,
         ticks: started.ticks + 1,
       })
       return
     }
     if (lateMs >= RUN_STEP_MS) {
-      run ??= { from, cpuFrom: cpuBefore, lateMs: 0, ticks: 0 }
+      run ??= {
+        from,
+        cpuFrom: cpuBefore,
+        threadCpuFrom: threadCpuBefore,
+        lateMs: 0,
+        ticks: 0,
+      }
       run.lateMs += lateMs
       run.ticks += 1
       return
@@ -386,6 +430,8 @@ export function startStallWatch(options: {
         from: run.from,
         to: from,
         cpuMs: (cpuBefore - run.cpuFrom) / 1000,
+        threadCpuFrom: run.threadCpuFrom,
+        threadCpuTo: threadCpuBefore,
         lateMs: run.lateMs,
         ticks: run.ticks,
       })
