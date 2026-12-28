@@ -7,6 +7,8 @@ import {
 import { reactive, shallowReactive, watch, type WatchStopHandle } from 'vue'
 import { alreadyStagedAs, type DroppedPathVerdict } from '../../../shared/runtime-ipc'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
+import { appendDictation } from '../../../shared/voice'
+import { createKeptRecordings, type KeptRecording } from './kept-recording'
 
 export type DraftAttachmentVerdict = DroppedPathVerdict & { readonly summary?: string }
 
@@ -143,6 +145,8 @@ export interface DraftHanding {
   acquire(work: () => Promise<readonly DraftAttachmentVerdict[] | null>): Promise<void>
   /** Whether anything is on its way into this draft. */
   readonly acquiring: boolean
+  /** What was said into this draft and is not its text yet. */
+  readonly recording: KeptRecording
   /**
    * Resolve once nothing is, with whether everything waited for was attached: `false` when a file
    * was refused or a bridge call failed.
@@ -178,6 +182,8 @@ export interface AttachmentBook {
   keepOnly(live: Iterable<string>): void
   /** The slots currently holding something, for the same reason {@link DraftBook.keys} exists. */
   keys(): string[]
+  /** The slots holding a recording, which is never saved: it ends with the app. */
+  recorded(): string[]
   /**
    * ⛔ **This draft's transaction** (292 §2) — the handle a composer is given instead of owning one.
    *
@@ -189,7 +195,11 @@ export interface AttachmentBook {
   hideSubmitted(key: string): (accepted: boolean) => void
 }
 
-export function createAttachmentBook(): AttachmentBook {
+/** `say` puts words into a draft: a recording's text can come after its message box is gone. */
+export function createAttachmentBook(
+  say: (key: string, text: string) => void = () => {},
+): AttachmentBook {
+  const recordings = createKeptRecordings(say)
   const attached = reactive(new Map<string, HandedPath[]>())
   /**
    * ⚠️ **`shallowReactive`, because the values are PROMISES.** A deep `reactive` would wrap each
@@ -220,6 +230,7 @@ export function createAttachmentBook(): AttachmentBook {
     if (already) return already
     const handle: DraftHanding = {
       key,
+      recording: recordings.of(key),
       get staged() {
         const submitted = hidden.get(key) ?? []
         return read(key).filter((path) => !submitted.includes(path))
@@ -337,9 +348,11 @@ export function createAttachmentBook(): AttachmentBook {
       for (const key of [...refusals.keys()]) if (!keep.has(key)) refusals.delete(key)
       for (const key of [...open.keys()]) if (!keep.has(key)) open.delete(key)
       for (const key of [...handles.keys()]) if (!keep.has(key)) handles.delete(key)
+      recordings.keepOnly(keep)
     },
 
     keys: () => [...attached.keys()],
+    recorded: recordings.keys,
 
     handing,
   }
@@ -495,6 +508,15 @@ export interface DraftSweep {
   stop: WatchStopHandle
 }
 
+/** The conversations with words, files or a recording that were not sent. */
+export const draftedConversations = (drafts: DraftBook): string[] => [
+  ...new Set(
+    [...drafts.keys(), ...drafts.paths.keys(), ...drafts.paths.recorded()]
+      .map(conversationOfSlot)
+      .filter((id): id is string => typeof id === 'string'),
+  ),
+]
+
 export function sweepDrafts(
   drafts: DraftBook,
   open: () => readonly { sessionId: string }[],
@@ -542,7 +564,7 @@ export function sweepDrafts(
       if (closing()) return
       const listedNow = new Set(inTheList)
       const liveIds = new Set(live.map((each) => each.sessionId))
-      const wordsFor = new Set([...drafts.keys(), ...drafts.paths.keys()].map(conversationOfSlot))
+      const wordsFor = new Set(draftedConversations(drafts))
       for (const sessionId of wasListed) {
         if (!listedNow.has(sessionId) && !liveIds.has(sessionId) && wordsFor.has(sessionId)) {
           untilOpen.add(sessionId)
@@ -560,6 +582,7 @@ export function sweepDrafts(
         ...inTheList.map(draftKey),
         ...drafts.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.keys().filter(isAKeptProfileSlot),
+        ...drafts.paths.recorded().filter(isAKeptProfileSlot),
       ])
     },
     { immediate: true },
@@ -588,7 +611,9 @@ export function sweepDrafts(
 
 export function createDraftBook(): DraftBook {
   const drafts = reactive(new Map<string, string>())
-  const paths = createAttachmentBook()
+  const paths = createAttachmentBook((key, text) =>
+    book.write(key, appendDictation(book.read(key), text)),
+  )
   const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
   const queued = shallowReactive(new Map<string, SavedDraft>())
   /** First messages on their way to the conversation that opened for them, by its slot. */

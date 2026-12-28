@@ -13,6 +13,7 @@ import { useOverlays, type Overlay } from '../../src/renderer/src/lib/overlay-st
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { nextTick } from 'vue'
+import { inertVoice } from '../lib/inert-window-api'
 import { mount } from './harness'
 import { LISTED } from './delete-conversation-fixture'
 import { wearTheme } from '../../look/fixtures/themes'
@@ -22,6 +23,38 @@ const { default: RuntimeScreen } =
 
 beforeEach(installRuntimeScreenFixture)
 afterEach(disposeRuntimeScreenFixture)
+
+it('closes the sheet that leads to the plugins', async () => {
+  const nothing = { chosen: null, plugins: [] }
+  const before = window.api
+  window.api = {
+    ...before,
+    voice: { ...inertVoice, supported: false },
+    dictation: {
+      read: async () => nothing,
+      choose: async () => nothing,
+      onChanged: () => () => {},
+      microphone: async () => true,
+      transcribe: async () => ({ ok: false, error: null }),
+      cancel: async () => {},
+    },
+  }
+  const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+  try {
+    useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
+    const inTheSheet = (hook: string) =>
+      m.host.querySelector<HTMLElement>(`[data-cy="start-as-agent"] [data-cy="${hook}"]`)
+    await expect.poll(() => inTheSheet('voice-mic')).not.toBeNull()
+    inTheSheet('voice-mic')!.click()
+    await expect.poll(() => inTheSheet('dictation-open-plugins')).not.toBeNull()
+    inTheSheet('dictation-open-plugins')!.click()
+    await expect.poll(() => m.all('overlay-host').length).toBe(0)
+    await expect.poll(() => m.all('settings-screen').length).toBe(1)
+  } finally {
+    m.unmount()
+    window.api = before
+  }
+})
 
 const keyboardSheets = [
   { overlay: { kind: 'newAgent' }, ready: 'new-agent' },
