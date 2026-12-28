@@ -814,7 +814,8 @@ it('the palette row, its Export detail and the Back name say the saved title', a
   const key = section?.getAttribute('data-cy')?.replace('rail-section-', '')
   m.q(`rail-toggle-${String(key)}`).click()
   await nextTick()
-  m.q('rail-waiting').click()
+  // As by a mouse: a press by the keyboard moves the focus later, which can reach the next test.
+  mousePress(m.q('rail-waiting'))
   await expect.poll(() => m.q('nav-back').title).toContain(`Back to ${saved.title} (`)
   expect(readTitles).toHaveBeenCalledTimes(readsBefore)
 })
