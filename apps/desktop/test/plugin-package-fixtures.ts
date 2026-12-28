@@ -25,7 +25,7 @@ export const inventory = (files: ReadonlyMap<string, Buffer>) =>
     size: body.length,
     sha256: pluginSha256(body),
   }))
-/** Fresh fields of a format-2 package that runs only a Node hook: no server, tools, UI or skills. */
+/** Fresh fields of a format-2 package declaring a Node executor and optional hook but no server. */
 export const hookOnlyFields = () => ({
   format: 2,
   authors: ['brocrew'],

@@ -7,6 +7,8 @@ import { PluginLifecycleController } from '../src/main/plugins/lifecycle/control
 import type { createSupervisorLifecycle } from '../src/main/plugins/lifecycle/supervisor'
 import { createPluginNodeHost, type PluginNodeProcess } from '../src/main/plugins/node-host'
 import { createPluginToolBroker } from '../src/main/plugins/tool-broker'
+import { pluginBrokerBinding } from '../src/main/plugins/lifecycle/broker-binding'
+import { readPluginConfiguration } from '../src/main/plugins/lifecycle/configuration'
 import { lanternServerSource } from './fixtures/third-party-settings-source'
 import { cleanupLifecycleFixtures, fixture, projection } from './plugin-lifecycle-fixtures'
 import { manifestFor, packageFixture } from './plugin-package-fixtures'
@@ -117,9 +119,8 @@ it.skipIf(process.platform === 'win32')(
     // What an agent is offered and what the plugin's settings page reads, from the running release.
     const running = async () => {
       const view = controller.agentAttachments(workspace.workspaceId)[0]!
-      const entry = controller.contributions(handle, ID)
       const broker = createPluginToolBroker({
-        ...(await entry.contributions.tools!(view)),
+        ...(await pluginBrokerBinding(view)),
         binding: { pluginId: ID, installId: view.installation.installId, epoch: view.runId },
         reservedNamespace: 'brobot',
         hostToolNames: [],
@@ -133,12 +134,11 @@ it.skipIf(process.platform === 'win32')(
       )
       const tools = broker.agent.discover(agent)
       const connection = await controller.screen(handle, ID).connection
-      const page = entry.contributions.configuration!
       const signal = AbortSignal.timeout(10_000)
       return {
         tools: tools.map((tool) => tool.name),
         answer: await broker.agent.call(agent, tools[0]!.qualifiedName, {}),
-        settings: () => page.read(connection, signal, workspace.workspaceId),
+        settings: () => readPluginConfiguration(connection, signal, workspace.workspaceId),
         // The app's own route for a settings change.
         change: async (proposal: unknown) => {
           const { installation } = controller.screen(handle, ID)

@@ -1,4 +1,3 @@
-import { createContributionRegistry, pluginContributions } from '../../../src/main/plugins/lifecycle/../contributions'
 import { pluginNodePolicy } from '../../../src/main/plugins/lifecycle/../node-policy'
 import { newerVersion as newerPluginVersion } from '../../../src/main/newer-version'
 import { PluginProfileLedger } from './profile-ledger'
@@ -7,7 +6,11 @@ import { PluginProposal, proposalFor } from './proposals'
 import { pluginSha256 } from '../../../src/main/plugins/lifecycle/../package-digests'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { createRepoAwarePluginVerifier, type VerifiedPluginPackage } from '../../../src/main/plugins/lifecycle/../package-verifier'
+import {
+  createRepoAwarePluginVerifier,
+  verifiedPluginDigest,
+  type VerifiedPluginPackage,
+} from '../../../src/main/plugins/lifecycle/../package-verifier'
 import { PluginSupervisorError } from '../../../src/main/plugins/lifecycle/../supervisor/protocol'
 import { downloadPluginArchive } from '../../../src/main/plugins/lifecycle/./download'
 import { LifecycleEffects, type Effect } from '../../../src/main/plugins/lifecycle/./files'
@@ -76,7 +79,6 @@ export class PluginLifecycleController {
   private retrying: Promise<void> | undefined
   private retryAt = 0
   private retryDelay = 5_000
-  private readonly registrations = createContributionRegistry()
   private readonly profileCalls = new Map<string, AbortController>()
   private constructor(
     private readonly options: LifecycleOptions,
@@ -157,7 +159,6 @@ export class PluginLifecycleController {
     }
   }
   private block(id: string): symbol {
-    this.registrations.revoke(id)
     this.profileCalls.get(id)?.abort()
     const token = Symbol()
     this.blocks.set(id, token)
@@ -365,7 +366,6 @@ export class PluginLifecycleController {
   async detach(handle: LifecycleWorkspace): Promise<void> {
     const workspace = this.workspace(handle)
     workspace.live = false
-    this.registrations.detach(workspace.sink.workspaceId)
     const results = await Promise.allSettled(
       [...workspace.receipts.values()].map((receipt) =>
         bounded(() => workspace.sink.revoke(receipt.pluginId, receipt.installId)),
@@ -1138,7 +1138,8 @@ export class PluginLifecycleController {
         if (
           !view.package.manifest.server ||
           !view.package.compatibility.tools ||
-          !pluginContributions(view.package).tools
+          !view.package.compatibility.host ||
+          !verifiedPluginDigest(view.package)
         )
           return []
         return [{ ...view, current: () => this.admitted(handle, id, view.installation.installId) }]
@@ -1148,27 +1149,6 @@ export class PluginLifecycleController {
     })
   }
   /** Owner-only contribution handle. Every use still proves installation, run and workspace liveness. */
-  contributions(handle: LifecycleWorkspace, id: string, switchRevision = 0) {
-    const view = this.screen(handle, id)
-    const running = this.runs.get(id)!
-    const identity = {
-      pluginId: id,
-      releaseDigest: view.installation.release.archiveSha256,
-      installId: view.installation.installId,
-      incarnation: view.installation.incarnation,
-      runId: running.run.runId,
-      workspaceId: view.workspaceId,
-      switchRevision,
-    }
-    return this.registrations.register(
-      view.package,
-      identity,
-      () =>
-        this.admitted(handle, id, identity.installId) &&
-        this.runs.get(id)?.run.runId === identity.runId &&
-        this.current(id)?.incarnation === identity.incarnation,
-    )
-  }
   screen(handle: LifecycleWorkspace, id: string) {
     const workspace = this.workspace(handle),
       active = this.current(id),

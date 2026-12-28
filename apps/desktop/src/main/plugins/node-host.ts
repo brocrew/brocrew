@@ -9,7 +9,6 @@ import {
   PluginStartupDiagnosticSchema,
   type PluginStartupDiagnostic,
 } from '../../shared/plugin-settings'
-import { z } from 'zod'
 import { pluginNodePolicy } from './node-policy'
 export { pluginNodePolicy } from './node-policy'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -58,7 +57,6 @@ export interface PluginNodeReady {
   /** Null when unknown. Shown on the plugin's card. */
   readonly priorityClamped?: boolean | null
   /** Credentials sit behind functions, so serialising this object leaves them out. */
-  hooks?(): { url: string; headers: { Authorization: string } }
   mcp(): { url: string; headers: { Authorization: string } }
   admin(): { url: string; headers: { Authorization: string } }
 }
@@ -157,47 +155,6 @@ async function authenticatedHealth(
   }
 }
 
-/** Uses the hook token on /v1/hooks/healthz, with no MCP or admin check. */
-export async function authenticatedHookHealth(options: {
-  origin: string
-  hookToken: string
-  version: string
-  fetch?: typeof fetch
-  probe?: ReadinessProbe
-}): Promise<void> {
-  const response = await (options.fetch ?? fetch)(options.origin + '/v1/hooks/healthz', {
-    headers: { Authorization: `Bearer ${options.hookToken}` },
-    signal: options.probe?.signal,
-    redirect: 'manual',
-  })
-  options.probe?.progress()
-  if (response.status !== 200) {
-    await response.body?.cancel()
-    throw new PluginHostError('ready')
-  }
-  const reader = response.body?.getReader()
-  if (!reader) throw new PluginHostError('ready')
-  const chunks: Uint8Array[] = []
-  let length = 0
-  try {
-    for (;;) {
-      const part = await reader.read()
-      if (part.done) break
-      if (part.value.byteLength) options.probe?.progress()
-      length += part.value.byteLength
-      if (length > 4096) throw new PluginHostError('ready')
-      chunks.push(part.value)
-    }
-    z.strictObject({
-      ok: z.literal(true),
-      version: z.literal(options.version),
-      hookProtocol: z.literal(1),
-    }).parse(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-  } finally {
-    await reader.cancel()
-  }
-}
-
 /** The longest a Windows job keeper may take to open: its first start compiles the job code. */
 const KEEPER_OPEN_MS = 130_000
 
@@ -282,13 +239,10 @@ export function createPluginNodeHost(options: {
       )
     }
     const mcpToken = randomBytes(32).toString('hex'),
-      adminToken = randomBytes(32).toString('hex'),
-      hookToken = randomBytes(32).toString('hex')
+      adminToken = randomBytes(32).toString('hex')
     const authFile = await createFileNotThroughALink(join(run, 'auth.json'), 0o600)
     try {
-      await authFile.writeFile(
-        JSON.stringify(hosted.transport === 'hooks' ? { hookToken } : { mcpToken, adminToken }),
-      )
+      await authFile.writeFile(JSON.stringify({ mcpToken, adminToken }))
       await authFile.sync()
     } finally {
       await authFile.close()
@@ -490,21 +444,12 @@ export function createPluginNodeHost(options: {
         void rm(join(run, 'auth.json'), { force: true })
           .then(async () => {
             probe.signal.throwIfAborted()
-            if (hosted.transport === 'hooks') {
-              await authenticatedHookHealth({
-                origin,
-                hookToken,
-                version: manifest.version,
-                probe,
-              })
-              return false
-            }
             return authenticatedHealth(
               origin,
               mcpToken,
               adminToken,
               manifest.version,
-              manifest.server!.mcpPath,
+              hosted.mcpPath,
               probe,
             )
           })
@@ -526,30 +471,17 @@ export function createPluginNodeHost(options: {
                     ? value.priorityClamped
                     : null
                   : readPriorityClamped(Number(value.serverPid)),
-                ...(hosted.transport === 'hooks'
-                  ? {
-                      hooks() {
-                        current()
-                        return {
-                          url: origin + '/v1/hooks',
-                          headers: { Authorization: `Bearer ${hookToken}` },
-                        }
-                      },
-                    }
-                  : {}),
                 mcp() {
                   current()
-                  if (!manifest.server) throw new PluginHostError('ready')
                   return {
-                    url: origin + manifest.server!.mcpPath,
+                    url: origin + hosted.mcpPath,
                     headers: { Authorization: `Bearer ${mcpToken}` },
                   }
                 },
                 admin() {
                   current()
-                  if (!manifest.server) throw new PluginHostError('ready')
                   return {
-                    url: origin + manifest.server!.adminPath,
+                    url: origin + hosted.adminPath,
                     headers: { Authorization: `Bearer ${adminToken}` },
                   }
                 },

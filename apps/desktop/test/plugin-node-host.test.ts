@@ -31,8 +31,6 @@ import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { ownedPluginNodeProcess } from '../src/main/plugins/supervisor/node-host'
 import * as nodeRuntime from '../src/main/plugins/node-runtime'
 import { liveGroupMembers, stopGroups } from '../resources/plugin-host/process-groups.mjs'
-import { createRepoAwarePluginVerifier } from '../src/main/plugins/package-verifier'
-import { hookOnlyFields, manifestFor, packageFixture } from './plugin-package-fixtures'
 import { sharedDataOwner } from '../src/main/plugins/shared-data'
 import { exitedRun } from './plugin-run-folders'
 import { removalsSettled } from '../src/main/plugins/supervisor/recovery-proof'
@@ -111,24 +109,6 @@ vi.mock('../src/main/plugins/node-host-files', async (importOriginal) => {
 
 let root: string, resources: string, runtime: nodeRuntime.PluginNodeRuntime, node: string
 const hosts: ReturnType<typeof createPluginNodeHost>[] = []
-/** A verified hook-only package that runs `body` as its server. */
-function hookOnlyPackage(body: string) {
-  const files = new Map([['dist/recipe.mjs', Buffer.from(body)]])
-  const manifest = {
-    ...manifestFor(files),
-    ...hookOnlyFields(),
-    id: 'fictional-context',
-    version: '1.0.0',
-    platforms: [{ os: process.platform, cpu: process.arch }],
-  }
-  const value = packageFixture({ files, manifest: manifest as ReturnType<typeof manifestFor> })
-  const checked = createRepoAwarePluginVerifier({
-    target: { os: process.platform as 'darwin' | 'linux', cpu: process.arch as 'arm64' | 'x64' },
-  })
-    .verifyCatalogue(value.bytes)
-    .verifyPackage(value.manifest.id, value.manifest.version, value.archive)
-  return { package: checked, releaseDigest: value.release.archive.sha256 }
-}
 async function startWithGuardian(path: string, guardian: string) {
   const host = createPluginNodeHost({ root: path, runtime })
   hosts.push(host)
@@ -186,42 +166,29 @@ describe.skipIf(process.platform === 'win32')('app-supplied plugin Node host', (
   afterAll(async () => {
     if (root) await rm(root, { recursive: true, force: true })
   })
-  it('starts a verified hook-only package with no MCP or configuration server', async () => {
-    const { host } = await context()
-    const body = `import http from 'node:http'; import fs from 'node:fs';
-const auth = JSON.parse(fs.readFileSync(process.env.BROCREW_PLUGIN_AUTH, 'utf8'));
-const server = http.createServer((req,res) => {
- if (req.url !== '/v1/hooks/healthz' || req.headers.authorization !== 'Bearer ' + auth.hookToken) { res.writeHead(401); res.end('{}'); return; }
- res.writeHead(200, {'content-type':'application/json'}); res.end(JSON.stringify({ok:true,version:'1.0.0',hookProtocol:1}));
-});
-server.listen(0,'127.0.0.1',()=>process.send({channel:'brocrew-plugin-node:v1',runId:process.env.BROCREW_PLUGIN_RUN_ID,type:'listening',port:server.address().port}));
-process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
-`
-    const handle = await host.start(hookOnlyPackage(body))
-    const ready = await handle.ready()
-    expect(() => ready.mcp()).toThrow()
-    expect(() => ready.admin()).toThrow()
-    const hooks = Reflect.get(ready, 'hooks') as () => {
-      url: string
-      headers: Record<string, string>
-    }
-    expect(typeof hooks).toBe('function')
-    expect((await fetch(hooks().url + '/healthz', { headers: hooks().headers })).status).toBe(200)
-    expect(JSON.stringify(ready)).not.toContain('Bearer')
-    expect(await handle.stop()).toEqual({ exited: true })
-  })
   it('lets the server close what it started before the rest of its group is signalled', async () => {
     const { host } = await context()
     const marks = await mkdtemp(join(root, 'marks-'))
-    const body = `import http from 'node:http'; import fs from 'node:fs'; import {spawn} from 'node:child_process';
+    const body = source
+      .replace(
+        'const home = process.env.BROCREW_CHROME_DATA;',
+        `const home = process.env.BROCREW_CHROME_DATA;
 const marks = ${JSON.stringify(marks)};
-const browser = spawn(process.execPath, ['-e', "const fs=require('fs');process.on('SIGTERM',()=>fs.writeFileSync(process.argv[1]+'/signalled','1'));process.on('SIGINT',()=>process.exit(0));fs.writeFileSync(process.argv[1]+'/ready','1');setInterval(()=>{},1000)", marks], {stdio:'ignore'});
-const server = http.createServer((req,res)=>{res.writeHead(200,{'content-type':'application/json'});res.end(JSON.stringify({ok:true,version:'1.0.0',hookProtocol:1}))});
-const listening = () => fs.existsSync(marks+'/ready') ? process.send({channel:'brocrew-plugin-node:v1',runId:process.env.BROCREW_PLUGIN_RUN_ID,type:'listening',port:server.address().port}) : setTimeout(listening, 10);
-server.listen(0,'127.0.0.1',listening);
-process.on('SIGTERM',()=>setTimeout(()=>{fs.writeFileSync(marks+'/verdict', fs.existsSync(marks+'/signalled') ? 'signalled' : 'untouched');browser.once('exit',()=>server.close(()=>process.exit(0)));browser.kill('SIGINT')},300));
-`
-    const handle = await host.start(hookOnlyPackage(body))
+const browser = spawn(process.execPath, ['-e', "const fs=require('fs');process.on('SIGTERM',()=>fs.writeFileSync(process.argv[1]+'/signalled','1'));process.on('SIGINT',()=>process.exit(0));fs.writeFileSync(process.argv[1]+'/ready','1');setInterval(()=>{},1000)", marks], {stdio:'ignore'});`,
+      )
+      .replace(
+        "server.listen(0,'127.0.0.1',()=>process.send",
+        "const listening = () => fs.existsSync(marks+'/ready') ? process.send",
+      )
+      .replace(
+        'port:server.address().port}));',
+        "port:server.address().port}) : setTimeout(listening, 10);\nserver.listen(0,'127.0.0.1',listening);",
+      )
+      .replace(
+        "process.on('SIGTERM',()=>{});",
+        "process.on('SIGTERM',()=>setTimeout(()=>{fs.writeFileSync(marks+'/verdict', fs.existsSync(marks+'/signalled') ? 'signalled' : 'untouched');browser.once('exit',()=>server.close(()=>process.exit(0)));browser.kill('SIGINT')},300));",
+      )
+    const handle = await host.start(fixture(body))
     await handle.ready()
     expect(await handle.stop()).toEqual({ exited: true })
     expect(await readFile(join(marks, 'verdict'), 'utf8')).toBe('untouched')
