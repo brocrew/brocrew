@@ -85,7 +85,7 @@ interface StallNoticesHost {
   /** Their open given work: read in the window worker when there is one, else here at once. */
   openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]>
   /** What each of these gave that is still open, from one read in the window worker if any. */
-  openWorkOfEach(conversations: readonly string[]): Promise<WorkOutOf>
+  openWorkOfEach(conversations: readonly string[], onBusy?: 'throw'): Promise<WorkOutOf>
   theOneInItsPlace(sessionId: string): string
   theResetItWaitsFor(provider: Provider, account: string | null): number | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
@@ -349,17 +349,18 @@ export class StallNotices {
   private async readHeldTogether(): Promise<void> {
     // Registration and a burst of provider statuses finish before this read is sent.
     await Promise.resolve()
+    let busyReported = false
     try {
       while (this.heldToRead.size > 0 && !this.host.launches().closed) {
         const waiting = this.heldToRead
         this.heldToRead = new Map()
         let given: WorkOutOf
         try {
-          given = await this.host.openWorkOfEach([...waiting.keys()])
+          given = await this.host.openWorkOfEach([...waiting.keys()], 'throw')
         } catch (error) {
           if (this.host.launches().closed) return
           if (windowReadWasBusy(error)) {
-            // A later status can ask again. A full reader must never move this fold to main.
+            // Keep the same pending work until a place is free, without folding it on main.
             for (const [holder, wanted] of waiting) {
               const pending = this.heldToRead.get(holder)
               this.heldToRead.set(holder, {
@@ -367,8 +368,14 @@ export class StallNotices {
                 tell: wanted.tell || pending?.tell === true,
               })
             }
-            console.warn(`runtime host could not read held work: worker-busy`)
-            return
+            if (!busyReported) {
+              console.warn(`runtime host could not read held work: worker-busy`)
+              busyReported = true
+            }
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, 1000).unref()
+            })
+            continue
           }
           // openWorkOfEach already tried the old read for a genuine reader failure.
           console.warn(`runtime host could not read held work: ${errorMessage(error)}`)
@@ -386,6 +393,8 @@ export class StallNotices {
         }
         if (moved) this.host.theWorldMoved('work')
       }
+    } catch (error) {
+      console.warn(`runtime host could not read held work: ${errorMessage(error)}`)
     } finally {
       this.readingHeld = undefined
       if (this.host.launches().closed) this.heldToRead.clear()

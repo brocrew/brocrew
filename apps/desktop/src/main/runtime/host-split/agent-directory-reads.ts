@@ -169,14 +169,7 @@ export class AgentDirectoryReads {
     const reads = { ...this.host.cardReads(), given }
     return {
       rows: rows.flatMap(({ card: listed, archivedAt }) => {
-        const slot = this.host.slots().get(listed.agent)
-        const stopped = slot === undefined ? this.host.startable(listed.agent) : null
-        const card =
-          slot !== undefined
-            ? this.host.cardFor(slot, reads)
-            : stopped === null
-              ? null
-              : this.host.stoppedCard(stopped, reads)
+        const card = this.cardFromReads(listed.agent, reads)
         return card === null ? [] : [{ card: { ...listed, ...card }, archivedAt }]
       }),
       ...continuation,
@@ -208,19 +201,21 @@ export class AgentDirectoryReads {
     const current = new Map(ids.map((id) => [id, this.host.theOneInItsPlace(id)]))
     const given = await this.host.openWorkOfEach([...new Set(current.values())])
     const reads = { ...this.host.cardReads(), given }
-    return new Map(
-      [...current].map(([id, sessionId]) => {
-        const slot = this.host.slots().get(sessionId)
-        const stopped = slot === undefined ? this.host.startable(sessionId) : null
-        const card =
-          slot !== undefined
-            ? this.host.cardFor(slot, reads)
-            : stopped === null
-              ? null
-              : this.host.stoppedCard(stopped, reads)
-        return [id, card]
-      }),
-    )
+    return new Map([...current].map(([id, sessionId]) => [id, this.cardFromReads(sessionId, reads)]))
+  }
+
+  private cardFromReads(
+    sessionId: string,
+    reads: CardReads,
+    seeHeldPiece?: (piece: PieceRow) => void,
+  ): AgentCard | null {
+    const slot = this.host.slots().get(sessionId)
+    const stopped = slot === undefined ? this.host.startable(sessionId) : null
+    return slot !== undefined
+      ? this.host.cardFor(slot, reads, seeHeldPiece)
+      : stopped === null
+        ? null
+        : this.host.stoppedCard(stopped, reads, seeHeldPiece)
   }
 
   /**
@@ -238,14 +233,7 @@ export class AgentDirectoryReads {
       if (piece.giver === me && failure !== undefined)
         failures.push({ piece: piece.piece, failure })
     }
-    const slot = this.host.slots().get(sessionId)
-    const stopped = slot === undefined ? this.host.startable(sessionId) : null
-    const card =
-      slot !== undefined
-        ? this.host.cardFor(slot, reads, seeHeldPiece)
-        : stopped === null
-          ? null
-          : this.host.stoppedCard(stopped, reads, seeHeldPiece)
+    const card = this.cardFromReads(sessionId, reads, seeHeldPiece)
     if (card === null) return null
     if (failures.length !== 0) return { card, failures, questionFailure: null }
     return { card, failures, ...this.host.readQuestionFailure(card.agent, me) }
