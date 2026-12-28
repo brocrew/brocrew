@@ -20,6 +20,9 @@ export type AskedOfWindow =
       readonly done: boolean
       readonly words: string
     }
+  /** What the person says to an agent: in a conversation, or in a new one with the agent named. */
+  | { readonly kind: 'write'; readonly target: string; readonly words: string }
+  | { readonly kind: 'start'; readonly target: string; readonly words: string }
 
 export interface WindowDid {
   readonly done: boolean

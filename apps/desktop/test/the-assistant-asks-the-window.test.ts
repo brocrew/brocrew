@@ -10,6 +10,8 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { waitFor } from './helpers/test-timing'
 import { whatThisAppAdded } from './lib/what-this-app-adds'
 import type { WindowDid, AsksWindow } from '../src/shared/asked-of-window'
+import { aPersonsOwnWords } from '../src/shared/a-persons-own-words'
+import { TURN_ATTRIBUTION_KEYS } from '../src/shared/runtime-ipc'
 import type { FakeRuntime } from '@brobot2/runtime/testing'
 import { CapturingRuntime, RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -81,7 +83,7 @@ it('never says that something was done when the window is closed, goes, fails or
 })
 
 it.each(['claude', 'codex'] as const)(
-  'on %s, only the conversation the person chose has the three tools, from its next message on',
+  'on %s, only the conversation the person chose has its tools, from its next message on',
   async (provider) => {
     const runtime = new ToolsHanded(provider)
     const open = vi.fn<AsksWindow>(async () => OPEN)
@@ -106,8 +108,8 @@ it.each(['claude', 'codex'] as const)(
     }
     const last = () => runtime.tools.at(-1)!
     const has = () =>
-      ['waiting_for_person', 'open_in_window', 'answer_for_person'].every((one) =>
-        last().tools.some(({ name }) => name === one),
+      ['waiting_for_person', 'open_in_window', 'answer_for_person', 'write_for_person'].every(
+        (one) => last().tools.some(({ name }) => name === one),
       )
     const other = await start()
     const chosen = await start()
@@ -155,10 +157,26 @@ it.each(['claude', 'codex'] as const)(
     expect(open).toHaveBeenLastCalledWith({ kind: 'waiting' })
     await answers.call({ question: 'req_c' })
     expect(open).toHaveBeenCalledTimes(5)
+    const write = tools.find(({ name }) => name === 'write_for_person')!
+    await write.call({ to: 'W1.2', message: 'yes, publish it' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'write',
+      target: 'W1.2',
+      words: 'yes, publish it',
+    })
+    await write.call({ to: 'new', agent: 'Ada', message: 'read the menu' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'start', target: 'Ada', words: 'read the menu' })
+    for (const unclear of [
+      { to: 'new', message: 'to whom?' },
+      { to: 'W1.2', agent: 'Ada', message: 'which of the two?' },
+      { to: 'W1.2', message: ' ' },
+    ])
+      expect((await write.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
+    expect(open).toHaveBeenCalledTimes(7)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(5)
+    expect(open).toHaveBeenCalledTimes(7)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
@@ -275,6 +293,56 @@ it('shows the assistant everything under Scheduled, and any other agent only its
   expect((await elsewhere.call({})).structured).toMatchObject({ schedules: [{ id: others }] })
   host.chooseAssistant(null)
   expect((await list.call({})).structured).toMatchObject({ schedules: [{ id: own }] })
+})
+
+it('waits longer for words to go out, which can start a program first', async () => {
+  const silent = new EventEmitter()
+  const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: () => {} })
+  const window = { isDestroyed: () => false, webContents: contents }
+  const ask = asksTheWindow(() => window as unknown as BrowserWindow, silent as never, 5, 60_000)
+  let wrote = false
+  const writing = ask({ kind: 'write', target: 'W1', words: 'hello' }).then(() => (wrote = true))
+  await expect(ask(ASKED)).resolves.toMatchObject({ done: false })
+  expect(wrote).toBe(false)
+  contents.emit('destroyed')
+  await writing
+})
+
+it('keeps that the assistant passed the words on, and they stay the person’s own', async () => {
+  const runtime = new CapturingRuntime('claude')
+  const host = world.host({ createRuntime: () => runtime })
+  const window = new RecordingSink('webContents:1')
+  const { sessionId } = await host.createSession(
+    {
+      provider: 'claude',
+      profileId: 'default',
+      approvalMode: 'auto',
+      cwd: world.dir,
+      model: 'fake-claude-a',
+    },
+    window,
+  )
+  for (const [at, kind] of (['queueMessage', 'send', 'send'] as const).entries()) {
+    await executeRuntimeCommand(host, window, {
+      kind,
+      sessionId,
+      text: `line ${String(at)}`,
+      ...(at === 2 ? {} : { viaAssistant: true }),
+    })
+    await waitFor(
+      () => world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length > at,
+      'the turn to end',
+    )
+  }
+  const turns = world.store
+    .events(sessionId)
+    .flatMap(({ event }) => (event.type === 'user_turn' ? [event] : []))
+  expect(turns.map((turn) => turn.viaAssistant)).toEqual([true, true, undefined])
+  for (const turn of turns) {
+    expect(turn.humanInitiated).toBe(true)
+    expect(TURN_ATTRIBUTION_KEYS.filter((key) => turn[key] !== undefined)).toEqual([])
+    expect(aPersonsOwnWords(turn)).toBe(true)
+  }
 })
 
 it('ends a program at work once it has nothing left to do, not before', () => {

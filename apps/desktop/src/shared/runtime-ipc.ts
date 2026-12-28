@@ -686,6 +686,7 @@ export const BUNDLE_SUFFIX = '.brobot-session.json'
  */
 export const TURN_AUTHORSHIP_KEYS = [
   'humanInitiated',
+  'viaAssistant',
   'attribution',
   'work',
   'relayedFrom',
@@ -696,8 +697,10 @@ export const TURN_AUTHORSHIP_KEYS = [
   'movedFrom',
 ] as const satisfies readonly (keyof TurnAuthorship)[]
 
-/** The observation stamp must not change existing attribution or Move admission tests. */
-export const TURN_ATTRIBUTION_KEYS = TURN_AUTHORSHIP_KEYS.filter((key) => key !== 'humanInitiated')
+/** Neither what stands beside a person's own words changes whose they are. */
+export const TURN_ATTRIBUTION_KEYS = TURN_AUTHORSHIP_KEYS.filter(
+  (key) => key !== 'humanInitiated' && key !== 'viaAssistant',
+)
 
 /** ⛔ Compiles only while {@link TURN_AUTHORSHIP_KEYS} names every key of {@link TurnAuthorship}. */
 export const TURN_AUTHORSHIP_KEYS_ARE_EXHAUSTIVE: [

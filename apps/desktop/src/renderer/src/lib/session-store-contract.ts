@@ -234,6 +234,8 @@ export interface SessionStore {
     attachments?: readonly HandedPath[],
     /** What is on the person's screen, told beside their words to their assistant only. */
     onScreen?: string,
+    /** Their assistant passes these words on. */
+    viaAssistant?: true,
   ): Promise<boolean>
   /** `false` when the host call failed or this window holds no record. */
   queueMessage(sessionId: string, text: string): Promise<boolean>

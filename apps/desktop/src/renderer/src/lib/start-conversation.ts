@@ -30,6 +30,8 @@ interface StartHooks {
   approvalChosen: boolean | undefined
   saveApproval(mode: 'ask' | 'auto'): Promise<string | null>
   refused?: LaunchRefused | undefined
+  /** The person's assistant passes the first message on. */
+  viaAssistant?: true | undefined
   opened(sessionId: string): void
   restore(sessionId: string, text: string, attachments: HandedPath[]): void
 }
@@ -80,7 +82,14 @@ async function openAndSend(
     hooks.restore(sessionId, text, attachments)
     return true
   }
-  const accepted = await store.send(sessionId, text, 'now', attachments)
+  const accepted = await store.send(
+    sessionId,
+    text,
+    'now',
+    attachments,
+    undefined,
+    hooks.viaAssistant,
+  )
   const home = firstMessageBelongsTo({
     opened: sessionId,
     launchError: null,
