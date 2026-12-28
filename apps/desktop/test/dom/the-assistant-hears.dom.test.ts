@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { computed, defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
 import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue'
@@ -311,8 +311,10 @@ it('keeps what is being written down when it is closed, and sends it', async () 
   expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('What is on the menu?')
 })
 
-it('keeps what a plugin is still writing down when it is closed, and sends it', async () => {
+/** Speaks into the window's own microphone; a plugin writes it down once `answer` is called. */
+async function spokenToAPlugin() {
   const audio = new AudioContext()
+  onTestFinished(() => audio.close())
   const sound = audio.createMediaStreamDestination()
   vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockResolvedValue(sound.stream)
   const chosen = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Goes nowhere.' }
@@ -336,12 +338,27 @@ it('keeps what a plugin is still writing down when it is closed, and sends it', 
   await new Promise((resolve) => setTimeout(resolve, 150))
   await userEvent.click(f.m.q('voice-mic'))
   await expect.poll(() => transcribe.mock.calls.length).toBe(1)
+  return { f, cancel, answer: (result: DictationResult) => answer(result) }
+}
+
+it('keeps what a plugin is still writing down when it is closed, and sends it', async () => {
+  const { f, cancel, answer } = await spokenToAPlugin()
   await userEvent.click(f.m.q('assistant-close'))
   expect(f.isOpen()).toBe(false)
   answer({ ok: true, text: 'What is on the menu?' })
   await expect.poll(() => f.assistant.send.mock.calls).toEqual([['What is on the menu?']])
   expect(cancel).not.toHaveBeenCalled()
-  await audio.close()
+})
+
+it('says that a plugin heard nothing, and is ready for the next word', async () => {
+  const { f, answer } = await spokenToAPlugin()
+  answer({ ok: true, text: '' })
+  await expect.poll(() => f.m.q('assistant-doing').textContent).toBe('I heard nothing.')
+  expect(f.m.host.textContent).not.toContain('Discard')
+  expect(f.m.q('voice-mic').matches(':disabled')).toBe(false)
+  await userEvent.click(f.m.q('voice-mic'))
+  await expect.poll(f.look).toBe('listening')
+  expect(f.assistant.send).not.toHaveBeenCalled()
 })
 
 it('tells its work by its colour also while it is closed', async () => {
