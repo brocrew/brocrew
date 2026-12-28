@@ -15,6 +15,7 @@ import type {
   SendIntent,
 } from '../lib/session-store'
 import type { LaunchChoices } from '../lib/launch-choices'
+import type { ModelLists } from '../lib/model-lists'
 import {
   attachmentsNotRestored,
   createDraftBook,
@@ -58,6 +59,7 @@ export function useRuntimeConversations({
   persons,
   desktop,
   launchChoices,
+  modelLists,
   firstChoice,
   refreshProfiles,
   say,
@@ -73,6 +75,7 @@ export function useRuntimeConversations({
   persons: PersonsQueue
   desktop: () => ClientDesktopApi
   launchChoices: Ref<LaunchChoices>
+  modelLists: ModelLists
   firstChoice: ReturnType<typeof useFirstConversationChoice>
   refreshProfiles: () => Promise<void>
   say: (message: string) => void
@@ -194,6 +197,7 @@ export function useRuntimeConversations({
       approvalChosen: agentStore.identities.value?.defaultApprovalModeChosen,
       saveApproval: (mode) => agentStore.setApprovalDefault(mode),
       refused: told.refused,
+      lists: modelLists,
       opened(sessionId) {
         told.opened?.(sessionId)
         showConversation(sessionId, from)
