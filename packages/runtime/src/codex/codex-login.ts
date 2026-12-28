@@ -283,8 +283,13 @@ async function askCodexInHome(
       }`,
     }
   } finally {
-    if (answered) await Promise.resolve(closeShortLivedServer(server)).finally(ended)
-    else void leaveShortLivedServer(server).then(ended)
+    const afterExit = (): void => {
+      const exited = server?.transport.exited
+      if (exited === undefined) ended()
+      else void exited.then(ended, ended)
+    }
+    if (answered) await Promise.resolve(closeShortLivedServer(server)).finally(afterExit)
+    else void leaveShortLivedServer(server).then(afterExit)
   }
 }
 
