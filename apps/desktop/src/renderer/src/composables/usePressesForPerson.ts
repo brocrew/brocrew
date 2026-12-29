@@ -2,7 +2,7 @@ import { PRESSES, type AskedOfWindow, type WindowDid } from '../../../shared/ask
 import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import { dueReminderOf } from '../../../shared/scheduled-work-words'
 import type { ResolveMessageLink } from '../lib/message-links'
-import { conversationCalled, did, keepingTheKeyboard, not } from '../lib/window-did'
+import { did, keepingTheKeyboard, not, theConversation } from '../lib/window-did'
 import { useScheduledWork } from './useScheduledWork'
 
 type Press = Extract<AskedOfWindow, { kind: (typeof PRESSES)[number] }>
@@ -53,11 +53,9 @@ export function usePressesForPerson({
   }
 
   async function onConversation({ kind, target }: Press): Promise<WindowDid> {
-    const found = await conversationCalled(resolveLink, target)
+    const found = await theConversation(resolveLink, target)
     if ('done' in found) return found
-    if (!('sessionId' in found.opens)) return not('That is an agent, not a conversation.')
-    const { sessionId } = found.opens
-    const name = found.title ?? target
+    const { sessionId, name } = found
     if (kind === 'star' || kind === 'unstar')
       return (await star(sessionId, kind === 'star'))
         ? did(`${kind === 'star' ? 'Starred' : 'No longer starred'}: ${name}.`)
