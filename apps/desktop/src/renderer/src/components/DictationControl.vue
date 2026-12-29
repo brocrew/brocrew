@@ -2,6 +2,7 @@
 import { computed, useId, useTemplateRef } from 'vue'
 import type { DictationState } from '../../../shared/dictation'
 import { usePlaceNavigator } from '../composables/usePlaceNavigator'
+import { OWN_DICTATION, waysOf } from '../lib/speech-ways'
 import LoadingCards from './LoadingCards.vue'
 
 /**
@@ -22,12 +23,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ press: []; look: []; choose: [plugin: string | null] }>()
 
-const THIS_MAC = { id: null, name: 'This Mac', note: 'Speech becomes text on this Mac.' }
-const inUse = computed(() => props.state.chosen ?? (props.own ? THIS_MAC : null))
-const plugins = computed(
-  () => props.state.plugins ?? (props.state.chosen ? [props.state.chosen] : null),
-)
-const choices = computed(() => [...(props.own ? [THIS_MAC] : []), ...(plugins.value ?? [])])
+const inUse = computed(() => props.state.chosen ?? (props.own ? OWN_DICTATION : null))
+const choices = computed(() => waysOf(props.state, props.own ? OWN_DICTATION : null))
 
 const navigator = usePlaceNavigator()
 const menuId = `dictation-${useId()}`
@@ -107,7 +104,7 @@ function openPlugins(): void {
       </button>
       <template v-if="choices.length === 0">
         <!-- Where the plugins never answer, their own page says why. -->
-        <LoadingCards v-if="plugins === null" :count="1" />
+        <LoadingCards v-if="state.plugins === null" :count="1" />
         <p v-else>Needs a plugin that turns speech into text.</p>
         <button
           class="bb-button"

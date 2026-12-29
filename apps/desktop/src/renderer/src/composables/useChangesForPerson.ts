@@ -13,6 +13,7 @@ import { useAgentChanges } from './useAgentChanges'
 import { useConnectionChanges } from './useConnectionChanges'
 import { useConversationFiles } from './useConversationFiles'
 import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
+import { useSpeechChanges } from './useSpeechChanges'
 import { useUpdates } from './useUpdates'
 
 type Change = Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>
@@ -35,6 +36,7 @@ export function useChangesForPerson(does: {
     ...useUpdateChanges(),
     ...useConnectionChanges(() => does.openPage('providers')),
     ...useSettingsChanges(does.openPage),
+    ...useSpeechChanges(),
     ...useAgentChanges(),
     ...useConversationFiles(does),
   }

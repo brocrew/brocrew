@@ -229,6 +229,10 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'start-phone-access':
     "'start-phone-access' lets the person's phone in and opens the page with the QR code they scan. You never see the code or its link.",
   'stop-phone-access': "'stop-phone-access' turns that off again, so no phone gets in.",
+  'choose-who-speaks':
+    "'choose-who-speaks' chooses who reads aloud and speaks for agents on this computer.",
+  'choose-who-writes-down':
+    "'choose-who-writes-down' chooses what turns the person's speech into text on this computer.",
   'rename-agent':
     "'rename-agent' changes the name an agent is shown with; without a new name it goes back to its profile's name.",
   'set-agent-provider':

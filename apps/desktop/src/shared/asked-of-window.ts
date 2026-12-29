@@ -39,6 +39,8 @@ export const WHAT_CHANGES_NEED = {
   'set-up-plugin': ['target'],
   'start-phone-access': [],
   'stop-phone-access': [],
+  'choose-who-speaks': ['target'],
+  'choose-who-writes-down': ['target'],
   'rename-agent': ['target'],
   'set-agent-provider': ['target'],
   'turn-skill-on': ['target'],
