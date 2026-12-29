@@ -7,6 +7,7 @@ import { SHOWN_FILES } from '../lib/shown-files'
 import type { TranscriptState } from '../lib/transcript'
 import CardEmpty from './CardEmpty.vue'
 import FileRows from './FileRows.vue'
+import FilesOrder from './FilesOrder.vue'
 import CardSection from './CardSection.vue'
 import SessionChanges from './SessionChanges.vue'
 
@@ -33,6 +34,7 @@ const assets = computed(() => sessionPanel(props.state).assets)
       data-cy="card-files"
     >
       <template #title>For you</template>
+      <template v-if="shown && shown.length > 1" #action><FilesOrder /></template>
       <FileRows
         v-if="shown?.length"
         class="shown-rows"
