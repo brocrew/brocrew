@@ -40,8 +40,7 @@ const transcriptOnlyTypes = ['assistant_delta', 'thinking', 'text', 'tool_call',
 // but when the conversation was last used.
 const queueSkippedTypes = ['activity', 'context_reading', 'unknown']
 // Neither given work nor what a turn is told of it is read from these; agents at work write them
-// all the time. Everything else counts, a type added later included. What a conversation's own last
-// reply asks is read again before use (turn-facts.ts).
+// all the time. Everything else counts, a type added later included.
 const givenWorkSkippedTypes = [...queueSkippedTypes, 'assistant_message']
 // Deletes of these types fire no event trigger below; fold types are left out, so a deleted fold
 // row still counts.

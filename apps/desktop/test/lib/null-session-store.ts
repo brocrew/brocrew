@@ -92,7 +92,6 @@ export const NULL_SESSION_STORE: SessionStore = {
   instructionAsksWaiting: () => [],
   instructionAskersAmong: () => [],
   instructionAsksWaitingIn: () => null,
-  replyQuestionWithoutARequest: () => null,
   settleInstructionAsk: () => false,
   mcpServerRequestsWaiting: () => [],
   mcpServerRequestMade: () => null,
