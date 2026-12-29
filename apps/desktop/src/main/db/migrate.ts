@@ -16,6 +16,7 @@ export function applyMigrations(sqlite: AppDatabase, migrationsFolder: string): 
       sqlite.exec('ALTER TABLE provider_connection ADD COLUMN ssh_host text')
     addHourlyColumns(sqlite)
     addOwnNoteVersions(sqlite)
+    addPersonDocuments(sqlite)
   } finally {
     sqlite.pragma(foreignKeys ? 'foreign_keys = ON' : 'foreign_keys = OFF')
   }
@@ -49,6 +50,18 @@ function addOwnNoteVersions(sqlite: AppDatabase): void {
   );
   CREATE UNIQUE INDEX IF NOT EXISTS identity_note_changes_uq
     ON identity_note_changes (identity_id, version, note_id);`)
+}
+
+/** Like the notes' tables, one older builds can ignore: the documents in the person's Files. */
+function addPersonDocuments(sqlite: AppDatabase): void {
+  sqlite.exec(`CREATE TABLE IF NOT EXISTS person_document (
+    id text PRIMARY KEY NOT NULL,
+    connection text,
+    path text NOT NULL,
+    title text NOT NULL,
+    about text,
+    added_at integer NOT NULL
+  )`)
 }
 
 /** Like ssh_host, these nullable fields do not change the numbered lineage. */

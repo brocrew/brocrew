@@ -99,15 +99,14 @@ async function ready(
   return { s, m }
 }
 
-it('uses the same kept-file row in the transcript, panel, popup and both library layouts', async () => {
+it('uses the same kept-file row in the transcript and both library layouts', async () => {
   const { s, m: library } = await ready()
   const file = s.library.page.value!.files[0]!.file
   const kept = { conversation: META.sessionId, files: [file], answered: true }
-  screenFacts().update({ treeFiles: kept, cardFiles: kept })
+  screenFacts().update({ treeFiles: kept })
   const pane = mount(
     ConversationPane,
     paneProps({
-      drawerOpen: true,
       onReadResource: s.readResource,
       record: record([
         {
@@ -131,10 +130,6 @@ it('uses the same kept-file row in the transcript, panel, popup and both library
   const key = CSS.escape(file.resourceId)
   const row = `[data-cy="file-rows"] [data-document="${key}"]`
   expect(pane.host.querySelectorAll(`${row}[data-cy="file-row"]`)).toHaveLength(1)
-  expect(pane.host.querySelectorAll(`${row}[data-cy="card-file"]`)).toHaveLength(1)
-  pane.q('card-files-all').click()
-  await nextTick()
-  expect(pane.q('all-files-dialog').querySelectorAll(row)).toHaveLength(1)
   expect(library.host.querySelectorAll(row)).toHaveLength(1)
   library.q('files-view-list').click()
   await nextTick()

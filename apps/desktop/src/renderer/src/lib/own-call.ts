@@ -42,6 +42,8 @@ const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string
   schedule_work: ['schedule', 'saved'],
   list_schedules: ['schedules', 'listed'],
   cancel_schedule: ['schedule', 'cancelled'],
+  show_to_person: ['file', 'shown'],
+  find_shown: ['shown files', 'searched'],
 }
 /** A tool an older version had. */
 const ANY_CALL = ['call', 'done'] as const

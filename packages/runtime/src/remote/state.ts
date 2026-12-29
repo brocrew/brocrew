@@ -72,7 +72,7 @@ export type LaunchCallback = (typeof launchCallbacks)[number]
 /** About the host's machine, so offered only by a host on the app's machine. */
 export const machineMethods = [
   'checkSignIn',
-  'signInRenewedHere',
+  'signInIsTheSameAccount',
   'signInCopyAtLaunch',
 ] as const satisfies readonly (keyof SessionHandle)[]
 

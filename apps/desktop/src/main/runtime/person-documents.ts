@@ -1,0 +1,362 @@
+import { realpath } from 'node:fs/promises'
+import { basename, isAbsolute, posix, resolve } from 'node:path'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { formOfName } from '../../shared/documents'
+import { libraryMatches, libraryWords } from '../../shared/files-library'
+import type {
+  DocumentOpened,
+  DocumentOpens,
+  DocumentShownEvent,
+  PersonDocument,
+} from '../../shared/person-documents'
+import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
+import type { SessionStore } from '../db/session-store'
+import { documentsHere, isStanding, type DocumentPlace, type Looked } from '../documents-here'
+import { expandHome } from '../expand-home'
+import { newDocumentId } from '../ids'
+import { resourceTitle } from '../resources/resource-title'
+import {
+  MAX_TEXT_RESOURCE_BYTES,
+  MOST_BYTES_A_WINDOW_DRAWS,
+  MOST_PIXELS_A_WINDOW_DRAWS,
+  pictureOrPdfOf,
+  previewOf,
+} from '../resources/resources'
+
+type PersonDocumentStore = ReturnType<SessionStore['personDocuments']>
+type DocumentRow = ReturnType<PersonDocumentStore['all']>[number]
+
+/** A server documents are on: the same host may stand behind more than one connection. */
+export interface DocumentServer {
+  readonly host: string
+  readonly name: string
+  readonly files: DocumentPlace
+}
+
+interface DocumentsOver {
+  store(): PersonDocumentStore
+  /** The server a connection reaches now; null once the connection was removed. */
+  server(connection: string): DocumentServer | null
+  /** Where a conversation works: its folder if it has one, and its connection when that is a server's. */
+  worksIn(conversation: string): { readonly cwd: string; readonly server: string | null }
+  /** The conversation an id names now; null once it was deleted. */
+  conversationNow(id: string): string | null
+  /** Writes into a conversation, where it is now. */
+  tell(conversation: string, event: DocumentShownEvent): void
+  now(): number
+  changed(): void
+  reveal(path: string): void
+  /** Opens a file in its own app; answers with why it did not, or nothing. */
+  open(path: string): Promise<string>
+}
+
+/** A row whose place can be asked, on this computer or on a server. */
+type Placed = DocumentRow & { readonly server: DocumentServer | null }
+
+export type DocumentWasShown =
+  | { readonly did: 'added' | 'again'; readonly title: string }
+  | { readonly did: 'not-shown'; readonly why: string }
+
+export interface DocumentFound {
+  readonly title: string
+  readonly about: string | null
+  readonly path: string
+  /** The machine it is on, when that is not the one who asked works on; null for this computer. */
+  readonly elsewhere?: string | null
+  /** The conversation that showed it last, and when; null once every one that did is deleted. */
+  readonly shown: { readonly by: string; readonly at: number } | null
+}
+
+/** Something with a scheme, `https://…`; a Windows drive has one slash or none. */
+const WEB_ADDRESS = /^[a-z][a-z0-9+.-]+:\/\//i
+
+type ItsPlace = Pick<Placed, 'path' | 'server'>
+
+const nameOf = ({ path, server }: ItsPlace): string =>
+  (server === null ? basename : posix.basename)(path)
+
+/** Other files a window shows as text, by their name. */
+const TEXT = /\.(txt|log|csv|tsv|jsonl?|ya?ml|toml|xml)$/i
+
+/** What a document is by its name, and what a press on it does. */
+function whatItIs(place: ItsPlace) {
+  const name = nameOf(place)
+  const form = formOfName(name)
+  const here = place.server === null
+  const opens: DocumentOpens =
+    form === 'page' && here
+      ? 'browser'
+      : form !== 'file' || TEXT.test(name)
+        ? 'preview'
+        : here
+          ? 'folder'
+          : 'nowhere'
+  return { name, path: place.path, form, opens, server: place.server?.name ?? null }
+}
+
+const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files ?? documentsHere
+
+/**
+ * The person's Files: documents agents put there. A place is kept for each and nothing of the file,
+ * so whoever lists or opens one reads what stands there now.
+ */
+export class PersonDocuments {
+  constructor(private readonly over: DocumentsOver) {}
+
+  /** Every document that can be asked for, each file once, the first that was added. */
+  private placed(): Placed[] {
+    const files = new Map<string, Placed>()
+    for (const row of this.over.store().all()) {
+      const server = row.connection === null ? null : this.over.server(row.connection)
+      if (row.connection !== null && server === null) continue
+      const file = `${server?.host ?? ''}\n${row.path}`
+      if (!files.has(file)) files.set(file, { ...row, server })
+    }
+    return [...files.values()]
+  }
+
+  /** Those whose file is there, with what it is now. One on a server is not asked for: `null`. */
+  private async standing(
+    rows: readonly Placed[],
+  ): Promise<{ readonly row: Placed; readonly now: Looked | null }[]> {
+    const here = rows.filter((row) => row.server === null)
+    const looked = await documentsHere.look(here.map((row) => row.path))
+    const now = new Map(here.map((row, at) => [row.id, looked[at]!]))
+    return rows
+      .map((row) => ({ row, now: now.get(row.id) ?? null }))
+      .filter((one) => one.now !== 'gone' && one.now !== 'folder')
+  }
+
+  /** The documents of the workspace, last changed first. */
+  async list(): Promise<PersonDocument[]> {
+    const rows = this.placed()
+    const shown = this.whoShowed()
+    const listed = (await this.standing(rows)).map(({ row, now }) => {
+      const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
+      const by = shown.get(row.id) ?? []
+      const said: PersonDocument = {
+        id: row.id,
+        title: row.title,
+        about: row.about,
+        ...whatItIs(row),
+        updatedAt,
+        conversations: by.map(({ conversation }) => conversation),
+        shownAt: by[0]?.at ?? row.addedAt,
+      }
+      return { said, at: updatedAt ?? row.addedAt }
+    })
+    return listed.sort((one, other) => other.at - one.at).map(({ said }) => said)
+  }
+
+  /** The conversations that showed each document, the last one first. */
+  private whoShowed(): ReadonlyMap<string, readonly { conversation: string; at: number }[]> {
+    const shown = new Map<string, { conversation: string; at: number }[]>()
+    for (const { document, conversation: id, at } of this.over.store().shown()) {
+      const conversation = this.over.conversationNow(id)
+      if (conversation === null) continue
+      const by = shown.get(document) ?? []
+      if (!by.some((one) => one.conversation === conversation)) by.push({ conversation, at })
+      shown.set(document, by)
+    }
+    return shown
+  }
+
+  /**
+   * Shows the person a file in a conversation. The first time, it joins their Files; later, a
+   * title or a purpose given again takes the place of the one it had.
+   */
+  async show(
+    conversation: string,
+    spelled: string,
+    {
+      title,
+      about,
+      words,
+    }: { readonly title?: string; readonly about?: string; readonly words?: string } = {},
+  ): Promise<DocumentWasShown> {
+    const notShown = (why: string): DocumentWasShown => ({ did: 'not-shown', why })
+    if (WEB_ADDRESS.test(spelled))
+      return notShown(
+        'Only files can be shown, so nothing was shown. Write the address in your message to the person.',
+      )
+    const place = this.over.worksIn(conversation)
+    const server = place.server === null ? null : this.over.server(place.server)
+    if (place.server !== null && server === null)
+      return notShown(
+        'The server this conversation runs on was removed, so nothing on it can be shown.',
+      )
+    const given = server === null ? expandHome(spelled) : spelled
+    const whole = server === null ? isAbsolute(given) : /^(\/|~\/)/.test(given)
+    if (!whole && !place.cwd)
+      return notShown('This conversation has no folder, so nothing was shown. Give the full path.')
+    const path = whole ? given : (server === null ? resolve : posix.join)(place.cwd, given)
+    const files = filesOf(server)
+    let found: Looked | undefined
+    try {
+      ;[found] = await files.look([path])
+    } catch {
+      return notShown(
+        'The server this conversation runs on cannot be reached just now, so nothing was shown. Make the same call again in a minute or two, and tell the person if it stays unreachable.',
+      )
+    }
+    if (found === undefined || found === 'gone')
+      return notShown(
+        `There is nothing at ${path}, so nothing was shown. Save it first, or check the path.`,
+      )
+    if (found === 'folder')
+      return notShown(
+        `${path} is a folder, and only files can be shown, so nothing was shown. Write its path in your message to the person.`,
+      )
+    if ('why' in found)
+      return notShown(`${path} could not be read, so nothing was shown: ${found.why}`)
+    const name = (server === null ? basename : posix.basename)(found.path)
+    const known = this.at(found.path, server)
+    const own = title ?? known?.title ?? (await this.titleIn(files, found.path, name))
+    // Nothing waits between this look and the writes, so one file does not join Files twice.
+    const already = known ?? this.at(found.path, server)
+    const itsTitle = title ?? already?.title ?? own
+    const purpose = about ?? already?.about ?? null
+    const store = this.over.store()
+    const document = already?.id ?? newDocumentId()
+    if (already === undefined)
+      store.add({
+        id: document,
+        connection: place.server,
+        path: found.path,
+        title: itsTitle,
+        about: purpose,
+        addedAt: this.over.now(),
+      })
+    else store.describe(document, itsTitle, purpose)
+    const shown = { path: found.path, server }
+    this.over.tell(conversation, {
+      type: 'document_shown',
+      document,
+      title: itsTitle,
+      ...(purpose === null ? {} : { about: purpose }),
+      ...whatItIs(shown),
+      isNew: already === undefined,
+      ...(words === undefined ? {} : { words }),
+    })
+    this.over.changed()
+    return { did: already === undefined ? 'added' : 'again', title: itsTitle }
+  }
+
+  /** The document a file is, once it was shown. */
+  private at(path: string, server: DocumentServer | null): Placed | undefined {
+    return this.placed().find((row) => row.path === path && row.server?.host === server?.host)
+  }
+
+  /** The document's own title, or its file name. */
+  private async titleIn(files: DocumentPlace, path: string, name: string): Promise<string> {
+    const form = formOfName(name)
+    if (form !== 'markdown' && form !== 'page') return name
+    const read = await files.read(path, MAX_TEXT_RESOURCE_BYTES).catch(() => null)
+    return read !== null && typeof read === 'object' && 'head' in read
+      ? resourceTitle({ name, form, bytes: read.head })
+      : name
+  }
+
+  /** The documents whose title or purpose holds every word, for one agent, last shown first. */
+  async find(conversation: string, words: string): Promise<DocumentFound[]> {
+    const server = this.over.worksIn(conversation).server
+    const mine = server === null ? null : (this.over.server(server)?.host ?? null)
+    const asked = libraryWords(words)
+    const shown = this.whoShowed()
+    const rows = this.placed().filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
+    const found = (await this.standing(rows)).map(({ row }) => {
+      const last = shown.get(row.id)?.[0]
+      const one: DocumentFound = {
+        title: row.title,
+        about: row.about,
+        path: row.path,
+        ...((row.server?.host ?? null) === mine ? {} : { elsewhere: row.server?.name ?? null }),
+        shown: last === undefined ? null : { by: last.conversation, at: last.at },
+      }
+      return { one, at: last?.at ?? row.addedAt }
+    })
+    return found.sort((one, other) => other.at - one.at).map(({ one }) => one)
+  }
+
+  private one(id: string): Placed | null {
+    const row = this.over.store().find(id)
+    if (row === undefined) return null
+    const server = row.connection === null ? null : this.over.server(row.connection)
+    return row.connection !== null && server === null ? null : { ...row, server }
+  }
+
+  /** The file's first bytes now, or why there are none. */
+  private async headOf(row: Placed, most: number) {
+    let read: Awaited<ReturnType<DocumentPlace['read']>>
+    try {
+      read = await filesOf(row.server).read(row.path, most)
+    } catch (error) {
+      return { ok: false, reason: 'server-unavailable', why: errorMessage(error) } as const
+    }
+    if (read === 'gone' || read === 'folder') return { ok: false, reason: 'gone' } as const
+    if ('why' in read) return { ok: false, reason: 'unreadable' } as const
+    return { ok: true, read } as const
+  }
+
+  /** A document as it is now: its text, or what it is when it has none a window shows. */
+  async read(id: string): Promise<ResourceReading> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    const name = nameOf(row)
+    const form = formOfName(name)
+    const hasText = form !== 'image' && form !== 'pdf'
+    const found = await this.headOf(row, hasText ? MAX_TEXT_RESOURCE_BYTES : 1)
+    if (!found.ok) return found
+    const { bytes, head } = found.read
+    const text = hasText && bytes <= MAX_TEXT_RESOURCE_BYTES ? previewOf(head) : null
+    const server = row.server === null ? {} : { server: row.server.name }
+    return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, ...server }
+  }
+
+  /** A picture or a PDF as it is now, for a window to draw. */
+  async draw(id: string): Promise<ResourceDrawing> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    const name = nameOf(row)
+    const form = formOfName(name)
+    if (form !== 'image' && form !== 'pdf') return { ok: false, reason: 'not-a-picture-or-pdf' }
+    const found = await this.headOf(row, MOST_BYTES_A_WINDOW_DRAWS)
+    if (!found.ok) return found
+    const { bytes, head } = found.read
+    const mostBytes = MOST_BYTES_A_WINDOW_DRAWS
+    if (bytes > mostBytes) return { ok: false, reason: 'too-large', bytes, mostBytes }
+    const drawn = pictureOrPdfOf(form, head)
+    if (drawn.ok) return { ...drawn, resourceId: id, name }
+    if (drawn.reason === 'too-many-pixels')
+      return { ...drawn, mostPixels: MOST_PIXELS_A_WINDOW_DRAWS }
+    if (drawn.reason === 'too-large') return { ok: false, reason: 'too-large', bytes, mostBytes }
+    return { ok: false, reason: drawn.reason }
+  }
+
+  /** Shows a document of this computer in the file manager. */
+  async reveal(id: string): Promise<ResourceReveal> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    if (row.server !== null) return { ok: false, reason: 'on-a-server' }
+    const [found] = await documentsHere.look([row.path])
+    if (found === 'gone') return { ok: false, reason: 'gone' }
+    this.over.reveal(row.path)
+    return { ok: true }
+  }
+
+  /** Opens a page of this computer in the browser. Any other form has a view in the window. */
+  async open(id: string): Promise<DocumentOpened> {
+    const row = this.one(id)
+    if (row === null) return { ok: false, reason: 'gone' }
+    if (row.server !== null || formOfName(nameOf(row)) !== 'page')
+      return { ok: false, reason: 'not-here' }
+    const [found] = await documentsHere.look([row.path])
+    if (found === undefined || !isStanding(found)) return { ok: false, reason: 'gone' }
+    // What a link leads to is what opens, so that is judged: a page's name may lead to a program.
+    const real = await realpath(row.path).catch(() => null)
+    if (real === null) return { ok: false, reason: 'gone' }
+    if (formOfName(basename(real)) !== 'page') return { ok: false, reason: 'not-here' }
+    const failed = await this.over.open(real).catch(errorMessage)
+    return failed === '' ? { ok: true } : { ok: false, reason: 'failed' }
+  }
+}
