@@ -358,7 +358,7 @@ export class LedgerWrites {
         this.host.profileOf,
         facts,
         left === undefined ? WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS : left.says,
-        this.host.isTheAssistant(sessionId),
+        this.host.isTheAssistant(sessionId) ? sessionId : null,
       ),
       ...rebriefs,
       ...providerFailure,

@@ -276,7 +276,7 @@ export class CompactionRequests {
       )
       words = putTogether([
         `${actor}, ${address}, compacted this conversation: `,
-        given === null ? reason : anAgents(reason),
+        given === null || request.agent === session.id ? reason : anAgents(reason),
         '.',
       ])
     }

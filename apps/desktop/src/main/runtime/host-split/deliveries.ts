@@ -139,10 +139,14 @@ function reasonSaid(reason: string | undefined): string {
   return given === null ? `Reason: ${NO_REASON_GIVEN}.` : `Reason: ${given}`
 }
 
-/** The same slot, as the words of the agent that gave the reason, if one did. */
-function reasonOf(agent: string | null, reason: string | undefined): string | WordsPutTogether {
+/** The same slot for `reader`, as another agent's words when `by` is one and gave a reason. */
+function reasonOf(
+  by: string | null,
+  reader: string,
+  reason: string | undefined,
+): string | WordsPutTogether {
   const said = reasonSaid(reason)
-  return agent === null || aReasonGiven(reason) === null ? said : anAgents(said)
+  return by === null || by === reader || aReasonGiven(reason) === null ? said : anAgents(said)
 }
 
 /** A reason as given, or `null` for none or only blanks. */

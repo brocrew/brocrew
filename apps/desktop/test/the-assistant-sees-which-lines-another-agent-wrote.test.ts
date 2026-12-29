@@ -224,6 +224,22 @@ describe('the assistant sees which lines another agent wrote', () => {
     })
   })
 
+  it('nothing the assistant wrote to itself', async () => {
+    const [noor, one] = [await opens('noor'), await opens('juno')]
+    assistant = one
+    const text = 'Two tickets.\n\nNot three.'
+    const own = await hears(one, () => does(one, 'message_agent', { agent: at(one), text }))
+    expect(own).toContain(`\n\n${text}`)
+    let piece: unknown
+    await hears(one, async () => {
+      piece = (await gives(noor, one, 'Book the bus')).piece
+    })
+    await does(one, 'update_work', { piece, close: true, status: 'It is booked' })
+    const next = await hears(one, () => types(one, 'good morning'))
+    expect(next).toContain('It is booked')
+    expect(next).not.toMatch(/^(echo: )?> /m)
+  })
+
   it('an agent’s last words after what was passed on', async () => {
     const [noor, one] = [await opens('noor'), await opens('juno')]
     assistant = one

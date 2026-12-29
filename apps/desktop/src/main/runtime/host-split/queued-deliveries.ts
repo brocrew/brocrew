@@ -714,7 +714,7 @@ export class QueuedDeliveries {
         this.host.profileOf(),
         facts,
         says ?? undefined,
-        this.host.isTheAssistant(session.id),
+        this.host.isTheAssistant(session.id) ? session.id : null,
       )
     const messageToHold = (
       authorship: QueuedMessage['authorship'],

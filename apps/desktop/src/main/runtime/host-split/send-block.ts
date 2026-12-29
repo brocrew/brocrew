@@ -322,7 +322,7 @@ export class SendBlock {
       this.host.profileOf,
       facts,
       declared,
-      this.host.isTheAssistant(sessionId),
+      this.host.isTheAssistant(sessionId) ? sessionId : null,
     )
     const turn: UserTurnEvent = {
       type: 'user_turn',

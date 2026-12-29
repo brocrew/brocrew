@@ -41,6 +41,7 @@ import type { ActedBy } from '../../../shared/who-did-it'
 import type { QueuedMessage } from '../queued-message'
 import {
   reasonOf,
+  reasonSaid,
   notTold,
   deliveryOf,
   type IntoItsLedger,
@@ -430,7 +431,7 @@ export class PieceEndings {
         : this.host.whatToCallTheConversation(endedBy)
     const { text, agents } = putTogether([
       `${who} ${act} ${pieceLine(piece.label, piece.title)}. It is no longer owed: do not wait for its answer. `,
-      reasonOf(endedBy, reason),
+      reasonOf(endedBy, giver, reason),
     ])
     const notices =
       endedBy === null
@@ -581,7 +582,7 @@ export class PieceEndings {
       endedBy === null
         ? `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it; no reply is needed.`
         : `${this.host.whatToCallTheConversation(endedBy)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it; no reply is needed.`,
-      reasonOf(endedBy, reason),
+      reasonOf(endedBy, piece.owner, reason),
       ...this.itsOpenPiecesAreStillYours(piece),
     ]
     return this.tellItsOwnerHowItEnded(piece, putTogether(lines, ' '), 'taken back', endedBy, actor)
@@ -598,11 +599,11 @@ export class PieceEndings {
       ...(endedBy === null
         ? [
             `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} closed ${named}: its reply is no longer owed. Stop working on it; no reply is needed.`,
-            reasonOf(null, reason),
+            reasonSaid(reason),
           ]
         : [
             `${this.host.whatToCallTheConversation(endedBy)}, ${this.host.nameByItsWork(endedBy)}, closed your task ${named}.`,
-            reasonOf(endedBy, reason),
+            reasonOf(endedBy, piece.owner, reason),
             'It keeps its outcome; stop work on it.',
           ]),
       ...this.itsOpenPiecesAreStillYours(piece),

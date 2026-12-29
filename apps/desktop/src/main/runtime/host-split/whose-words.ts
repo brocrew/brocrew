@@ -57,8 +57,11 @@ export function whoseWordsTheseAre(
    * spelling; only `queueAs` passes it, to both of its branches.
    */
   says?: AgentMessageKind,
-  /** Only the person's assistant reads which words another agent wrote, so only there it is kept. */
-  toTheAssistant = false,
+  /**
+   * The receiver, when it is the person's assistant: only it reads which words another agent wrote,
+   * so only there they are kept. Its own words are not another's.
+   */
+  theAssistant: string | null = null,
 ): TurnAuthorship {
   const { report, carriedFor, appNotice, answeredQuestion } = facts
   const wroteIt = carriedFor ?? sessionSpeakingAs(by) ?? undefined
@@ -77,7 +80,10 @@ export function whoseWordsTheseAre(
     ...(named === undefined ? {} : { relayedFromProfile: named }),
     ...(appNotice === undefined ? {} : { appNotice }),
     ...(answeredQuestion === undefined ? {} : { answeredQuestion }),
-    ...(toTheAssistant && facts.agentsWords !== undefined && { agentsWords: facts.agentsWords }),
+    ...(theAssistant !== null &&
+      facts.agentsWords !== undefined && {
+        agentsWords: wroteIt === theAssistant ? [] : facts.agentsWords,
+      }),
     ...(says === undefined || sessionSpeakingAs(by) === null ? {} : { says }),
   }
 }

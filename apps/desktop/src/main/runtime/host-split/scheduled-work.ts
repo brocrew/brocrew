@@ -216,7 +216,7 @@ export class ScheduledWork {
     const tell = (conversation: string, words: string, atOnce: boolean): void => {
       const { text, agents } = putTogether([
         `${who} cancelled ${words}${often}. `,
-        reasonOf(canceller, given),
+        reasonOf(canceller, conversation, given),
       ])
       const as = <T extends AppNotice>(appNotice: T) => ({ appNotice, agentsWords: agents })
       const withItsNextInput = (): void =>
