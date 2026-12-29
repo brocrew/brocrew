@@ -168,6 +168,11 @@ export const TASK_STALL_CAUSES = [
    */
   'billing_refused',
   /**
+   * The app went away with its turn running, several times in a row, so the app does not go on with
+   * it by itself ({@link WorkRestartedEvent.inARow}).
+   */
+  'cut_off_in_a_row',
+  /**
    * Its server was removed. Not in the ledger: read for as long as it is so
    * ({@link composeWhatEachPieceIsWaitingOn}).
    */

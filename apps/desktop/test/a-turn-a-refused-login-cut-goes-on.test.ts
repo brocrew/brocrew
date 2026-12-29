@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { whatACarryOnWouldAnswer } from '../src/main/runtime/host-split/reopens'
+import { SignInReopens } from '../src/main/runtime/host-split/signin-reopens'
 import type { HostedSession } from '../src/main/runtime/host-split/hosted-session'
 import type { SessionStore } from '../src/main/db/session-store'
 import { aTurnARefusedLoginCutText } from '../src/main/runtime/session-disclosures'
@@ -82,4 +83,43 @@ describe('a Claude turn whose login was refused', () => {
       aTurnARefusedLoginCutText({ ...cut, stillRunning: ['a build'] }, at, 'claude'),
     ).toContain('Your background work stopped with it: a build. ')
   })
+
+  it.each([
+    ['is still on that work', 'work_one', true],
+    ['is no service', null, true],
+    ['has moved on to its next work', false, false],
+  ] as const)(
+    'is told of it by its next turn where the conversation %s',
+    async (_who, on, told) => {
+      const named: unknown[] = []
+      const reopens = new SignInReopens(
+        () =>
+          ({
+            store: {
+              theNewestTurn: () => null,
+              newestOfType: () => ({ event: { ...MESSAGE, piece: 'work_one' } }),
+            },
+          }) as never,
+        {
+          aReopenIsBeingDecidedFor: () => new Map(),
+          now: () => 0,
+          whatACarryOnWouldAnswer: () => ({ opened: 1, drives: null, piece: null }),
+          theServicesPieceToGoOnWith: (_id: string, pieces: readonly string[]) => {
+            named.push(...pieces)
+            return on
+          },
+        } as never,
+      )
+      const life = {
+        id: 'fictional',
+        provider: 'claude',
+        diedOnAStaleSignIn: true,
+        renewItsRejectedLogin: true,
+        whatItsFailedTurnWasFor: { words: true, finished: [], stillRunning: [], at: 0 },
+      } as unknown as HostedSession
+      await reopens.doReopenOnARenewedSignIn(life)
+      expect(reopens.howItsTurnWasCut(life) !== null).toBe(told)
+      expect(named).toEqual(['work_one'])
+    },
+  )
 })
