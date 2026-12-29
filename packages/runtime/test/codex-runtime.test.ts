@@ -1129,11 +1129,11 @@ describe('CodexRuntime — approvals', () => {
     await vi.waitFor(has(events, (e) => e.type === 'permission_request'))
     const card = firstOfType(events, 'permission_request')
     expect(card.mcpToolCall).toEqual(THE_NOTE)
-    // ⚑ The disclosure is the call, whole; Codex's own question stands beside it, not instead.
+    // ⚑ The disclosure is the call, whole; Codex's sentence would only name the tool again.
     expect(card.kind).toBe('command')
     expect(card.action).toBe('note_it')
     expect(card.detail).toBe('note_it {"note":"one"}')
-    expect(card.summary).toBe('Allow the brobot723 MCP server to run tool "note_it"?')
+    expect(card.summary).toBeUndefined()
     // ⚑ **Allow once, the conversation's grant, and the two refusals every card keeps** — 🔴 and,
     // since `736` (R95), *Always allow*, because Codex offered `always`. ⛔ On `main` (R80) no
     // outcome was it, and persistence read `session`.
@@ -1461,6 +1461,8 @@ describe('CodexRuntime — approvals', () => {
       _meta: {
         ...CODEX_ASKS._meta,
         tool_name: 'note\u202Eit',
+        // An app of a ChatGPT account: only there the sentence is Codex's own, and stays.
+        source: 'connector',
         tool_params: { query: 'a\u202Eb', limit: 5, tags: ['x'] },
         tool_params_display: [
           { name: 'query', value: 'a\u202Eb', display_name: 'Search\u202E for' },
