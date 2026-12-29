@@ -4,6 +4,8 @@ export interface AppStateFile {
   readonly name: string
   readonly kind?: 'tree'
   readonly restore: RestoreRule
+  /** A copy's record leaves it out, so that a version which does not know it offers the copy. */
+  readonly unlisted?: true
   readonly why: string
 }
 
@@ -53,6 +55,7 @@ export const APP_STATE_FILES: readonly AppStateFile[] = [
   {
     name: 'assistant.json',
     restore: 'with-the-database',
+    unlisted: true,
     why: 'The conversation the person chose as their assistant, named by its row in the database.',
   },
   {
