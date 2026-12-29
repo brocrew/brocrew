@@ -12,8 +12,6 @@ A plugin can speak for the app: it reads an answer to the person who presses **R
 
 `GET /speak` under the plugin's admin path answers `{ "used": true }` when agents already speak through you, so the app keeps you chosen. That counts only for a plugin that was installed when the computer first had the choice; one installed later is picked in Settings.
 
-While you can't speak yet, for example before your voices are downloaded, answer `"ready": false` too. You're then not offered under **Who speaks**, and agents get none of your tools; a plugin already chosen stays chosen. Without the word you count as ready. Once you have said you're ready the app doesn't ask again. Until then it asks when the app starts, after an install or update, and when the card in Settings is opened.
-
 ## Read a text
 
 The app sends `POST /speak` with the JSON body `{ "file": "<path>", "agent": { "slug": "…", "name": "…" } }`. The file is UTF-8 text with code and tables already taken out. Read it only.
@@ -22,6 +20,6 @@ The app sends `POST /speak` with the JSON body `{ "file": "<path>", "agent": { "
 - If you can't begin at all, answer an error status with `{ "error": "…" }`.
 - The app closes the request to stop. Stop the sound, or drop the reading while it waits, and make nothing further.
 - Play the sound yourself, one thing at a time, in the same line as your agents' speech.
-- An agent without a voice is read with the computer's own voice.
+- A text by an agent that has no voice in your plugin must be read in the computer's own voice, and nothing of it may go to a service. While nobody has chosen who speaks, the app hands you its texts this way, and its promise to the person rests on you keeping to this.
 
-`plugins/elevenlabs` is a working example.
+`plugins/elevenlabs` is a working example. `plugins/shared/speaking` holds the line and the tools for agents, for you to use too.
