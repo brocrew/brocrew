@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { WorkGivenOutRow } from '../lib/work-given-out'
 import { pressesTheLine } from '../lib/line-fold'
+import { useCutWords } from '../composables/useCutWords'
 import WorkFacts from './WorkFacts.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
@@ -16,6 +17,7 @@ const props = defineProps<{
   canOpen: boolean
 }>()
 const emit = defineEmits<{ open: [conversation: string] }>()
+const { open: conditionOpen, cut: conditionCut, words: conditionWords } = useCutWords()
 
 function pressed(event: MouseEvent): void {
   if (props.canOpen && pressesTheLine(event)) emit('open', props.row.holder)
@@ -49,14 +51,31 @@ function pressed(event: MouseEvent): void {
       <span class="given" data-cy="work-row-given">{{ props.row.given }}</span>
     </div>
     <WorkFacts :reading="props.row" />
-    <MarkdownWords
-      v-if="props.row.definitionOfDone"
-      class="condition"
-      data-cy="work-row-done"
-      lead="Done when:"
-      :text="props.row.definitionOfDone"
-      :session-id="props.conversation"
-    />
+    <div v-if="props.row.definitionOfDone" class="condition">
+      <div
+        :key="props.row.definitionOfDone"
+        :ref="conditionWords"
+        class="words"
+        :class="{ open: conditionOpen }"
+        data-cy="work-row-done"
+      >
+        <MarkdownWords
+          lead="Done when:"
+          :text="props.row.definitionOfDone"
+          :session-id="props.conversation"
+        />
+      </div>
+      <button
+        v-if="conditionCut"
+        type="button"
+        class="bb-link more"
+        :aria-expanded="conditionOpen"
+        data-cy="work-row-done-more"
+        @click="conditionOpen = !conditionOpen"
+      >
+        {{ conditionOpen ? 'Show less' : 'Show more' }}
+      </button>
+    </div>
   </div>
 </template>
 
@@ -113,12 +132,33 @@ button.heading {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Two lines. "Show more" lies over the end of the second, so it takes no height, and the words keep
+   their width while they are measured. Open, it stands below them. */
 .condition {
-  margin: 0;
+  position: relative;
   color: var(--muted);
   font-size: var(--type-caption);
   line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+.words {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.words.open {
+  display: block;
+}
+.more {
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+.words:not(.open) + .more {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding-inline-start: var(--space-8);
+  background: linear-gradient(to right, transparent, var(--panel-2) var(--space-7));
 }
 </style>
