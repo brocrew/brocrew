@@ -87,6 +87,10 @@ export const callHeading = (item: ToolItem): string =>
     ? callWords(item)
     : asAHeading(callWords(item))
 
+/** The rules under which a call may have been carried out all the same. */
+export const mayBeDone = (rail?: string): rail is 'that-server-may-have-it' | 'not-known' =>
+  rail === 'that-server-may-have-it' || rail === 'not-known'
+
 /**
  * What an answer of one of this app's tools says of a call that did nothing: refused, never
  * arrived, or lost on the way. All of them answer ok.
@@ -96,8 +100,7 @@ export function undoneBy(
 ): Undone | undefined {
   if (item.result?.ok !== true) return undefined
   const answer = item.result.summary
-  if (answer.startsWith(MAYBE_CARRIED_OUT) || item.refusalRail === 'that-server-may-have-it')
-    return 'not-known'
+  if (answer.startsWith(MAYBE_CARRIED_OUT) || mayBeDone(item.refusalRail)) return 'not-known'
   return answer.startsWith(NOT_CARRIED_OUT) ||
     item.told !== undefined ||
     hasDirectRefusalOpening(answer) ||

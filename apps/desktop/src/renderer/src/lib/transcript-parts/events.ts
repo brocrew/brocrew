@@ -17,7 +17,7 @@ import { askedToStopSays, stopUnansweredSays } from '../stop-unanswered'
 import type { AskedToStop, StopUnanswered } from '../stop-unanswered'
 import { copyInventory } from '../tool-inventory'
 import { nextId, itemById } from './items'
-import { asAHeading, undoneSays } from '../own-call'
+import { asAHeading, mayBeDone, undoneSays } from '../own-call'
 import {
   awaitItsReceipt,
   endLimitWarnings,
@@ -580,14 +580,13 @@ export function foldEvent(
 
     // Keep the reason and concrete fix; classification belongs to the agent's answer.
     // Wait for the matching call receipt to quote what the agent was told; never guess a join.
-    case 'tool_refused':
-      notice(
-        state,
-        'warn',
-        `${asAHeading(undoneSays(event.tool, 'not-done'))}${remedyClause(event.remedy)}`,
-      )
+    case 'tool_refused': {
+      const how = mayBeDone(event.rail) ? 'not-known' : 'not-done'
+      const says = asAHeading(undoneSays(event.tool, how))
+      notice(state, 'warn', `${says}${remedyClause(event.remedy)}`)
       awaitItsReceipt(state, event.tool, event.rail, event.told ?? null)
       return
+    }
 
     // Background frames restate a level, not a conversation item. Retain command identity
     // from the previous level before replacing it, and apply endings to the matching tool row.
