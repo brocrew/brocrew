@@ -83,6 +83,8 @@ export const conversationCommands = [
     ultracode: z.boolean().optional(),
     /** What this window calls this launch, so it can cancel it before the id exists. */
     launchKey: launchKey.optional(),
+    /** Only the rule for the last pick reads it: the assistant's start is none. */
+    viaAssistant: z.literal(true).optional(),
     /**
      * `true` answers a launch refusal that has a reason as a `RefusedLaunch` instead of throwing.
      */

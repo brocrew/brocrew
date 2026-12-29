@@ -235,6 +235,8 @@ export interface CreateSessionInput {
   ultracode?: boolean
   /** Lets this window cancel the launch; see {@link LaunchInput}. */
   launchKey?: string
+  /** The person's assistant starts it, so its model is not one the person picked. */
+  viaAssistant?: true
 }
 
 /**

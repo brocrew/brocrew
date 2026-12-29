@@ -33,8 +33,6 @@ interface StartHooks {
   refused?: LaunchRefused | undefined
   /** Told of the model a person started on, which the next conversation starts on. */
   lists: Pick<ModelLists, 'picked'>
-  /** The person's assistant passes the first message on. */
-  viaAssistant?: true | undefined
   opened(sessionId: string): void
   restore(sessionId: string, text: string, attachments: HandedPath[]): void
 }
@@ -77,8 +75,8 @@ async function openAndSend(
       return false
     }
   }
-  const { provider, connectionId, model, reasoningEffort } = input
-  if (model !== undefined)
+  const { provider, connectionId, model, reasoningEffort, viaAssistant } = input
+  if (model !== undefined && !viaAssistant)
     hooks.lists.picked({ provider, connectionId, model, effort: reasoningEffort ?? null })
   hooks.opened(sessionId)
   // Read before the send: a phone that links again meanwhile empties this store, not the record.
@@ -88,14 +86,7 @@ async function openAndSend(
     hooks.restore(sessionId, text, attachments)
     return true
   }
-  const accepted = await store.send(
-    sessionId,
-    text,
-    'now',
-    attachments,
-    undefined,
-    hooks.viaAssistant,
-  )
+  const accepted = await store.send(sessionId, text, 'now', attachments, undefined, viaAssistant)
   const home = firstMessageBelongsTo({
     opened: sessionId,
     launchError: null,

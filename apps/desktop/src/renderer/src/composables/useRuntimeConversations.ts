@@ -158,7 +158,6 @@ export function useRuntimeConversations({
     opened?(sessionId: string): void
     refused?: LaunchRefused | undefined
     restored?(): void
-    viaAssistant?: true
   }
 
   const frontDoorLaunch = createLaunchGuard()
@@ -207,7 +206,6 @@ export function useRuntimeConversations({
       saveApproval: (mode) => agentStore.setApprovalDefault(mode),
       refused: told.refused,
       lists: modelLists,
-      viaAssistant: told.viaAssistant,
       opened(sessionId) {
         told.opened?.(sessionId)
         showConversation(sessionId, from)
@@ -232,8 +230,7 @@ export function useRuntimeConversations({
     let opened: string | null = null
     let why: string | null = null
     let inItsBox = false
-    const sent = await start(input, words, [], 'sheet', {
-      viaAssistant: true,
+    const sent = await start({ ...input, viaAssistant: true }, words, [], 'sheet', {
       opened: (sessionId) => (opened = sessionId),
       refused: (sentence) => (why = sentence),
       restored: () => (inItsBox = true),

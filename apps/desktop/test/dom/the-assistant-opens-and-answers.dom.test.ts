@@ -533,6 +533,7 @@ it('starts a conversation as the agent’s own form would, with the words in it'
     approvalMode: 'ask',
     model: expect.any(String),
     connectionId: expect.any(String),
+    viaAssistant: true,
   })
   expect(runtime.send.mock.lastCall![0]).toEqual({
     sessionId: 'fresh',
