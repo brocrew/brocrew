@@ -62,8 +62,8 @@ interface StopAsksHost {
   isAskedOfItsServer(sessionId: string): boolean
   whatItsLedgerHoldsForItsStart: PieceEndings['whatItsLedgerHoldsForItsStart']
   takeBackInItsRecord: PieceEndings['takeBackInItsRecord']
+  writeAtOnce(sessionId: string, row: UserCommandEvent): void
   writeIntoItsLedger(sessionId: string, row: WorkInterruptedEvent | UserCommandEvent): void
-  appendIntoItsLedger(sessionId: string, row: UserCommandEvent): boolean
   interruptWaitMs(): number
   cardReads(): CardReads
   isCurrentLife(session: HostedSession): boolean
@@ -692,8 +692,10 @@ export class StopAsks {
   private noteClosedWhereNothingRuns(sessionId: string, by: Caller): void {
     if (this.onlyItsServerMayRunIt(sessionId)) return
     if (this.deps.store.recordedOne(sessionId) === null) return
-    const row: UserCommandEvent = { type: 'user_command', command: 'closed', ...everyAgentIn(by) }
-    if (this.host.slots().has(sessionId)) this.host.appendIntoItsLedger(sessionId, row)
-    else this.host.writeIntoItsLedger(sessionId, row)
+    this.host.writeAtOnce(sessionId, {
+      type: 'user_command',
+      command: 'closed',
+      ...everyAgentIn(by),
+    })
   }
 }

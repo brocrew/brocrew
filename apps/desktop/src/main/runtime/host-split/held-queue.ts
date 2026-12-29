@@ -345,7 +345,7 @@ export class HeldQueue {
 
   /**
    * Whether a person stopped or closed it alone, not by Stop now or Emergency stop, and nobody has
-   * written to it since. `written` is when the newest words that wait for it were.
+   * written to it since. `written` is the place in its record of the newest words that wait for it.
    */
   aPersonEndedItAlone(sessionId: string, written: number): boolean {
     return (

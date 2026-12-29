@@ -119,7 +119,7 @@ export function aPersonsStopStands(
 /**
  * Whether a person asked this conversation to stop and no words have reached it since, anyone's. A
  * turn its provider starts by itself brings none. `stops` names which asks to stop count, `written`
- * when the newest words that wait for it were written.
+ * the place in its record of the newest words that wait for it.
  */
 export function noWordsSinceAPersonsStop(
   store: Pick<SessionStore, 'lastAskToStop' | 'newestOfType'>,
@@ -128,8 +128,8 @@ export function noWordsSinceAPersonsStop(
   written = -1,
 ): boolean {
   const stop = store.lastAskToStop(target, undefined, stops)
-  const reached = store.newestOfType?.(target, 'user_turn')?.at ?? -1
-  return stop?.by === 'a-person' && Math.max(reached, written) <= stop.at
+  const reached = store.newestOfType?.(target, 'user_turn')?.ordinal ?? -1
+  return stop?.by === 'a-person' && Math.max(reached, written) < stop.ordinal
 }
 
 /** Reconciliation reads and the notices they drive. */
