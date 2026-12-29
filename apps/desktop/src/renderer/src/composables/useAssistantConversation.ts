@@ -1,6 +1,8 @@
 import { computed, inject, onMounted, provide, ref, watch, type InjectionKey, type Ref } from 'vue'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
+import { assistantDraftSlot, assistantOfSlot } from '../../../shared/saved-drafts'
 import { activityLine, activityWords } from '../lib/agent-state'
+import { draftKey, joiningTheBox, type DraftBook } from '../lib/drafts'
 import type { SendIntent, SessionStore } from '../lib/session-store'
 import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
 import {
@@ -44,6 +46,7 @@ const comesFromOthers = (item: TranscriptItem): boolean =>
 export function useAssistantConversation(options: {
   runtime: () => Pick<ClientScreenApi, 'assistantConversation' | 'chooseAssistant'>
   store: SessionStore
+  drafts: DraftBook
   submitTo: (
     sessionId: string,
     text: string,
@@ -54,10 +57,45 @@ export function useAssistantConversation(options: {
   /** What the person sees now, in words. */
   onScreen: () => string
 }) {
-  const { runtime, store } = options
+  const { runtime, store, drafts } = options
+  /** Whom the person chose. */
+  const chosen = ref<string | null>(null)
+  /** Whom the window speaks to: the chosen one, once what was said to the one before is written down. */
   const sessionId = ref<string | null>(null)
+  const isHearing = ref(false)
   const record = computed(() => (sessionId.value === null ? null : store.get(sessionId.value)))
   const items = computed(() => record.value?.control.items ?? [])
+
+  /** Whether main has said which conversation it is. */
+  const isKnown = ref(false)
+  /** The conversations that took another's place as it started, by the one they replaced. */
+  const tookThePlaceOf = new Map<string, string>()
+  /** Its own, beside the page's draft: spoken words go by themselves only from an empty box. */
+  const draft = computed({
+    get: () => (sessionId.value === null ? '' : drafts.read(assistantDraftSlot(sessionId.value))),
+    set: (words) => {
+      if (sessionId.value !== null) drafts.write(assistantDraftSlot(sessionId.value), words)
+    },
+  })
+  // Words for a conversation that is no longer the assistant wait on that conversation's own page.
+  watch(
+    () =>
+      isKnown.value
+        ? drafts.keys().filter((slot) => {
+            const id = assistantOfSlot(slot)
+            return id !== null && id !== sessionId.value
+          })
+        : [],
+    (left) => {
+      for (const slot of left) {
+        const id = assistantOfSlot(slot)!
+        const next = tookThePlaceOf.get(id)
+        const to = next === undefined ? draftKey(id) : assistantDraftSlot(next)
+        drafts.write(to, joiningTheBox(drafts.read(to), drafts.read(slot)))
+        drafts.write(slot, '')
+      }
+    },
+  )
 
   let start: Promise<unknown> = Promise.resolve()
   /** Has its program running; one that can't start says why once there are words for it. */
@@ -68,25 +106,36 @@ export function useAssistantConversation(options: {
   }
 
   /** Takes over what main says stands, and has its program running. */
-  async function standsNow(answer: Promise<string | null>, words: string | null): Promise<void> {
-    const chosen = await answer
-    if (chosen === sessionId.value) return
-    sessionId.value = chosen
+  async function standsNow(now: string | null, words: string | null): Promise<void> {
+    chosen.value = now
+    if (isHearing.value)
+      await new Promise<void>((done) => watch(isHearing, () => done(), { once: true }))
+    if (chosen.value !== now) return
+    isKnown.value = true
+    if (now === sessionId.value) return
+    sessionId.value = now
     said.value = words
     isRead.value = false
     await getReady()
   }
   async function readWhatStands(words: string | null = null): Promise<void> {
     try {
-      await standsNow(runtime().assistantConversation(), words)
+      const now = await runtime().assistantConversation()
+      const before = chosen.value
+      if (before !== null && now !== null && now !== before) tookThePlaceOf.set(before, now)
+      await standsNow(now, words)
     } catch (cause) {
       console.warn('The assistant could not be read.', cause)
     }
   }
   onMounted(() => void readWhatStands())
   provide(ASSISTANT, {
-    sessionId,
-    choose: (id) => standsNow(runtime().chooseAssistant({ sessionId: id }), null),
+    sessionId: chosen,
+    async choose(id) {
+      const now = await runtime().chooseAssistant({ sessionId: id })
+      tookThePlaceOf.clear()
+      await standsNow(now, null)
+    },
   })
   /** A conversation that can't be read is not asked for again until the person speaks to it. */
   let cannotBeRead: string | null = null
@@ -198,6 +247,29 @@ export function useAssistantConversation(options: {
     return last?.kind === 'notice' && last.level !== 'info' ? last.text : null
   })
 
+  async function sendTo(id: string, words: string, letGoAt?: number): Promise<boolean> {
+    askedNow(letGoAt)
+    said.value = words
+    after.value = items.value.at(-1)?.id
+    isRead.value = record.value !== null && record.value.meta !== null
+    cannotBeRead = null
+    sending.value = true
+    isStopped.value = false
+    let went = false
+    try {
+      await start.catch(() => null)
+      // It hears them now, not after what it was doing.
+      const intent = working.value ? 'interrupt' : 'now'
+      went = await options.submitTo(id, words, intent, options.onScreen())
+      // Another conversation may have taken its place as it started.
+      if (went && record.value?.phase !== 'open') await readWhatStands(words)
+      return went
+    } finally {
+      if (!went) said.value = null
+      sending.value = false
+    }
+  }
+
   return {
     sessionId,
     record,
@@ -218,32 +290,17 @@ export function useAssistantConversation(options: {
     documents: computed(() => everyResourceAReportNames(items.value, true)),
 
     getReady,
+    draft,
+    isHearing,
     /**
-     * False where the words didn't go; they are the caller's to keep. Spoken ones say when the
+     * The words leave the box at once and come back if they didn't go. Spoken ones say when the
      * person let go of the button.
      */
-    async send(words: string, letGoAt?: number): Promise<boolean> {
+    async send(words: string, letGoAt?: number): Promise<void> {
       const id = sessionId.value
-      if (id === null) return false
-      askedNow(letGoAt)
-      said.value = words
-      after.value = items.value.at(-1)?.id
-      isRead.value = record.value !== null && record.value.meta !== null
-      cannotBeRead = null
-      sending.value = true
-      isStopped.value = false
-      try {
-        await start.catch(() => null)
-        // It hears them now, not after what it was doing.
-        const intent = working.value ? 'interrupt' : 'now'
-        const went = await options.submitTo(id, words, intent, options.onScreen())
-        // Another conversation may have taken its place as it started.
-        if (went && record.value?.phase !== 'open') await readWhatStands(words)
-        if (!went) said.value = null
-        return went
-      } finally {
-        sending.value = false
-      }
+      if (id === null) return
+      draft.value = ''
+      await drafts.sendPastTheBox(assistantDraftSlot(id), words, () => sendTo(id, words, letGoAt))
     },
     /** Ends its turn, so that it hears what comes next at once; a card that waits stays. */
     async stop(): Promise<void> {

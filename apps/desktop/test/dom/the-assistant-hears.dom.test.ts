@@ -57,7 +57,10 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
   }
   const doing = ref<string | null>(null)
   const held = record([permission('req_1')])
+  const draft = ref('')
   const assistant = {
+    draft,
+    isHearing: ref(false),
     sessionId: ref('fictional-desk'),
     record: computed(() => held),
     said: ref<string | null>(null),
@@ -68,7 +71,9 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     hasStopped: ref(false),
     documents: ref([]),
     getReady: vi.fn(async () => {}),
-    send: vi.fn(async () => true),
+    send: vi.fn(async () => {
+      draft.value = ''
+    }),
     /** The turn takes its time to end; nobody who speaks waits for it. */
     stop: vi.fn(() => new Promise<void>(() => {})),
   }

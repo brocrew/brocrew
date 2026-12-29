@@ -7,7 +7,6 @@ import { useEscapeClosesFirst } from '../composables/useEscapeClosesFirst'
 import { useHoldToSpeak } from '../composables/useHoldToSpeak'
 import { isReadingAloud } from '../composables/useReadAloud'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
-import { joiningTheBox } from '../lib/drafts'
 import { requestDraft } from '../lib/session-record'
 import { chordHeld, chordSaid, platformHere } from '../lib/this-computer'
 import AssistantMessage from './AssistantMessage.vue'
@@ -30,7 +29,6 @@ const emit = defineEmits<{
 }>()
 
 const isOpen = ref(false)
-const draft = ref('')
 const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLElement | null>(null)
@@ -82,6 +80,8 @@ const { isHeld, press, release, endsAHold } = useHoldToSpeak({
 const phase = computed(() => (isEarly.value ? 'idle' : (hearing.value?.phase ?? 'idle')))
 const paths = useClientMessagePaths(() => props.assistant.sessionId.value)
 const {
+  draft,
+  isHearing: isSpokenTo,
   record,
   said,
   doing: itsWork,
@@ -197,22 +197,25 @@ watch(isHearing, (now) => {
   void props.assistant.stop()
 })
 
+// It stays with whom the person speaks to until that is written down.
+watch(
+  () => hearing.value?.active ?? false,
+  (active) => (isSpokenTo.value = active),
+  { flush: 'sync' },
+)
+
 // The window can stand open longer than a program waits for words.
 watch(draft, (_, before) => before === '' && void props.assistant.getReady())
 
-async function send(words: string, spokenUntil?: number): Promise<void> {
-  draft.value = ''
-  if (!(await props.assistant.send(words, spokenUntil)))
-    draft.value = joiningTheBox(draft.value, words)
-}
 /** Send goes away with the words, so the keyboard returns to the field. */
 function sendTyped(words: string): Promise<void> {
   box.value?.focus()
-  return send(words)
+  return props.assistant.send(words)
 }
 /** Spoken words go by themselves, unless something else stood in the box or a card waits first. */
 function spoken(words: string): void {
-  if (draft.value.trim() === words && cards.value.length === 0) void send(words, letGoAt)
+  if (draft.value.trim() === words && cards.value.length === 0)
+    void props.assistant.send(words, letGoAt)
 }
 /** Whoever begins to type has stopped speaking. */
 function typed(event: Event): void {

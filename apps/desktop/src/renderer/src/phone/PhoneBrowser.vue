@@ -65,13 +65,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
 import type { SessionSnapshot } from '../lib/session-store-contract'
 import { drawnWhileNothingRanIt, readableError } from '../lib/session-record'
-import {
-  createDraftBook,
-  draftSlot,
-  joiningTheBox,
-  sendPastTheBox,
-  takenOutOfTheBox,
-} from '../lib/drafts'
+import { createDraftBook, draftSlot, joiningTheBox, takenOutOfTheBox } from '../lib/drafts'
 import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
@@ -450,7 +444,7 @@ async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
   const store = conversationStore.value
   const id = selected.value
   if (!id || !store) return
-  await sendPastTheBox(drafts, draftSlot(id), text, () => submitTo(store, id, text, intent, []))
+  await drafts.sendPastTheBox(draftSlot(id), text, () => submitTo(store, id, text, intent, []))
 }
 
 async function checkStatus(sessionId: string): Promise<void> {
