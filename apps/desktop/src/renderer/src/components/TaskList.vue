@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { vButtonKeys } from '../lib/button-keys'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
+import { useCutWords } from '../composables/useCutWords'
 import { FOR_A_PERSON } from '../lib/outgoing-card'
 import type { CastTask } from '../lib/working-together'
 import AgentState from './AgentState.vue'
@@ -40,27 +41,7 @@ const rootIsCurrent = computed(() =>
 const briefOf = (one: CastTask): string | null =>
   props.briefs?.get(one.piece.reading.heading) ?? null
 
-/** Show more appears only when the clamped brief overflows. */
-const briefOpen = ref(false)
-const briefCut = ref(false)
-let watching: ResizeObserver | undefined
-let watched: unknown
-/**
- * Asked at every drawing. Watching the same brief anew while it is measured is told a frame late.
- * New words are a new element, so they are measured even where the box stays as high.
- */
-function watchBrief(el: unknown): void {
-  if (el === watched) return
-  watched = el
-  watching?.disconnect()
-  watching = undefined
-  if (!(el instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return
-  watching = new ResizeObserver(() => {
-    briefCut.value = el.scrollHeight > el.clientHeight + 1
-  })
-  watching.observe(el)
-}
-onBeforeUnmount(() => watching?.disconnect())
+const { open: briefOpen, cut: briefCut, words: briefWords } = useCutWords()
 
 const emit = defineEmits<{
   openConversation: [conversation: string]
@@ -192,7 +173,7 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
       <template v-if="one === current && briefOf(one)">
         <div
           :key="briefOf(one)!"
-          :ref="watchBrief"
+          :ref="briefWords"
           class="tbrief"
           :class="{ open: briefOpen }"
           data-cy="cast-work-brief"
@@ -203,7 +184,7 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
           />
         </div>
         <button
-          v-if="briefCut || briefOpen"
+          v-if="briefCut"
           class="tmore"
           :class="{ open: briefOpen }"
           type="button"
