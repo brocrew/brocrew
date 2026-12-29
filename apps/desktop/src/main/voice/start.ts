@@ -26,7 +26,7 @@ import { VoiceService } from './service'
 export function startSpeech(
   plugins: Pick<
     PluginSettingsController,
-    'dictationPlugins' | 'transcribe' | 'speakingPlugins' | 'speak' | 'onInstalled'
+    'dictationPlugins' | 'transcribe' | 'speakingPlugins' | 'speak' | 'onPluginsChanged'
   >,
   hidden: boolean,
 ) {
@@ -51,7 +51,10 @@ export function startSpeech(
   )
   // Known before an agent or a person asks: who spoke until now, and what a new plugin brings.
   speaking.state()
-  plugins.onInstalled?.(() => speaking.state())
+  plugins.onPluginsChanged?.(() => {
+    dictation.state()
+    speaking.state()
+  })
   return {
     dictation,
     speaking,

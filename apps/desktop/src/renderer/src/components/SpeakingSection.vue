@@ -2,14 +2,14 @@
 import { computed, useId } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import { useSpeakingChoice } from '../composables/useSpeechChoice'
-import { platformHere } from '../lib/this-computer'
+import { platformHere, thisComputer } from '../lib/this-computer'
 
 /** Who speaks, for reading aloud and for agents. A plugin says itself what happens to texts. */
 const { state, choose } = useSpeakingChoice(useClientApi().desktop.speaking)
 const onAMac = /mac/i.test(platformHere())
 const own = {
   id: null,
-  name: onAMac ? 'This Mac' : 'This PC',
+  name: thisComputer(),
   note: `${onAMac ? 'Your Mac’s' : 'Windows’'} own voice, for Read aloud only. Agents can’t speak.`,
 }
 const choices = computed(() => {

@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import ProgressBar from './ProgressBar.vue'
+import ListFilters from './ListFilters.vue'
 import LoadingCards from './LoadingCards.vue'
 import SearchBox from './SearchBox.vue'
 import { useClientApi } from '../client-provider/injection'
+import { usePluginJobs } from '../composables/usePluginJobs'
 import { usePluginsPage } from '../composables/usePlugins'
 import {
   pluginMutationAllowed,
@@ -15,6 +18,7 @@ const props = defineProps<{ client?: PluginsClient }>()
 const {
   cards,
   query,
+  job,
   removalNotice,
   busy,
   starting,
@@ -28,7 +32,7 @@ const {
   section,
   stage,
   configurationState,
-  shown,
+  shown: found,
   refreshFailed,
   listMessage,
   listRetryable,
@@ -50,6 +54,8 @@ const {
   change,
   listState,
 } = usePluginsPage(props.client ?? useClientApi().plugins)
+const { jobs, ofJob, whoDoesIt } = usePluginJobs(cards, job)
+const shown = computed(() => found.value.filter(ofJob))
 </script>
 <template>
   <section
@@ -59,6 +65,13 @@ const {
     :aria-busy="listState === null"
     data-cy="plugins-section"
   >
+    <ListFilters
+      v-if="jobs.length && !selected"
+      v-model="job"
+      label="What plugins are for"
+      :options="jobs.map((one) => ({ key: one, label: one }))"
+      cy="plugins-job"
+    />
     <SearchBox v-if="!selected">
       <input
         v-model="query"
@@ -140,8 +153,9 @@ const {
       </div>
     </div>
     <div v-else class="plugin-cards">
+      <p v-if="whoDoesIt" class="plugin-trust" data-cy="plugins-who-does-it">{{ whoDoesIt }}</p>
       <p
-        v-if="cards.length && !shown.length"
+        v-if="query.trim() && cards.length && !shown.length"
         role="status"
         class="plugin-trust"
         data-cy="plugins-no-match"
