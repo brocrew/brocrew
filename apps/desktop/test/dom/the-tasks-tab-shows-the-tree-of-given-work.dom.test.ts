@@ -36,7 +36,7 @@ const BAKERY = (): Record<string, Made[]> => ({
   'W1.2.1': [made('W1.2.1.1', 'Check the pastry prices', 'mia')],
 })
 
-function answer(work: Record<string, Made[]>, asked: WorkUnderAsked): WorkUnder {
+function answer(work: Record<string, Made[]>, asked: WorkUnderAsked, unread: number): WorkUnder {
   const root = asked.level === 'held-by' && asked.of === 'bakery'
   const level =
     asked.level === 'under'
@@ -62,7 +62,7 @@ function answer(work: Record<string, Made[]>, asked: WorkUnderAsked): WorkUnder 
     next: null,
     open: level.filter((one) => !one.ended).length,
     ended: level.filter((one) => one.ended).length,
-    unread: 0,
+    unread,
     ...(asked.level === 'under'
       ? {}
       : { root: root ? { piece: 'W1', label: 'W1', title: null } : null }),
@@ -74,6 +74,7 @@ async function draw(
   conversation = 'bakery',
   width = 1000,
   title = 'Bakery website',
+  unread = 0,
 ) {
   await page.viewport(width + 60, 900)
   const opened: string[] = []
@@ -83,7 +84,7 @@ async function draw(
   const sessions = {
     workUnder: async (asked: WorkUnderAsked) => {
       if (fails) throw new Error('fictional failure')
-      return answer(work, asked)
+      return answer(work, asked, unread)
     },
   }
   const m = mount(
@@ -125,6 +126,14 @@ describe('the Tasks tab', () => {
     expect(labels(m)).toEqual(['W1.2'])
     expect(m.q('task-tree-ended').textContent?.trim()).toBe('2 closed')
     expect(arrow(m, 'W1.2').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('says when work could not be read, and does not call itself empty then', async () => {
+    const { m } = await draw({}, 'ada', 1000, 'Bakery website', 1)
+    expect(m.q('task-tree-unread').textContent).toBe(
+      '1 entry unread; work may be missing or outdated.',
+    )
+    expect(m.all('task-tree-empty')).toHaveLength(0)
   })
 
   it('opens one level for each arrow, and folds it with what was open below', async () => {
@@ -173,6 +182,16 @@ describe('the Tasks tab', () => {
     expect(opened).toEqual(['ada', 'sam'])
     const name = row(m, 'W1.2').querySelector('[data-cy="work-row-open"]')!
     expect(name.getAttribute('aria-label')).toBe('W1.2: open ada’s conversation')
+  })
+
+  it('leaves a link in a title to the link', async () => {
+    const work = { W1: [made('W1.1', 'read [the brief](https://example.com) and report', 'ada')] }
+    const { m, opened } = await draw(work)
+    await expect.poll(() => row(m, 'W1.1').querySelector('.said a, .said button')).not.toBeNull()
+    const link = row(m, 'W1.1').querySelector<HTMLElement>('.said a, .said button')!
+    link.addEventListener('click', (event) => event.preventDefault())
+    link.click()
+    expect(opened).toEqual([])
   })
 
   it('goes through the tree by keys: down, open, up and fold', async () => {
@@ -227,12 +246,11 @@ describe('the Tasks tab', () => {
     expect(labels(m)).toEqual(['W1.2', 'W1.2.1', 'W1.2.2'])
   })
 
-  it('keeps a row to two lines: what it is done by stays in the Work tab', async () => {
+  it('keeps a row to two lines, with the whole title on hover', async () => {
     const work = BAKERY()
     const title = 'Order the stall, the awning and the two long tables, and ask about the power'
     work['W1']!.push(made('W1.4', title, 'jo'))
     const { m } = await draw(work, 'bakery', 620)
-    expect(m.host.querySelector('[data-cy="work-row-done"]')).toBeNull()
     const card = (piece: string) => row(m, piece).querySelector<HTMLElement>('.bb-raised-item')!
     expect(card('W1.4').offsetHeight).toBe(card('W1.2').offsetHeight)
     expect(row(m, 'W1.4').querySelector('.said')!.getAttribute('title')).toBe(title)
@@ -254,6 +272,8 @@ describe('the Tasks tab', () => {
   it('says that there are none yet', async () => {
     const { m } = await draw({}, 'nobody')
     expect(m.q('task-tree-empty').textContent).toContain('No tasks yet')
+    // All work can be searched from here too.
+    expect(m.q('work-search-open').textContent?.trim()).toBe('Search work')
   })
 
   it('stays within its width, 40 levels deep in a narrow window', async () => {

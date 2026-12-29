@@ -99,8 +99,6 @@ const props = defineProps<{
    * `who`, and it is forwarded WHOLE to {@link WorkingTogether} — this component decides the
    * block's PLACE and nothing about its content, which is exactly what it does for `SessionBot`.
    *
-   * This panel describes the conversation shown by the avatar, while the separate Work tab reads the polled work list.
-   *
    * ⚠️ **Optional, and its absence draws nothing** — the state every mount that is not a drawer is
    * in, and the state of a real drawer's first frame.
    */

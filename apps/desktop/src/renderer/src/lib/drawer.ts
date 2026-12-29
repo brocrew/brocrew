@@ -12,12 +12,6 @@ export const DRAWER_TABS = [
     hint: 'Agent settings, current work and anything waiting for you.',
   },
   {
-    id: 'work',
-    label: 'Work',
-    icon: '#i-list',
-    hint: 'Work given to other agents, and its progress',
-  },
-  {
     // Retain the saved tab id when Changes moves into Files here.
     id: 'changes',
     label: 'Files here',
