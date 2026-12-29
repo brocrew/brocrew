@@ -15,7 +15,7 @@ import {
 } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
 import type { SessionStore } from '../lib/session-store'
-import { conversationCalled, did, not } from '../lib/window-did'
+import { did, not, theConversation } from '../lib/window-did'
 import { usePause } from './usePause'
 import { useSettingsForPerson } from './useSettingsForPerson'
 
@@ -69,13 +69,7 @@ export function useControlsForPerson({
   const everyone = usePause()
   const set = useSettingsForPerson()
 
-  /** The conversation this leads to, or why there is none. */
-  async function conversation(target: string) {
-    const found = await conversationCalled(resolveLink, target)
-    if ('done' in found) return found
-    if (!('sessionId' in found.opens)) return not('That is an agent, not a conversation.')
-    return { sessionId: found.opens.sessionId, name: found.title ?? target }
-  }
+  const conversation = (target: string) => theConversation(resolveLink, target)
 
   /** What a conversation runs on. One the window does not hold is read, and let go again. */
   async function whatItRunsOn(sessionId: string) {
