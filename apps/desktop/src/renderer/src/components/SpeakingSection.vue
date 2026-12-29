@@ -23,13 +23,14 @@ const group = useId()
 
 <template>
   <!-- Without a plugin that speaks there is nothing to choose. -->
-  <section v-if="choices.length > 1" class="setting-card" data-cy="speaking">
-    <span class="setting-icon" aria-hidden="true"
-      ><svg class="icon"><use href="#i-play" /></svg
-    ></span>
+  <p v-if="choices.length === 1" class="alone" data-cy="speaking-alone">In use: {{ own.name }}.</p>
+  <section v-else data-cy="speaking">
     <div class="bb-setting-copy" role="radiogroup" :aria-labelledby="`${group}-title`">
-      <h2 :id="`${group}-title`">Who speaks</h2>
-      <p>For Read aloud, and for agents that speak to you.</p>
+      <h2 :id="`${group}-title`">Who reads aloud</h2>
+      <p>
+        For Read aloud, and for agents that speak to you.
+        <template v-if="!state.decided">Nothing chosen yet.</template>
+      </p>
       <label v-for="one in choices" :key="one.id ?? ''" class="who">
         <input
           type="radio"
@@ -46,6 +47,9 @@ const group = useId()
 </template>
 
 <style scoped>
+.alone {
+  margin: 0;
+}
 .who {
   display: grid;
   margin-top: var(--space-4);

@@ -440,12 +440,16 @@ const marked = () =>
     one.checked,
   ])
 
-it('shows the card only while there is something to choose', async () => {
+it('offers the choice only while there is one, and says who reads otherwise', async () => {
+  const alone = () => document.querySelector('[data-cy="speaking-alone"]')?.textContent
   const p = plugins(nobody)
   mount(SpeakingSection, {}, { width: 900, height: 700 })
   await settled()
   expect(card()).toBeNull()
+  expect(alone()).toMatch(/^In use: This (Mac|PC)\.$/)
   await p.turnsTo({ chosen: null, plugins: [VOICE], decided: false })
+  expect(alone()).toBeUndefined()
+  expect(card()!.textContent).toContain('Nothing chosen yet.')
   expect(marked()).toEqual([
     ['own', false],
     [VOICE.id, false],
@@ -457,6 +461,7 @@ it('shows the card only while there is something to choose', async () => {
     ['own', false],
     [VOICE.id, true],
   ])
+  expect(card()!.textContent).not.toContain('Nothing chosen yet.')
   await p.turnsTo({ chosen: null, plugins: [], decided: true })
   expect(card()).toBeNull()
 })
