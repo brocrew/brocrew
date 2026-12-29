@@ -114,7 +114,7 @@ export function useAskedOfWindow({
 }): AsksWindow {
   const press = usePressesForPerson({ resolveLink, ...conversations })
   const change = useChangesForPerson({
-    openProviders: () => open({ kind: 'page', target: 'providers' }),
+    openPage: (page) => open({ kind: 'page', target: page }),
   })
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)

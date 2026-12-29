@@ -244,6 +244,7 @@ it.each(['claude', 'codex'] as const)(
     }
     for (const unclear of [
       { change: 'open-workspace' },
+      { change: 'install-plugin' },
       { change: 'create-workspace', target: 'Garden' },
       { change: 'open-workspace', target: 'Garden', name: 'Orchard' },
       { change: 'delete-workspace', target: 'Garden' },
