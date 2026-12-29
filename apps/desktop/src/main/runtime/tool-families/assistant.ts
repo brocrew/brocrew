@@ -275,7 +275,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, to pause or stop everyone, or to change something on the page General in Settings, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, to pause or stop everyone, or to change something on the page General in Settings, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, an agent’s name or usual provider, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
