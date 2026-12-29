@@ -1,6 +1,6 @@
 import type { engineProgram } from './program.js'
 import { EngineFailed } from './program.js'
-import { pieces, wav } from './pieces.js'
+import { pieces, wav, withRoom } from './pieces.js'
 import { sound } from './recording.js'
 
 /** fihrIA names the language it heard, then this mark, then the text, and closes with a mark of its own. */
@@ -32,7 +32,7 @@ export function transcriber(program: ReturnType<typeof engineProgram>, scratch: 
   }
   async function listen(piece: Float32Array, signal: AbortSignal) {
     signal.throwIfAborted()
-    const data = wav(piece).toString('base64')
+    const data = wav(withRoom(piece)).toString('base64')
     // Its makers ask for the sound alone, without an instruction beside it.
     const answer = await program.ask(
       '/v1/chat/completions',

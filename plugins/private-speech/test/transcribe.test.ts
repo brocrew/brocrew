@@ -58,12 +58,12 @@ describe.skipIf(process.platform === 'win32')('a recording', () => {
   })
 
   it('may be a live piece, and one without words is no fault', async () => {
-    const one = await ready()
+    const one = await ready({}, { wordless: true })
     const piece = path.join(one.folders.home, 'piece.wav')
     const tone = Float32Array.from({ length: 2 * RATE }, (_, at) => Math.sin(at / 6) / 3)
     fs.writeFileSync(piece, wav(tone))
     expect(await (await one.transcribe(piece)).json()).toEqual({ text: 'piece 1' })
-    expect(Number(one.heard()[0].split(' ')[1])).toBeCloseTo(2, 1)
+    expect(Number(one.heard()[0].split(' ')[1])).toBeCloseTo(3, 1)
     fs.writeFileSync(piece, wav(new Float32Array(2 * RATE)))
     expect(await (await one.transcribe(piece)).json()).toEqual({ text: '' })
   })

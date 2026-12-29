@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pieces, wav } from '../src/pieces.js'
+import { pieces, wav, withRoom } from '../src/pieces.js'
 import { RATE } from '../src/recording.js'
 
 /** Noise as loud as speech, with silence where the ranges say so. */
@@ -40,9 +40,17 @@ describe('pieces', () => {
         expect(one).toBeLessThanOrEqual(25)
       }
   })
-  it('leaves out what nobody says', async () => {
-    expect(await cut(new Float32Array(10 * RATE))).toEqual([])
-    expect(await cut(speech(60, [[0, 40]]))).not.toHaveLength(0)
+  it('keeps what was said quietly', async () => {
+    expect(await cut(speech(2).map((sample) => sample / 100))).toEqual([2])
+    expect(await cut(new Float32Array(0))).toEqual([])
+  })
+  it('puts silence around a short one, and leaves the others alone', () => {
+    const all = withRoom(speech(1))
+    expect(all).toHaveLength(3 * RATE)
+    expect(all.slice(RATE, 2 * RATE)).toEqual(speech(1))
+    expect(all.filter(Boolean)).toHaveLength(RATE)
+    const long = speech(3)
+    expect(withRoom(long)).toBe(long)
   })
   it('writes sound the engine reads', () => {
     const file = wav(Float32Array.of(0, 0.5, -1, 1))

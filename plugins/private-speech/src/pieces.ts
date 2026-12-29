@@ -7,8 +7,8 @@ const MOST = 25 * RATE
 const LAST = 5 * RATE
 const WINDOW = RATE / 5
 const STEP = RATE / 20
-/** Below this nobody is speaking, and an engine given silence makes words up. */
-const SILENCE = 0.002
+/** With less sound than this the engine made up whole sentences; silence around it helps. */
+const ENOUGH = 3 * RATE
 
 function loudness(samples: Float32Array, at: number): number {
   let sum = 0
@@ -28,13 +28,16 @@ function quietest(samples: Float32Array): number {
   }
   return best + WINDOW / 2
 }
-function speaks(samples: Float32Array): boolean {
-  for (let at = 0; at + WINDOW <= samples.length; at += WINDOW)
-    if (loudness(samples, at) > SILENCE) return true
-  return false
+
+/** Puts silence around a short piece, such as a "yes". */
+export function withRoom(samples: Float32Array): Float32Array {
+  if (samples.length >= ENOUGH) return samples
+  const all = new Float32Array(ENOUGH)
+  all.set(samples, Math.floor((ENOUGH - samples.length) / 2))
+  return all
 }
 
-/** Cuts sound into pieces the engine takes. Pieces without any speech are left out. */
+/** Cuts sound into pieces the engine takes. */
 export async function* pieces(sound: AsyncIterable<Float32Array>): AsyncGenerator<Float32Array> {
   let held = new Float32Array(0)
   let parts: Float32Array[] = []
@@ -56,7 +59,7 @@ export async function* pieces(sound: AsyncIterable<Float32Array>): AsyncGenerato
       const at = quietest(held)
       const piece = held.slice(0, at)
       held = held.slice(at)
-      if (speaks(piece)) yield piece
+      yield piece
     }
   }
   for await (const part of sound) {
@@ -70,7 +73,7 @@ export async function* pieces(sound: AsyncIterable<Float32Array>): AsyncGenerato
   }
   join()
   yield* cut(MOST)
-  if (speaks(held)) yield held
+  if (held.length) yield held
 }
 
 /** One piece as a WAV file, which the engine's program reads. */
