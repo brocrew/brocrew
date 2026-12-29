@@ -593,11 +593,10 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
           closing = host.close(id, person)
           tookTurn()
           await decided(id)
-          const closeRow = store.events(id).findLast(
-            ({ event }) => event.type === 'user_command' && event.command === 'closed',
-          )
+          const closeRow = store.newestOfType(id, 'user_command')
           const turnRow = store.newestOfType(id, 'user_turn')
-          expect(closeRow).toBeDefined()
+          expect(closeRow?.event).toMatchObject({ command: 'closed' })
+          expect(store.newestOfType(id, 'launched')!.ordinal).toBeLessThan(closeRow!.ordinal)
           expect(turnRow?.event).toMatchObject({ appNotice: 'a-turn-continued-after-sign-in' })
           expect(turnRow!.ordinal).toBeGreaterThan(closeRow!.ordinal)
         } finally {
