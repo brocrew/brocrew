@@ -245,7 +245,7 @@ func listed[Row any](name string, list func(context.Context, listQuery) ([]Row, 
 			writeCode(w, "unavailable")
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{name: rows})
+		writeJSON(w, http.StatusOK, map[string]any{name: rows, "before": q.Before, "after": q.After})
 	}
 }
 

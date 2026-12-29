@@ -302,6 +302,28 @@ describe('reading', () => {
     expect(JSON.parse(await text('search_contacts', { query: 'e' })).contacts).toHaveLength(2)
   })
 
+  it.each([
+    // Messages stand at 08:00:00Z and 08:01:00Z; the computer's clock shows 02:30 then, wherever this runs.
+    ['2027-01-15T02:30:30', '2027-01-15T08:00:30.000Z', ['MSG00001']],
+    ['2027-01-15 02:31', '2027-01-15T08:01:00.000Z', ['MSG00001']],
+    ['2027-01-15', '2027-01-15T05:30:00.000Z', []],
+    ['2027-02', '2027-02-01T05:30:00.000Z', ['MSG00002', 'MSG00001']],
+    ['2027-01-15T02:30:30Z', undefined, []],
+    ['2027-01-15T10:00:30+02:00', undefined, ['MSG00001']],
+  ])(
+    "reads messages before %s on the clock it names, or the computer's",
+    async (before, used, ids) => {
+      const { text, bridge } = await boot({ read: true })
+      bridge.clock = -5.5 * 3600
+      const ask = async (key: string) =>
+        JSON.parse(await text('read_messages', { chat: ROWING.jid, [key]: before }))
+      const read = await ask('before')
+      expect(read.before).toBe(used)
+      expect(read.messages.map((one: { id: string }) => one.id)).toEqual(ids)
+      expect((await ask('after')).after).toBe(used)
+    },
+  )
+
   it('passes each local read the MCP request signal without a bridge deadline', async () => {
     const { text, bridge } = await boot({ read: true })
     const call = vi.spyOn(bridge as Bridge, 'call')

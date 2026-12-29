@@ -83,12 +83,21 @@ function shownMessage(row: MessageRow) {
   }
 }
 
-function seconds(value: unknown, key: string): number {
+/** An ISO 8601 date, with or without a time, that names no zone. */
+const NO_ZONE = /^\d{4}-\d{2}(?:-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?)?$/
+
+/**
+ * Seconds for the bridge. Without a zone it is text, which the bridge reads on the computer's own
+ * clock: this runtime's zone rules can be older than the computer's.
+ */
+function moment(value: unknown, key: string): number | string {
   if (value === undefined) return 0
-  const ms = Date.parse(value as string)
+  const text = value as string
+  const noZone = NO_ZONE.test(text)
+  const ms = Date.parse(noZone && text.length > 10 ? `${text}Z` : text)
   if (!Number.isFinite(ms) || ms <= 0)
     throw new PublicToolError(`invalid arguments: "${key}" has the wrong format`)
-  return Math.floor(ms / 1000)
+  return noZone ? new Date(ms).toISOString().slice(0, 19) : Math.floor(ms / 1000)
 }
 
 const fold = (name: string): string => name.normalize('NFKC').trim().toLowerCase()
@@ -308,18 +317,25 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
       },
       async run(a, signal, caller) {
         access('read', caller?.workspace, a.chat as string)
+        const before = moment(a.before, 'before')
+        const after = moment(a.after, 'after')
         const body = (await ask(
           '/messages',
           {
             chat: a.chat,
-            before: seconds(a.before, 'before'),
-            after: seconds(a.after, 'after'),
+            before,
+            after,
             ...(a.limit === undefined ? {} : { limit: a.limit }),
             ...(a.page === undefined ? {} : { page: a.page }),
           },
           { signal },
-        )) as { messages?: MessageRow[] }
-        return json({ messages: (body.messages ?? []).map(shownMessage) })
+        )) as { messages?: MessageRow[]; before: number; after: number }
+        return json({
+          // The time a value without a zone was read as.
+          ...(typeof before === 'string' ? { before: when(body.before) } : {}),
+          ...(typeof after === 'string' ? { after: when(body.after) } : {}),
+          messages: (body.messages ?? []).map(shownMessage),
+        })
       },
     },
     {
