@@ -179,6 +179,10 @@ export interface RuntimeBridge extends ProviderBridge {
   decideMoveRequest(input: DecideMoveRequestInput): Promise<MoveRequestAck>
   interrupt(input: SessionInput): Promise<void>
   pause(act: PauseAct): Promise<boolean>
+  /** The conversation the person chose as their assistant, or null when none stands. */
+  assistantConversation(): Promise<string | null>
+  /** Chooses it, or with null none, and answers what stands now. */
+  chooseAssistant(input: { sessionId: string | null }): Promise<string | null>
   /**
    * Asks one background command to stop, leaving the turn running; `true` means the ask went out.
    */

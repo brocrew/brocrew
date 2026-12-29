@@ -147,6 +147,9 @@ export interface RuntimeCommandResults {
   interrupt: void
   /** Whether the pause is on after the act. */
   pause: boolean
+  assistantConversation: string | null
+  /** The choice that stands after it. */
+  chooseAssistant: string | null
   /**
    * True when the stop request went out, not when the work ended: that arrives as
    * `background_work.ended`. `false`, not a rejection, when the adapter has no stop or cannot send

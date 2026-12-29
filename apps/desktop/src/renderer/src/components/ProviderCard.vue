@@ -50,6 +50,7 @@ import SheetShell from './SheetShell.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
+import { keyFormAsked } from '../lib/key-form'
 import { useFocusKept } from '../composables/useFocusKept'
 import ProviderModelsFold from './ProviderModelsFold.vue'
 import ProviderResourcesPart from './ProviderResourcesPart.vue'
@@ -469,10 +470,20 @@ const connections = ref<InstanceType<typeof ProviderConnections> | null>(null)
 const servers = computed(() => connections.value?.onServers ?? [])
 const setupTitle = computed(() => (forSignIn.value ? `Sign in to ${name.value}` : 'Add connection'))
 /** A key has one way in: the new-key sheet, which never writes over a saved one. */
-function addKeyInstead(): void {
+async function addKeyInstead(): Promise<void> {
   closeSetup()
-  connections.value?.addKey()
+  await connections.value?.addKey()
 }
+// The list too: the request can be there before it is drawn.
+watch(
+  [keyFormAsked, connections],
+  async ([asked, list]) => {
+    if (asked?.provider !== props.provider || !list) return
+    await addKeyInstead()
+    asked.opened()
+  },
+  { flush: 'post' },
+)
 
 /**
  * The list asks about the connection it reads, so the sign-in is asked here only when it is another

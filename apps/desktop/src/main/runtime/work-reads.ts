@@ -354,6 +354,10 @@ export class WorkReads {
     return this.turnFacts.prepareTurnBlock(conversation, currentPiece, cache)
   }
 
+  turnBlockWithoutWorkGiven(conversation: string, currentPiece: string | null): PreparedTurnBlock {
+    return this.turnFacts.turnBlockWithoutWorkGiven(conversation, currentPiece)
+  }
+
   whoWaitsOnIt(conversation: string): WhoWaitsOnIt | null {
     return this.turnFacts.whoWaitsOnIt(conversation)
   }

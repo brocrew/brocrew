@@ -48,6 +48,9 @@ export class OnItsWay {
   cancel(id: string): void {
     this.running.get(id)?.abort()
   }
+  cancelAll(): void {
+    for (const abort of this.running.values()) abort.abort()
+  }
   close(): void {
     this.closing.abort()
   }

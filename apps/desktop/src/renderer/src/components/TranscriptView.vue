@@ -754,6 +754,9 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
   min-height: 0;
   flex: 1;
   padding: var(--space-12);
+  /* The assistant stands over the lower end, so the last words move up from under it. */
+  padding-bottom: calc(var(--space-12) + var(--assistant-room, 0px));
+  scroll-padding-bottom: var(--assistant-room, 0px);
   overflow: auto;
   overflow-wrap: anywhere;
   scrollbar-color: var(--scrollbar-thumb) transparent;

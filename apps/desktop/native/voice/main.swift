@@ -12,10 +12,11 @@ final class LocalVoice {
     private var ended = false
     private var finalLimit: DispatchWorkItem?
     private var transcript = Transcript()
+    private var toldSoFar = ""
     /// A recording that is a file, and where its text goes: it can be longer than a line may be.
     private var recording: (file: URL, text: URL)?
 
-    private func emit(_ object: [String: String]) {
+    private func emit(_ object: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: object),
               data.count <= 16384 else { exit(1) }
         FileHandle.standardOutput.write(data)
@@ -47,6 +48,14 @@ final class LocalVoice {
         exit(0)
     }
 
+    /// All the words so far, whenever they changed.
+    private func tellSoFar() {
+        let text = transcript.text
+        guard listening, text != toldSoFar, text.utf8.count <= 8192 else { return }
+        toldSoFar = text
+        emit(["heard": text])
+    }
+
     /// Ends with the words heard so far, or with `error` when nothing was heard. Nobody looks over
     /// the text of a file, so a part of it is not passed off as the whole.
     private func deliver(orElse error: String) {
@@ -56,8 +65,8 @@ final class LocalVoice {
 
     func stop() {
         guard !ended, listening else { return }
-        // The sound goes on a little: the last word often ends after the press. Cancel meanwhile
-        // ends it without them.
+        // No more words so far or loudness, but the sound goes on a little: the last word often
+        // ends after the press. Cancel meanwhile ends it without them.
         listening = false
         emit(["state": "transcribing"])
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
@@ -93,6 +102,7 @@ final class LocalVoice {
                         to: segments.last.map { $0.timestamp + $0.duration } ?? 0,
                         counted: Words(all: segments.count, confidence: confidence),
                         closesUtterance: result.isFinal || result.speechRecognitionMetadata != nil)
+                    self.tellSoFar()
                 }
                 if let result, result.isFinal {
                     self.finish(text: self.transcript.text)
@@ -113,8 +123,15 @@ final class LocalVoice {
         let input = audio.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { finish(error: "audio"); return }
+        var loudness = Loudness()
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             request.append(buffer)
+            guard let samples = buffer.floatChannelData?[0],
+                  let level = loudness.hear(
+                    UnsafeBufferPointer(start: samples, count: Int(buffer.frameLength)),
+                    rate: format.sampleRate)
+            else { return }
+            DispatchQueue.main.async { if self.listening { self.emit(["level": level]) } }
         }
         tapped = true
         do {

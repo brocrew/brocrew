@@ -42,6 +42,36 @@ it('returns a failed first message beside later typing and keeps its attachments
   expect(drafts.paths.handing(slot).staged).toEqual([attachment])
 })
 
+it('says of the first message of a start by the assistant who passed it on', async () => {
+  const send = vi.fn(async () => true)
+  const store = {
+    create: vi.fn(async () => 'opened'),
+    keepUntilShown: () => () => {},
+    isLive: () => true,
+    send,
+    get: () => null,
+  } as unknown as SessionStore
+  const passedOn = { ...input, passedOnBy: 'sess_assistant' } as const
+  expect(
+    await startConversation(store, passedOn, 'First message', [], {
+      door: 'sheet',
+      approvalChosen: true,
+      saveApproval: vi.fn(),
+      opened: vi.fn(),
+      restore: vi.fn(),
+    }),
+  ).toBe(true)
+  expect(store.create).toHaveBeenCalledWith(passedOn, 'sheet', undefined)
+  expect(send).toHaveBeenCalledWith(
+    'opened',
+    'First message',
+    'now',
+    [],
+    undefined,
+    'sess_assistant',
+  )
+})
+
 it('saves the first approval choice before showing or sending, and undoes a refused save', async () => {
   const store = {
     create: vi.fn(async () => 'opened'),

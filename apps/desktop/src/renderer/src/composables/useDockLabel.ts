@@ -1,5 +1,6 @@
-import { onMounted, ref, type Ref } from 'vue'
+import { onMounted, ref, watch, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
+import { settingsChanged } from '../lib/settings-changed'
 import {
   DOCK_LABEL_COLOURS,
   dockLabelName,
@@ -77,19 +78,22 @@ export function useDockLabel(bridge = useClientApi().dockLabel): DockLabelSettin
     }
   }
 
-  onMounted(async () => {
+  async function readIt(): Promise<void> {
     const asked = sent
     try {
       const read = (await bridge?.read()) ?? null
       if (sent !== asked) return
+      const nothingTyped = draft === 0 || typed.value === label.value?.name
       label.value = read
-      if (read && confirmedBy === 0) confirmed = read
-      if (read && draft === 0) typed.value = read.name
+      if (read) confirmed = read
+      if (read && nothingTyped) typed.value = read.name
     } catch (error) {
       console.warn('The Dock label could not be read.', error)
       statusLine.value = DOCK_LABEL_FAILED
     }
-  })
+  }
+  onMounted(readIt)
+  watch(settingsChanged, readIt)
 
   return {
     label,

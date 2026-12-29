@@ -1,14 +1,8 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { scheduleLine } from '../lib/scheduled-work'
-import {
-  fromAndTo,
-  heldWords,
-  repeatWords,
-  scheduledTimeOf,
-  type ScheduledEntry,
-  type ScheduledSection,
-} from '../lib/scheduled-list'
+import { fromAndTo, heldWords, repeatWords, scheduledTimeOf } from '../lib/scheduled-list'
+import type { ScheduledEntry, ScheduledSection } from '../../../shared/scheduled-sections'
 import {
   scheduledPromptText,
   scheduledNotStartedWords,

@@ -53,6 +53,7 @@ export function useCoveredColumn(
     if (within) void nextTick(() => toggle()?.focus({ preventScroll: true }))
     return true
   }
+  provide(uncoverTheBox, uncover)
 
   function uncover(): boolean {
     if (!covered()) return false
