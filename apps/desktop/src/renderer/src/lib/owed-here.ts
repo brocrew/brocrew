@@ -4,9 +4,16 @@ import type { AttentionRequest } from './attention'
 import type { CastReading } from './working-together'
 import { homeAttention, type HomeAttention } from './home-attention'
 import type { PersonsQueue } from './persons-queue'
-import { stopKey } from './persons-queue-beside'
+import {
+  stopKey,
+  type InstructionAskRow,
+  type McpServerRequestRow,
+  type StalledWorkRow,
+  type StoppedWorkRow,
+} from './persons-queue-beside'
 import { isAnApproval, type PersonsQueueRow } from './persons-queue-rows'
 import type { WaitingList } from './lists-behind'
+import type { TodoRow, WorkEntry } from './work-waits'
 
 /**
  * What a person owes, split into the lists of Waiting on you: the rows of their own queue, the
@@ -100,21 +107,44 @@ export function onlyPermissionsOwed(
   )
 }
 
-/**
- * One card a list of Waiting on you draws: which component draws it (`from`), its key, and when it
- * began waiting (`null` when no clock was kept).
- */
-export type WaitingCardEntry = { readonly key: string; readonly at: number | null } & (
+/** What one card of Waiting on you is about, by the component that draws it (`from`). */
+type CardAbout =
   | { readonly from: 'live'; readonly request: AttentionRequest }
+  | { readonly from: 'persons'; readonly row: PersonsQueueRow }
+  | { readonly from: 'todo'; readonly row: TodoRow }
+  | { readonly from: 'ask'; readonly row: InstructionAskRow }
+  | { readonly from: 'server'; readonly row: McpServerRequestRow }
+  | { readonly from: 'incidents' | 'recoveries'; readonly row: WorkEntry }
+  | { readonly from: 'stalled'; readonly row: StalledWorkRow }
+  | { readonly from: 'stopped'; readonly row: StoppedWorkRow }
   | {
       readonly from: 'not-chosen'
       readonly agent: ReturnType<typeof providersNotChosenIn>[number]
     }
-  | {
-      readonly from:
-        'persons' | 'ask' | 'server' | 'todo' | 'incidents' | 'recoveries' | 'stalled' | 'stopped'
-    }
-)
+
+/**
+ * One card: its key, when it began waiting (`null` when no clock was kept), and whether it still
+ * waits. It no longer does once the person has settled it here, though it may still be drawn.
+ */
+export type WaitingCardEntry = CardAbout & {
+  readonly key: string
+  readonly at: number | null
+  readonly waits: boolean
+}
+
+const card = (
+  about: CardAbout,
+  key: string,
+  at: number | null,
+  waits = true,
+): WaitingCardEntry => ({ ...about, key, at, waits })
+
+/** Whether the last look lists what a card settles, and no press here has settled it since. */
+const open = (one: {
+  readonly listed: boolean
+  readonly pending: boolean
+  readonly taken?: boolean
+}): boolean => one.listed && !one.pending && !one.taken
 
 /**
  * The cards each list draws: everything {@link owedByList} counts, and the cards kept for the
@@ -131,63 +161,57 @@ export function waitingCards(
 ): Readonly<Record<WaitingList, readonly WaitingCardEntry[]>> {
   const here = ({ sessionId }: { readonly sessionId: string }): boolean =>
     within?.has(sessionId) ?? true
-  const fromLive = (request: AttentionRequest): WaitingCardEntry => ({
-    from: 'live',
-    key: request.key,
-    at: request.at,
-    request,
-  })
+  const listed = persons.view.value?.rows ?? []
+  const fromLive = (kind: AttentionRequest['kind']): WaitingCardEntry[] =>
+    live
+      .filter((one) => one.kind === kind && here(one))
+      .map((request) => card({ from: 'live', request }, request.key, request.at, !request.sent))
+  // A question that ended unanswered has a card, and is listed no more.
+  const fromPersons = (row: PersonsQueueRow): WaitingCardEntry =>
+    card(
+      { from: 'persons', row },
+      row.key,
+      row.blockedSince,
+      listed.includes(row) && !answeredHere(row),
+    )
   return {
     questions: [
-      ...live.filter((one) => one.kind === 'question' && here(one)).map(fromLive),
-      ...persons.cardRows.value
-        .filter((row) => !isAnApproval(row) && here(row))
-        .map((row) => ({ from: 'persons' as const, key: row.key, at: row.blockedSince })),
+      ...fromLive('question'),
+      ...persons.cardRows.value.filter((row) => !isAnApproval(row) && here(row)).map(fromPersons),
     ],
     todo: persons.todoCards.value
       .filter(({ row }) => here(row))
-      .map(({ row }) => ({ from: 'todo', key: row.key, at: row.at })),
+      .map((one) => card({ from: 'todo', row: one.row }, one.row.key, one.row.at, open(one))),
     approvals: [
-      ...live.filter((one) => one.kind === 'permission' && here(one)).map(fromLive),
-      ...(persons.view.value?.rows ?? [])
-        .filter((row) => isAnApproval(row) && here(row))
-        .map((row) => ({ from: 'persons' as const, key: row.key, at: row.blockedSince })),
-      ...(persons.asks.value?.rows ?? []).filter(here).map((one) => ({
-        from: 'ask' as const,
-        key: one.askId,
-        at: one.at,
-      })),
-      ...[
-        ...(persons.serverRequests.value?.rows ?? []),
-        ...persons.serverRequestsSettled.value.map(({ row }) => row),
-      ]
+      ...fromLive('permission'),
+      ...listed.filter((row) => isAnApproval(row) && here(row)).map(fromPersons),
+      ...(persons.asks.value?.rows ?? [])
         .filter(here)
-        .map((one) => ({ from: 'server' as const, key: one.requestId, at: one.at })),
-      ...(within ? [] : providersNotChosenIn(identities)).map((agent) => ({
-        from: 'not-chosen' as const,
-        key: agent.slug,
-        at: null,
-        agent,
-      })),
+        .map((row) => card({ from: 'ask', row }, row.askId, row.at)),
+      ...(persons.serverRequests.value?.rows ?? [])
+        .filter(here)
+        .map((row) => card({ from: 'server', row }, row.requestId, row.at)),
+      ...persons.serverRequestsSettled.value
+        .filter(({ row }) => here(row))
+        .map(({ row }) => card({ from: 'server', row }, row.requestId, row.at, false)),
+      ...(within ? [] : providersNotChosenIn(identities)).map((agent) =>
+        card({ from: 'not-chosen', agent }, agent.slug, null),
+      ),
     ],
     work: [
       ...(['incidents', 'recoveries'] as const).flatMap((from) =>
         persons.workCards.value[from]
           .filter(({ entry }) => here(entry))
-          .map(({ entry }) => ({ from, key: entry.key, at: entry.at })),
+          .map((one) => card({ from, row: one.entry }, one.entry.key, one.entry.at, open(one))),
       ),
-      ...(persons.stalled.value?.rows ?? []).filter(here).map((row) => ({
-        from: 'stalled' as const,
-        key: row.key,
-        at: row.at,
-      })),
+      ...(persons.stalled.value?.rows ?? [])
+        .filter(here)
+        .map((row) => card({ from: 'stalled', row }, row.key, row.at)),
       ...persons.stoppedCards.value
         .filter(({ row }) => here(row))
-        .map(({ row }) => ({
-          from: 'stopped' as const,
-          key: stopKey(row),
-          at: row.at,
-        })),
+        .map((one) =>
+          card({ from: 'stopped', row: one.row }, stopKey(one.row), one.row.at, open(one)),
+        ),
     ],
   }
 }
@@ -227,11 +251,7 @@ export function owedInConversation(
   return (
     unrouted +
     fromIt(persons.view.value?.rows.filter((row) => !answeredHere(row))) +
-    fromIt(
-      persons.todoCards.value
-        .filter((card) => card.listed && !card.pending && !card.taken)
-        .map((card) => card.row),
-    ) +
+    fromIt(persons.todoCards.value.filter(open).map((card) => card.row)) +
     fromIt(persons.asks.value?.rows) +
     fromIt(persons.serverRequests.value?.rows)
   )
