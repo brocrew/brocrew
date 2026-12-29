@@ -353,7 +353,10 @@ function toolsParagraph(ctx: Context): Piece[] {
   ]
 }
 
-/** BroBot's tool names as the provider last listed them, or this build's where it has not. */
+/**
+ * BroBot's tool names as the provider last listed them, or this build's where it has not, without
+ * those the model has in full from the start.
+ */
 function toolNames(ctx: Context): Piece[] {
   const names = toolDeclarationWords(ctx.given)
   return [
@@ -448,7 +451,7 @@ function toolRow(stream: Stream, ctx: Context, tool: { name: string; text: strin
       { kind: 'join', text: SELF_WORDS.namespaceAndTools },
       ...namespaceLine(ctx),
       { kind: 'label', author: AUTHOR.brobot, trust: TRUST.thisBuild },
-      { kind: 'brobot-tools' },
+      { kind: 'brobot-tools', tools: ctx.given.tools.list, says: ctx.given.tools.deferral.says },
       { kind: 'boundary', text: 'The provider’s declaration continues' },
       { kind: 'text', text: after.join(mark) },
       { kind: 'whole', title: 'Original stored declaration', text: tool.text },
@@ -468,15 +471,31 @@ function namespaceLine(ctx: Context): Piece[] {
   ]
 }
 
+/** The tools the model has in full from the start, though it gets the others by name. */
+function readyToolsRow(stream: Stream, ctx: Context): void {
+  const tools = ctx.given.tools.list.filter((tool) => tool.readyFromTheStart)
+  if (tools.length === 0) return
+  stream.row({
+    key: 'brobot-tools-ready',
+    title: SELF_WORDS.tools,
+    author: AUTHOR.brobot,
+    trust: TRUST.thisBuild,
+    pieces: [{ kind: 'brobot-tools', tools, says: null }],
+    open: false,
+  })
+}
+
 function brobotToolsRow(stream: Stream, ctx: Context): void {
-  const deferred = ctx.given.tools.deferral.kind !== 'in-every-request'
+  const { deferral, list } = ctx.given.tools
+  const deferred = deferral.kind !== 'in-every-request'
+  const tools = list.filter((tool) => !tool.readyFromTheStart)
   stream.row(
     {
       key: 'brobot-tools',
       title: deferred ? SELF_WORDS.toolsToLoad : SELF_WORDS.tools,
       author: AUTHOR.brobot,
       trust: TRUST.thisBuild,
-      pieces: [...namespaceLine(ctx), { kind: 'brobot-tools' }],
+      pieces: [...namespaceLine(ctx), { kind: 'brobot-tools', tools, says: deferral.says }],
       open: false,
     },
     !deferred,
@@ -560,6 +579,7 @@ function systemPromptTabs(ctx: Context, messages: readonly InputMessage[]): Read
   const later = partsAt(ctx, 'tools').filter((one) => one.when === 'when-loaded')
   for (const part of now) providerRow(tools, ctx, part, true)
   if (ctx.given.tools.deferral.kind === 'in-every-request') brobotToolsRow(tools, ctx)
+  else readyToolsRow(tools, ctx)
   tools.mark('boundary', 'More definitions arrive only when the agent asks for them')
   for (const part of later) providerRow(tools, ctx, part)
   if (ctx.given.tools.deferral.kind !== 'in-every-request') brobotToolsRow(tools, ctx)
