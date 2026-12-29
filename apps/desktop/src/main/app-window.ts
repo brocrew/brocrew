@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BrowserWindow, Menu, powerMonitor, shell, type WebContents } from 'electron'
+import { app, BrowserWindow, Menu, powerMonitor, shell, type WebContents } from 'electron'
 import { installRightClickMenu } from './app-menu'
 import { installAppNavigation } from './app-navigation'
 import { keepOutOfSight } from './launch-presentation'
@@ -10,6 +10,7 @@ import type { desktopPhoneAccess } from './phone/desktop-phone-access'
 import { nativeTitleBarOptions } from './native-title-bar'
 import { logWhenThePageStopsAnswering } from './page-answers'
 import { createPlacedWindow } from './placed-window'
+import { installQuitKey } from './quit-key'
 import { aPageReceipt, pageHeardSays, type PageReceipt } from './runtime/page-performance'
 import type { RuntimeHost } from './runtime/runtime-host'
 import { sinkOwnerId } from './runtime/window-caller'
@@ -103,6 +104,7 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
     window.on('closed', () => whatTheAppWasDoing.outOfSight())
     installAppNavigation(window)
     logWhenThePageStopsAnswering(window, intoTheStallLog)
+    if (process.platform === 'darwin') installQuitKey(window.webContents, () => app.quit())
     const entry = appDocument()
     installNavigationGuard(window.webContents, entry, (url) => void shell.openExternal(url))
     installRightClickMenu(window.webContents, (menu) =>

@@ -95,6 +95,91 @@ it('keeps the database and window open past the old deadline, then saves before 
   expect(createSqliteDraftStorage(database).read()).toEqual({ version: 1, drafts: lastBook.drafts })
 })
 
+it.each([
+  ['a quit', 'beforeQuit'],
+  ['an update', 'prepareForQuit'],
+] as const)('ends %s without the last book of a window that never answers', async (_what, way) => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const frozen = reader('main')
+  const { file, writer, lifetime } = fixture([frozen])
+  await writer.write({ drafts: lastBook.drafts }, 'main')
+  void lifetime[way](event)
+  await vi.advanceTimersByTimeAsync(19_000)
+  expect(frozen.frame.send).toHaveBeenCalledOnce()
+  expect(database.open).toBe(true)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(database.open).toBe(false)
+  database = openDatabase(file)
+  expect(createSqliteDraftStorage(database).read()).toEqual({ version: 1, drafts: lastBook.drafts })
+})
+
+it.each([
+  ['closes in order', 'slow sessions', 12_000, 0, false],
+  ['closes in order', 'a slow read of the drafts', 2_000, 12_000, false],
+  ['stays open over a failed save', 'slow sessions', 12_000, 0, true],
+])('%s after a second quit, %s and a frozen window', async (_what, _slow, ms, reads, fails) => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { storage, writer, quit, exit, lifetime } = fixture(
+    [reader('frozen'), reader('main')],
+    (directory) => {
+      const db = openDatabase(join(directory, 'drafts.sqlite'))
+      db.exec('CREATE TABLE draft (slot TEXT PRIMARY KEY, entry TEXT NOT NULL)')
+      return {
+        db,
+        closeAllSessions: () => new Promise((resolve) => setTimeout(resolve, ms)),
+        closeWriter: () => db.close(),
+      }
+    },
+  )
+  if (fails)
+    database.exec(
+      "CREATE TRIGGER no_save BEFORE INSERT ON draft BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    )
+  const read = storage.read
+  vi.spyOn(storage, 'read').mockImplementationOnce(() => {
+    vi.advanceTimersByTime(reads)
+    return read()
+  })
+  lifetime.beforeQuit(event)
+  await vi.advanceTimersByTimeAsync(1_000)
+  lifetime.beforeQuit(event)
+  await vi.advanceTimersByTimeAsync(ms)
+  await writer.write(lastBook, 'main')
+  const ended = () => quit.mock.calls.length + exit.mock.calls.length > 0
+  for (let second = 0; second < 60 && !ended(); second += 1)
+    await vi.advanceTimersByTimeAsync(1_000)
+  expect(exit).not.toHaveBeenCalled()
+  expect(database.open).toBe(fails)
+  expect(quit).toHaveBeenCalledTimes(fails ? 0 : 1)
+})
+
+it('finishes a save already being written when the wait for a window ends', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const { file, storage, writer, quit, lifetime } = fixture()
+  const commit = deferred()
+  const persist = storage.persist
+  vi.spyOn(storage, 'persist').mockImplementation(async (packet) => {
+    await commit.promise
+    return persist(packet)
+  })
+  lifetime.beforeQuit(event)
+  await vi.advanceTimersByTimeAsync(0)
+  const saving = writer.write({ drafts: lastBook.drafts }, 'main')
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(database.open).toBe(true)
+  expect(quit).not.toHaveBeenCalled()
+  commit.resolve()
+  await saving
+  await vi.runAllTimersAsync()
+  await lifetime.shuttingDown
+  expect(quit).toHaveBeenCalledOnce()
+  database = openDatabase(file)
+  expect(createSqliteDraftStorage(database).read()).toEqual({ version: 1, drafts: lastBook.drafts })
+})
+
 it('holds a failed save and allows quit to retry after the write failure is fixed', async () => {
   const { writer, quit, lifetime } = fixture()
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -40,7 +40,7 @@ const REPORT =
  */
 const IMPATIENT_ABOUT_A_GESTURE =
   'log:BroCrew was asked to quit again (a quit gesture) while shutting down; finishing the ' +
-  'teardown, and leaving in 20s regardless'
+  'teardown, and leaving in 30s regardless'
 
 /** A lifetime whose every effect lands in one ordered log — the order IS the acceptance criterion. */
 function harness(overrides: Partial<AppLifetimeDeps> = {}) {
@@ -547,7 +547,7 @@ describe('app lifetime (051)', () => {
         // `closeAllSessions` is the overridden step and leaves no mark of its own; the four presses
         // land inside it, and the notice below is the only thing they wrote.
         'log:BroCrew was asked to quit again (SIGINT) while shutting down; finishing the teardown, ' +
-          'and leaving in 20s regardless',
+          'and leaving in 30s regardless',
         'drainArchiveWork',
         'closeDatabase',
         REPORT,
@@ -568,7 +568,7 @@ describe('app lifetime (051)', () => {
         await settle()
         lifetime.quitSignal('SIGTERM')
 
-        vi.advanceTimersByTime(19_999)
+        vi.advanceTimersByTime(29_999)
         expect(exits(log), 'the app left before the budget was up').toEqual([])
         vi.advanceTimersByTime(1)
         // An app that cannot be stopped by SIGTERM is the defect 094 and 095 reported. Absorbing a
@@ -738,7 +738,7 @@ describe('app lifetime (051)', () => {
 
         lifetime.beforeQuit(quitEvent().event)
         expect(log.at(-1)).toBe(IMPATIENT_ABOUT_A_GESTURE)
-        vi.advanceTimersByTime(19_999)
+        vi.advanceTimersByTime(29_999)
         expect(exits(log), 'the app left before the budget was up').toEqual([])
         vi.advanceTimersByTime(1)
         expect(exits(log)).toEqual(['exit:1'])
@@ -764,7 +764,7 @@ describe('app lifetime (051)', () => {
         // and impatience is exactly the state in which a person presses repeatedly.
         lifetime.beforeQuit(quitEvent().event)
         lifetime.beforeQuit(quitEvent().event)
-        vi.advanceTimersByTime(10_000)
+        vi.advanceTimersByTime(20_000)
 
         expect(exits(log)).toEqual(['exit:1'])
         expect(
