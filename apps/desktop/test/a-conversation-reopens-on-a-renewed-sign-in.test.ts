@@ -1,5 +1,13 @@
 import { RecordingSink } from './lib/host-fixture'
-import { FakeQuery, frame, GOES_ON, refused, REVOKED, Window } from './lib/a-window-over-a-host'
+import {
+  type ClaudeLaunch,
+  frame,
+  GOES_ON,
+  refused,
+  REVOKED,
+  scriptedClaude,
+  Window,
+} from './lib/a-window-over-a-host'
 import { sdkInit } from './lib/scripted-claude-query'
 import { deferredRelease, pollUntil, settle } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -7,12 +15,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthUnavailableError } from '@brobot2/runtime'
-import {
-  CLAUDE_LOGIN_RENEWED,
-  type ClaudeLoginRenewal,
-  ClaudeRuntime,
-} from '@brobot2/runtime/claude'
-import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import { CLAUDE_LOGIN_RENEWED, type ClaudeLoginRenewal } from '@brobot2/runtime/claude'
 import type { SessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
@@ -41,7 +44,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   let hosts: RuntimeHost[]
   /** ⚑ What the provider has "on disk": every id a `system/init` announced. */
   let announced: Set<string>
-  let launches: { fq: FakeQuery; options: Options }[]
+  let launches: ClaudeLaunch[]
   let machineLogin: string | null
   let readMachineLogin: (() => Promise<string | null>) | undefined
   /** The Keychain's login read once, with whether it has ended: as the desktop wires the runtime. */
@@ -61,31 +64,11 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         authChanges.push(change)
       },
       createRuntime: () =>
-        new ClaudeRuntime(
-          (params) => {
-            const fq = new FakeQuery()
-            launches.push({ fq, options: params.options })
-            fq.cli.listen(
-              (async function* () {
-                for await (const message of params.prompt) {
-                  fq.sent.push(message)
-                  yield message
-                }
-              })(),
-            )
-            return fq as never
-          },
-          async (sessionId) => announced.has(sessionId),
+        scriptedClaude(
+          launches,
+          announced,
           () => machineLogin,
           async () => (readMachineLogin === undefined ? machineLogin : readMachineLogin()),
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          [],
-          'profile',
           loginNow,
         ),
       prepareProviderHome: (which) => {
@@ -273,38 +256,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     return () => runs
   }
 
-  /** Another program has replaced the login, and Claude Code names these accounts, one an ask. */
-  function replacedElsewhere(...named: (string | null)[]) {
-    const { ops } = locallyReadyAuth()
-    let asked = 0
-    authOps = { ...ops, whoseLogin: async () => named[Math.min(asked++, named.length - 1)]! }
-    return async () => {
-      await settle()
-      expect(asked).toBe(1)
-      machineLogin = 'fictional-moved-elsewhere'
-    }
-  }
-
-  /** The login was replaced elsewhere, and Claude Code is slow to say whose the new one is. */
-  function heldAnswer() {
-    const replace = replacedElsewhere('fictional account')
-    const { whoseLogin } = authOps!
-    let asks = 0
-    let entered = false
-    const { promise: letGo, release } = deferredRelease()
-    authOps = {
-      ...authOps!,
-      whoseLogin: async (...which) => {
-        if (++asks > 1) {
-          entered = true
-          await letGo
-        }
-        return (await whoseLogin!(...which)) ?? null
-      },
-    }
-    return { entered: () => entered, release, replace }
-  }
-
   /** A rejected sign-in whose renewal waits until it is let go. */
   function heldRenewal() {
     rejectedRenewer()
@@ -317,7 +268,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       await letGo
       return renews(reason)
     }
-    return { entered: () => entered, release, replace: () => {} }
+    return { entered: () => entered, release }
   }
 
   it.each([false, true])(
@@ -415,45 +366,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     expect(launches[2]!.options.resume).toBe('provider-A')
     expect(launches[2]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-token-renewed-2')
     expect(inputsOf(sessionId, 'fictional later request')).toHaveLength(1)
-  })
-
-  it.each([
-    ['the same account', ['one', 'one']],
-    ['no account', [null]],
-    ['no account any more', ['one', null]],
-    ['an account only now', [null, 'one']],
-  ])('a turn cut by a renewal elsewhere goes on once where Claude names %s', async (_, named) => {
-    const runs = rejectedRenewer()
-    const { host, sessionId } = await killedMidTurn(replacedElsewhere(...named))
-    await waitFor(() => launches.length === 2, 'the resume on the renewed token')
-    const { fq, options } = launches[1]!
-    fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
-    await waitFor(() => fq.sent.length === 1, 'the turn going on')
-    await decided(host, sessionId)
-    expect(fq.sent).toMatchObject([{ message: { role: 'user', content: GOES_ON } }])
-    expect(options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-moved-elsewhere')
-    expect(inputsOf(sessionId, 'run the long job')).toHaveLength(1)
-    // Refused again, it is left for a person.
-    machineLogin = 'fictional-moved-once-more'
-    fq.emit(refused())
-    await waitFor(() => endedTurns(sessionId, 'failed').length === 2, 'the second refusal')
-    await decided(host, sessionId)
-    expect(launches).toHaveLength(2)
-    expect(runs()).toBe(0)
-  })
-
-  it('a token replaced by one of another account reopens and leaves going on to a person', async () => {
-    const runs = rejectedRenewer()
-    const { host, sessionId } = await killedMidTurn(replacedElsewhere('one', 'another'))
-    await waitFor(() => launches.length === 2, 'the resume on the advanced token')
-    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
-    await decided(host, sessionId)
-    expect(launches[1]!.fq.sent).toEqual([])
-    expect(launches[1]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-moved-elsewhere')
-    expect(runs()).toBe(0)
-    await host.send(sessionId, 'go on', new RecordingSink('webContents:1'))
-    const said = () => JSON.stringify(launches[1]!.fq.sent)
-    await waitFor(() => said().includes('Your turn was cut off'), 'the word about its cut turn')
   })
 
   it.each(['assistant', 'tool'] as const)(
@@ -691,14 +603,11 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     },
   )
 
-  describe.each([
-    ['this app renews', heldRenewal],
-    ['another program renewed', heldAnswer],
-  ])('a pause or a stop meanwhile, on a sign-in %s', (_, held) => {
+  describe('while everything is paused, the carry-on waits for Resume', () => {
     /** The turn is refused and the renewal held: `whileRenewing` is pressed, then Resume if `early`. */
     async function pressed(whileRenewing: PauseAct, early = false, afterwards?: PauseAct) {
-      const { entered, release, replace } = held()
-      const { host, window, sessionId } = await killedMidTurn(replace)
+      const { entered, release } = heldRenewal()
+      const { host, window, sessionId } = await killedMidTurn(() => {})
       await waitFor(entered, 'the pending renewal')
       await host.pause(whileRenewing, window.sink)
       if (early) await host.pause('resume', window.sink)
@@ -709,8 +618,15 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       return { host, window, sessionId }
     }
     const carriedOn = () => JSON.stringify(launches[1]!.fq.sent).includes('Your turn was cut off')
+    const saysAPersonStoppedIt = (sessionId: string) =>
+      expect(eventsOf(sessionId)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
+          expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
+        ]),
+      )
 
-    it('waits while everything is paused, and goes on at Resume when nobody stopped it', async () => {
+    it('goes on at Resume when nobody stopped it', async () => {
       const { host, window } = await pressed('pause')
       expect(carriedOn()).toBe(false)
       await host.pause('resume', window.sink)
@@ -729,67 +645,60 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         await host.pause('resume', window.sink)
         await new Promise((resolve) => setTimeout(resolve, 100))
         expect(carriedOn()).toBe(false)
-        expect(eventsOf(sessionId)).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
-            expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
-          ]),
-        )
+        saysAPersonStoppedIt(sessionId)
       },
     )
 
     it.each(['interrupt', 'close'] as const)(
       "a person's %s of that conversation alone, before it is started again, ends it too",
       async (stop) => {
-        const { entered, release, replace } = held()
-        const { host, window, sessionId } = await killedMidTurn(replace)
+        const { entered, release } = heldRenewal()
+        const { host, window, sessionId } = await killedMidTurn(() => {})
         await waitFor(entered, 'the pending renewal')
         await host[stop](sessionId, window.sink)
         release()
         await waitFor(() => launches.length === 2, 'the reopen on the renewed sign-in')
         await decided(host, sessionId)
         expect(carriedOn()).toBe(false)
-        expect(eventsOf(sessionId)).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
-            expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
-          ]),
-        )
+        saysAPersonStoppedIt(sessionId)
       },
     )
   })
 
-  it.each([
-    ['archive', 'renewal', heldRenewal],
-    ['delete', 'renewal', heldRenewal],
-    ['shutdown', 'renewal', heldRenewal],
-    ['archive', 'the question whose the new login is', heldAnswer],
-    ['delete', 'the question whose the new login is', heldAnswer],
-    ['shutdown', 'the question whose the new login is', heldAnswer],
-  ] as const)('a %s during %s prevents a continuation', async (action, _during, held) => {
-    const { entered, release, replace } = held()
-    const { host, sessionId } = await killedMidTurn(replace)
-    await waitFor(entered, 'the pending renewal')
-    let closing: Promise<void> | undefined
-    try {
-      if (action === 'archive') await host.archiveConversation(sessionId)
-      else if (action === 'delete')
-        await host.deleteConversation(sessionId, ['records'], new RecordingSink('webContents:1'))
-      else closing = host.closeAll()
-    } finally {
-      release()
-    }
-    if (closing) await closing
-    await decided(host, sessionId)
-    expect(launches).toHaveLength(1)
-  })
+  it.each(['archive', 'delete', 'shutdown'] as const)(
+    'a %s during renewal prevents a continuation',
+    async (action) => {
+      const { entered, release } = heldRenewal()
+      const { host, sessionId } = await killedMidTurn(() => {})
+      await waitFor(entered, 'the pending renewal')
+      let closing: Promise<void> | undefined
+      try {
+        if (action === 'archive') await host.archiveConversation(sessionId)
+        else if (action === 'delete')
+          await host.deleteConversation(sessionId, ['records'], new RecordingSink('webContents:1'))
+        else closing = host.closeAll()
+      } finally {
+        release()
+      }
+      if (closing) await closing
+      await decided(host, sessionId)
+      expect(launches).toHaveLength(1)
+    },
+  )
 
   it('🔴 a login of another account: reopened by itself on it, taken back by the window, said once', async () => {
-    const { window, record, sessionId } = await killedMidTurn(replacedElsewhere('one', 'another'))
+    locallyReadyAuth()
+    authOps = { ...authOps!, whoseLogin: async () => machineLogin }
+    const { window, record, sessionId } = await killedMidTurn(async () => {
+      await settle()
+      machineLogin = 'test-token-renewed-elsewhere'
+    })
 
     await waitFor(() => launches.length === 2, 'the reopen')
     expect(launches[1]?.options.resume).toBe('provider-A')
-    expect(launches[1]?.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-moved-elsewhere')
+    expect(launches[1]?.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe(
+      'test-token-renewed-elsewhere',
+    )
 
     expect(eventsOf(sessionId)).toContainEqual({
       type: 'reopened',
@@ -899,7 +808,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       },
     }
     authOps = ops
-    return { ops, ready, probes: () => probes }
+    return { ready, probes: () => probes }
   }
 
   it('a rejected unexpired machine login stays nonReady on passive checks until native sign-in succeeds', async () => {

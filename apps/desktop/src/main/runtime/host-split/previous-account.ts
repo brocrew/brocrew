@@ -119,51 +119,45 @@ export class PreviousAccount {
     }
   }
 
-  /** Whether the program names another account now than when this life started. */
-  async anotherAccountIsNamed(session: HostedSession): Promise<boolean> {
-    const was = this.startedOn.get(session)
-    if (was === undefined) return false
-    const now = await this.ask(session, true)
-    return now !== null && now !== was
+  /** The account the program named for the login this life started on. */
+  accountNamedFor(session: HostedSession): string | undefined {
+    return this.startedOn.get(session)
   }
 
-  /** The account the program names now; null where it wasn't asked or doesn't say. */
-  private ask(session: HostedSession, changed = false): Promise<string | null> {
+  /** Whether the program names another account than this one for the login a new life runs on. */
+  async anotherIsNamedFor(session: HostedSession, account: string): Promise<boolean> {
+    const login = this.loginOf(session)
+    // Asked as it started; where that says nothing, what was last said of its login counts.
+    await this.asking.get(login)
+    const now = this.startedOn.get(session) ?? this.loginIs.get(login)
+    return now !== undefined && now !== account
+  }
+
+  private ask(session: HostedSession, changed = false): Promise<unknown> {
     const login = this.loginOf(session)
     const asked = (this.asking.get(login) ?? Promise.resolve())
       .then(() => this.askNow(session, login, changed))
       .then(
-        (account) => {
-          this.sayIfMoved()
-          return account
-        },
-        () => null,
+        () => this.sayIfMoved(),
+        () => {},
       )
     this.asking.set(login, asked)
     return asked
   }
 
-  private async askNow(
-    session: HostedSession,
-    login: string,
-    changed: boolean,
-  ): Promise<string | null> {
-    if (!changed && (await this.isOnTheLoginOfAnother(session, login))) return null
+  private async askNow(session: HostedSession, login: string, changed: boolean): Promise<void> {
+    if (!changed && (await this.isOnTheLoginOfAnother(session, login))) return
     // One that starts while the answer is on its way may be on a newer login than the answer.
     const lives = this.livesOn(login)
     const answer = this.host.whoseLogin(session)
-    if (answer === undefined) {
-      if (changed) await this.host.checkItsLogin(session)
-      return null
-    }
+    if (answer === undefined) return void (changed && (await this.host.checkItsLogin(session)))
     const account = await answer
-    if (account === null) return null
+    if (account === null) return
     this.loginIs.set(login, account)
     for (const life of lives) {
       if (this.startedOn.get(life) !== account && (await isOnTheLoginOfNow(life)))
         this.startedOn.set(life, account)
     }
-    return account
   }
 
   /** Whether one whose account is known runs on the login of now too: the program isn't asked. */
