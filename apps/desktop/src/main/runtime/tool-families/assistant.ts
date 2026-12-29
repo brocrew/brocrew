@@ -164,8 +164,8 @@ async function asksOf<Asked>(
         problems: said.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`),
       }),
     )
-  const { done, says } = await askWindow(asked(said.data))
-  return answer({ outcome: done ? 'done' : 'not-done' }, says)
+  const { done, known, says } = await askWindow(asked(said.data))
+  return answer({ outcome: done ? 'done' : known === false ? 'not-known' : 'not-done' }, says)
 }
 
 export function createOpenInWindowTool(

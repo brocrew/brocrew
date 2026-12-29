@@ -96,12 +96,14 @@ it('never says that something was done when the window is closed, goes, fails or
   going.contents.emit('destroyed')
   await expect(answer).resolves.toMatchObject({
     done: false,
+    known: false,
     says: expect.stringContaining('not known'),
   })
   const failing = oneWindow(() => Promise.reject(new Error('a fictional fault')))
   await expect(failing.open(ASKED)).resolves.toMatchObject({ done: false })
   await expect(oneWindow().open(ASKED)).resolves.toMatchObject({
     done: false,
+    known: false,
     says: expect.stringContaining('not known'),
   })
 })
@@ -161,8 +163,18 @@ it.each(['claude', 'codex'] as const)(
     const not = await tool.call({ kind: 'question', target: 'req_gone' })
     expect(not.structured).toMatchObject({ outcome: 'not-done' })
     expect(not.text).toContain('no longer open')
+    const recorded = () =>
+      window.events().flatMap((one) => (one.type === 'tool_refused' ? [one] : []))
+    const says = 'That question is no longer open.'
+    expect(recorded(), 'its row reads this').toMatchObject([
+      { tool: 'open_in_window', rail: 'not-done', told: { text: says } },
+    ])
+    open.mockResolvedValueOnce({ done: false, known: false, says: 'It is not known.' })
+    expect((await tool.call(ASKED)).structured).toMatchObject({ outcome: 'not-known' })
+    expect(recorded().map(({ rail }) => rail)).toEqual(['not-done', 'not-known'])
+    open.mockClear()
     await tool.call({ kind: 'anything', target: 'Files' })
-    expect(open).toHaveBeenCalledTimes(2)
+    expect(open).not.toHaveBeenCalled()
 
     await tool.call({ kind: 'conversation', target: 'W1.2', panel: 'files' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'conversation', target: 'W1.2', panel: 'files' })
@@ -170,7 +182,7 @@ it.each(['claude', 'codex'] as const)(
     expect(open).toHaveBeenLastCalledWith({ kind: 'agent', target: 'Ada' })
     await tool.call({ kind: 'page', target: 'Files', panel: 'files' })
     expect(open, 'without the panel').toHaveBeenLastCalledWith({ kind: 'page', target: 'Files' })
-    expect(open).toHaveBeenCalledTimes(5)
+    expect(open).toHaveBeenCalledTimes(3)
 
     const answers = tools.find(({ name }) => name === 'answer_for_person')!
     await answers.call({ question: 'req_a', answer: 'the canal one' })
@@ -189,7 +201,7 @@ it.each(['claude', 'codex'] as const)(
     await tools.find(({ name }) => name === 'waiting_for_person')!.call({})
     expect(open).toHaveBeenLastCalledWith({ kind: 'waiting' })
     await answers.call({ question: 'req_c' })
-    expect(open).toHaveBeenCalledTimes(8)
+    expect(open).toHaveBeenCalledTimes(6)
     const write = tools.find(({ name }) => name === 'write_for_person')!
     await write.call({ to: 'W1.2', message: 'yes, publish it' })
     expect(open).toHaveBeenLastCalledWith({
@@ -211,7 +223,7 @@ it.each(['claude', 'codex'] as const)(
       { to: 'W1.2', message: ' ' },
     ])
       expect((await write.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(10)
+    expect(open).toHaveBeenCalledTimes(8)
 
     const press = tools.find(({ name }) => name === 'press_for_person')!
     for (const reason of [undefined, 'the fair is off']) {
@@ -226,7 +238,7 @@ it.each(['claude', 'codex'] as const)(
     expect(open).toHaveBeenLastCalledWith({ kind: 'star', target: 'W1.2', words: 'read' })
     for (const unclear of [{ press: 'delete', target: 'W1.2' }, { press: 'cancel-scheduled' }])
       expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(13)
+    expect(open).toHaveBeenCalledTimes(11)
 
     const change = tools.find(({ name }) => name === 'change_for_person')!
     await change.call({ change: 'create-workspace', name: ' Garden ' })
@@ -281,7 +293,7 @@ it.each(['claude', 'codex'] as const)(
       { change: 'add-server', target: 'build-box', provider: 'fern' },
     ])
       expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(20)
+    expect(open).toHaveBeenCalledTimes(18)
 
     const control = tools.find(({ name }) => name === 'control_for_person')!
     expect(control.readyFromTheStart, 'looked up when it is needed').toBeUndefined()
@@ -319,11 +331,11 @@ it.each(['claude', 'codex'] as const)(
       { do: 'start-the-plan', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(26)
+    expect(open).toHaveBeenCalledTimes(24)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(26)
+    expect(open).toHaveBeenCalledTimes(24)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )

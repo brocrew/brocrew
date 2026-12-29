@@ -248,7 +248,7 @@ export function useAskedOfWindow({
     return async () => {
       if (!(await pressLink()(answer))) return not('The window could not open that conversation.')
       if (panel === undefined || showPanel(PANEL_TABS[panel])) return did(`${name} is open.`)
-      return not(`${name} is open, but without a side panel: it is only shown to read.`)
+      return did(`${name} is open, but without a side panel: it is only shown to read.`)
     }
   }
 

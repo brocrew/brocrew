@@ -219,6 +219,14 @@ it('opens the page behind an archived conversation, and does not only say so', a
   }
 })
 
+it('says that an archived conversation is open, though without the part asked for', async () => {
+  const m = await screen()
+  await archivedInFront(m)
+  await expect(
+    open!({ kind: 'conversation', target: 'W3', panel: 'files' }),
+  ).resolves.toMatchObject({ done: true, says: expect.stringContaining('without a side panel') })
+})
+
 it('leaves an archived conversation by New conversation, also from that page', async () => {
   const m = await screen()
   await userEvent.click(m.q('new-conversation'))

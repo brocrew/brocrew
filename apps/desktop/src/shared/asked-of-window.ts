@@ -142,6 +142,8 @@ export type AskedOfWindow =
 
 export interface WindowDid {
   readonly done: boolean
+  /** `false` where nobody knows whether it was done. */
+  readonly known?: false
   /** What was done, or why it wasn't; for `waiting`, the list. */
   readonly says: string
 }

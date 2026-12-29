@@ -15,6 +15,7 @@ const NO_WINDOW: WindowDid = {
 }
 const NO_ANSWER: WindowDid = {
   done: false,
+  known: false,
   says: 'The window closed or did not answer in time, so it is not known whether it was done.',
 }
 
