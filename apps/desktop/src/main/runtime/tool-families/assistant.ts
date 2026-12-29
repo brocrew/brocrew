@@ -2,12 +2,13 @@ import { z } from 'zod'
 import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import {
   OPENS_IN_WINDOW,
+  PRESSES,
   type AskedOfWindow,
   type AsksWindow,
 } from '../../../shared/asked-of-window'
 import { WINDOW_PLACES } from '../../../shared/window-places'
 import { answer, refusalAnswer } from './answers'
-import { documentedToolEnum, OPENS_IN_WINDOW_INPUT } from './catalog'
+import { documentedToolEnum, OPENS_IN_WINDOW_INPUT, PRESSES_INPUT } from './catalog'
 import { refuseTool } from './refusals'
 
 const PAGES = Object.values(WINDOW_PLACES)
@@ -36,6 +37,13 @@ const toWrite = z
   .refine(({ to, agent }) => (to === 'new') === (agent !== ''), {
     path: ['agent'],
     message: 'name the agent with to "new", and only then',
+  })
+
+const toPress = z
+  .object({ press: z.enum(PRESSES), target, reason: z.string().trim().default('') })
+  .refine(({ press, reason }) => reason === '' || press === 'cancel-scheduled', {
+    path: ['reason'],
+    message: 'only cancel-scheduled takes one',
   })
 
 async function asksOf<Asked>(
@@ -126,6 +134,36 @@ export function createWriteForPersonTool(
           ? { kind: 'write', target: to, words: message }
           : { kind: 'start', target: agent, words: message },
       ),
+  }
+}
+
+export function createPressForPersonTool(
+  askWindow: AsksWindow,
+): AgentToolDefinition & { readonly name: 'press_for_person' } {
+  return {
+    name: 'press_for_person',
+    description:
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them.',
+    input: {
+      press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
+      target: z
+        .string()
+        .describe(
+          'The whole id from list_schedules; one due time of a reminder has its time after @.',
+        ),
+      reason: z
+        .string()
+        .optional()
+        .describe(
+          'For cancel-scheduled only, and only if the person gave one: why. The agents concerned are told at once.',
+        ),
+    },
+    call: (args) =>
+      asksOf(askWindow, toPress, args, ({ press, target: what, reason }) => ({
+        kind: press,
+        target: what,
+        words: reason,
+      })),
   }
 }
 

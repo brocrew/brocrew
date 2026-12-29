@@ -1,4 +1,4 @@
-import { nextTick, type Ref } from 'vue'
+import type { Ref } from 'vue'
 import { leaveEverySheet } from '../components/OverlayHost.vue'
 import { linkFailureReason, type ResolveMessageLink } from '../lib/message-links'
 import { answeredHere } from '../lib/owed-here'
@@ -11,7 +11,9 @@ import { agentName, type AgentIdentityName, type LinkResolution } from '../../..
 import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
 import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
 import { readableError } from '../lib/session-record'
+import { did, keepingTheKeyboard, not } from '../lib/window-did'
 import type { StartEnded } from './useRuntimeConversations'
+import { isAPress, usePressesForPerson } from './usePressesForPerson'
 import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 
@@ -22,8 +24,6 @@ type ToWrite = Asked<'write' | 'start'>
 /** Stands under what the assistant passes on, for the person and for the agent who asked. */
 const VIA_ASSISTANT = 'via assistant'
 
-const did = (says: string): WindowDid => ({ done: true, says })
-const not = (says: string): WindowDid => ({ done: false, says })
 const AN_AGENT =
   'That is an agent, not a conversation. Find their conversations with list_agents and write to the one the person means. Start a new one only if there is none, or if they want one.'
 const NOT_YET = 'This can’t be passed on yet. Open it for the person.'
@@ -81,6 +81,7 @@ export function useAskedOfWindow({
   /** A new conversation with this agent, as its own form starts it. */
   startAs: (profileId: string, words: string) => Promise<StartEnded>
 }): AsksWindow {
+  const press = usePressesForPerson()
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
   const questionOf = (id: string): PersonsQueueRow | undefined =>
@@ -182,22 +183,6 @@ export function useAskedOfWindow({
         ? way()
         : not('Something the person has written in is open in front, so nothing was opened.'),
     )
-  }
-
-  async function keepingTheKeyboard<Did>(act: () => Promise<Did>): Promise<Did> {
-    const keyboard = document.activeElement
-    const said = await act()
-    await nextTick()
-    const now = document.activeElement
-    if (
-      keyboard instanceof HTMLElement &&
-      now !== keyboard &&
-      !now?.matches('input, textarea') &&
-      keyboard.matches('input, textarea') &&
-      keyboard.checkVisibility()
-    )
-      keyboard.focus({ preventScroll: true })
-    return said
   }
 
   async function answer({ target, words }: Asked<'answer'>): Promise<WindowDid> {
@@ -305,6 +290,7 @@ export function useAskedOfWindow({
     if (asked.kind === 'answer') return answer({ ...asked, target })
     if (asked.kind === 'to-do') return settle({ ...asked, target })
     if (asked.kind === 'write' || asked.kind === 'start') return write({ ...asked, target })
+    if (isAPress(asked)) return press({ ...asked, target })
     return open({ ...asked, target })
   }
 }

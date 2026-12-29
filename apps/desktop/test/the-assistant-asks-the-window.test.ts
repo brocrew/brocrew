@@ -120,6 +120,7 @@ it.each(['claude', 'codex'] as const)(
         'open_in_window',
         'answer_for_person',
         'write_for_person',
+        'press_for_person',
         'list_agents',
         'read_transcript',
       ].every((one) => last().tools.some((tool) => tool.name === one && tool.readyFromTheStart))
@@ -189,9 +190,26 @@ it.each(['claude', 'codex'] as const)(
       expect((await write.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
     expect(open).toHaveBeenCalledTimes(7)
 
+    const press = tools.find(({ name }) => name === 'press_for_person')!
+    for (const reason of [undefined, 'the fair is off']) {
+      await press.call({ press: 'cancel-scheduled', target: 'sched_a', reason })
+      expect(open).toHaveBeenLastCalledWith({
+        kind: 'cancel-scheduled',
+        target: 'sched_a',
+        words: reason ?? '',
+      })
+    }
+    for (const unclear of [
+      { press: 'dismiss-reminder', target: 'sched_a', reason: 'read' },
+      { press: 'delete', target: 'W1.2' },
+      { press: 'cancel-scheduled' },
+    ])
+      expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
+    expect(open).toHaveBeenCalledTimes(9)
+
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(7)
+    expect(open).toHaveBeenCalledTimes(9)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )

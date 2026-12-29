@@ -4,6 +4,9 @@ export const WINDOW_DID_CHANNEL = 'app:window-did'
 
 export const OPENS_IN_WINDOW = ['conversation', 'question', 'page'] as const
 
+/** What the assistant can do for the person as their own press in the window does it. */
+export const PRESSES = ['cancel-scheduled', 'dismiss-reminder'] as const
+
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
   | { readonly kind: 'waiting' }
@@ -23,6 +26,13 @@ export type AskedOfWindow =
   /** What the person says to an agent: in a conversation, or in a new one with the agent named. */
   | { readonly kind: 'write'; readonly target: string; readonly words: string }
   | { readonly kind: 'start'; readonly target: string; readonly words: string }
+  | {
+      readonly kind: (typeof PRESSES)[number]
+      /** The id of something scheduled, or of one due time of a reminder. */
+      readonly target: string
+      /** Why something scheduled is cancelled, if the person said; otherwise empty. */
+      readonly words: string
+    }
 
 export interface WindowDid {
   readonly done: boolean
