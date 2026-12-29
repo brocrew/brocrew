@@ -10,38 +10,12 @@ import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
- * # 692 · R34c — a conversation the quit closed, started again, and then caught by a crash
- *
- * ## The rule, and the one place it is observable
- *
- * The quit writes a stamp on every conversation it closed (`closed_by_the_quit_at`), and the next
- * launch reads it to tell a quit's stop from a crash's: a message a stamped conversation was
- * holding is KEPT for its next start, and a message a crash stranded is SETTLED (`abandoned`, *"the
- * app stopped while this message was still waiting to be sent"*). ⚑ **Every reopen clears the
- * stamp** — a conversation started again is no longer one the quit is holding open — and that is
- * what makes a crash after the start a crash's: no quit ran to write another stamp.
- *
- * ⛔ **Without the clearing** the stamp outlives the start it described. A conversation that was
- * quit, pressed, given a NEW message that had to wait, and then killed comes back still stamped, so
- * the launch reads its held message as a quit's and leaves it waiting for ever — for a start that
- * will now send it, long after the words were written for a life that is over.
- *
- * ## Shape: a real `RuntimeHost` over a real SQLite ledger, the fake provider, three arms
- *
- *  - ⚑ **the kill** — quit, relaunch, a person presses the row (the reopen), the second life holds a
- *    message (its turn is stopped on a permission card), the app is killed, the next launch settles it;
- *  - ⚑ **control one** — the same quit and the same held message, and NO reopen before the kill: the
- *    stamp is the last thing that is true of the conversation, so the message is kept;
- *  - ⚑ **control two** — no quit at all: a crash alone settles the message, so the settling the
- *    kill arm expects is the launch's own and not a property of the fixture.
- *
- * ⚠️ **A crash here is what `a-restart-keeps-what-was-open.test.ts` makes it**: a new store over the
- * same database and a new host, with no `closeAll` in between.
+ * A quit stamps every conversation it closed (`closed_by_the_quit_at`), and starting one clears its
+ * stamp. So a message written after that start waits in a conversation no quit recorded. A crash then
+ * leaves it to the next launch, which sends it once.
  */
 
-const THE_CRASHS_WORDS = 'the app stopped while this message was still waiting to be sent'
-
-describe('692 · R34c · a conversation started again after a quit is a crash’s, not the quit’s', () => {
+describe('a message held by a conversation started again after a quit', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-692-crash-', { now: () => tick() })
   let userData: string
   let root: string
@@ -122,7 +96,7 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
     return sessionId
   }
 
-  it('🔴 quit, pressed, holding a new message, then a CRASH — the launch settles it as a crash’s, not as a quit’s', async () => {
+  it('goes once at the launch after a crash', async () => {
     const sessionId = await holdingOne('holder', 'second, held')
     await quitAndRelaunch()
     // ⚑ **The reopen** — the app starts it for the quit's held message, and a person opens it.
@@ -148,11 +122,13 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
 
     crashAndRelaunch()
 
-    // ⚑ **Settled by the launch, in a crash's words** — nothing wrote a stamp for this life.
+    await waitFor(
+      () => endingsOf(sessionId, 'third, held').length > 0,
+      'the start for what the crash left',
+    )
     expect(endingsOf(sessionId, 'third, held')).toEqual([
-      expect.objectContaining({ reason: 'abandoned', detail: THE_CRASHS_WORDS }),
+      expect.objectContaining({ reason: 'sent' }),
     ])
-    expect(stillWaiting(sessionId, 'third, held')).toBe(false)
   })
 
   it('⚑ control · the same quit and NO reopen before the kill — a quit’s held message is kept for its next start', async () => {
@@ -165,14 +141,6 @@ describe('692 · R34c · a conversation started again after a quit is a crash’
       'a crash ended a message the quit was keeping',
     ).toEqual([])
     expect(stillWaiting(sessionId, 'second, held')).toBe(true)
-  })
-
-  it('⚑ control · no quit at all — a crash alone settles a held message, so the settling above is the launch’s own', async () => {
-    const sessionId = await holdingOne('holder-three', 'second, held')
-    crashAndRelaunch()
-    expect(endingsOf(sessionId, 'second, held')).toEqual([
-      expect.objectContaining({ reason: 'abandoned', detail: THE_CRASHS_WORDS }),
-    ])
   })
 
   it('⚑ 795 · a turn a crash cut is said to have ended when the app stopped, not when it was next opened', async () => {

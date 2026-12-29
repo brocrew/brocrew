@@ -27,8 +27,20 @@ import { aPersonsStopStands } from './reconciliation-notices'
 import type { LedgerWrites } from './ledger-writes'
 import type { WakeUpArming } from './wake-up-arming'
 
-/** How long after the last quit a message that waited then, with no pause on, goes by itself. */
+/** How long after the last quit, or after it was written, a message that waited goes by itself. */
 const A_WAITING_MESSAGE_GOES_WITHIN_MS = 7 * 24 * 60 * 60_000
+
+/** Given work, and with `messagesGo` also what a person or another agent wrote. */
+function startsATurn(message: WaitingMessage, messagesGo: boolean): boolean {
+  const { appNotice, work } = message.authorship
+  return (
+    isRunnableHeldMessage(message) &&
+    ((message.kind === 'work' && message.piece !== undefined) ||
+      (messagesGo &&
+        ((appNotice === undefined && work?.state !== 'stalled') ||
+          appNotice === 'an-answer-to-a-question')))
+  )
+}
 
 type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
 
@@ -107,12 +119,61 @@ export class StartupAfterRestart {
    */
   private openAtTheLastQuit: ReadonlySet<string> = new Set()
 
+  /**
+   * The conversations where words may wait that no quit recorded: the app crashed, or their program
+   * ended on its server.
+   */
+  private leftByACrash = new Set<string>()
+
+  /** Where this launch's repair, or a server's ending, found that a message may still wait. */
+  private readonly aMessageWaits = new Set<string>()
+
   /** Every conversation a quit closed and nothing has started since, whichever quit it was. */
   readWhatTheQuitsClosed(): readonly string[] {
     const aWeekAgo = this.host.now()() - A_WAITING_MESSAGE_GOES_WITHIN_MS
     const notBefore = Math.min(aWeekAgo, this.host.pausedSince() ?? aWeekAgo)
     this.openAtTheLastQuit = new Set(this.deps.store.whatTheNewestQuitClosed(notBefore))
     return this.deps.store.whatTheQuitClosed()
+  }
+
+  /**
+   * Where a crash may have left a message waiting that no quit recorded. None of `running`: what
+   * waits there goes with that program.
+   */
+  readWhatACrashLeft(running: ReadonlySet<string>): void {
+    const since = (this.host.pausedSince() ?? this.host.now()()) - A_WAITING_MESSAGE_GOES_WITHIN_MS
+    this.leftByACrash = new Set(
+      this.deps.store.whereAMessageCameAfter(since).filter((one) => !running.has(one)),
+    )
+  }
+
+  /**
+   * Whether a message that waited when the app crashed goes at its conversation's next start. What
+   * this app sends or tells again by itself is recorded as not sent: its own notices, a brief that
+   * opens a conversation, and what a service was given.
+   */
+  goesAfterACrash(conversation: string, messageId: string): boolean {
+    if (!this.leftByACrash.has(conversation)) return false
+    const service = this.host.theServiceOf(conversation)
+    if (service !== null && service !== 'unknown') return false
+    return (
+      this.host.originalBriefForItsStart(conversation)?.messageId !== messageId &&
+      this.deps.store
+        .messagesWaitingIn(conversation)
+        .some((one) => one.messageId === messageId && startsATurn(one, true))
+    )
+  }
+
+  aMessageWaitsIn(conversation: string): void {
+    this.aMessageWaits.add(conversation)
+  }
+
+  /** Whether a quit closed it and nothing has started it since, or a crash left words in it. */
+  closedByAQuitOrACrash(conversation: string): boolean {
+    return (
+      this.leftByACrash.has(conversation) ||
+      this.deps.store.whatTheQuitClosed().includes(conversation)
+    )
   }
 
   /**
@@ -131,9 +192,11 @@ export class StartupAfterRestart {
       const betweenPrograms = [...this.host.slots()].flatMap(([conversation, slot]) =>
         slot.session === null || onItsWayOut(slot) ? [conversation] : [],
       )
-      const sinceItStopped = [...this.host.heldAtAStop(), ...betweenPrograms].filter(
-        (conversation) => this.wordsWaitForAStart(conversation, true),
-      )
+      const sinceItStopped = [
+        ...this.leftByACrash,
+        ...this.host.heldAtAStop(),
+        ...betweenPrograms,
+      ].filter((conversation) => this.wordsWaitForAStart(conversation, true))
       return [...new Set([...sinceTheLastQuit, ...sinceItStopped])]
     } catch (error) {
       console.warn(`runtime host could not read where a message is due: ${errorMessage(error)}`)
@@ -407,24 +470,35 @@ export class StartupAfterRestart {
   // ─────────────── the turns cut by this app's quit, a crash, a program stopping or a usage limit ───
 
   /**
-   * Starts, one after another, each conversation a quit closed while words that start a turn waited in
-   * it.
+   * Starts, one after another, each conversation a quit or a crash closed while words that start a
+   * turn waited in it.
    */
   wakeForBriefsTheQuitLeft(quitClosed: readonly string[], running: ReadonlySet<string>): void {
-    for (const conversation of quitClosed) {
-      if (running.has(conversation) || this.host.startComingAfterTheRestart().has(conversation))
-        continue
-      try {
-        if (!this.hasABriefToWakeFor(conversation)) continue
-        this.host.startComingAfterTheRestart().add(conversation)
-        this.host.setRestartWakes(
-          this.host.restartWakes().then(() => this.host.wakeInRestartOrder(conversation)),
-        )
-      } catch (error) {
-        console.warn(
-          `runtime host could not read what the quit left for ${conversation}: ${errorMessage(error)}`,
-        )
-      }
+    // The repair has read every conversation, so the many with nothing waiting are not read again.
+    this.leftByACrash = new Set([...this.leftByACrash].filter((one) => this.aMessageWaits.has(one)))
+    for (const conversation of [...quitClosed, ...this.leftByACrash])
+      if (!running.has(conversation)) this.wakeForWhatWaits(conversation)
+  }
+
+  /** Its program ended on its server, out of reach: it starts again for what waits in it. */
+  wakeForWhatItsServerLeft(conversation: string): void {
+    this.leftByACrash.add(conversation)
+    this.aMessageWaits.add(conversation)
+    this.wakeForWhatWaits(conversation)
+  }
+
+  private wakeForWhatWaits(conversation: string): void {
+    if (this.host.startComingAfterTheRestart().has(conversation)) return
+    try {
+      if (!this.hasABriefToWakeFor(conversation)) return
+      this.host.startComingAfterTheRestart().add(conversation)
+      this.host.setRestartWakes(
+        this.host.restartWakes().then(() => this.host.wakeInRestartOrder(conversation)),
+      )
+    } catch (error) {
+      console.warn(
+        `runtime host could not read what the quit left for ${conversation}: ${errorMessage(error)}`,
+      )
     }
   }
 
@@ -437,21 +511,18 @@ export class StartupAfterRestart {
   hasABriefToWakeFor(conversation: string): boolean {
     return (
       this.host.startable(conversation) !== null &&
-      this.wordsWaitForAStart(conversation, this.openAtTheLastQuit.has(conversation))
+      this.wordsWaitForAStart(
+        conversation,
+        this.openAtTheLastQuit.has(conversation) || this.leftByACrash.has(conversation),
+      )
     )
   }
 
   private wordsWaitForAStart(conversation: string, messagesGo: boolean): boolean {
     if (this.host.keptStopped(conversation) || this.host.aCutToContinue(conversation)) return false
-    const runnable = this.deps.store.messagesWaitingIn(conversation).filter(isRunnableHeldMessage)
-    if (runnable.length === 0) return false
-    const waiting = runnable.filter(
-      ({ kind, piece, authorship: { appNotice, work } }) =>
-        (kind === 'work' && piece !== undefined) ||
-        (messagesGo &&
-          ((appNotice === undefined && work?.state !== 'stalled') ||
-            appNotice === 'an-answer-to-a-question')),
-    )
+    const waiting = this.deps.store
+      .messagesWaitingIn(conversation)
+      .filter((one) => startsATurn(one, messagesGo))
     if (waiting.length === 0) return false
     // Stop now and Emergency stop leave what waits, as Pause does: it goes after Resume. So does what
     // was written after a stop of this one, with whatever waited before it.
