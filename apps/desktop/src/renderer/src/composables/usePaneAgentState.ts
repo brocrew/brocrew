@@ -19,7 +19,7 @@ import {
   whoIsIn,
   type SessionRecord,
 } from '../lib/session-record'
-import { planAwaitsAGoAhead } from '../lib/plan-mode'
+import { planAwaitsAGoAhead, startWordsFor } from '../lib/plan-mode'
 import type { SessionPanel } from '../lib/session-panel'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import { useMinuteClock } from './useMinuteClock'
@@ -54,6 +54,9 @@ export function usePaneAgentState(
 
   /** Whether there is a plan to start work on; leaving planning needs none. */
   const planIsHere = computed(() => planAwaitsAGoAhead(props.record))
+
+  /** The words for starting work, once there is a plan or an answer to start on. */
+  const startWords = computed(() => startWordsFor(props.record))
 
   /** Leaves out the cards routed to another conversation; that one answers them. */
   const cardsForAPerson = computed(() =>
@@ -162,6 +165,7 @@ export function usePaneAgentState(
     ownAgent,
     needsGoAhead,
     planIsHere,
+    startWords,
     cardsForAPerson,
     facetInput,
     hostSays,
