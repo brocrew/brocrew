@@ -11,6 +11,8 @@ export interface HumanFinalContext {
 
 export interface HumanTurnAnswer extends HumanFinalContext {
   final: { ordinal: number; text: string; at: number | null } | null
+  /** Its turn ended normally and no answer to it is known, so none is on its way. */
+  unanswered?: true
 }
 
 export interface HumanAnswers {
