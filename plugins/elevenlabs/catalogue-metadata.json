@@ -1,5 +1,5 @@
 {
   "name": "ElevenLabs",
-  "description": "Lets agents choose an ElevenLabs voice and speak on your computer.",
+  "description": "Lets agents speak with ElevenLabs voices, and turns your dictation into text.",
   "minAppVersion": "0.2.77"
 }

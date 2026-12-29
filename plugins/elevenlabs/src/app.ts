@@ -25,6 +25,7 @@ export async function startElevenLabs(
     openBrowser = openInBrowser,
     spareMs,
     progressMs,
+    transcribeMs,
   }: {
     baseUrl?: string
     player?: ReturnType<typeof systemPlayer>
@@ -33,11 +34,12 @@ export async function startElevenLabs(
     /** Shortened by tests only. */
     spareMs?: number
     progressMs?: number
+    transcribeMs?: number
   } = {},
 ) {
   const store = voiceStore(home)
   const playback = playQueue(home, player, logger, spareMs)
-  const speech = speechService(store, elevenLabs(baseUrl), playback, player)
+  const speech = speechService(store, elevenLabs(baseUrl, fetch, transcribeMs), playback, player)
   const receipts = new CallReceipts()
   const http = await startMcpHttp({
     // Match the supervisor packet limit so Settings can forward full templates and preview text.

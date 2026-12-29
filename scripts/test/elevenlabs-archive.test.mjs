@@ -59,7 +59,7 @@ it.each(template.platforms)(
       expect(verified.compatibility).toEqual({ host: true, tools: true, ui: true })
       const { ui, permissions } = verified.manifest
       expect(ui.methodSchemas.proposeConfig.properties.key).toMatchObject({ type: 'string' })
-      expect(permissions.description).toContain('Text agents send goes to ElevenLabs')
+      expect(permissions.description).toContain('go to ElevenLabs to make speech')
       expect(verified.filePaths).toContain(ui.entry)
     } finally {
       if (!artifacts) fs.rmSync(folder, { recursive: true, force: true })
