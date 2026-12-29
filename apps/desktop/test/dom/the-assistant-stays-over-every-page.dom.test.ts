@@ -438,6 +438,31 @@ it('stays whole in the window from every corner', async () => {
   }
 })
 
+it('keeps its message box in sight when its button moves under it', async () => {
+  const { m, tells } = await screen(1024)
+  await openIt(m)
+  tells(permission('req_desk'), { type: 'status', state: 'waiting_permission' })
+  await expect
+    .poll(() => m.q('assistant').querySelector('[data-cy="permission-card"]'))
+    .not.toBeNull()
+  const button = () => m.q('assistant-button').getBoundingClientRect()
+  const isInSight = () => {
+    const { left, top, width, height } = box(m).getBoundingClientRect()
+    return document.elementFromPoint(left + width / 2, top + height / 2) === box(m)
+  }
+  expect(isInSight()).toBe(true)
+  const low = button().top
+  await userEvent.click(m.q('new-conversation'))
+  // It stands above the message box, which is in the middle of that page.
+  await expect.poll(() => button().top).toBeLessThan(low - 200)
+  await settle()
+  expect(isInSight(), 'its button is up there now').toBe(true)
+  await userEvent.click(m.q(`open-session-${HERE}`))
+  await expect.poll(() => button().top).toBe(low)
+  await settle()
+  expect(isInSight(), 'and down again').toBe(true)
+})
+
 it('closes on Escape: the sheet under it stays, and so does an agent at work', async () => {
   const { m } = await screen()
   useOverlays().open({ kind: 'newAgent' })
