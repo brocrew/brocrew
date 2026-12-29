@@ -37,7 +37,6 @@ const doors = {
   setAgentProvider: vi.fn(async (said: { profileId: string; provider: Provider | null }) =>
     save(said.profileId, { provider: said.provider }),
   ),
-  removeAgent: vi.fn(),
   skills: vi.fn(),
 }
 
@@ -47,10 +46,6 @@ beforeEach(() => {
   read = listed as typeof read
   skills = fictionalSkills()
   doors.skills.mockImplementation(skills.bridge)
-  doors.removeAgent.mockImplementation(async ({ profileId }: { profileId: string }) => {
-    rows = rows.filter(({ slug }) => slug !== profileId)
-    return { ok: true }
-  })
 })
 
 it('renames an agent, and Team shows the new name at once', async () => {
@@ -72,56 +67,30 @@ it('renames an agent, and Team shows the new name at once', async () => {
 
 it('changes nothing for a name no agent has, or a list it could not read', async () => {
   await askedScreen()
-  for (const kind of ['rename-agent', 'remove-agent', 'set-agent-provider'] as const)
+  for (const kind of ['rename-agent', 'set-agent-provider'] as const)
     await expect(change(kind, { target: 'Orchard' })).resolves.toEqual({
       done: false,
       says: 'There is no agent called Orchard.',
     })
   read = () => Promise.reject(new Error('a fictional reason'))
-  await expect(change('remove-agent', { target: 'Mira' })).resolves.toEqual(
+  await expect(change('rename-agent', { target: 'Mira', name: 'Fern' })).resolves.toEqual(
     refused('a fictional reason'),
   )
-  for (const door of [doors.setAgentDisplayName, doors.removeAgent, doors.setAgentProvider])
+  for (const door of [doors.setAgentDisplayName, doors.setAgentProvider])
     expect(door).not.toHaveBeenCalled()
-})
-
-it('passes on why an agent stays', async () => {
-  await askedScreen()
-  doors.removeAgent.mockResolvedValue({
-    ok: false,
-    rail: 'it-is-still-held',
-    held: ['conversations'],
-  })
-  await expect(change('remove-agent', { target: 'Mira' })).resolves.toEqual({
-    done: false,
-    says: 'Mira cannot be removed yet: conversations have run as it, and their record names it.',
-  })
-})
-
-it('removes an agent, and says so also where the list could not be read again', async () => {
-  await askedScreen()
-  await expect(change('remove-agent', { target: 'Mira' })).resolves.toEqual({
-    done: true,
-    says: 'Mira is removed from the team.',
-  })
-  doors.removeAgent.mockImplementation(async () => {
-    read = () => Promise.reject(new Error('a fictional reason'))
-    return { ok: true }
-  })
-  await expect(change('remove-agent', { target: 'Theo' })).resolves.toEqual({
-    done: true,
-    says: 'Theo removed. Reopen Team to refresh.',
-  })
 })
 
 it('sets the default provider of an agent, or takes that choice away', async () => {
   await askedScreen()
   await expect(
     change('set-agent-provider', { target: 'Mira', provider: 'claude' }),
-  ).resolves.toEqual({ done: true, says: 'Mira’s default provider is now Claude.' })
+  ).resolves.toEqual({
+    done: true,
+    says: 'Mira’s default provider is now Claude. It was Codex.',
+  })
   await expect(change('set-agent-provider', { target: 'Mira' })).resolves.toEqual({
     done: true,
-    says: 'Mira has no default provider saved any more.',
+    says: 'Mira has no default provider saved any more. It was Claude.',
   })
   expect(doors.setAgentProvider.mock.calls).toEqual([
     [{ profileId: SLUG, provider: 'claude' }],

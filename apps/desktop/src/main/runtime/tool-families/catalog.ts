@@ -219,8 +219,6 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'stop-phone-access': "'stop-phone-access' turns that off again, so no phone gets in.",
   'rename-agent':
     "'rename-agent' changes the name an agent is shown with; without a new name it goes back to its profile's name.",
-  'remove-agent':
-    "'remove-agent' takes an agent off the team; one that has had conversations stays, and the answer says so.",
   'set-agent-provider':
     "'set-agent-provider' sets an agent's default provider; without a provider it takes that choice away.",
   'turn-skill-on': "'turn-skill-on' turns a shared skill on for every agent.",

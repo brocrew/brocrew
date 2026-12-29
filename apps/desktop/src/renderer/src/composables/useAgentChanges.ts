@@ -1,7 +1,11 @@
 import type { AskedOfWindow, CHANGES, WindowDid } from '../../../shared/asked-of-window'
-import { AGENT_DISPLAY_NAME_CHARS, agentName, sameName } from '../../../shared/runtime-ipc'
+import {
+  AGENT_DISPLAY_NAME_CHARS,
+  agentName,
+  sameName,
+  type Provider,
+} from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
-import { providersToChooseFrom } from '../lib/agent-store'
 import { heldProviderName } from '../lib/held-provider-names'
 import { readSharedSkills, turnSharedSkill } from '../lib/shared-skills'
 import { agentCalled, did, not } from '../lib/window-did'
@@ -37,27 +41,18 @@ export function useAgentChanges() {
     )
   }
 
-  async function remove({ target }: AgentChange): Promise<WindowDid> {
-    const agent = await called(target)
-    if ('done' in agent) return agent
-    const { removed, says } = await store.removeOrSayWhy(agent.slug)
-    return { done: removed, says: says ?? `${agent.name} is removed from the team.` }
-  }
-
   async function chooseProvider({ target, provider }: AgentChange): Promise<WindowDid> {
     const agent = await called(target)
     if ('done' in agent) return agent
     const saved = known()?.find(({ slug }) => slug === agent.slug)?.provider ?? null
-    const offered = providersToChooseFrom(saved)
-    if (provider !== '' && !offered.includes(provider))
-      return not(`That provider can’t be chosen here. There are: ${offered.join(', ')}.`)
     const answer = await store.chooseProviderFor(agent.slug, provider || null)
     if (!answer.ok) return not(answer.reason)
-    return did(
+    const nameOf = (one: Provider) => heldProviderName(one) ?? one
+    const now =
       provider === ''
         ? `${agent.name} has no default provider saved any more.`
-        : `${agent.name}’s default provider is now ${heldProviderName(provider) ?? provider}.`,
-    )
+        : `${agent.name}’s default provider is now ${nameOf(provider)}.`
+    return did(saved && saved !== provider ? `${now} It was ${nameOf(saved)}.` : now)
   }
 
   async function turn(target: string, on: boolean): Promise<WindowDid> {
@@ -87,7 +82,6 @@ export function useAgentChanges() {
 
   return {
     'rename-agent': rename,
-    'remove-agent': remove,
     'set-agent-provider': chooseProvider,
     'turn-skill-on': ({ target }: AgentChange) => turn(target, true),
     'turn-skill-off': ({ target }: AgentChange) => turn(target, false),

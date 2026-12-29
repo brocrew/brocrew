@@ -71,7 +71,6 @@ const SAYS_WHICH = new Set<Change>([
   'install-plugin',
   'set-up-plugin',
   'rename-agent',
-  'remove-agent',
   'set-agent-provider',
   'turn-skill-on',
   'turn-skill-off',
@@ -248,7 +247,7 @@ export function createChangeForPersonTool(
   return {
     name: 'change_for_person',
     description:
-      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, turn phone access on or off, rename or remove an agent or set its provider, turn a skill on or off, or export or import a conversation, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
+      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, turn phone access on or off, rename an agent or set its provider, turn a skill on or off, or export or import a conversation, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
     input: {
       change: documentedToolEnum(CHANGES_INPUT, 'What to do.'),
       target: z

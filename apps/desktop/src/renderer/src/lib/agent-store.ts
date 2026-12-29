@@ -14,7 +14,6 @@ import { agentName } from '../../../shared/runtime-ipc'
 import type { ExternalMcpServerReach } from '../../../shared/external-mcp'
 import { HOLDING_SAYS, type ItsProvider, type StartedOn } from '../../../shared/agent-roster'
 import { askOr, readOrNull } from './read-or-null'
-import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import { readableError } from './session-record'
 import { HOW_TO_CREATE_AN_AGENT } from './where-agents-are-created'
 
@@ -77,10 +76,6 @@ export interface AgentStore {
    * so that refusal is worded here from HOLDING_SAYS.
    */
   remove(profileId: string): Promise<string | null>
-  /** The same press, with whether it is gone: a sentence can also be about the list after it. */
-  removeOrSayWhy(
-    profileId: string,
-  ): Promise<{ readonly removed: boolean; readonly says: string | null }>
   /**
    * Answers a sentence to show, or null. The host throws on a refusal, including a taken name.
    */
@@ -88,14 +83,6 @@ export interface AgentStore {
   /** Answers the refusal sentence, or null. App-wide: app_policy is a single row. */
   setApprovalDefault(mode: 'ask' | 'auto'): Promise<string | null>
 }
-
-/**
- * The providers an agent's default can be chosen from, in their own order. One saved for it stays
- * even where it is no longer offered.
- */
-export const providersToChooseFrom = (saved: Provider | null | undefined): Provider[] => [
-  ...new Set([...OFFERED_PROVIDERS, ...(saved ? [saved] : [])]),
-]
 
 /** One identity out of the last read, by folded slug, or null. */
 export function identityIn(list: AgentIdentities | null, slug: string): AgentIdentity | null {
@@ -210,32 +197,6 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
     await load()
   }
 
-  const removeOrSayWhy: AgentStore['removeOrSayWhy'] = async (profileId) => {
-    // Named before the removal: after the re-read the row is gone.
-    const called = agentName(profileId, identities.value?.identities ?? null)
-    return askOr(
-      async () => {
-        const went = await bridge.removeAgent({ profileId })
-        if (!went.ok) {
-          const says =
-            went.rail === 'no-such-agent'
-              ? `No agent called ${profileId}.`
-              : `${called} cannot be removed yet: ${went.held
-                  .map((why) => HOLDING_SAYS[why])
-                  .join('; ')}.`
-          return { removed: false, says }
-        }
-        // Re-read rather than spliced: the database orders the list. A failed re-read still means
-        // the row is gone, so say that instead of returning the load error.
-        return {
-          removed: true,
-          says: await reloadedOr(`${called} removed. Reopen Team to refresh.`),
-        }
-      },
-      (error) => ({ removed: false, says: readableError(error) }),
-    )
-  }
-
   return {
     identities,
     loaded,
@@ -301,8 +262,24 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
     decideMcpServerRequest: (requestId, approve) =>
       askOr(() => bridge.decideMcpServerRequest({ requestId, approve }), stillWaiting),
 
-    remove: async (profileId) => (await removeOrSayWhy(profileId)).says,
-    removeOrSayWhy,
+    async remove(profileId) {
+      // Named before the removal: after the re-read the row is gone.
+      const called = agentName(profileId, identities.value?.identities ?? null)
+      return askOr(async () => {
+        const went = await bridge.removeAgent({ profileId })
+        if (!went.ok) {
+          if (went.rail === 'no-such-agent') {
+            return `No agent called ${profileId}.`
+          }
+          return `${called} cannot be removed yet: ${went.held
+            .map((why) => HOLDING_SAYS[why])
+            .join('; ')}.`
+        }
+        // Re-read rather than spliced: the database orders the list. A failed re-read still means
+        // the row is gone, so say that instead of returning the load error.
+        return reloadedOr(`${called} removed. Reopen Team to refresh.`)
+      }, readableError)
+    },
 
     create: (said) =>
       askOr(async () => {

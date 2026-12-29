@@ -38,7 +38,6 @@ export const CHANGES = [
   'start-phone-access',
   'stop-phone-access',
   'rename-agent',
-  'remove-agent',
   'set-agent-provider',
   'turn-skill-on',
   'turn-skill-off',
