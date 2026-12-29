@@ -32,6 +32,11 @@ const TOOL_WORDS = {
   chosen: 'your chosen Private Speech voice',
   listing: 'List the made-up voices of Private Speech, how each sounds',
   unavailable: 'Private Speech is unavailable. Try again.',
+  wantsTo: {
+    list_voices: 'see the Private Speech voices',
+    choose_voice: 'choose its Private Speech voice',
+    speak: 'speak aloud with Private Speech',
+  },
 }
 
 export async function startPrivateSpeech(

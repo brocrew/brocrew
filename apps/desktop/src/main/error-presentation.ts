@@ -113,6 +113,9 @@ const withDetails = (details: string | undefined): Pick<Display, 'details'> =>
 /** Said where a turn ended and nothing goes on by itself. */
 export const SEND_A_MESSAGE_TO_CARRY_ON = 'Send a message to carry on.'
 
+/** Said where the app does not go on by itself with a turn it cut off several times in a row. */
+export const CUT_OFF_IN_A_ROW = 'Cut off several times in a row. Send a message to go on.'
+
 /** Said where BroCrew closed over a question to the person, and the agent doesn't ask it again. */
 export const CLOSED_BEFORE_YOU_ANSWERED =
   'BroCrew was closed before you answered. Send a message to go on.'

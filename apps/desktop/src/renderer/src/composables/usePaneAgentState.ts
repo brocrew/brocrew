@@ -19,6 +19,7 @@ import {
   whoIsIn,
   type SessionRecord,
 } from '../lib/session-record'
+import { planAwaitsAGoAhead, startWordsFor } from '../lib/plan-mode'
 import type { SessionPanel } from '../lib/session-panel'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import { useMinuteClock } from './useMinuteClock'
@@ -51,6 +52,12 @@ export function usePaneAgentState(
    */
   const needsGoAhead = computed(() => props.record.meta?.planNeedsGoAhead ?? false)
 
+  /** Whether there is a plan to start work on; leaving planning needs none. */
+  const planIsHere = computed(() => planAwaitsAGoAhead(props.record))
+
+  /** The words for starting work, once there is a plan or an answer to start on. */
+  const startWords = computed(() => startWordsFor(props.record))
+
   /** Leaves out the cards routed to another conversation; that one answers them. */
   const cardsForAPerson = computed(() =>
     forAPerson(
@@ -71,7 +78,7 @@ export function usePaneAgentState(
     liveness: props.record.meta?.liveness.state ?? null,
     needing: needingFor({
       ...cardsForAPerson.value,
-      planNeedsGoAhead: needsGoAhead.value,
+      planNeedsGoAhead: planIsHere.value,
     }),
     parkedOnAnotherAnswer: parkedOnAnotherAnswer(cardsForAPerson.value, control.value.routedAway),
     detached: somethingRunning(control.value.background),
@@ -129,7 +136,9 @@ export function usePaneAgentState(
   )
   // What it was doing as the link to its server was lost isn't known to go on.
   const activity = computed(() =>
-    agentState.value?.is === 'disconnected' ? null : activityLine(facetInput.value),
+    agentState.value?.is === 'disconnected' || props.record.meta?.liveness.state === 'disconnected'
+      ? null
+      : activityLine(facetInput.value),
   )
 
   const lastReport = computed<number | null>(() => lastReportAt(props.record))
@@ -155,6 +164,8 @@ export function usePaneAgentState(
     who,
     ownAgent,
     needsGoAhead,
+    planIsHere,
+    startWords,
     cardsForAPerson,
     facetInput,
     hostSays,

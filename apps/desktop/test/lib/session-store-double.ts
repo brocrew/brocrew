@@ -332,6 +332,8 @@ function fakeBridge() {
       return { outcome: 'taken' as const }
     },
     interrupt: async ({ sessionId }) => void calls.push(`interrupt:${sessionId}`),
+    assistantConversation: async () => null,
+    chooseAssistant: async ({ sessionId }) => sessionId,
     pause: async (act) => {
       calls.push(`pause:${act}`)
       return false
@@ -539,6 +541,8 @@ function fakeBridge() {
     keptRules: async () => ({ claude: [], codex: [], opencode: [] }),
     removeKeptRule: async () => ({ removed: false, why: 'this test bridge keeps no rules' }),
     providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
+    keptOnThePreviousAccount: async () => [],
+    moveToTheCurrentAccount: async () => 0,
     providerResources: async () => ({
       claude: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
       codex: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },

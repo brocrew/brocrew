@@ -419,7 +419,7 @@ describe('when a paste cannot become an attachment (254 §2)', () => {
     // paperclip, refuses a drop, and then quietly saves a screenshot to disk would be three answers
     // to one question — and this is the gesture where the side effect is a FILE.
     installBridge()
-    const view = composer({ state: 'ended' })
+    const view = composer({ state: 'starting' })
 
     await paste(view, screenshot())
 

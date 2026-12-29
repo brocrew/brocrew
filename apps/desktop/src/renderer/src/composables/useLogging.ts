@@ -1,6 +1,7 @@
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import type { LoggingState } from '../../../shared/logging'
 import { useClientApi } from '../client-provider/injection'
+import { settingsChanged } from '../lib/settings-changed'
 
 export function useLogging(bridge = useClientApi().logging) {
   const state = ref<LoggingState | null>(null)
@@ -23,6 +24,7 @@ export function useLogging(bridge = useClientApi().logging) {
     void load()
     window.addEventListener('focus', load)
   })
+  watch(settingsChanged, load)
   onUnmounted(() => window.removeEventListener('focus', load))
 
   async function save(event: Event): Promise<void> {

@@ -1,29 +1,26 @@
 import { posix } from 'node:path'
 import type { ProviderConnection } from '@brobot2/shared'
+import { isStanding, type Standing } from '../documents-here'
+import { heard, SAY } from './documents-there'
 import { serverFiles, type BroughtFile } from './files'
-import { asALine, askServer, FROM_HOME, linkFailureOf, runSsh, type SshSeams } from './ssh'
+import { asALine, askServer, FROM_HOME, type SshSeams } from './ssh'
 
-/** Reads one path a line, and answers each with the file's full path, or with an empty line. */
+/**
+ * Says what each path is, and the path as it was asked, which a link in it does not change. Most
+ * names in a message are no file, so the server starts no program to say that of one.
+ */
 const LOOK =
-  `while IFS= read -r p; do ${FROM_HOME}; ` +
-  'if [ -f "$p" ]; then printf "%s\\n" "$p"; else echo; fi; done'
+  `${SAY}; while IFS= read -r p; do ${FROM_HOME}; ` +
+  'if [ -f "$p" ]; then say; else echo g; fi; printf "%s\\n" "$p"; done'
 
-type Found = readonly (string | null)[]
+type Found = readonly (Pick<Standing, 'path' | 'bytes'> | null)[]
 
 async function look(host: string, paths: readonly string[], ssh: SshSeams): Promise<Found> {
   const lines = (await askServer(host, LOOK, paths, ssh)).toString('utf8').split('\n')
-  return paths.map((_, at) => lines[at] || null)
-}
-
-/** How large one of its files is, asked of the server without bringing it. */
-export async function bytesOf(host: string, path: string, ssh: SshSeams = {}): Promise<number> {
-  const said = await runSsh(host, `sh -c 'IFS= read -r p; wc -c < "$p"'`, ssh, {
-    stdin: Buffer.from(`${path}\n`),
+  return paths.map((_, at) => {
+    const found = heard(lines[2 * at])
+    return isStanding(found) ? { path: lines[2 * at + 1]!, bytes: found.bytes } : null
   })
-  const lost = linkFailureOf(said.code, said.stderr)
-  if (lost !== null) throw lost
-  if (said.code !== 0) throw new Error(said.stderr.trim())
-  return Number(said.stdout.trim().split('\n').at(-1))
 }
 
 /** For each server: what is asked while a look is out, which the next one answers together. */
@@ -31,8 +28,8 @@ const next = new Map<string, { readonly paths: string[]; readonly answer: Promis
 const out = new Map<string, Promise<unknown>>()
 
 /**
- * The files of a server that texts of a conversation there name: the full path of each, or null
- * where there is none. One look at a time, however many messages ask. Throws while the server
+ * The files of a server that texts of a conversation there name: the full path and size of each,
+ * or null where there is none. One look at a time, however many messages ask. Throws while the server
  * can't be reached.
  */
 export async function namedFiles(
@@ -66,7 +63,6 @@ export async function namedFiles(
 /** The files a conversation on a server names, and one of them brought here until it is let go. */
 export interface ServerFiles {
   named(texts: readonly string[]): Promise<Found>
-  bytes(path: string): Promise<number>
   bring(path: string): Promise<BroughtFile>
 }
 
@@ -77,7 +73,6 @@ export function filesOnServer(
   const host = sshHost!
   return {
     named: (texts) => namedFiles(host, cwd, texts),
-    bytes: (path) => bytesOf(host, path),
     bring: (path) => serverFiles({ host, connection: id, cwd }).bring(path),
   }
 }

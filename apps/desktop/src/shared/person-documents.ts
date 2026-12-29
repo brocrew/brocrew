@@ -83,5 +83,8 @@ export type DocumentNow =
       readonly ok: false
       readonly reason:
         'no-such-resource' | 'gone' | 'unreadable' | 'not-readable-there' | 'server-unavailable'
-      readonly at: number
     }
+
+/** What is said of a file or folder that is not there. `noAgent`: none can help to find it. */
+export const notFoundSays = (kind: 'file' | 'folder' = 'file', noAgent = false): string =>
+  `${kind === 'file' ? 'File' : 'Folder'} not found.${noAgent ? '' : ' Ask the agent.'}`

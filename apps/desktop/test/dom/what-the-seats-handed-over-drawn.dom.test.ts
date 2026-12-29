@@ -312,7 +312,7 @@ describe('§3 · 712 draw 3 (`697` H-a) — an absence says it is true of the ro
     // ⛔ The count qualifies an ABSENCE only: *gone* names a file the read DID find.
     const gone = await overlay(output({ ok: false, reason: 'gone', rowsUnread: 3 }), 1100)
     const said = gone.q('workflow-output-refusal').innerText.trim()
-    expect(said).toBe('Output file is gone.')
+    expect(said).toBe('File not found.')
     expect(said).not.toContain('unread')
   })
 

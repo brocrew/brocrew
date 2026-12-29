@@ -82,24 +82,39 @@ async function opened() {
   return { ...file, text, next }
 }
 
-it('takes one look at the server for one, so a file that is written anew is not called gone', async () => {
-  const { text, next, close } = await opened()
+/** Until a file that was not there has been looked for once more. */
+const moment = () => new Promise((done) => setTimeout(done, 700))
+
+it('looks once more at once, so a file that is written anew is not called gone', async () => {
+  const { now, text, next, close } = await opened()
   events = 1
   looked = 'gone'
   const said = await next(3)
   expect(look).toHaveBeenCalledTimes(1)
   write('240 cups')
-  said.push(...(await next(6)))
-  expect(said).toEqual(Array.from({ length: 9 }, () => null))
+  await moment()
+  expect(look).toHaveBeenCalledTimes(2)
+  expect([...said, now.value]).toEqual([null, null, null, null])
   expect(text()).toBe('240 cups')
   close()
 })
 
+it('asks soon again after a server that was away', async () => {
+  const { next, close } = await opened()
+  events = 1
+  look.mockRejectedValueOnce(new Error('timed out'))
+  expect((await next(3)).at(-1)).toBe('server-unavailable')
+  expect((await next(3)).at(-1)).toBe(null)
+  close()
+})
+
 it('says soon that a file is gone, and then asks no more often than for one that is there', async () => {
-  const { text, next, close } = await opened()
+  const { now, text, next, close } = await opened()
   events = 1
   looked = 'gone'
-  expect((await next(6)).at(-1)).toBe('gone')
+  await next(3)
+  await moment()
+  expect(now.value?.is).toBe('gone')
   expect(text()).toBe('200 cups')
   look.mockClear()
   await next(25)

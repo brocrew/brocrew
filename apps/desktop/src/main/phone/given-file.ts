@@ -2,12 +2,13 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { Response } from 'express'
 import { AGENT_PAGE_POLICY } from '../../shared/agent-page-policy'
+import { notFoundSays } from '../../shared/person-documents'
 import { OPEN_ON_YOUR_COMPUTER, shownOnThePhoneAs, type PhoneFile } from '../../shared/phone-files'
-import { SshFailed } from '../remote-server/ssh'
+import { notBroughtSays } from '../remote-server/ssh'
 import { MOST_BYTES_A_WINDOW_DRAWS } from '../resources/resources'
 import type { RuntimeHost } from '../runtime/runtime-host'
 
-const GONE = 'That file is gone. Ask the agent where it is.'
+const GONE = notFoundSays()
 
 /** A file on this computer; `release` lets go of one brought from a server for this reading only. */
 export interface GivenFile {
@@ -34,23 +35,19 @@ export function givenFiles(
     }
     const { conversation: sessionId, path } = file
     try {
-      const [found] = await host.resolveMessagePaths({ sessionId, texts: [path] })
-      if (!found?.found || found.kind !== 'file') return GONE
-      if (!found.onServer) return { path: found.absolute }
       const there = host.locationAccess.filesThere(sessionId)
-      if (there === null) return GONE
-      if (
-        shownOnThePhoneAs(found.name) === null ||
-        (await there.bytes(found.absolute)) > MOST_BYTES_A_WINDOW_DRAWS
-      )
-        return OPEN_ON_YOUR_COMPUTER
-      return await there.bring(found.absolute)
+      if (there === null) {
+        const [found] = await host.resolveMessagePaths({ sessionId, texts: [path] })
+        return found?.found && found.kind === 'file' ? { path: found.absolute } : GONE
+      }
+      const [found] = await there.named([path])
+      if (!found) return GONE
+      return shownOnThePhoneAs(found.path) === null || found.bytes > MOST_BYTES_A_WINDOW_DRAWS
+        ? OPEN_ON_YOUR_COMPUTER
+        : await there.bring(found.path)
     } catch (error) {
-      // Only a server fails here: a file that isn't on this computer is one that isn't found. A
-      // link lost while the file is copied isn't told apart, and the second is true then too.
-      return error instanceof SshFailed
-        ? "Its server can't be reached just now. Try again once it's back."
-        : "Couldn't read this file on its server. Ask the agent."
+      // Only a server fails here: a file that isn't on this computer is one that isn't found.
+      return notBroughtSays(error)
     }
   }
 }

@@ -65,6 +65,11 @@ function offerConnectionReads(): void {
   }
 }
 
+/** A click of the mouse. `element.click()` counts as one by the keyboard or a screen reader. */
+export function mousePress(element: HTMLElement): void {
+  element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+}
+
 /**
  * Mount a component into a real, SIZED box.
  *
@@ -463,6 +468,13 @@ export function permissionOnQueue(
 
 export function permissionButtons(row: Element): HTMLElement[] {
   return [...row.querySelectorAll<HTMLElement>('[data-permission-decision]')]
+}
+
+/** A question about a server's tool without the facts that say so: a plain command's. */
+export function asAPlainCommand(request: PermissionRequestEvent): PermissionRequestEvent {
+  const { mcpToolCall: _dropped, toolSaid: _words, ...rest } = request
+  void [_dropped, _words]
+  return rest
 }
 
 export const META: CreatedSessionWithItsTexts = createdSession({

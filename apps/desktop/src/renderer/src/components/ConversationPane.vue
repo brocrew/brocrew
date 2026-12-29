@@ -3,7 +3,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SendIntent } from '../lib/session-store-contract'
 import { agentName } from '../../../shared/runtime-ipc'
 
-import { computed, nextTick, provide, reactive, ref } from 'vue'
+import { computed, nextTick, provide, reactive, ref, watch } from 'vue'
 
 import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
 import { DEFAULT_TAB, type DrawerTab } from '../lib/drawer'
@@ -13,13 +13,7 @@ import {
   requestDraft,
   type RequestDraft,
 } from '../lib/session-record'
-import {
-  GO_AHEAD_LABEL,
-  GO_AHEAD_MESSAGE,
-  GO_AHEAD_NOTE,
-  LEAVE_PLAN_LABEL,
-  LEAVE_PLAN_TITLE,
-} from '../lib/plan-mode'
+import { LEAVE_PLAN_LABEL, LEAVE_PLAN_TITLE, PLANNING_NOTE } from '../lib/plan-mode'
 import { owedInConversation } from '../lib/owed-here'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { sessionPanel } from '../lib/session-panel'
@@ -31,8 +25,6 @@ import { usePanelPreview } from '../composables/usePanelPreview'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
 import { provideShownFiles } from '../composables/useShownFiles'
-import ChildWorkViewer from './ChildWorkViewer.vue'
-import ToolAnswerViewer from './ToolAnswerViewer.vue'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
@@ -42,7 +34,8 @@ import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
 import { folderToShow } from '../lib/show-its-folder'
 import { useEscapeStopsTheTurn } from '../composables/useEscapeStopsTheTurn'
 import ConversationMain from './ConversationMain.vue'
-import ConversationRunPopup from './ConversationRunPopup.vue'
+import ConversationPanePopups from './ConversationPanePopups.vue'
+import { useConversationDrop } from '../composables/useConversationDrop'
 import DrawerDivider from './DrawerDivider.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
@@ -58,6 +51,7 @@ import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
 import { onAServer } from '@brobot2/shared'
 import { FILE_PANEL, useClientMessagePaths, type FilePanel } from '../composables/useMessagePaths'
+import { provideReadAloud } from '../composables/useReadAloud'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
@@ -71,6 +65,7 @@ import { aTurnIsRunning } from '../lib/composer-state'
 import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 import { useRowsWithTheFirstMessage } from '../composables/useRowsWithTheFirstMessage'
+import { provideOpenSteps } from '../composables/useOpenSteps'
 
 /** Reused across records without a key, so each open viewer names its session. */
 const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopActions: true })
@@ -81,15 +76,35 @@ const away = () => props.record.meta?.liveness.state === 'disconnected'
 const { paneBody, size, remember } = useDrawerFit(away)
 const preview = usePanelPreview(props, paneBody)
 const { active: previewing, picture, showing, library } = preview
-const panelShown = computed(() => (props.drawerOpen || previewing.value) && !!props.record.meta)
+// Moving the caret out from under the panel leaves the person's saved choice alone.
+const hiddenForTyping = ref(false)
+watch(
+  () => size.value.fit,
+  (fit) => {
+    if (fit === 'docked') hiddenForTyping.value = false
+  },
+)
+const panelShown = computed(
+  () => ((props.drawerOpen && !hiddenForTyping.value) || previewing.value) && !!props.record.meta,
+)
 
 function togglePanel() {
-  if (!preview.close(false) || props.drawerOpen) emit('toggleDrawer')
+  const reveal = hiddenForTyping.value && !previewing.value
+  hiddenForTyping.value = false
+  const closedPreview = preview.close(false)
+  if (reveal) return
+  if (!closedPreview || props.drawerOpen) emit('toggleDrawer')
+}
+
+function showInstructions() {
+  hiddenForTyping.value = false
+  emit('showInstructions')
 }
 
 const errorWords = computed(() => recordFailureWords(props.record))
 
 const transcript = computed(() => props.record.transcript)
+provideOpenSteps(() => transcript.value.items, away)
 
 const rowsWithTheFirst = useRowsWithTheFirstMessage(props)
 
@@ -116,6 +131,7 @@ const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversa
   useConversationCast(props)
 
 function showPanel(tab: DrawerTab): void {
+  hiddenForTyping.value = false
   preview.close(false)
   emit('update:drawerTab', tab)
   if (!props.drawerOpen) emit('toggleDrawer')
@@ -199,6 +215,8 @@ const {
   who,
   ownAgent,
   needsGoAhead,
+  planIsHere,
+  startWords,
   agentFacets,
   takenWithoutThisWindow,
   settingsFixed,
@@ -232,19 +250,21 @@ const {
   props.desktopActions === false ? () => emit('checkStatus') : undefined,
 )
 
-const goAheadLabel = GO_AHEAD_LABEL
-const goAheadNote = GO_AHEAD_NOTE
-const goAheadMessage = GO_AHEAD_MESSAGE
+const planningNote = PLANNING_NOTE
 const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
-const { keepOut, reach, uncover } = useCoveredColumn(
+const { keepOut, keyInColumn, dismiss, uncover } = useCoveredColumn(
   () => main.value?.$el,
   () => panelShown.value && size.value.fit === 'overlay',
   togglePanel,
+  () => {
+    preview.close(false)
+    hiddenForTyping.value = props.drawerOpen
+  },
 )
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
@@ -271,8 +291,9 @@ function submit(...message: Parameters<NonNullable<typeof props.submit>>): Promi
   return props.submit!(...message)
 }
 function goAhead(): void {
+  if (startWords.value === null) return
   view.value?.toNewest()
-  emit('endPlanMode', goAheadMessage)
+  emit('endPlanMode', startWords.value.message)
 }
 
 /** The parent focuses this after a start from the new-conversation screen. */
@@ -283,42 +304,14 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ openResource, focus, focusComposer: () => reach(() => composer.value?.focus()) })
+defineExpose({
+  openResource,
+  focus,
+  uncover,
+  focusComposer: () => composer.value?.focus(),
+})
 
-/**
- * A file dropped on the conversation outside the message box goes the box's way. The box keeps its
- * own drags, so one inside it is not passed on twice.
- */
-function dragOutsideTheBox(event: DragEvent): boolean {
-  const target = event.target
-  if (!(target instanceof Element) || target.closest('form.composer') !== null) return false
-  return target.closest('[data-cy="main-conversation"]') !== null
-}
-function dragOnTheConversation(
-  event: DragEvent,
-  pass: (box: NonNullable<typeof composer.value>) => void,
-) {
-  if (!dragOutsideTheBox(event)) return
-  if (composer.value) pass(composer.value)
-}
-/** Where the drag is now, so one surface shows the drop look: the box, or the conversation around it. */
-const dragIsOverTheConversation = ref(false)
-const dragsOnTheConversation = {
-  dragenter: (event: DragEvent) => {
-    dragIsOverTheConversation.value = dragOutsideTheBox(event)
-    dragOnTheConversation(event, (box) => box.onDragEnter(event))
-  },
-  dragover: (event: DragEvent) => {
-    dragIsOverTheConversation.value = dragOutsideTheBox(event)
-    dragOnTheConversation(event, (box) => box.onDragOver(event))
-  },
-  dragleave: (event: DragEvent) => dragOnTheConversation(event, (box) => box.onDragLeave()),
-  drop: (event: DragEvent) =>
-    dragOnTheConversation(event, (box) => {
-      event.preventDefault()
-      void box.onDrop(event)
-    }),
-}
+const { dragIsOverTheConversation, dragsOnTheConversation } = useConversationDrop(composer)
 
 /**
  * Drafts live on the record so they survive a card re-mounting; requestDraft creates on first use.
@@ -338,6 +331,7 @@ if (props.desktopActions !== false) {
   )
 }
 
+provideReadAloud(() => props.record, ownAgent)
 const shownHere = provideShownFiles(
   props,
   computed(() => (preview.available.value ? preview : null)),
@@ -348,7 +342,11 @@ const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadRes
 const modalDepth = useModalDepth()
 const filePanel = computed<FilePanel | null>(() =>
   preview.available.value
-    ? { open: (id) => void openResource(id), inSight: () => modalDepth.value === 0 }
+    ? {
+        open: (id) => void openResource(id),
+        pressed: preview.pressed,
+        inSight: () => modalDepth.value === 0,
+      }
     : null,
 )
 provide(FILE_PANEL, filePanel)
@@ -376,23 +374,13 @@ function openImage(file: { path?: string; prompt?: string }) {
   else overlays.openImage(file)
 }
 
-async function refreshChildWork(): Promise<void> {
-  const read = props.onReadChildWork
-  const open = overlays.readingChild
-  if (!read || !open || open.agentId === null) return
-  const result = await read({ part: 'transcript', agentId: open.agentId })
-  const still = overlays.readingChild
-  if (!still || still.sessionId !== open.sessionId || still.agentId !== open.agentId) return
-  overlays.readingChild = { ...still, result }
-}
-
 useEscapeStopsTheTurn(
   () => aTurnIsRunning(composerState.value) && interruptible.value,
   () =>
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
-  () => preview.close() || uncover(),
+  () => preview.close() || dismiss(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -410,6 +398,9 @@ function openProviders(): void {
 const fromPane: PanelFromThePane = {
   get approvalSaving() {
     return props.record.busy
+  },
+  get planIsHere() {
+    return planIsHere.value
   },
   get fixed() {
     return settingsFixed.value
@@ -536,6 +527,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         ref="main"
         class="pane-main"
         @focusout="keepOut"
+        @keydown.capture="keyInColumn"
         v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
         data-cy="reading-surface"
         @dragenter="dragsOnTheConversation.dragenter"
@@ -618,7 +610,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :taken-without-this-window="takenWithoutThisWindow"
           :can-answer-questions="true"
           :paths="messagePaths"
-          :turn-running="control.status === 'working'"
+          :turn-running="control.status === 'working' && !away()"
           :still-thinking="stillThinking"
           :can-stop-turn="aTurnIsRunning(composerState) && interruptible"
           @decide="(id, decision, ordinal) => emit('decide', id, decision, ordinal)"
@@ -635,7 +627,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @open-tool-answer="(callId, name) => void overlays.openToolAnswer(callId, name)"
           @cancel-queued="(messageId) => emit('cancelQueued', messageId)"
           @stop-queued="(messageId) => emit('stopQueued', messageId)"
-          @open-instructions="emit('showInstructions')"
+          @open-instructions="showInstructions"
           @restore-queued="restoreQueued"
           @send-answer="(text) => send(text, 'now', [])"
           @sign-in="signInAgain()"
@@ -753,21 +745,23 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
 
         <!-- `AgentCard` draws background work and schedule bars from the same `control` projection and Stop gate the pane hands to the drawer. Template comments enter SSR markup, so keep them free of quoted runtime messages. -->
 
-        <!-- Go-ahead belongs beside the composer because it can precede a plan document and
-             survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
+        <!-- Leaving is offered for as long as it plans, starting work once there is something to
+             start on. It sits beside the composer because it survives re-proposals, and it blocks no
+             unattended run. -->
         <div
           v-if="needsGoAhead && props.desktopActions !== false"
           class="plan-bar"
           data-cy="plan-go-ahead"
         >
-          <p class="plan-bar-note">{{ goAheadNote }}</p>
+          <p class="plan-bar-note">{{ startWords?.note ?? planningNote }}</p>
           <button
+            v-if="startWords"
             class="plan-bar-button"
             type="button"
             :disabled="!canGoAhead"
             :title="
               canGoAhead
-                ? goAheadNote
+                ? startWords.note
                 : signInSuperseded
                   ? 'Reopen this conversation on the current sign-in first.'
                   : composerState === 'idle'
@@ -777,7 +771,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             data-cy="plan-go-ahead-button"
             @click="goAhead"
           >
-            {{ goAheadLabel }}
+            {{ startWords.label }}
           </button>
           <!-- Leaving plan mode uses the same transition without sending a go-ahead message. -->
           <button
@@ -817,6 +811,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :draft="props.draft"
           :submit="props.submit && submit"
           :send-away="props.sendAway?.bind(null, props.record.sessionId)"
+          :server-away="away()"
           :awaiting-send="props.awaitingSend"
           :blocked="messageBlocks"
           :handing="props.handing"
@@ -861,7 +856,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
-        @close="uncover"
+        @close="dismiss"
         @update:tab="showPanel"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
@@ -906,89 +901,37 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       </SessionDrawer>
     </div>
 
-    <!-- Surfaces without a side panel still open images in the shared overlay. -->
-    <OverlayHost v-if="overlays.openFor" label="Image" @close="overlays.viewing = null">
-      <ImageViewer
-        :path="overlays.openFor.path"
-        :prompt="overlays.openFor.prompt"
-        @close="overlays.viewing = null"
-      />
-    </OverlayHost>
-
-    <ConversationRunPopup
+    <ConversationPanePopups
       :overlays="overlays"
       :paths="messagePaths"
       :tools="toolRowControls"
-      :can-open-child="!!props.onReadChildWork"
+      :transcript="transcript"
+      :can-read-tool-answers="canReadToolAnswers"
       :can-open-output="!!props.onReadWorkflowOutput"
-    />
-
-    <OverlayHost
-      v-if="overlays.outputFor"
-      label="Workflow output"
-      @close="overlays.readingOutput = null"
+      :can-open-child="!!props.onReadChildWork"
+      :on-read-child-state="props.onReadChildState"
+      :on-send-to-child="props.onSendToChild"
     >
-      <ChildWorkViewer
-        :output="overlays.outputFor.result"
-        :label="overlays.outputFor.workflow"
-        @close="overlays.readingOutput = null"
-      />
-    </OverlayHost>
-
-    <OverlayHost
-      v-if="overlays.inputsOpen"
-      label="Instructions, memory and tools"
-      @close="overlays.inputsFor = null"
-    >
-      <AgentInputPopup
-        :session-id="props.record.sessionId"
-        :provider="overlays.inputsOpen.provider"
-        :who="who"
-        :profile="profileItRunsAs(overlays.inputsOpen)"
-        :state="control"
-        :start-loaded="controlHoldsTheStart(props.record)"
-        :instructions="overlays.inputsOpen.instructions"
-        :relaunched="props.record.liveFrom !== null"
-        :on-read-instruction="props.onReadInstruction"
-        :on-reveal-path="revealPath"
+      <OverlayHost
+        v-if="overlays.inputsOpen"
+        label="Instructions, memory and tools"
         @close="overlays.inputsFor = null"
-      />
-    </OverlayHost>
-
-    <!-- What one tool answered (462), on the same paper and through the same host as the two above. -->
-    <OverlayHost v-if="overlays.answerFor" label="Tool answer" @close="overlays.closeToolAnswer">
-      <ToolAnswerViewer
-        :name="overlays.answerFor.name"
-        :answer="overlays.answerFor.answer"
-        :can-ask="canReadToolAnswers || overlays.answerFor.answer !== null"
-        :paths="messagePaths"
-        :short-form="overlays.answerFor.shortForm"
-        :call="overlays.answerFor.call"
-        @close="overlays.closeToolAnswer"
-      />
-    </OverlayHost>
-
-    <!-- What one sub-agent did (112), on the same paper and through the same host. -->
-    <OverlayHost
-      v-if="overlays.childFor"
-      label="What a sub-agent did"
-      @close="overlays.readingChild = null"
-    >
-      <ChildWorkViewer
-        :result="overlays.childFor.result"
-        :run="
-          overlays.childFor.agentId
-            ? transcript.subAgentCards.get(overlays.childFor.agentId)?.run
-            : undefined
-        "
-        :label="overlays.childFor.label"
-        :agent="overlays.childFor.agentId"
-        :on-refresh="refreshChildWork"
-        :on-read-state="onReadChildState"
-        :on-send="onSendToChild"
-        @close="overlays.readingChild = null"
-      />
-    </OverlayHost>
+      >
+        <AgentInputPopup
+          :session-id="props.record.sessionId"
+          :provider="overlays.inputsOpen.provider"
+          :who="who"
+          :profile="profileItRunsAs(overlays.inputsOpen)"
+          :state="control"
+          :start-loaded="controlHoldsTheStart(props.record)"
+          :instructions="overlays.inputsOpen.instructions"
+          :relaunched="props.record.liveFrom !== null"
+          :on-read-instruction="props.onReadInstruction"
+          :on-reveal-path="revealPath"
+          @close="overlays.inputsFor = null"
+        />
+      </OverlayHost>
+    </ConversationPanePopups>
   </section>
 </template>
 

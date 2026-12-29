@@ -78,9 +78,6 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
     storageAppWindows.add(window.webContents)
     if (hidden()) keepOutOfSight(window)
     window.webContents.once('did-finish-load', () => signalFirstWindowLoad())
-    window.on('ready-to-show', () => {
-      if (!hidden()) window.show()
-    })
     thePageIsVisible = true
     const sight = (): void => {
       if (window.isDestroyed()) return

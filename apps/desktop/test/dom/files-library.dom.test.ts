@@ -239,7 +239,7 @@ it('🔴 with nothing handed over, Files leads to the conversation’s folder', 
       ? { ...answer, files: [], totalFiles: 0, totalKeeps: 0, scopeKeeps: 0, next: null }
       : answer
   }
-  const said = 'That folder is no longer there.'
+  const said = 'Folder not found.'
   const show = vi.fn<() => Promise<string | null>>(async () => null)
   const { s, m } = await ready(false, 1180, 880, empty, { name: 'W1', show })
   expect(text(m.q('files-empty'))).toContain('No files handed over yet.')
@@ -815,7 +815,7 @@ it('lists a file the person attached as "You", opens it where it sits, and says 
     row.click()
     await vi.waitFor(() => expect(opened).toEqual([{ sessionId: null, text: path }]))
     await vi.waitFor(() =>
-      expect(text(m.host.querySelector('.message-path-failure')!)).toBe('That file is gone.'),
+      expect(text(m.host.querySelector('.message-path-failure')!)).toBe('File not found.'),
     )
     expect(s.readResource).not.toHaveBeenCalled()
     expect(m.all('canonical-document-viewer')).toHaveLength(0)

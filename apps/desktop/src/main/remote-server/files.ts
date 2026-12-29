@@ -3,13 +3,10 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { filesNamedIn, TOOL_PATH_FIELDS, TOOL_PATH_LISTS } from '@brobot2/runtime'
-import { listEveryTool } from '@brobot2/runtime/external-mcp'
-import type { ForwardedServer, PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
+import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
 import { lastLineOf, agentHostFolder, LOOKED_UP_DOCUMENTS } from '@brobot2/shared/remote-server'
-import { FILE_FIELDS_META } from '../../../../../plugins/shared/tool-dispatch'
+import { pluginToolNotes } from '../plugins/tool-notes'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
 
@@ -59,6 +56,9 @@ function withCopies(value: unknown, copies: ReadonlyMap<string, string>): unknow
     Object.entries(value).map(([name, one]) => [name, withCopies(one, copies)]),
   )
 }
+
+/** The tools that can name a file on this computer in their answer, under `content`. */
+const ANSWERS_WITH_A_FILE = new Set(['read_document', 'transcribe_recording'])
 
 /** sftp reads a command line: a path in double quotes, with `\` and `"` escaped. */
 const quoted = (path: string): string => `"${path.replace(/["\\]/g, '\\$&')}"`
@@ -172,7 +172,7 @@ export function serverFiles(
 
   /**
    * Runs a BroCrew tool for an agent on the server. The files it names there are brought onto this
-   * Mac for the length of the call, and the path a read_document answer gives is one on the server.
+   * Mac for the length of the call, and the path an answer gives is one on the server.
    * A file that cannot be copied stops the call before the tool runs.
    */
   async function aroundToolCall<T extends ToolAnswer>(
@@ -199,7 +199,7 @@ export function serverFiles(
       }
       for (const field of TOOL_PATH_FIELDS) if (field in args) inside[field] = swap(args[field])
       const answer = await run(inside)
-      return toolName === 'read_document' ? await withServerPath(answer) : answer
+      return ANSWERS_WITH_A_FILE.has(toolName) ? await withServerPath(answer) : answer
     } finally {
       for (const file of brought.values()) file.release()
     }
@@ -220,43 +220,7 @@ export function serverFiles(
     }
   }
 
-  /**
-   * Each plugin tool's arguments that name files, as the tool itself lists them. A route's tools
-   * stay those it opened with, so its list is read once, for every call that goes there: no one
-   * call's cancel ends it.
-   */
-  const declared = new Map<string, Promise<ReadonlyMap<string, readonly string[]>>>()
-  function fileFieldsOf(route: ForwardedServer) {
-    const key = `${route.url}\n${route.bearer ?? ''}`
-    let known = declared.get(key)
-    if (known === undefined) {
-      known = (async () => {
-        const client = new Client({ name: 'brocrew-plugin-files', version: '1' })
-        const headers: Record<string, string> =
-          route.bearer === undefined ? {} : { authorization: `Bearer ${route.bearer}` }
-        await client.connect(
-          new StreamableHTTPClientTransport(new URL(route.url), { requestInit: { headers } }),
-        )
-        try {
-          const tools = await listEveryTool(client)
-          return new Map(
-            tools.map((one) => {
-              const fields = one._meta?.[FILE_FIELDS_META]
-              return [
-                one.name,
-                Array.isArray(fields) ? fields.filter((field) => typeof field === 'string') : [],
-              ] as const
-            }),
-          )
-        } finally {
-          await client.close().catch(() => {})
-        }
-      })()
-      declared.set(key, known)
-      known.catch(() => declared.delete(key))
-    }
-    return known
-  }
+  const notesOf = pluginToolNotes()
 
   /**
    * The files of a plugin call from an agent on the server. A file it names there, in an argument
@@ -268,7 +232,7 @@ export function serverFiles(
     async given(route, tool, args, signal) {
       const home = options.pluginHome?.(route.pluginId)
       if (home === undefined) return { args, release() {} }
-      const fields = (await fileFieldsOf(route)).get(tool) ?? []
+      const fields = (await notesOf(route)).get(tool)?.files ?? []
       const named = new Set<string>()
       for (const field of fields)
         for (const one of [args[field]].flat()) if (typeof one === 'string') named.add(one)

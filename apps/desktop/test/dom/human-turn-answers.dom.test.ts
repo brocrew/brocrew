@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick, reactive, type Component } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref, shallowRef, type Component } from 'vue'
 import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
 import AgentCard from '../../src/renderer/src/components/AgentCard.vue'
 import UserMessage from '../../src/renderer/src/components/UserMessage.vue'
@@ -68,6 +68,15 @@ function stateOf(events: TranscriptEvent[]) {
   events.forEach((event, ordinal) => applyEvent(state, event, 1000 + ordinal, ordinal))
   return state
 }
+/** What the card of an idle conversation is given. */
+const cardOf = (state: ReturnType<typeof stateOf>) => ({
+  state,
+  fromPane: { shown: state },
+  panel: sessionPanel(state),
+  canOpen: true,
+  facets: facetsOfState({ is: 'idle' }),
+  conversation: 's',
+})
 const first: TranscriptEvent[] = [
   { type: 'user_turn', text: 'My **human prompt**\n\n`detail`', humanInitiated: true },
   { type: 'assistant_message', text: 'Working', phase: 'commentary' },
@@ -94,13 +103,7 @@ describe('human final answer surfaces', () => {
     const host = defineComponent({
       setup: () => () =>
         h(AgentCard as Component, {
-          state,
-          fromPane: { shown: state },
-          panel: sessionPanel(state),
-          canOpen: true,
-          facets: facetsOfState({ is: 'idle' }),
-
-          conversation: 's',
+          ...cardOf(state),
           who: 'Fictional agent',
           onNavigate: (id: string) => navigated.push(id),
         }),
@@ -133,6 +136,95 @@ describe('human final answer surfaces', () => {
     expect(document.activeElement).toBe(m.q('card-human-answer'))
   })
 
+  it('has the whole answer to read without a press, a long one in its own few lines', async () => {
+    const state = stateOf(first)
+    const m = mount(AgentCard, cardOf(state), { width: 360, height: 900 })
+    const words = () => m.q('card-latest-words')
+    expect(words().querySelector('h2')?.textContent).toBe('Human answer')
+    expect(words().textContent).toContain('const ok = true')
+    expect(words().querySelector('script')).toBeNull()
+    expect(m.all('human-answer-dialog')).toHaveLength(0)
+    const strip = m.q('card-run').getBoundingClientRect().top
+
+    applyEvent(state, { type: 'user_turn', text: 'And in full?', humanInitiated: true }, 3000, 9)
+    applyEvent(
+      state,
+      { type: 'assistant_message', text: 'One more line.\n\n'.repeat(60), phase: 'final' },
+      3001,
+      10,
+    )
+    await nextTick()
+    expect(words().scrollHeight).toBeGreaterThan(words().clientHeight)
+    expect(words().clientHeight).toBeLessThanOrEqual(150)
+    expect(m.q('card-run').getBoundingClientRect().top - strip).toBeLessThanOrEqual(40)
+    words().scrollTop = words().scrollHeight
+    expect(words().scrollTop).toBeGreaterThan(0)
+  })
+
+  it('keeps the answer until the next one is there, also with the panel shut meanwhile', async () => {
+    const state = shallowRef(stateOf(first))
+    const open = ref(true)
+    const conversation = ref('s')
+    const host = defineComponent({
+      setup: () => () =>
+        open.value
+          ? h(AgentCard as Component, {
+              ...cardOf(state.value),
+              conversation: conversation.value,
+            })
+          : null,
+    })
+    const m = mount(host, {}, { width: 360, height: 900 })
+    const words = () => m.q('card-latest-words').textContent
+    const says = (event: TranscriptEvent, ordinal: number) =>
+      applyEvent(state.value, event, 2000 + ordinal, ordinal)
+    says({ type: 'user_turn', text: 'Second question', humanInitiated: true }, 7)
+    await nextTick()
+    expect(words()).toContain('Human answer')
+    open.value = false
+    await nextTick()
+    open.value = true
+    await nextTick()
+    expect(words()).toContain('Human answer')
+
+    // The answer and the next question come together: that answer is the one to read.
+    says({ type: 'assistant_message', text: 'Second answer.\n\n'.repeat(60), phase: 'final' }, 8)
+    says({ type: 'user_turn', text: 'Third question', humanInitiated: true }, 9)
+    await nextTick()
+    expect(words()).toContain('Second answer')
+    expect(words()).not.toContain('Human answer')
+    m.q('card-human-answer').click()
+    await nextTick()
+    expect(m.q('human-answer-prompt').textContent).toContain('Second question')
+
+    m.q('card-latest-words').scrollTop = 400
+    says({ type: 'assistant_message', text: 'Third answer.\n\n'.repeat(60), phase: 'final' }, 10)
+    await nextTick()
+    expect(words()).toContain('Third answer')
+    expect(m.q('card-latest-words').scrollTop).toBe(0)
+
+    // Another conversation's answer at the very same place in its history is read from its start too.
+    m.q('card-latest-words').scrollTop = 400
+    expect(m.q('card-latest-words').scrollTop).toBeGreaterThan(0)
+    const elsewhere = stateOf([{ type: 'user_turn', text: 'Elsewhere', humanInitiated: true }])
+    const same = {
+      type: 'assistant_message',
+      text: 'There.\n\n'.repeat(60),
+      phase: 'final',
+    } as const
+    applyEvent(elsewhere, same, 3000, 10)
+    state.value = elsewhere
+    conversation.value = 'another'
+    await nextTick()
+    expect(words()).toContain('There.')
+    expect(m.q('card-latest-words').scrollTop).toBe(0)
+
+    state.value = stateOf([{ type: 'user_turn', text: 'And a third', humanInitiated: true }])
+    conversation.value = 'a third'
+    await nextTick()
+    expect(m.all('card-latest')).toHaveLength(0)
+  })
+
   it.each([
     [
       'its close button',
@@ -151,18 +243,7 @@ describe('human final answer surfaces', () => {
       { type: 'user_turn', text: 'Question', humanInitiated: true },
       { type: 'assistant_message', text: 'Answer', phase: 'final' },
     ])
-    const m = mount(
-      AgentCard,
-      {
-        state,
-        fromPane: { shown: state },
-        panel: sessionPanel(state),
-        canOpen: true,
-        facets: facetsOfState({ is: 'idle' }),
-        conversation: 's',
-      },
-      { width: 360, height: 800 },
-    )
+    const m = mount(AgentCard, cardOf(state), { width: 360, height: 800 })
     m.q('card-human-answer').focus()
     m.q('card-human-answer').click()
     await nextTick()
@@ -185,13 +266,7 @@ describe('human final answer surfaces', () => {
       const m = mount(
         AgentCard,
         {
-          state,
-          fromPane: { shown: state },
-          panel: sessionPanel(state),
-          canOpen: true,
-          facets: facetsOfState({ is: 'idle' }),
-
-          conversation: 's',
+          ...cardOf(state),
           onNavigate: (id: string) => navigated.push(id),
         },
         { width: 360, height: 800 },

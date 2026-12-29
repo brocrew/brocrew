@@ -28,6 +28,7 @@ interface FinalizeAndArchiveHost {
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   archived(): ArchivedConversations
+  areArchived(conversations: readonly string[]): void
   bringingBack(): Map<string, BringingBack>
   heldAtAStop(): Map<string, QueuedMessage[]>
   launches(): LaunchRegistry
@@ -66,12 +67,12 @@ interface FinalizeAndArchiveHost {
   release(slot: SessionSlot): void
   recordCommand(session: HostedSession, command: () => Promise<void>, table?: string): Promise<void>
   sessionLives(): SessionLives
-  settleTheNoticesFor(session: HostedSession): void
+  settleTheNoticesFor(session: HostedSession): void | Promise<void>
   stateMayHaveMoved(conversation: string): void
   stopProvider(session: HostedSession): Promise<boolean>
   tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void
   tellWhoeverGaveTheWork(holder: string): void
-  theWorldMoved(what: RuntimeChangeMessage['what']): void
+  theWorldMoved(what: RuntimeChangeMessage['what'], stopped?: string): void
   announceStarredRecordsChanged(ids: Iterable<string>): void
   stopTheTree(tree: readonly string[]): Promise<void>
   aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null
@@ -168,7 +169,7 @@ export class FinalizeAndArchive {
       if (!(error instanceof RecordWriteFailed)) throw error
     }
 
-    this.host.settleTheNoticesFor(session)
+    void this.host.settleTheNoticesFor(session)
 
     // Whatever ended the stream, stop watching for silence in it — and let go. These two are the
     // steps that MUST happen: a session left in the map is one `closeAll()` will wait on forever,
@@ -186,7 +187,7 @@ export class FinalizeAndArchive {
     this.host.workOutAsLastRead().delete(session.id)
     this.host.owedAsLastRead().delete(session.id)
     this.host.stateMayHaveMoved(session.id)
-    this.host.theWorldMoved('conversations')
+    this.host.theWorldMoved('conversations', session.id)
     this.host.announceTheWorkItHolds(session.id)
     this.host.launches().finish(session.launch, session.terminated ?? undefined)
     const startsForWhatItHeld = (): boolean =>
@@ -264,6 +265,7 @@ export class FinalizeAndArchive {
       return { done: false, refusal: 'This conversation is already being archived or deleted.' }
     }
     try {
+      this.host.areArchived(tree)
       this.host.archived().add(tree, this.host.now())
       this.host.moveTheListing()
       this.host.moveThePersons()

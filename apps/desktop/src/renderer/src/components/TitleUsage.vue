@@ -87,6 +87,11 @@ function leave(go: () => void): void {
         <span class="pill-name">
           <ProviderLabel :provider="group.provider" /> <strong>{{ group.connectionName }}</strong>
         </span>
+        <span
+          v-if="group.onThePreviousAccount.size > 0"
+          class="left-behind"
+          data-cy="usage-pill-previous-account"
+        ></span>
         <WorkingCount class="pill-count" :count="group.working.length" compact />
         <span
           v-if="!(group.onServer || group.unmetered) || group.tightest || group.atItsLimit"
@@ -210,6 +215,15 @@ function leave(go: () => void): void {
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+/* Agents are left on the account before; the pill's own words say how many. */
+.left-behind {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--waiting);
 }
 
 .pill-count {

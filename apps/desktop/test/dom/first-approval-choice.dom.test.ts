@@ -90,7 +90,7 @@ it.each(['ask', 'auto'] as const)(
 
 it.each([
   ['codex', 'MacIntel', 'Edits this folder without asking. Asks before most other changes.'],
-  ['codex', 'Win32', 'Asks before acting.'],
+  ['codex', 'Win32', 'Asks when needed. May edit files or run commands without asking.'],
   ['claude', 'MacIntel', 'Asks before acting.'],
 ] as const)('says what Ask does for %s on %s', async (provider, platform, said) => {
   const own = Object.getOwnPropertyDescriptor(navigator, 'platform')
@@ -113,11 +113,16 @@ it.each([
 })
 
 // 548 px is what an 800 px window leaves beside the wide menu, 1068 px a 1320 px one.
-it.each([548, 1068])(
-  'at %i px both choices stand beside each other, whole, and another provider moves nothing',
-  async (width) => {
+it.each([
+  [548, 'MacIntel'],
+  [1068, 'MacIntel'],
+  [548, 'Win32'],
+  [1068, 'Win32'],
+] as const)(
+  'at %i px on %s both choices stand beside each other, whole, and another provider moves nothing',
+  async (width, platform) => {
     const own = Object.getOwnPropertyDescriptor(navigator, 'platform')
-    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
+    Object.defineProperty(navigator, 'platform', { value: platform, configurable: true })
     try {
       const sizes: number[][] = []
       for (const provider of ['claude', 'codex'] as const) {

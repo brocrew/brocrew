@@ -3,7 +3,7 @@ import { basenameOf } from './paths'
 
 const REVEAL_SAYS: Readonly<Record<string, string>> = {
   'no-path': 'This conversation has not said where it works yet.',
-  gone: 'That folder is no longer there.',
+  gone: 'Folder not found.',
 }
 
 type Reveal = (target: SessionPathTarget) => Promise<RevealResult>

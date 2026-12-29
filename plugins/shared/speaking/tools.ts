@@ -4,7 +4,12 @@ import { callerAgent, type CallerAgent } from '../conversation-messages.js'
 import { progressReporter, type ProgressExtra } from '../progress.js'
 import { numberArgError, stringArgError } from '../scalar-arguments.js'
 import { stringProperty } from '../schema-property.js'
-import { dispatchTool, toolServerCore, type ToolDefinition } from '../tool-dispatch.js'
+import {
+  dispatchTool,
+  notesForTheApp,
+  toolServerCore,
+  type ToolDefinition,
+} from '../tool-dispatch.js'
 import type { agentVoices } from './agent-voices.js'
 import { SpeechError } from './errors.js'
 import type { speechService } from './speech.js'
@@ -51,6 +56,8 @@ export interface ToolWords {
   search?: string
   speed?: { min: number; max: number }
   unavailable: string
+  /** What each tool does, in the words a person reads when an agent has to ask. */
+  wantsTo: Readonly<Record<string, string>>
 }
 
 /** The three tools agents speak with: list_voices, choose_voice and speak. */
@@ -108,7 +115,10 @@ export function speakingTools(
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
         speech.speak(agent, args.text as string, signal),
     },
-  ]
+  ].map((tool) => ({
+    ...tool,
+    definition: { ...tool.definition, ...notesForTheApp(words.wantsTo[tool.definition.name]) },
+  }))
   return toolServerCore(
     tools,
     receipts,

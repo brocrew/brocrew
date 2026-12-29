@@ -100,6 +100,7 @@ export { codexStartOnTheFolder } from './codex/subscription'
 export { codexSignInAsRead } from './codex/api-key'
 export { ProviderConnectionUnavailable }
 export {
+  anotherConnectionToServer,
   keyConnectionIds,
   listProviderConnections,
   removedProviderConnection,

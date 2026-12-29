@@ -4,7 +4,7 @@ import {
   runtime,
   installRuntimeScreenFixture,
   disposeRuntimeScreenFixture,
-  sessions,
+  openTheFictionalSource,
 } from './runtime-screen-fixture'
 import { mount, META } from './harness'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
@@ -77,15 +77,7 @@ it('outlines the shown conversation’s pill, opens a row’s conversation and s
       },
     ],
   })
-  runtime.attachOpen.mockResolvedValueOnce([
-    {
-      ...META,
-      sessionId: 'fictional-source',
-      handover: 'attached',
-      history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
-    },
-  ])
-  await sessions.attachOpen()
+  await openTheFictionalSource()
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
   await expect.poll(() => usagePills(m).length).toBe(2)
   await settle()

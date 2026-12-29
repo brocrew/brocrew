@@ -1,7 +1,9 @@
 import type { ProviderCommandAnswer } from '@brobot2/runtime'
 import {
+  asksToCompact,
   isOnTheList,
   LOOKS_LIKE_A_COMMAND,
+  THE_COMPACTION,
   THE_SLASH,
   theCommandItNames,
 } from '../../shared/slash-command'
@@ -67,8 +69,6 @@ export class ACommandTakesNoAttachments extends Error {
   }
 }
 
-const THE_COMPACTION = 'compact'
-
 /**
  * A person's typed `/compact`, with any words after it as `instructions`; the host sends
  * it to the handle's own compaction, not to the model as words.
@@ -77,9 +77,7 @@ export function aPersonsCompaction(
   text: string,
   from: TurnOrigin | null,
 ): { readonly word: string; readonly instructions: string | null } | null {
-  if (from?.who !== 'a-person') return null
-  const named = theCommandItNames(text)
-  if (named === null || named.base !== THE_COMPACTION) return null
+  if (from?.who !== 'a-person' || !asksToCompact(text)) return null
   const rest = text
     .trim()
     .slice(THE_SLASH.length + THE_COMPACTION.length)

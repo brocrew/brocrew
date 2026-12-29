@@ -8,7 +8,8 @@ import { userEvent } from 'vitest/browser'
 import type { PersonDocument } from '../../src/shared/person-documents'
 import type { ResourceReading, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, visible } from './harness'
-import { aDocument } from './person-documents.fixture'
+import { aDocument, aListed } from './person-documents.fixture'
+import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
@@ -65,6 +66,27 @@ it('the keyboard opens the list of all shown files from the menu, with no conver
   expect(page.dataset.chatTheme).toBe('light')
 })
 
+it('filters shown files by a conversation listed in the window', async () => {
+  const { m } = await screen([
+    aDocument({ id: 'doc_progress' }),
+    aDocument({ id: 'doc_elsewhere', conversations: ['sess_elsewhere'] }),
+  ])
+  m.q('rail-files').click()
+  await expect.poll(() => m.all('document-row').length).toBe(2)
+  const rail = railFacts()
+  rail.update({ listedConversations: [aListed('sess_1', 'W1', 'Bakery website')] })
+  try {
+    m.q('documents-heading').click()
+    await expect.poll(() => m.all('documents-from-one').length).toBe(1)
+    expect(m.q('documents-from-one').dataset.conversation).toBe('sess_1')
+    m.q('documents-from-one').click()
+    await expect.poll(() => m.q('documents-heading').textContent).toContain('Bakery website')
+    expect(m.all('document-row')).toHaveLength(1)
+  } finally {
+    rail.clear()
+  }
+})
+
 it('says in its row why a file could not be opened, and that nothing matches under the title', async () => {
   const { m } = await screen([aDocument({ id: 'doc_progress' })], async () => ({
     ok: false,
@@ -74,7 +96,7 @@ it('says in its row why a file could not be opened, and that nothing matches und
   await expect.poll(() => m.all('document-row').length).toBe(1)
   m.q('document-row').click()
   await expect
-    .poll(() => m.q('document-row').textContent, { timeout: 3000 })
+    .poll(() => m.q('document-row').textContent)
     .toContain('File not found. Ask the agent.')
   expect(m.all('canonical-document-viewer')).toHaveLength(0)
 

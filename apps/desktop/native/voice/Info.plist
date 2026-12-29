@@ -4,6 +4,6 @@
   <key>CFBundleIdentifier</key><string>com.brobot2.desktop.voice</string>
   <key>CFBundleName</key><string>BroCrew Voice</string>
   <key>CFBundleVersion</key><string>1</string>
-  <key>NSMicrophoneUsageDescription</key><string>BroCrew uses your microphone when you press Dictate to turn speech into text on this Mac.</string>
+  <key>NSMicrophoneUsageDescription</key><string>BroCrew uses your microphone when you press Dictate.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>BroCrew asks for recognition on this Mac only. It doesn't send your speech to Apple.</string>
 </dict></plist>

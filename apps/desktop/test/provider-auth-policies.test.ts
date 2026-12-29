@@ -32,6 +32,7 @@ interface Policy {
   }
   readonly copy: {
     readonly carriesAcceptedAfterAccountChange: boolean
+    readonly continuationNeedsAccount?: true
   }
   readonly protocol: {
     refusedGive(event: Notice): boolean
@@ -47,6 +48,12 @@ function policies(): Readonly<Record<Provider, Policy>> {
 }
 
 describe('provider authentication policy facts', () => {
+  it('requires a named account for Codex continuations only', () => {
+    expect(policies().codex.copy.continuationNeedsAccount).toBe(true)
+    expect(policies().claude.copy.continuationNeedsAccount).toBeUndefined()
+    expect(policies().opencode.copy.continuationNeedsAccount).toBeUndefined()
+  })
+
   it('shares the exact policies with bound modules without reading a program, home or key', () => {
     const unread = vi.fn((): never => {
       throw new Error('No launch work during binding')

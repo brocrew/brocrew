@@ -21,6 +21,7 @@ import type { loadConfig } from './config.js'
 import { elevenLabs } from './elevenlabs.js'
 import { voiceStore } from './state.js'
 import { elevenLabsAccount, elevenLabsVoices, SPEED } from './voices.js'
+import { WANTS_TO } from './wants-to.js'
 
 const TOOL_WORDS = {
   voice: 'an ElevenLabs voice',
@@ -30,6 +31,7 @@ const TOOL_WORDS = {
   search: 'A word to search for.',
   speed: SPEED,
   unavailable: 'ElevenLabs speech is unavailable. Try again.',
+  wantsTo: WANTS_TO,
 }
 
 export async function startElevenLabs(

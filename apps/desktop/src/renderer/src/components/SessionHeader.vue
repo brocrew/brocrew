@@ -8,7 +8,7 @@ import ConversationRow from './ConversationRow.vue'
 import ConversationStarButton from './ConversationStarButton.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import ProviderLimitHistory from './ProviderLimitHistory.vue'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   theWorkThatNamesItSaid,
   theWorkThatNamesItSaidWithoutItsLabel,
@@ -16,12 +16,12 @@ import {
 import { clockTime } from '../../../shared/clock'
 import ActivityPill from './ActivityPill.vue'
 import { fullTime } from '../lib/clock'
-import { handBackOffer } from '../lib/handing-it-back'
 import { basenameOf } from '../lib/paths'
 import { askMeans, YOLO_MEANS } from '../lib/approval-mode'
 import { onAServer } from '@brobot2/shared'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 import ConversationTitleEditor from './ConversationTitleEditor.vue'
+import SessionHeaderMoreActions from './SessionHeaderMoreActions.vue'
 import { useProviderConnections } from '../composables/useProviderConnections'
 
 /**
@@ -51,16 +51,6 @@ const emit = defineEmits<{
   checkStatus: []
 }>()
 
-/**
- * Reads the host's mayHandItBack rather than re-deriving it, so the button and the
- * host's own check agree.
- */
-const handBack = computed(() =>
-  props.desktopActions === false ? null : handBackOffer(props.session),
-)
-
-const moreId = `conversation-more-${useId()}`
-
 const identity = computed(() =>
   props.identity?.conversation === props.session?.sessionId ? (props.identity ?? null) : null,
 )
@@ -80,26 +70,7 @@ const title = computed(() => {
   )
 })
 
-/** An archive in flight, and main's words when it refused one. */
-const archiving = ref(false)
-/** The menu closes on Delete, so the dialog is opened from the button that opened the menu. */
-const moreButton = ref<HTMLButtonElement | null>(null)
-function askToDelete(): void {
-  moreButton.value?.focus()
-  emit('delete')
-}
 const archiveRefused = ref<string | null>(null)
-
-async function archiveIt(): Promise<void> {
-  if (props.archive === undefined || archiving.value) return
-  archiving.value = true
-  archiveRefused.value = null
-  try {
-    archiveRefused.value = await props.archive()
-  } finally {
-    archiving.value = false
-  }
-}
 
 // A refusal is about the conversation it was pressed on, and leaves with it.
 watch(
@@ -390,69 +361,14 @@ const panelToggleName = computed(() =>
          so the acts keep their words at every width the app can be and the state beside them is
          what yields. ⚠️ The order inside is unchanged and its argument is unchanged with it. -->
     <div class="header-acts" :inert="props.inactive || undefined">
-      <!-- The acts on a whole conversation, behind one press. Each is drawn only where it can act:
-           Hand it back where the host allows it (`handBackOffer`), Archive and Delete… where the
-           screen supplies an archive. Archive keeps everything; Delete… opens a confirmation. -->
-      <template v-if="handBack || (session && props.archive)">
-        <button
-          ref="moreButton"
-          class="icon-button"
-          type="button"
-          :popovertarget="moreId"
-          :style="{ anchorName: `--${moreId}` }"
-          aria-label="More actions"
-          title="More actions"
-          data-cy="conversation-more"
-        >
-          ⋯
-        </button>
-        <div
-          :id="moreId"
-          class="bb-menu more-menu"
-          popover="auto"
-          role="group"
-          aria-label="More actions"
-          data-cy="conversation-more-menu"
-          :style="{ positionAnchor: `--${moreId}` }"
-        >
-          <button
-            v-if="handBack"
-            class="bb-menu-item"
-            type="button"
-            :popovertarget="moreId"
-            popovertargetaction="hide"
-            data-cy="hand-it-back"
-            @click="emit('handBack')"
-          >
-            <svg class="icon"><use href="#i-revert" /></svg>{{ handBack.action }}
-          </button>
-          <template v-if="session && props.archive">
-            <button
-              class="bb-menu-item"
-              type="button"
-              :popovertarget="moreId"
-              popovertargetaction="hide"
-              :disabled="archiving"
-              title="Stop and archive; history stays in All conversations."
-              data-cy="archive-conversation"
-              @click="archiveIt"
-            >
-              <svg class="icon"><use href="#i-archive" /></svg>Archive
-            </button>
-            <button
-              class="bb-menu-item"
-              type="button"
-              :popovertarget="moreId"
-              popovertargetaction="hide"
-              title="See what deleting this conversation would remove, and choose"
-              data-cy="delete-conversation"
-              @click="askToDelete"
-            >
-              Delete…
-            </button>
-          </template>
-        </div>
-      </template>
+      <SessionHeaderMoreActions
+        :session="session"
+        :desktop-actions="props.desktopActions"
+        :archive="props.archive"
+        @hand-back="emit('handBack')"
+        @delete="emit('delete')"
+        @archive-refusal="archiveRefused = $event"
+      />
 
       <!-- The same star the list draws, so starring here shows there and the other way round. -->
       <ConversationStarButton
@@ -517,6 +433,8 @@ const panelToggleName = computed(() =>
     {{ archiveRefused }}
   </p>
 </template>
+
+<style scoped src="./SessionHeaderButtons.css"></style>
 
 <style scoped>
 .files-here {
@@ -733,14 +651,6 @@ const panelToggleName = computed(() =>
   margin-block: calc(-1 * var(--space-7));
 }
 
-/* Under its ⋯, ending where the ⋯ ends. */
-.more-menu {
-  position: fixed;
-  margin: 0;
-  inset: auto;
-  position-area: block-end span-inline-start;
-}
-
 .header-acts {
   display: flex;
   flex: 0 0 auto;
@@ -903,24 +813,6 @@ const panelToggleName = computed(() =>
   background: var(--waiting);
 }
 
-.icon-button {
-  display: grid;
-  width: var(--control-icon);
-  height: var(--control-icon);
-  flex: 0 0 auto;
-  padding: 0;
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--wash-2);
-  color: var(--muted);
-  place-items: center;
-}
-
-.icon-button:hover {
-  background: var(--wash-5);
-  color: var(--text-soft);
-}
-
 .icon-button.on {
   border-color: var(--accent-border);
   background: var(--accent-fill);
@@ -976,11 +868,6 @@ const panelToggleName = computed(() =>
   border-bottom: var(--border-width) solid var(--line);
   color: var(--muted);
   font-size: var(--type-caption);
-}
-
-.more-menu .bb-menu-item:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 
 .act-refused {

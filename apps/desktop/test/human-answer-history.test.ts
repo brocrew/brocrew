@@ -1,7 +1,8 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { AppDatabase } from '../src/main/db/connection'
-import type { SessionStore } from '../src/main/db/session-store'
+import { join } from 'node:path'
+import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { HUMAN_FINAL_TERM, HUMAN_CONTEXT_TERM } from '../src/main/db/human-answer-index'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -11,6 +12,7 @@ import {
   createSessionRecord,
   openWindow,
 } from '../src/renderer/src/lib/session-record'
+import { standingAnswerOf } from '../src/shared/human-turn-answer'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -63,6 +65,78 @@ describe('indexed human answer history', () => {
   function final(text: string) {
     feed({ type: 'assistant_message', text, phase: 'final' }, { type: 'turn', state: 'completed' })
   }
+
+  it.each(['pending', 'stopped', 'cut off'] as const)(
+    'keeps the previous final after a %s question across a fresh read',
+    async (kind) => {
+      human('Previous question')
+      final('Previous answer')
+      human('Next question')
+      if (kind === 'stopped') feed({ type: 'turn', state: 'interrupted' })
+      if (kind === 'cut off') {
+        feed(
+          { type: 'assistant_message', text: 'Partial prose' },
+          {
+            type: 'assistant_message',
+            phase: 'final',
+            text: 'Child answer',
+            parentToolCallId: 'child',
+          },
+          { type: 'status', state: 'ended' },
+          { type: 'assistant_message', phase: 'final', text: 'Late prose after the cutoff' },
+        )
+      }
+      const expected = {
+        promptOrdinal: 0,
+        prompt: 'Previous question',
+        final: { ordinal: 1, text: 'Previous answer', at: 1001 },
+      }
+      const page = host.latestHistory('s')
+      expect(page.humanAnswers?.latest).toMatchObject({ prompt: 'Next question', final: null })
+      expect(page.humanAnswers, 'host summary retains the completed answer').toMatchObject({
+        lastFinal: expected,
+      })
+
+      store.create({
+        id: 'other',
+        provider: 'codex',
+        cwd: directory,
+        approvalMode: 'ask',
+        profileId: 'fictional',
+      })
+      expect(host.latestHistory('other').humanAnswers).toMatchObject({ lastFinal: null })
+      expect(host.latestHistory('s').humanAnswers).toMatchObject({ lastFinal: expected })
+
+      await host.closeAll()
+      const restarted = createSessionStore(
+        scratch.alsoClose(openDatabase(join(directory, 'brobot2.sqlite'))),
+      )
+      expect(restarted.latestHumanAnswers('s')).toMatchObject({ lastFinal: expected })
+    },
+  )
+
+  it.each(['completed', 'interrupted', 'failed'] as const)(
+    'reads the same standing answer as the window after a %s turn without words',
+    (state) => {
+      human('Previous question')
+      final('Previous answer')
+      const live = createSessionRecord('s')
+      openWindow(live, host.latestHistory('s'))
+      const from = ordinal
+      human('Next question')
+      feed({ type: 'turn', state })
+      store
+        .events('s')
+        .filter((row) => row.ordinal >= from)
+        .forEach((row) => acceptEvent(live, { ...row, sessionId: 's' }))
+      const read = standingAnswerOf(store.latestHumanAnswers('s'))
+      expect(read?.final?.text).toBe(state === 'completed' ? undefined : 'Previous answer')
+      expect(standingAnswerOf(live.control.humanAnswers)).toEqual(read)
+      const opened = createSessionRecord('s')
+      openWindow(opened, host.latestHistory('s'))
+      expect(standingAnswerOf(opened.control.humanAnswers)).toEqual(read)
+    },
+  )
 
   it('keeps new empty messages and old plain-empty diagnostics consistent through host history', () => {
     human('Fictional question')
@@ -197,7 +271,9 @@ describe('indexed human answer history', () => {
     final('Known answer')
     feed({ type: 'user_turn', text: 'Later legacy prompt' })
     final('Legacy response')
-    expect(store.latestHumanAnswers('s').latest).toBeNull()
+    const answers = store.latestHumanAnswers('s')
+    expect(answers.latest).toBeNull()
+    expect(answers).toMatchObject({ lastFinal: { final: { text: 'Known answer' } } })
   })
 
   it('live and cold history select the same nonblank final across repeated finals', () => {
@@ -217,6 +293,7 @@ describe('indexed human answer history', () => {
         .map((item) => item.text),
     ).toEqual(['Selected final'])
     expect(record.control.humanAnswers.latest?.final?.text).toBe('Selected final')
+    expect(page.humanAnswers).toMatchObject({ lastFinal: { final: { text: 'Selected final' } } })
   })
 
   it.each(['ended', 'reopened'] as const)(
@@ -336,6 +413,61 @@ describe('indexed human answer history', () => {
       )
     },
   )
+
+  it('gives an answer marked after a long tool call the time it was written', async () => {
+    const words = { type: 'assistant_message', text: 'Two are here.', messageId: 'm2' } as const
+    human('Who is here?')
+    feed(
+      { type: 'assistant_message', text: 'Let me look.', messageId: 'm1' },
+      { type: 'assistant_delta', text: 'Two are' },
+      { type: 'assistant_delta', text: ' here.' },
+      words,
+      { type: 'tool_call', id: 'tool', name: 'speak', summary: '' },
+      { type: 'tool_result', id: 'tool', ok: true, summary: '' },
+      { ...words, phase: 'final' },
+      { type: 'turn', state: 'completed' },
+    )
+    const written = 1004
+    const live = createSessionRecord('s')
+    store.events('s').forEach((row) => acceptEvent(live, { ...row, sessionId: 's' }))
+    const page = host.latestHistory('s')
+    const reloaded = createSessionRecord('s')
+    openWindow(reloaded, page)
+    page.entries.forEach((row) => acceptEvent(reloaded, { ...row, sessionId: 's' }))
+    for (const record of [live, reloaded]) {
+      const said = record.control.items.flatMap((item) =>
+        item.kind === 'assistant'
+          ? [`${item.text} ${String(item.at)}`]
+          : item.kind === 'tool'
+            ? ['tool']
+            : [],
+      )
+      expect(said).toEqual(['Let me look. 1001', 'Two are here. 1004', 'tool'])
+      expect(standingAnswerOf(record.control.humanAnswers)?.final?.at).toBe(written)
+    }
+    await host.closeAll()
+    const restarted = createSessionStore(
+      scratch.alsoClose(openDatabase(join(directory, 'brobot2.sqlite'))),
+    )
+    expect(restarted.latestHumanAnswers('s').lastFinal?.final?.at).toBe(written)
+  })
+
+  it('knows when an answer was written though the window begins after its words', () => {
+    const words = { type: 'assistant_message', text: 'Two are here.', messageId: 'm1' } as const
+    human('Who is here?')
+    feed(words)
+    for (let n = 0; n < 2600; n++) feed({ type: 'activity', phase: 'thinking' })
+    feed({ ...words, phase: 'final' }, { type: 'turn', state: 'completed' })
+    const page = host.latestHistory('s')
+    expect(page.entries[0]!.ordinal).toBeGreaterThan(1)
+    const record = createSessionRecord('s')
+    openWindow(record, page)
+    page.entries.forEach((row) => acceptEvent(record, { ...row, sessionId: 's' }))
+    expect(standingAnswerOf(record.control.humanAnswers)?.final).toMatchObject({
+      text: 'Two are here.',
+      at: 1001,
+    })
+  })
 
   it('uses index seeks without temporary sorts and tolerates malformed historical payloads', () => {
     for (const [name, term, extra, args] of [

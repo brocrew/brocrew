@@ -164,21 +164,10 @@ it('brings a file of a server to be read, and keeps nothing of it', async () => 
   const { at, host } = garden()
   const release = vi.fn()
   const bring = vi.fn(async () => ({ path: join(at, 'notes.txt'), release }))
-  const bytes = vi.fn(async () => 11)
-  const resolve = vi.fn(async ({ texts }: { texts: readonly string[] }) => [
-    {
-      text: texts[0],
-      found: true,
-      absolute: `/srv/${texts[0]}`,
-      name: texts[0],
-      kind: 'file',
-      onServer: true,
-    },
-  ])
+  const named = vi.fn(async ([text]: readonly string[]) => [{ path: `/srv/${text}`, bytes: 11 }])
   const givenFile = givenFiles({
     ...host,
-    resolveMessagePaths: resolve,
-    locationAccess: { filesThere: () => ({ bring, bytes }) },
+    locationAccess: { filesThere: () => ({ bring, named }) },
   } as unknown as RuntimeHost)
   const access = await servePhoneOver(oneConversationHost(handover([]), 'fictional-server'), {
     givenFile,
@@ -195,13 +184,13 @@ it('brings a file of a server to be read, and keeps nothing of it', async () => 
 
     // What the phone can't show is not even brought.
     expect(await ask('film.mp4')).toContain(OPEN_ON_YOUR_COMPUTER)
-    bytes.mockResolvedValueOnce(MOST_BYTES_A_WINDOW_DRAWS + 1)
+    named.mockResolvedValueOnce([{ path: '/srv/huge.log', bytes: MOST_BYTES_A_WINDOW_DRAWS + 1 }])
     expect(await ask('huge.log')).toContain(OPEN_ON_YOUR_COMPUTER)
     expect(bring).toHaveBeenCalledOnce()
 
     // A server that is away is not a file that is gone.
-    resolve.mockRejectedValueOnce(new SshFailed('ssh: Operation timed out'))
-    expect(await ask('notes.txt')).toContain("Its server can't be reached just now.")
+    named.mockRejectedValueOnce(new SshFailed('ssh: Operation timed out'))
+    expect(await ask('notes.txt')).toContain('Server unavailable. Try again.')
     bring.mockRejectedValueOnce(new Error('Could not copy notes.txt: Permission denied'))
     expect(await ask('notes.txt')).toContain(
       "Couldn't read this file on its server. Ask the agent.",

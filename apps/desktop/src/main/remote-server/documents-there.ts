@@ -16,7 +16,7 @@ const LOOK_LIMIT_MS = 15_000
  * end; `n` where it may not be looked at; `g` where neither is. Both ways of `stat` are asked,
  * Linux's and the BSDs'.
  */
-const SAY =
+export const SAY =
   `say() { ${FROM_HOME}; ` +
   'e=; [ ! -d "$p" ] || e=/; if [ -n "$e" ] || [ -f "$p" ]; then ' +
   's=$(stat -L -c "%Y %s" -- "$p" 2>/dev/null || stat -L -f "%m %z" -- "$p"); ' +
@@ -25,7 +25,7 @@ const SAY =
 
 const NOT_ALLOWED = 'Permission denied'
 
-function heard(line: string | undefined): Looked {
+export function heard(line: string | undefined): Looked {
   const file = /^f (-?\d+) (\d+) (.+)$/.exec(line ?? '')
   if (file !== null)
     return {

@@ -54,6 +54,8 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   answerAction: { kind: 'answerAction', sessionId: SESSION, request: REQUEST, done: true },
   interrupt: { kind: 'interrupt', sessionId: SESSION },
   pause: { kind: 'pause', act: 'read' },
+  assistantConversation: { kind: 'assistantConversation' },
+  chooseAssistant: { kind: 'chooseAssistant', sessionId: null },
   stopBackgroundWork: { kind: 'stopBackgroundWork', sessionId: SESSION, id: 'bg_1' },
   readCommandOutput: { kind: 'readCommandOutput', sessionId: SESSION, toolCallId: 'exec_1' },
   readToolAnswer: { kind: 'readToolAnswer', sessionId: SESSION, toolCallId: 'exec_1' },
@@ -237,6 +239,8 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   providerVersions: { kind: 'providerVersions' },
   providerSetup: { kind: 'providerSetup' },
   providerUsage: { kind: 'providerUsage' },
+  keptOnThePreviousAccount: { kind: 'keptOnThePreviousAccount' },
+  moveToTheCurrentAccount: { kind: 'moveToTheCurrentAccount', connectionId: 'claude:sign-in' },
   providerResources: { kind: 'providerResources' },
   keptRules: { kind: 'keptRules' },
   removeKeptRule: {
@@ -333,6 +337,9 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
 
 const KINDS = Object.keys(SAMPLES) as RuntimeCommandKind[]
 
+/** The boundary reads these answers: a file that was not there is asked for once more. */
+const PRESSES_ON_A_FILE = new Set(['openDocument', 'openMessagePath', 'revealMessagePath'])
+
 /** A Proxy records any method the boundary reaches; a hand-written stub could miss one. */
 function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[] } {
   const touched: string[] = []
@@ -342,9 +349,9 @@ function recordingHost(closing: boolean): { host: RuntimeHost; touched: string[]
       get(_target, property) {
         if (property === 'closing') return closing
         if (typeof property !== 'string') return undefined
-        return (): undefined => {
+        return (): unknown => {
           touched.push(property)
-          return undefined
+          return PRESSES_ON_A_FILE.has(property) ? { ok: true } : undefined
         }
       },
     },

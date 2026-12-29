@@ -14,6 +14,7 @@ import type {
 } from '../../shared/person-documents'
 import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
+import { askedTwice } from '../asked-twice'
 import {
   documentsHere,
   isStanding,
@@ -47,8 +48,8 @@ export interface DocumentServer {
 
 interface DocumentsOver {
   store(): PersonDocumentStore
-  /** The server a connection reaches now; null once the connection was removed. */
-  server(connection: string): DocumentServer | null
+  /** A shown file can still use an enabled connection to the same SSH address. */
+  server(connection: string, shownFile?: boolean): DocumentServer | null
   /** Where a conversation works: its folder if it has one, and its connection when that is a server's. */
   worksIn(conversation: string): { readonly cwd: string; readonly server: string | null }
   /** How much has happened in the conversations open on this server. */
@@ -85,7 +86,10 @@ export interface DocumentFound {
 
 type ItsPlace = Pick<Placed, 'path' | 'server'>
 
+const placeKey = ({ path, server }: ItsPlace): string => `${server?.host ?? ''}\n${path}`
+
 interface DocumentShows {
+  readonly lastDocument: string
   readonly by: { conversation: string; at: number }[]
   firstShownAt?: number
   changedShownAt?: number
@@ -154,16 +158,42 @@ const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files 
 export class PersonDocuments {
   constructor(private readonly over: DocumentsOver) {}
 
-  /** Every document that can be asked for, each file once, the first that was added. */
-  private placed(): Placed[] {
-    const files = new Map<string, Placed>()
+  /** Every document that can be asked for, grouped by the file it names, oldest first. */
+  private placed(): Map<string, Placed[]> {
+    const files = new Map<string, Placed[]>()
+    const servers = new Map<string, DocumentServer | null>()
     for (const row of this.over.store().all()) {
-      const server = row.connection === null ? null : this.over.server(row.connection)
-      if (row.connection !== null && server === null) continue
-      const file = `${server?.host ?? ''}\n${row.path}`
-      if (!files.has(file)) files.set(file, { ...row, server })
+      let server: DocumentServer | null = null
+      if (row.connection !== null) {
+        const cached = servers.get(row.connection)
+        server = cached === undefined ? this.over.server(row.connection, true) : cached
+        if (cached === undefined) servers.set(row.connection, server)
+        if (server === null) continue
+      }
+      const placed = { ...row, server }
+      const key = placeKey(placed)
+      const history = files.get(key)
+      if (history === undefined) files.set(key, [placed])
+      else history.push(placed)
     }
-    return [...files.values()]
+    return files
+  }
+
+  /** Older builds could give the same file a second id after its first connection was removed. */
+  private described(files: readonly Placed[][]) {
+    const aliases = new Map<string, string>()
+    for (const history of files) {
+      for (let i = 1; i < history.length; i++) aliases.set(history[i]!.id, history[0]!.id)
+    }
+    const shown = this.whoShowed(aliases)
+    const rows: Placed[] = []
+    for (const history of files) {
+      const first = history[0]!
+      const lastId = shown.get(first.id)?.lastDocument
+      const last = history.length > 1 ? history.find((row) => row.id === lastId) : undefined
+      rows.push(last === undefined ? first : { ...first, title: last.title, about: last.about })
+    }
+    return { rows, shown }
   }
 
   /** Those whose file is there, with what it is now. One on a server is not asked for: `null`. */
@@ -184,8 +214,7 @@ export class PersonDocuments {
 
   /** The documents of the workspace, last changed first. */
   async list(): Promise<PersonDocument[]> {
-    const rows = this.placed()
-    const shown = this.whoShowed()
+    const { rows, shown } = this.described([...this.placed().values()])
     const listed = (await this.standing(rows)).map(({ row, now }) => {
       const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
       const { by = [], firstShownAt, changedShownAt } = shown.get(row.id) ?? {}
@@ -206,14 +235,15 @@ export class PersonDocuments {
   }
 
   /** Each document's latest meaningful show and the conversations that showed it, last first. */
-  private whoShowed(): ReadonlyMap<string, DocumentShows> {
+  private whoShowed(aliases: ReadonlyMap<string, string>): ReadonlyMap<string, DocumentShows> {
     const shown = new Map<string, DocumentShows>()
     const resolved = new Map<string, string | null>()
     for (const { document, conversation: id, at, firstShownAt, changedShownAt } of this.over
       .store()
       .shown()) {
-      const found = shown.get(document) ?? { by: [] }
-      shown.set(document, found)
+      const first = aliases.get(document) ?? document
+      const found = shown.get(first) ?? { by: [], lastDocument: document }
+      shown.set(first, found)
       if (firstShownAt !== null && firstShownAt < (found.firstShownAt ?? Infinity))
         found.firstShownAt = firstShownAt
       if (changedShownAt !== null && changedShownAt > (found.changedShownAt ?? -Infinity))
@@ -308,7 +338,13 @@ export class PersonDocuments {
         about: purpose,
         addedAt: this.over.now(),
       })
-    else store.describe(document, itsTitle, purpose)
+    else {
+      const connection =
+        already.connection !== null && this.over.server(already.connection) === null
+          ? place.server
+          : null
+      store.describe(document, itsTitle, purpose, connection)
+    }
     const shown = { path: found.path, server }
     this.over.tell(conversation, {
       type: 'document_shown',
@@ -325,7 +361,16 @@ export class PersonDocuments {
 
   /** The document a file is, once it was shown. */
   private at(path: string, server: DocumentServer | null): Placed | undefined {
-    return this.placed().find((row) => row.path === path && row.server?.host === server?.host)
+    const history = this.placed().get(placeKey({ path, server }))
+    if (history === undefined || history.length === 1) return history?.[0]
+    const described = this.described([history]).rows[0]!
+    // Use the same record an older build would list, even when the show came through another route.
+    const direct = history.find(
+      (row) => row.connection !== null && this.over.server(row.connection) !== null,
+    )
+    return direct === undefined
+      ? described
+      : { ...direct, title: described.title, about: described.about }
   }
 
   /** The document's own title, or its file name. */
@@ -343,9 +388,9 @@ export class PersonDocuments {
     const server = this.over.worksIn(conversation).server
     const mine = server === null ? null : (this.over.server(server)?.host ?? null)
     const asked = libraryWords(words)
-    const shown = this.whoShowed()
-    const rows = this.placed().filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
-    const found = (await this.standing(rows)).map(({ row }) => {
+    const { rows, shown } = this.described([...this.placed().values()])
+    const matches = rows.filter((row) => libraryMatches([row.title, row.about ?? ''], asked))
+    const found = (await this.standing(matches)).map(({ row }) => {
       const last = shown.get(row.id)?.by[0]
       const one: DocumentFound = {
         title: row.title,
@@ -416,7 +461,7 @@ export class PersonDocuments {
     if (named !== undefined) return named
     const row = this.over.store().find(id)
     if (row === undefined) return null
-    const server = row.connection === null ? null : this.over.server(row.connection)
+    const server = row.connection === null ? null : this.over.server(row.connection, true)
     return row.connection !== null && server === null ? null : { ...row, server }
   }
 
@@ -432,43 +477,37 @@ export class PersonDocuments {
     return { ok: true, read } as const
   }
 
-  /**
-   * What was last heard of a file on a server, when, and how much had happened there by then.
-   * `unsure`: it was missed for the first time, which one that is written anew is for a moment.
-   */
-  private readonly heard = new Map<
-    string,
-    { said: DocumentNow; at: number; events: number; unsure: boolean }
-  >()
+  /** What was last heard of a file on a server, when, and how much had happened there by then. */
+  private readonly heard = new Map<string, { said: DocumentNow; at: number; events: number }>()
 
   /** How an open document stands now; of one on a server, mostly what was last heard. */
   async now(id: string): Promise<DocumentNow> {
     const row = this.one(id)
     const at = this.over.now()
-    if (row === null) return { ok: false, reason: 'no-such-resource', at }
-    if (row.server === null) return this.told(row, (await documentsHere.look([row.path]))[0]!, at)
+    if (row === null) return { ok: false, reason: 'no-such-resource' }
+    const look = async () => this.told(row, (await filesOf(row.server).look([row.path]))[0]!, at)
+    if (row.server === null) return askedTwice(look)
     const events = this.over.eventsOn(row.server.host)
     const last = this.heard.get(id)
     if (last !== undefined) {
-      const rests = events === last.events && !last.unsure
+      // One that could not be read, or whose server was away, may be back soon.
+      const rests = events === last.events && (last.said.ok || last.said.reason === 'gone')
       if (at - last.at < (rests ? ASKED_AT_REST_MS : ASKED_AFTER_EVENTS_MS)) return last.said
     }
-    const said = await row.server.files.look([row.path]).then(
-      ([looked]) => this.told(row, looked!, at),
-      () => ({ ok: false, reason: 'server-unavailable', at }) as const,
+    const said = await askedTwice(look).catch(
+      () => ({ ok: false, reason: 'server-unavailable' }) as const,
     )
     // Read again while it was looked at: what the read heard is newer.
     const newer = this.heard.get(id)
     if (newer !== undefined && newer !== last) return newer.said
-    this.heard.set(id, { said, at, events, unsure: !said.ok && last?.said.ok !== false })
+    this.heard.set(id, { said, at, events })
     return said
   }
 
   private told(row: Placed, looked: Looked, at: number): DocumentNow {
-    if (!isStanding(looked)) return { ...notRead(row, looked), at }
+    if (!isStanding(looked)) return notRead(row, looked)
     // A folder where the file was is not that file.
-    if (isFolder({ path: looked.path, server: row.server }))
-      return { ok: false, reason: 'gone', at }
+    if (isFolder({ path: looked.path, server: row.server })) return { ok: false, reason: 'gone' }
     return { ok: true, as: standsAs(looked), at }
   }
 
@@ -490,8 +529,7 @@ export class PersonDocuments {
     const text = hasText && bytes <= MAX_TEXT_RESOURCE_BYTES ? previewOf(head) : null
     const as = standsAs(found.read)
     const server = row.server === null ? {} : { server: row.server.name }
-    if (before)
-      this.heard.set(id, { said: { ok: true, as, at: before.at }, ...before, unsure: false })
+    if (before) this.heard.set(id, { said: { ok: true, as, at: before.at }, ...before })
     return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, as, ...server }
   }
 

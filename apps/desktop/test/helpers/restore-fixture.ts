@@ -246,6 +246,7 @@ export function theGate(
         ? { live: 'drafts.json', present: true, sha256: sha(OLDER_DRAFTS) }
         : { live: 'drafts.json', present: false },
       { live: 'archived.json', present: false },
+      { live: 'assistant.json', present: false },
       { live: 'profile-execution.json', present: false },
     ],
     preserved: PRESERVED,
@@ -267,6 +268,7 @@ const SET_ASIDE: readonly (readonly [string, string])[] = [
   ['skills-conversion.json', 'skills-conversion.json'],
   ['drafts.json', 'drafts.json'],
   ['archived.json', 'archived.json'],
+  ['assistant.json', 'assistant.json'],
   ['profile-execution.json', 'profile-execution.json'],
 ]
 

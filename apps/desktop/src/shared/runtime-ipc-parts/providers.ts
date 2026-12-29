@@ -158,11 +158,21 @@ export interface ProvidersChangedMessage {
   /**
    * `key`: whether the saved key's account can pay moved ({@link ApiKeyStatus.refusedForBilling}).
    * `models`: what the provider's model lists show moved: a last pick, a hand-added model, a version.
+   * `previous-account`: who is left on it moved ({@link KeptOnThePreviousAccount}).
    */
-  readonly what: 'login' | 'usage' | 'key' | 'connections' | 'models'
+  readonly what: 'login' | 'usage' | 'key' | 'connections' | 'models' | 'previous-account'
   readonly provider: Provider
   /** The connections notice is for display details. Any readiness change is announced separately. */
   readonly metadataOnly?: true
+}
+
+/**
+ * The conversations of one connection that only their background work keeps on the account its
+ * login had before. Never empty: a connection with none is left out.
+ */
+export interface KeptOnThePreviousAccount {
+  readonly connectionId: string
+  readonly conversations: readonly string[]
 }
 
 /** A provider's program: its version, and whether it started the last time. */
@@ -307,6 +317,13 @@ export interface ProviderBridge {
    * empty list is no reading yet. ⚑ {@link onProvidersChanged} says when a new one lands.
    */
   providerUsage(): Promise<Readonly<Record<Provider, readonly ProviderUsageReading[]>>>
+  /** Who is left on a previous account; {@link onProvidersChanged} says when that moves. */
+  keptOnThePreviousAccount(): Promise<readonly KeptOnThePreviousAccount[]>
+  /**
+   * Moves them to the account in use now, which ends their background work; each is told. Answers
+   * how many moved.
+   */
+  moveToTheCurrentAccount(input: { readonly connectionId: string }): Promise<number>
   /**
    * Measured when asked, no more often than every five seconds (a sooner ask gets the last
    * answer); nothing is measured while nobody asks.

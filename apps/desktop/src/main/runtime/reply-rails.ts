@@ -12,7 +12,7 @@ import type {
 import type { RequestState } from '../../shared/question-contracts'
 import { DEFAULT_IDENTITY_PROVIDER, providerDescriptor } from '@brobot2/shared'
 import { TASK_IS_OPEN, A_PERSON_MUST_ACT_SENTENCE } from '../../shared/work-report-contracts'
-import { undrivenSentence } from '../../shared/stalled-work'
+import { aRestartStalledIt, undrivenSentence } from '../../shared/stalled-work'
 import type { ResourceRefusal } from '../resources/resources'
 import type { RailPermanence } from '../../shared/refusals'
 import type { RefusalRemedy } from '../../shared/refusals'
@@ -468,7 +468,15 @@ export function undrivenWorkText(
   /** Picks no conversation id, so the piece adds none to the text. */
   piece: Pick<PieceRow, 'label' | 'title' | 'questionLostAtRestart'> &
     Partial<
-      Pick<PieceRow, 'stalledAt' | 'stoppedInTheBackground' | 'stoppedOnALimit' | 'stoppedOnALogin'>
+      Pick<
+        PieceRow,
+        | 'stalledAt'
+        | 'stoppedInTheBackground'
+        | 'stoppedOnALimit'
+        | 'stoppedOnALogin'
+        | 'messageId'
+        | 'briefHandedOver'
+      >
     >,
   cause: TaskStallCause,
   /** Read by the caller; this module has no store. */
@@ -503,7 +511,14 @@ export function undrivenWorkText(
       : cause === 'turn_ended'
         ? ` has ${stateWord}`
         : ` is ${stateWord}`
-  const lines = [`${pieceLine(piece.label, piece.title)} with ${holder}${notWorkedOn}: ${said}`]
+  const task = pieceLine(piece.label, piece.title)
+  const firstBriefHeld =
+    cause === 'app_restarted' && piece.messageId != null && piece.briefHandedOver !== true
+  const lines = [
+    firstBriefHeld
+      ? `${task} is held after the restart. Send ${holder} a message to start it.`
+      : `${task} with ${holder}${notWorkedOn}: ${said}`,
+  ]
   // A message sent meanwhile waits for the reset (RuntimeHost.itWaitsForItsLimit).
   if (limit !== undefined && limit.resetsAt !== null) {
     lines.push(`A message to ${holder} waits until then.`)
@@ -557,7 +572,7 @@ export function whatStoppedWithIt(
 ): string | null {
   const stopped = piece.stoppedInTheBackground ?? []
   if (stopped.length === 0) return null
-  if (cause !== 'background_stopped' && cause !== 'app_restarted') return null
+  if (cause !== 'background_stopped' && !aRestartStalledIt(cause)) return null
   const named = theStoppedWork(stopped)
   // The stall's own moment, not the current time.
   const time =

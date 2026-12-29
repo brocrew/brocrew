@@ -452,6 +452,10 @@ export class ClaudeRuntime implements AgentRuntime {
   private queryOrWhyNot(params: Parameters<QueryFactory>[0]): ClaudeQuery {
     const program = this.program
     if (program !== undefined) params.options.pathToClaudeCodeExecutable = program
+    // MCP servers and settings go on Claude Code's command line. The SDK's other way needs a newer
+    // Claude Code (2.1.326 for servers, 2.1.327 for settings) than the oldest BroCrew runs.
+    params.options.mcpServersDelivery = 'argv'
+    params.options.settingsDelivery = 'argv'
     try {
       return this.queryFactory(params)
     } catch (error) {
@@ -889,9 +893,6 @@ export class ClaudeRuntime implements AgentRuntime {
     options.onElicitation = (request, o) => handle.handleElicitation(request, o.signal, o.requestId)
 
     if (mcpServers) options.mcpServers = mcpServers
-    // The SDK's other way fails to start on Claude Code before 2.1.326, and BroCrew runs older ones.
-    options.mcpServersDelivery = 'argv'
-
     options.systemPrompt = {
       type: 'preset',
       preset: 'claude_code',

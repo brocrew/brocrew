@@ -53,6 +53,7 @@ import type { ModelCatalogue } from '../../../shared/model-choice-contracts'
 import type { CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { NOTHING_SET_UP, nothingSetUp } from '../host-connections'
+import { keptInWords } from '../server-tool-words'
 
 /** What ProviderCredentials reaches in RuntimeHost, each read only when called. */
 interface ProviderCredentialsHost {
@@ -85,6 +86,7 @@ type ProviderCredentialsDeps = Pick<
   | 'door'
   | 'keptRules'
   | 'limitsReader'
+  | 'plugins'
   | 'programFound'
   | 'providerVersion'
   | 'providerVersions'
@@ -460,7 +462,8 @@ export class ProviderCredentials {
   }
 
   async keptRules(connectionId?: string): Promise<KeptRules> {
-    return (await this.deps.keptRules?.(connectionId)) ?? providerRecord(() => [])
+    const kept = await this.deps.keptRules?.(connectionId)
+    return kept === undefined ? providerRecord(() => []) : keptInWords(kept, this.deps.plugins)
   }
 
   async removeKeptRule(input: KeptRuleNamed): Promise<KeptRuleRemoved> {

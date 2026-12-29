@@ -9,6 +9,7 @@ import { registerProviderSetup } from './provider-setup/ipc'
 import { workspaceLaunchMessage } from './workspace-routing'
 import { registerPluginSettings } from './plugins/settings'
 import { productionPluginController } from './plugins/production'
+import { timeProgramStarts } from './program-starts'
 import { PluginSupervisorAttachment, pluginSupervisorRoot } from './plugins/supervisor/client'
 import { sharedDataOwner } from './plugins/shared-data'
 import { installPluginUiRpc } from './plugins/ui/host'
@@ -22,9 +23,7 @@ import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
 import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
 import { ownFoldersOf } from './storage/own-folders-in-the-app'
-import { registerVoiceIpc } from './voice/ipc'
-import { VoiceService } from './voice/service'
-import { voiceHelperOf } from './voice/helper'
+import { startSpeech, startVoice } from './voice/start'
 import { databaseFile } from './recovery/layout'
 import { aListingAsk, theListingAnswered } from './runtime/window-listing-postings'
 import { createRetainedRecoveryCopies } from './retained-recovery-copies'
@@ -239,6 +238,7 @@ let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
 let stopStorageIpc: (() => void) | undefined
 let stopVoiceIpc: (() => void) | undefined
+let speech: ReturnType<typeof startSpeech> | undefined
 const appDockLabel = createDockLabelLifetime(() => presentation.hidden)
 
 let soleAtThisLaunch = false
@@ -299,6 +299,7 @@ const pluginRootNow = (): string | null =>
 function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
     firstWindowLoad: appWindows.firstWindowLoad,
+    isSetupWindow: appWindows.isSetupWindow,
     appOverTheLast: appWindows.appOverTheLast,
     firstListAccepted,
     mainThreadWork,
@@ -309,6 +310,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     phoneNotices: phoneAccess,
     migrationsAppliedOrNull,
     themes: () => themes,
+    ...speech?.forAgents,
     soleAtThisLaunch: () => soleAtThisLaunch,
     databaseClosed: () => db === null,
     keepMemoryJournal: memoryJournal.acquire,
@@ -339,6 +341,7 @@ const windowChangeNotices = changeNotices(
 )
 
 const mainThreadWork = new MainThreadWork()
+timeProgramStarts(mainThreadWork)
 
 let debugChoiceRead: Promise<void> = Promise.resolve()
 
@@ -441,14 +444,13 @@ function registerIpc(
     tempFiles.stop()
     stopStorageCalls()
   }
-  stopVoiceIpc = registerVoiceIpc(
+  stopVoiceIpc = startVoice(
     ipcMain,
-    new VoiceService(voiceHelperOf(app)),
+    speech!,
     (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
       event.senderFrame === event.sender.mainFrame,
-    (url) => shell.openExternal(url),
   )
   installPluginUiRpc(pluginIpcMain)
   registerPluginSettings(
@@ -464,7 +466,7 @@ function registerIpc(
     state: phoneAccess.state,
   })
   showPhoneAccess = phone.show
-  startAttentionSignals(presentation.hidden, appWindows.firstWindowLoad, runtimeHost)
+  startAttentionSignals(presentation.hidden, appWindows, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
   appDrafts.register(drafts)
   ipcMain.handle('app:local-zone', () => localZone())
@@ -794,6 +796,7 @@ function start(ownership: HostGateVerdict): void {
       })
       await startupRecovery.openTheDatabaseOffMain()
       if (memoryJournal.closing || recoveryWindow.closedWhileChecking) return
+      speech = startSpeech(pluginController, presentation.hidden)
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
       host = await createRuntimeHost(database)

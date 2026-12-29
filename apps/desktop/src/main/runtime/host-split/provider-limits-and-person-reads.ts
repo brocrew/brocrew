@@ -154,9 +154,10 @@ export class ProviderLimitReads {
     if (changed) this.publishProviderLimitFactsSoon()
   }
 
-  invalidateProviderLimitFacts(): void {
+  invalidateProviderLimitFacts(because: 'unreadable' | 'to-be-read-again' = 'unreadable'): void {
     this.host.providerLimitEpoch++
-    this.host.providerLimitFacts().invalidate()
+    if (because === 'unreadable') this.host.providerLimitFacts().invalidate()
+    else this.host.providerLimitFacts().toBeReadAgain()
     this.armProviderLimitExpiry()
     this.publishProviderLimitFactsSoon()
   }
@@ -222,9 +223,10 @@ export class ProviderLimitReads {
         (session === null ||
           session.handle.status() === 'working' ||
           session.handle.status() === 'waiting_permission'))
+    const held = life === null ? null : this.theLimitItsMessagesWaitFor(session!)
     const fact: CurrentFact<ConversationProviderBlock> =
-      provider === undefined
-        ? { status: 'current', value: null }
+      provider === undefined || held !== null
+        ? { status: 'current', value: held }
         : this.host
             .providerLimitFacts()
             .block(
@@ -251,6 +253,29 @@ export class ProviderLimitReads {
           providerBlock: fact.value,
           providerBlockLastKnown: history,
         }
+  }
+
+  /** The limit an idle conversation's automatic messages wait for, as each of them says. */
+  private theLimitItsMessagesWaitFor(session: HostedSession): ConversationProviderBlock | null {
+    const waiting = session.mailbox.filter((one) => !aPersonsOwn(one))
+    if (
+      waiting.length === 0 ||
+      session.handle.status() !== 'idle' ||
+      this.host.whatItsSignInWaitsFor(session) !== null
+    )
+      return null
+    const until = session.itsLimitHoldsUntil
+    const runnable = session.mailbox.filter(isRunnableHeldMessage)
+    if (
+      until !== undefined &&
+      waiting.some(isRunnableHeldMessage) &&
+      this.host.startsATurn(session.id, runnable)
+    )
+      return { provider: session.provider, resetsAt: until }
+    // Refused without an end: it goes once its account takes work again, never by itself.
+    return waiting.some((one) => one.retryAfterUsageRefusal !== undefined)
+      ? { provider: session.provider, resetsAt: null }
+      : null
   }
 
   providerLimitDisclosures(
@@ -328,6 +353,7 @@ export class ProviderLimitReads {
       this.providerLimitsAllMoved = false
       this.providerLimitsMoved.clear()
       if (this.host.launches().closed) return
+      this.armProviderLimitExpiry()
       for (const conversation of changed) {
         if (
           this.host.providerBlockSaid().get(conversation) !==

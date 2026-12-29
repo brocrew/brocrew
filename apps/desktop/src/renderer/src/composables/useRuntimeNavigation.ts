@@ -17,14 +17,17 @@ import { createWindow, openAt, prependPage, type WindowState } from '../lib/tran
 import { linkFailureReason, type ResolvedMessageLink } from '../lib/message-links'
 import type { createMessageLinkResolver } from '../lib/runtime-message-links'
 import { createPlaceHistory, type HistoryEntry, type Place } from '../lib/place-history'
+import { goToTheMessage } from './useMessageBoxOnScreen'
 import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
 import { platformHere } from '../lib/this-computer'
-import { provideMainTab, type MainTab } from './useMainTab'
+import { provideGraphPlaces } from './useGraphPlaces'
+import { provideMainTab, provideTeamTab, type MainTab, type TeamTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
 import type { AgentStore } from '../lib/agent-store'
 import type { SessionStore } from '../lib/session-store'
+import { isWindowPlace, WINDOW_PLACES } from '../../../shared/window-places'
 import type { DrawerTab } from '../lib/drawer'
 import type { SettingsTab } from '../components/SettingsScreen.vue'
 import type { Surface } from './useSurface'
@@ -68,14 +71,14 @@ export function useRuntimeNavigation({
    * An archived Library row uses the same read-only history route as conversation search.
    * Other recorded rows open in their full view. Provider-only rows keep the Library reader.
    */
-  function readFromTheLibrary(entry: LibraryEntry): void {
-    if (entry.recordId) {
-      if (entry.archivedAt === undefined) void openConversation(entry.recordId)
-      else void openFoundConversation(entry.recordId)
-      return
-    }
+  async function readFromTheLibrary(entry: LibraryEntry): Promise<boolean> {
+    if (entry.recordId)
+      return entry.archivedAt === undefined
+        ? openConversation(entry.recordId)
+        : openFoundConversation(entry.recordId)
     reading.value = { entry, history: createWindow() }
     place.value = 'reading'
+    return true
   }
 
   /** Back to the list. The transcript is dropped with it — nothing here is worth keeping warm. */
@@ -106,7 +109,7 @@ export function useRuntimeNavigation({
     }
     showConversation(opened, from)
     const showing = place.value === null && activeId.value === opened
-    if (showing && onlyLatest) linkedHistory.value = null
+    if (showing) linkedHistory.value = null
     return showing
   }
 
@@ -200,6 +203,42 @@ export function useRuntimeNavigation({
     return () => request === conversationRequests && here()
   }
 
+  /** Two frames on, what the screen shows now is drawn. */
+  const drawn = (): Promise<void> =>
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())))
+
+  /** The page's title takes the keyboard: a screen reader says it, and Tab goes on from there. */
+  function goToTheTitle(): void {
+    const heading = mainArea()?.querySelector<HTMLElement>('h1, h2')
+    if (!heading) return
+    if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
+    heading.focus({ preventScroll: true })
+  }
+
+  /**
+   * Opens what a person chose in the left menu or its search. Chosen with the keyboard or by a
+   * screen reader, it takes the keyboard into the page, which the whole menu parts it from: to the
+   * message box, to the open tab of Settings, else to the title. `open` answers false where it
+   * didn't open. Whoever has gone on to another page or a field meanwhile is left there.
+   */
+  async function chosen(open: () => unknown): Promise<void> {
+    const press = window.event
+    const withKeys =
+      press instanceof KeyboardEvent || (press instanceof MouseEvent && press.detail === 0)
+    const from = document.activeElement
+    if ((await open()) === false || !withKeys) return
+    const opened = placeHere()?.key
+    await nextTick()
+    await drawn()
+    if (placeHere()?.key !== opened) return
+    const on = document.activeElement
+    if (aDialogIsOpen() || (on !== from && on?.matches('input, textarea'))) return
+    if (goToTheMessage()) return
+    const tab = mainArea()?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    if (place.value === 'settings' && tab) tab.focus()
+    else goToTheTitle()
+  }
+
   /** After a link opened a place, the window's Back takes the focus, so a key press goes back. */
   async function focusBack(): Promise<void> {
     await nextTick()
@@ -249,17 +288,18 @@ export function useRuntimeNavigation({
     return true
   }
 
-  async function openFoundConversation(id: string): Promise<void> {
+  async function openFoundConversation(id: string): Promise<boolean> {
     conversationRequests += 1
     const from = messageLinkPlace()
     try {
       const result = await resolveMessageLink(`brocrew://conversation/${encodeURIComponent(id)}`)
-      if (!stillAtLinkPlace(from)) return
-      if (!(await openMessageDestination(result, from)) && stillAtLinkPlace(from))
-        say(linkFailureReason(result))
+      if (!stillAtLinkPlace(from)) return false
+      if (await openMessageDestination(result, from)) return true
+      if (stillAtLinkPlace(from)) say(linkFailureReason(result))
     } catch (cause) {
       if (stillAtLinkPlace(from)) say(readableError(cause))
     }
+    return false
   }
 
   /**
@@ -268,6 +308,9 @@ export function useRuntimeNavigation({
    */
   const mainTab = ref<MainTab>('conversation')
   provideMainTab(mainTab)
+  provideGraphPlaces()
+  const teamTab = ref<TeamTab>('roster')
+  provideTeamTab(teamTab)
   const places = createPlaceHistory()
   /** Set while Back or Forward puts a place on screen, so nothing reads that as a move of its own. */
   let showingFromHistory = false
@@ -278,16 +321,6 @@ export function useRuntimeNavigation({
    * different place or another tab of it is a move; the same place drawn again with a new name is not.
    */
   let arrivals = 0
-
-  const SCREEN_NAME: Readonly<Record<string, string>> = {
-    waiting: 'Waiting on you',
-    away: 'Recent activity',
-    new: 'New conversation',
-    sessions: 'All conversations',
-    files: 'Files',
-    team: 'Team',
-    settings: 'Settings',
-  }
 
   // Every row of a long list asks for its conversation, so none of them walks through all of these.
   const listedById = computed(
@@ -347,12 +380,12 @@ export function useRuntimeNavigation({
     }
     if (where !== null) {
       return {
-        key: `screen:${where === 'tools' || where === 'providers' ? 'settings' : where}`,
-        name:
-          SCREEN_NAME[where] ?? (where === 'tools' || where === 'providers' ? 'Settings' : where),
+        key: `screen:${where}`,
+        // Scheduled goes by its bare word.
+        name: where !== 'scheduled' && isWindowPlace(where) ? WINDOW_PLACES[where].name : where,
         conversation: null,
         identity: null,
-        tab: where === 'settings' ? settingsTab.value : null,
+        tab: where === 'settings' ? settingsTab.value : where === 'team' ? teamTab.value : null,
       }
     }
     const id = activeId.value
@@ -497,6 +530,7 @@ export function useRuntimeNavigation({
       }
       linkedIdentity.value = null
       const screen = target.key.slice('screen:'.length)
+      if (screen === 'team') teamTab.value = (target.tab as TeamTab | null) ?? 'roster'
       if (screen === 'settings') openSettings((target.tab as SettingsTab | null) ?? 'providers')
       else place.value = screen
     } finally {
@@ -570,20 +604,12 @@ export function useRuntimeNavigation({
         await show(reached.place, ready.archive)
         travelling = 'drawing'
         await nextTick()
-        await new Promise<void>((done) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => done())),
-        )
+        await drawn()
         const scroller = mainScroller()
         if (scroller !== null && reached.scroll !== null) scroller.scrollTop = reached.scroll
-        // Focus lost with the old page moves to the new page's first h1 or h2.
+        // Focus lost with the old page moves to the new page's title.
         const focused = document.activeElement
-        if (focused === null || focused === document.body || !focused.isConnected) {
-          const heading = mainArea()?.querySelector<HTMLElement>('h1, h2')
-          if (heading) {
-            if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1')
-            heading.focus({ preventScroll: true })
-          }
-        }
+        if (focused === null || focused === document.body || !focused.isConnected) goToTheTitle()
         return
       }
     } finally {
@@ -602,6 +628,7 @@ export function useRuntimeNavigation({
     forwardTo,
     back: () => void go(-1),
     forward: () => void go(1),
+    openPlugins: () => openSettings('plugins'),
   })
 
   const onAMac = /mac/i.test(platformHere())
@@ -664,6 +691,7 @@ export function useRuntimeNavigation({
   return {
     appElement,
     archiveKey,
+    chosen,
     closeReading,
     conversationName,
     agentIn,

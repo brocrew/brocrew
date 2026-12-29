@@ -45,6 +45,14 @@ const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string
   // A file, a folder or a web address: what was shown stands in the answer.
   show_to_person: ['', 'shown'],
   find_shown: ['shown files', 'searched'],
+  waiting_for_person: ['what waits', 'read'],
+  open_in_window: ['', 'opened'],
+  answer_for_person: ['answer', 'sent'],
+  write_for_person: ['message', 'sent'],
+  press_for_person: ['', 'done'],
+  change_for_person: ['', 'done'],
+  control_for_person: ['', 'done'],
+  transcribe_recording: ['recording', 'turned into text'],
 }
 /** A tool an older version had. */
 const ANY_CALL = ['call', 'done'] as const
@@ -63,19 +71,21 @@ export const asAHeading = (words: string): string => words.charAt(0).toUpperCase
 
 /**
  * What a row says of a call: "work updated" of one of this app's own that was carried out, and
- * "update work" while it runs, when it failed, or when the tool has no words yet. Any other tool
- * keeps its name.
+ * "update work" while it runs, when it failed, or when the tool has no words yet. Another server's
+ * tool goes by its readable name, and a tool of the provider keeps its own.
  */
 export function callWords(item: ToolItem): string {
   if (item.undone !== undefined) return item.undone.says
-  if (item.own === undefined) return item.name
+  if (item.own === undefined) return item.toolSaid ?? item.name
   const done = TOOL_OUTCOMES_DONE.includes(toolOutcome(item)) ? WHAT_IT_DOES[item.own] : undefined
   return done?.join(' ').trimStart() ?? toolWords(item.own)
 }
 
 /** {@link callWords}, for a row that begins with them. */
 export const callHeading = (item: ToolItem): string =>
-  item.own === undefined && item.undone === undefined ? item.name : asAHeading(callWords(item))
+  item.own === undefined && item.undone === undefined
+    ? callWords(item)
+    : asAHeading(callWords(item))
 
 /**
  * What an answer of one of this app's tools says of a call that did nothing: refused, never

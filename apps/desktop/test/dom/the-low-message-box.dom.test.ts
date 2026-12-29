@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -86,7 +86,7 @@ it('is one line high while it is empty, with its buttons beside the text', async
     expect(middle(view.q(hook))).toBeCloseTo(middle(text), 0)
 })
 
-it('keeps the buttons beside the last line of a longer text', async () => {
+it('keeps the buttons beside the last of many short lines', async () => {
   const { view, text, rect, beside } = await box({ draft: 'One line\n'.repeat(20) })
   expect(beside()).toBe(true)
   expect(text.scrollHeight).toBeGreaterThan(text.clientHeight)
@@ -97,6 +97,27 @@ it('keeps the buttons beside the last line of a longer text', async () => {
   const send = rect(view.q('send-prompt'))
   expect(send.top).toBeGreaterThan(rect(text).bottom - 40)
   expect(send.bottom).toBeLessThanOrEqual(rect(text).bottom)
+})
+
+it('gives a longer line the whole width, with the buttons below it', async () => {
+  const { text, rect, beside, below } = await box({ state: 'busy', draft: 'Short.' })
+  expect(beside()).toBe(true)
+  const low = rect(text.parentElement!).height
+  text.focus()
+  await userEvent.keyboard('{End} Please check the hours')
+  expect(rect(text).height).toBe(rect(text.parentElement!.querySelector('.actions')!).height)
+  await userEvent.keyboard(
+    ', then the prices, and say what still has to be printed for the counter.',
+  )
+  await expect.poll(below).toBe(true)
+  const inner = text.parentElement!
+  const room = inner.clientWidth - 2 * Number.parseFloat(getComputedStyle(inner).paddingLeft)
+  expect(rect(text).width).toBeCloseTo(room, 0)
+  expect(document.activeElement).toBe(text)
+  await userEvent.clear(text)
+  await userEvent.keyboard('Short.')
+  await expect.poll(beside).toBe(true)
+  expect(rect(inner).height).toBe(low)
 })
 
 it('moves the buttons below when the text would keep less than half, and nothing typed is lost', async () => {

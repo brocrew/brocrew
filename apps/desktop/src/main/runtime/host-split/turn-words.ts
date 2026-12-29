@@ -91,6 +91,8 @@ interface TurnWordsHost {
   whatToCallTheConversation(conversation: string): string
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
   dueReminders(conversation: string): readonly DueReminder[]
+  onScreenFor(conversation: string): string | null
+  isTheAssistant(conversation: string): boolean
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
 }
@@ -134,6 +136,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
   private whatThisAppAddsAtItsEnd(session: HostedSession, facts: TurnBlockFacts): string {
     const now = this.host.now()
     const aPersonStartedIt = session.aPersonsWordsOpenedIt
+    const onScreen = aPersonStartedIt ? this.host.onScreenFor(session.id) : null
     const changed = turnBlockChanges(
       {
         ...facts,
@@ -152,6 +155,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     session.pendingTurnBlock = {
       next: changed.next,
       words: '',
+      onScreen,
     }
     return whatThisAppAddsToATurn({
       now,
@@ -164,6 +168,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           : facts.waiting,
       extra: {
         ...changed.extra,
+        onScreen,
         openHeldCount: facts.openHeldCount,
         currentRules: currentRulesIn(this.deps.store, session.id),
         currentContext: this.host.contextSizeOf(session.id)?.percentUsed ?? null,
@@ -486,6 +491,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           }
     return {
       ...(messageSender === undefined ? {} : { messageSender }),
+      receiverIsTheAssistant: this.host.isTheAssistant(receiver),
       name:
         sender.profile === null
           ? null

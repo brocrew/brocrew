@@ -1,4 +1,5 @@
 import {
+  claudeLoginAccount,
   claudeLoginRenewer,
   defaultKeychainReaderAsync,
   probeClaudeCodeLogin,
@@ -39,6 +40,8 @@ export function claudeConnectionInputs(
       key,
       programFound: installed,
       renewLogin: renew,
+      whoseLogin: (signal) =>
+        claudeLoginAccount({ findProgram: installed, platform: context.platform, signal }),
       probeLogin: (signal) =>
         (seams.probe ?? probeClaudeCodeLogin)({
           findProgram: installed,

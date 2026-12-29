@@ -13,6 +13,7 @@ import { DISCONNECTED_BLOCK } from '../../shared/runtime-ipc-parts/session-state
 import { startFailureOf } from '@brobot2/runtime'
 import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
+import { askedTwice } from '../asked-twice'
 import type { MainThreadWork } from '../stall-watch'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import { whyALaunchWasRefused } from './launch-refusal'
@@ -36,6 +37,13 @@ export { refusedDuringAQuit } from './ipc-doors'
 type Answer<K extends RuntimeCommandKind> =
   RuntimeCommandResult<K> | Promise<RuntimeCommandResult<K>>
 
+/** Which assistant passed the words on is known now; another may be chosen before their answer. */
+const passedOn = (host: RuntimeHost, { viaAssistant }: { viaAssistant?: true | undefined }) => {
+  if (!viaAssistant) return {}
+  const passedOnBy = host.assistantConversation()
+  return { viaAssistant, ...(passedOnBy !== null && { passedOnBy }) }
+}
+
 /**
  * Validate one command and run it. Setting breadcrumbs follow the call, since the new
  * value holds only once it is accepted.
@@ -58,6 +66,8 @@ export async function executeRuntimeCommand(
       return host.listingRefused(refusedDuringAQuit(command.kind))
     throw new Error(refusedDuringAQuit(command.kind))
   }
+  if ('onScreen' in command && command.onScreen !== undefined)
+    host.assistantSees(command.sessionId, command.onScreen)
   switch (command.kind) {
     case 'createSession':
       try {
@@ -100,6 +110,7 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        passedOn(host, command),
       )) satisfies Answer<'send'>
     case 'sendInterrupting':
       // sendInterrupting notes the breadcrumb itself, once the words are held.
@@ -115,6 +126,8 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        'work',
+        passedOn(host, command),
       )) satisfies Answer<'queueMessage'>
     case 'cancelQueuedMessage':
       return (await host.cancelQueuedMessage(
@@ -163,6 +176,10 @@ export async function executeRuntimeCommand(
       return (await host.interrupt(command.sessionId, sink)) satisfies Answer<'interrupt'>
     case 'pause':
       return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
+    case 'assistantConversation':
+      return host.assistantConversation() satisfies Answer<'assistantConversation'>
+    case 'chooseAssistant':
+      return host.chooseAssistant(command.sessionId) satisfies Answer<'chooseAssistant'>
     case 'stopBackgroundWork':
       // No breadcrumb: the conversation is unchanged, and the stop arrives as its own event.
       return (await host.stopBackgroundWork(
@@ -374,23 +391,25 @@ export async function executeRuntimeCommand(
     case 'readResource':
       return (
         namesADocument(command.resourceId)
-          ? await host.personDocuments.read(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.read(command.resourceId))
           : host.readResourceForAPerson(command.resourceId)
       ) satisfies Answer<'readResource'>
     case 'drawResource':
       return (
         namesADocument(command.resourceId)
-          ? await host.personDocuments.draw(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.draw(command.resourceId))
           : host.drawResourceForAPerson(command.resourceId)
       ) satisfies Answer<'drawResource'>
     case 'revealResource':
       return (
         namesADocument(command.resourceId)
-          ? await host.personDocuments.reveal(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.reveal(command.resourceId))
           : host.revealResource(command.resourceId)
       ) satisfies Answer<'revealResource'>
     case 'openDocument':
-      return (await host.openDocument(command.id)) satisfies Answer<'openDocument'>
+      return (await askedTwice(() =>
+        host.openDocument(command.id),
+      )) satisfies Answer<'openDocument'>
     case 'documents':
       return (await host.listDocuments()) satisfies Answer<'documents'>
     case 'documentNow':
@@ -398,9 +417,13 @@ export async function executeRuntimeCommand(
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
-      return (await host.openMessagePath(command)) satisfies Answer<'openMessagePath'>
+      return (await askedTwice(() =>
+        host.openMessagePath(command),
+      )) satisfies Answer<'openMessagePath'>
     case 'revealMessagePath':
-      return (await host.revealMessagePath(command)) satisfies Answer<'revealMessagePath'>
+      return (await askedTwice(() =>
+        host.revealMessagePath(command),
+      )) satisfies Answer<'revealMessagePath'>
     case 'filesKept':
       if (command.scope === 'tree' && command.withAdded === true)
         return (await host.filesKeptForWindow(
@@ -553,6 +576,12 @@ export async function executeRuntimeCommand(
       return host.providerSetup() satisfies Answer<'providerSetup'>
     case 'providerUsage':
       return host.providerUsage() satisfies Answer<'providerUsage'>
+    case 'keptOnThePreviousAccount':
+      return host.keptOnThePreviousAccount() satisfies Answer<'keptOnThePreviousAccount'>
+    case 'moveToTheCurrentAccount':
+      return (await host.moveToTheCurrentAccount(
+        command.connectionId,
+      )) satisfies Answer<'moveToTheCurrentAccount'>
     case 'keptRules':
       return host.keptRules(command.connectionId) satisfies Answer<'keptRules'>
     case 'removeKeptRule':

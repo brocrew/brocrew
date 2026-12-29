@@ -57,6 +57,7 @@ export const authPolicy: ProviderAuthPolicy = {
   // No agent holds a copy of its own to replace: a refused sign-in is signed in again.
   copy: {
     carriesAcceptedAfterAccountChange: true,
+    continuationNeedsAccount: true,
     outlivesASignInOfItsAccount: true,
   },
   protocol: {

@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
+import { desktopRequestIsCurrent } from '../../../shared/desktop-attention-queue'
+import type { PersonsQueue } from '../../../shared/persons-published'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WaitingList } from '../lib/lists-behind'
+import { COULD_NOT_READ_ALL } from '../lib/waiting-lines'
 import {
   onlyPermissionsOwed,
   owedByList,
@@ -32,6 +36,8 @@ const props = withDefaults(
   defineProps<{
     /** The cards on this window's conversations that no host read lists, built by `RuntimeScreen`. */
     needsYou?: AttentionRequest[]
+    nativeDestination?: readonly DesktopAttentionTarget[]
+    nativeQueue?: PersonsQueue | null
     /** The queue summary shared with the rail when mounted in the runtime screen. */
     attention?: HomeAttention
     /** The clock the ages are measured against; it ticks only while something is waiting. */
@@ -65,6 +71,8 @@ const emit = defineEmits<{
   /** Open an agent's sheet, where its provider is chosen. */
   openAgent: [profileSlug: string]
   seeRecentActivity: []
+  nativeDestinationOpened: []
+  nativeDestinationMissed: []
 }>()
 
 const persons = usePersonsQueue()
@@ -247,6 +255,71 @@ function pick(pill: Pill): void {
   look()
   list.value?.scrollTo({ top: 0 })
 }
+function matchesDestination(one: WaitingCardEntry, target: DesktopAttentionTarget): boolean {
+  const key = `${target.conversation}:${target.id}`
+  if (one.from === 'live') {
+    return one.request.sessionId === target.conversation && one.request.requestId === target.id
+  }
+  if (one.from === 'server') {
+    return (
+      one.key === target.id &&
+      persons.serverRequests.value?.rows.some(
+        ({ requestId, sessionId }) => requestId === target.id && sessionId === target.conversation,
+      ) === true
+    )
+  }
+  if (one.from === 'todo') {
+    return (
+      (one.key === key || one.key === target.id) &&
+      persons.todoCards.value.some(
+        ({ row, listed, taken, ended }) =>
+          row.key === one.key &&
+          row.sessionId === target.conversation &&
+          listed &&
+          !taken &&
+          !ended,
+      )
+    )
+  }
+  if (one.from === 'ask') return one.key === target.id
+  return one.from === 'persons' && one.key === key && !persons.endedQuestions.value.has(key)
+}
+watch(
+  [() => props.nativeDestination, () => props.nativeQueue, aged],
+  async ([targets, queue, cards]) => {
+    const requests = targets?.filter((target) => target.kind !== 'reminder') ?? []
+    if (requests.length === 0) return
+    if (queue === undefined) return
+    const choice = requests
+      .filter((target) => queue !== null && desktopRequestIsCurrent(queue, target))
+      .flatMap((target) =>
+        PILLS.filter(({ id }) => cards[id].some((one) => matchesDestination(one, target))).map(
+          ({ id }) => ({ target, pill: id }),
+        ),
+      )[0]
+    if (choice === undefined) {
+      emit('nativeDestinationMissed')
+      return
+    }
+    const { target, pill } = choice
+    pick(pill)
+    await nextTick()
+    if (props.nativeDestination !== targets || props.nativeQueue !== queue) return
+    const index = drawn.value[pill].findIndex((one) => matchesDestination(one, target))
+    const drawnCard = list.value?.querySelector(`[data-cy="waiting-list-${pill}"]`)?.children[index]
+    // The wrapper uses display: contents. Give focus to the visible request inside it.
+    const card = drawnCard?.querySelector<HTMLElement>('li')
+    if (card !== undefined && card !== null) {
+      card.tabIndex = -1
+      card.focus()
+    }
+    if (card && document.activeElement === card) {
+      emit('nativeDestinationOpened')
+    }
+  },
+  { immediate: true },
+)
+
 async function showNew(): Promise<void> {
   const pill = shown.value
   const previous = order.value ?? undefined
@@ -424,11 +497,7 @@ useFocusThatStays(() => page.value, '.one-card')
           role="status"
           data-cy="waiting-list-short"
         >
-          {{
-            props.stack
-              ? "Couldn't read everything waiting. Trying again…"
-              : "Couldn't read all of this list. Trying again…"
-          }}
+          {{ props.stack ? COULD_NOT_READ_ALL : "Couldn't read all of this list. Trying again…" }}
         </p>
         <span class="bar-spacer"></span>
         <select
@@ -497,7 +566,8 @@ useFocusThatStays(() => page.value, '.one-card')
 
 <style scoped>
 /* The keyboard is left on the card itself when what it was on has gone. */
-.one-card:focus-visible {
+.one-card:focus-visible,
+.one-card :deep(li[tabindex='-1']:focus-visible) {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);
 }
@@ -647,7 +717,8 @@ useFocusThatStays(() => page.value, '.one-card')
   container: waiting-requests / inline-size;
   min-height: 0;
   flex: 1;
-  padding: 0 var(--space-12);
+  padding: 0 var(--space-12) var(--assistant-room, 0px);
+  scroll-padding-bottom: var(--assistant-room, 0px);
   background: var(--attention-bg);
   overflow: auto;
   scrollbar-color: var(--scrollbar-thumb) transparent;
@@ -758,8 +829,14 @@ useFocusThatStays(() => page.value, '.one-card')
   gap: var(--space-6);
 }
 
+/* The row itself takes focus when its answer controls disappear. */
+.one-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
 .one-list,
-.one-card,
 .attention-list :deep(.persons-queue),
 .attention-list :deep(.pq-body),
 .attention-list :deep(.pq-rows),

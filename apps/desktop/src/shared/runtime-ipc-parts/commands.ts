@@ -76,6 +76,8 @@ export type RuntimeCommand =
   | ({ kind: 'decideMoveRequest' } & DecideMoveRequestInput)
   | ({ kind: 'interrupt' } & SessionInput)
   | { kind: 'pause'; act: PauseAct }
+  | { kind: 'assistantConversation' }
+  | { kind: 'chooseAssistant'; sessionId: string | null }
   | ({ kind: 'stopBackgroundWork' } & StopBackgroundWorkInput)
   | ({ kind: 'close' } & SessionInput)
   | ({ kind: 'refreshConfig' } & SessionInput)
@@ -244,6 +246,8 @@ export type RuntimeCommand =
   | { kind: 'providerSetup' }
   /** ⚑ **Each provider's newest usage reading, per metered window** ({@link ProviderUsageReading}). */
   | { kind: 'providerUsage' }
+  | { kind: 'keptOnThePreviousAccount' }
+  | { kind: 'moveToTheCurrentAccount'; connectionId: string }
   /**
    * ⚑ **What the agent processes this app started use, per provider** ({@link ProviderResources}) —
    * measured when asked, at most every five seconds; nothing is measured while nobody asks.

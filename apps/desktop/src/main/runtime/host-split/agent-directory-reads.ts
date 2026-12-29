@@ -24,13 +24,16 @@ import {
   PROFILES_PER_PAGE,
   type ProfileReport,
   type ConversationOnARecord,
+  type WhatThePersonCanEnd,
   type WhoStartedIt,
 } from '../agent-records'
-import type {
-  AgentIdentity,
-  ProviderUsageReading,
-  UsageWindowSeen,
+import {
+  type AgentIdentity,
+  agentsCalled,
+  type ProviderUsageReading,
+  type UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
+import { backgroundWhat } from '../../../shared/agent-state'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { CardReads } from './answer-reads'
@@ -169,17 +172,29 @@ export class AgentDirectoryReads {
     const reads = { ...this.host.cardReads(), given }
     return {
       rows: rows.flatMap(({ card: listed, archivedAt }) => {
-        const slot = this.host.slots().get(listed.agent)
-        const stopped = slot === undefined ? this.host.startable(listed.agent) : null
-        const card =
-          slot !== undefined
-            ? this.host.cardFor(slot, reads)
-            : stopped === null
-              ? null
-              : this.host.stoppedCard(stopped, reads)
+        const card = this.cardFromReads(listed.agent, reads)
         return card === null ? [] : [{ card: { ...listed, ...card }, archivedAt }]
       }),
       ...continuation,
+    }
+  }
+
+  /** What the person can take back or stop in it, as its own rows in the window offer it. */
+  whatThePersonCanEnd(id: string): WhatThePersonCanEnd {
+    const target = this.host.theOneInItsPlace(id)
+    const session = this.host.slots().get(target)?.session
+    return {
+      inTheBackground:
+        session?.handle.stopBackgroundWork === undefined
+          ? []
+          : session.background.running.map((row) => ({
+              id: row.id,
+              text: backgroundWhat(row).text,
+            })),
+      waiting: this.deps.store
+        .messagesWaitingIn(target)
+        .filter(({ authorship }) => authorship.attribution === undefined)
+        .map(({ messageId, text }) => ({ id: messageId, text })),
     }
   }
 
@@ -202,6 +217,31 @@ export class AgentDirectoryReads {
     return this.host.cardFor(slot, this.host.cardReads())
   }
 
+  /** The same cards, sharing one given-work read without the status failure details. */
+  async agentCards(ids: readonly string[]): Promise<ReadonlyMap<string, AgentCard | null>> {
+    if (ids.length === 0) return new Map()
+    const current = new Map(ids.map((id) => [id, this.host.theOneInItsPlace(id)]))
+    const given = await this.host.openWorkOfEach([...new Set(current.values())])
+    const reads = { ...this.host.cardReads(), given }
+    return new Map(
+      [...current].map(([id, sessionId]) => [id, this.cardFromReads(sessionId, reads)]),
+    )
+  }
+
+  private cardFromReads(
+    sessionId: string,
+    reads: CardReads,
+    seeHeldPiece?: (piece: PieceRow) => void,
+  ): AgentCard | null {
+    const slot = this.host.slots().get(sessionId)
+    const stopped = slot === undefined ? this.host.startable(sessionId) : null
+    return slot !== undefined
+      ? this.host.cardFor(slot, reads, seeHeldPiece)
+      : stopped === null
+        ? null
+        : this.host.stoppedCard(stopped, reads, seeHeldPiece)
+  }
+
   /**
    * Its card. What it gave that is still open is read in the window worker, as list_agents reads
    * it: each giver's fold reads every ledger it gave to.
@@ -217,14 +257,7 @@ export class AgentDirectoryReads {
       if (piece.giver === me && failure !== undefined)
         failures.push({ piece: piece.piece, failure })
     }
-    const slot = this.host.slots().get(sessionId)
-    const stopped = slot === undefined ? this.host.startable(sessionId) : null
-    const card =
-      slot !== undefined
-        ? this.host.cardFor(slot, reads, seeHeldPiece)
-        : stopped === null
-          ? null
-          : this.host.stoppedCard(stopped, reads, seeHeldPiece)
+    const card = this.cardFromReads(sessionId, reads, seeHeldPiece)
     if (card === null) return null
     if (failures.length !== 0) return { card, failures, questionFailure: null }
     return { card, failures, ...this.host.readQuestionFailure(card.agent, me) }
@@ -281,6 +314,10 @@ export class AgentDirectoryReads {
       (reach === 'messaging' && this.host.itGaveItToAService(row, by)) ||
       reach === 'reading'
     return admitted ? owner : address
+  }
+
+  profilesCalled(called: string): readonly string[] {
+    return agentsCalled(called, this.deps.store.agentIdentities()).map(({ slug }) => slug)
   }
 
   profilesVisibleTo(after = ''): ProfileReading {

@@ -74,6 +74,7 @@ import type {
   ProviderProgramNow,
   ProviderResources,
   ProviderSignInResult,
+  KeptOnThePreviousAccount,
   ProviderUsageReading,
 } from './providers'
 import type {
@@ -146,6 +147,9 @@ export interface RuntimeCommandResults {
   interrupt: void
   /** Whether the pause is on after the act. */
   pause: boolean
+  assistantConversation: string | null
+  /** The choice that stands after it. */
+  chooseAssistant: string | null
   /**
    * True when the stop request went out, not when the work ended: that arrives as
    * `background_work.ended`. `false`, not a rejection, when the adapter has no stop or cannot send
@@ -341,6 +345,8 @@ export interface RuntimeCommandResults {
   removeKeptRule: KeptRuleRemoved
   providerSetup: Readonly<Record<Provider, ProviderSetup | null>>
   providerUsage: Readonly<Record<Provider, readonly ProviderUsageReading[]>>
+  keptOnThePreviousAccount: readonly KeptOnThePreviousAccount[]
+  moveToTheCurrentAccount: number
   providerResources: Readonly<Record<Provider, ProviderResources>>
   /** The instructions as now stored, read back, or null when there was no row. */
   instructAgent: AgentInstructionsReading | null

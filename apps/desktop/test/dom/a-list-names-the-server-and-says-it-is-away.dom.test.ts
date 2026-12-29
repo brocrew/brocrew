@@ -72,7 +72,7 @@ function whole(part: HTMLElement): boolean {
   }
 }
 
-it('names the server in the list, says it is disconnected, and never cuts that word', async () => {
+it('names the server in the list and says it is disconnected', async () => {
   const rows = [
     row('there', AWAY),
     row('here', { state: { is: 'idle' } }),
@@ -100,7 +100,10 @@ it('names the server in the list, says it is disconnected, and never cuts that w
     )
     expect(shown.textContent).toContain(SERVER)
     expect(word, `${id} does not say disconnected`).toBeDefined()
-    expect(whole(word!)).toBe(true)
+    // On BroBot's own row the server keeps its half and the state may be cut; the whole line is
+    // on the hover.
+    if (id !== 'there') expect(whole(word!), `${id} cuts disconnected`).toBe(true)
+    expect(word!.closest('small')!.title).toContain('disconnected')
   }
   const here = m.q('open-session-here')
   await vi.waitFor(() => expect(here.textContent).toContain('Claude · idle'))
@@ -146,6 +149,50 @@ it.each([
   const here = m.q('open-session-waits-here').querySelector<HTMLElement>('small')!
   expect(here.textContent).toMatch(/^Claude · waiting on/)
   expect(cut(here) && getComputedStyle(here).textOverflow === 'ellipsis').toBe(true)
+})
+
+it.each([
+  ['a short state is cut before the server’s name', 'Build box', 'disconnected', undefined, 130],
+  [
+    '“needs you” stays readable beside a long name',
+    SERVER,
+    'needs you: permission',
+    'waiting',
+    190,
+  ],
+  ['“needs you” of no kind stays readable too', SERVER, 'needs you', 'waiting', 150],
+] as const)('%s', async (_, server, word, standing, width) => {
+  // As the menu draws it: the row's parts in a line of their own, under the title.
+  const held = h(ConversationRow, {
+    layout: 'contents',
+    idPrefix: 'one',
+    row: {
+      id: 'one',
+      facets: null,
+      plateLabel: 'Ada',
+      head: 'brobot',
+      title: 'Which flour keeps longest?',
+      status: { server, word, ...(standing ? { standing } : {}), place: 'bakery' },
+    },
+  })
+  const m = mount(() => h('div', { style: { width: `${width}px` } }, [held]), {}, { width })
+  await drawnReady()
+  const part = (name: string) => m.host.querySelector<HTMLElement>(`[data-part='${name}']`)!
+  const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
+  if (standing === undefined) {
+    expect([cut(part('provider')), cut(part('word'))]).toEqual([false, true])
+  } else {
+    // Whatever is cut after them, the words “needs you” are drawn.
+    const said = part('word').querySelector('span')!.firstChild!
+    const needsYou = document.createRange()
+    needsYou.setStart(said, 0)
+    needsYou.setEnd(said, 'needs you'.length)
+    expect(needsYou.getBoundingClientRect().right).toBeLessThanOrEqual(
+      part('word').getBoundingClientRect().right + 0.5,
+    )
+    expect(cut(part('provider'))).toBe(true)
+  }
+  expect(m.host.querySelector('small')!.title).toBe(`${server} · ${word} · bakery`)
 })
 
 it('keeps an agent’s name whole before its server, and cuts the words after the state', async () => {

@@ -4,7 +4,7 @@ import { computed, inject, nextTick, onBeforeUnmount, type Ref } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
 import type { ClientDesktopApi } from '../../../shared/client-api'
-import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
+import { newAgentDraftSlot } from '../../../shared/saved-drafts'
 import type { AgentStore } from '../lib/agent-store'
 import type { PersonsQueue } from '../lib/persons-queue'
 import type {
@@ -15,13 +15,14 @@ import type {
   SendIntent,
 } from '../lib/session-store'
 import type { LaunchChoices } from '../lib/launch-choices'
+import type { ModelLists } from '../lib/model-lists'
 import {
   attachmentsNotRestored,
   createDraftBook,
+  draftedConversations,
   draftKey,
   draftSlot,
   handRefusedBack,
-  sendPastTheBox,
   sweepDrafts,
 } from '../lib/drafts'
 import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
@@ -32,6 +33,7 @@ import { LAUNCHER, type Surface } from './useSurface'
 import type { useRuntimeNavigation } from './useRuntimeNavigation'
 import type { useFirstConversationChoice } from './useFirstConversationChoice'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
+import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import type SessionLibrary from '../components/SessionLibrary.vue'
 import {
   archiveConversation,
@@ -47,6 +49,13 @@ import type { SheetStart } from '../components/RuntimeOverlaySheets.vue'
 
 export { firstMessageBelongsTo } from '../lib/start-conversation'
 
+/** How a start the person didn't press themselves went; `why` is the app's own sentence. */
+export type StartEnded =
+  | { readonly is: 'sent' }
+  | { readonly is: 'not-started'; readonly why: string | null }
+  /** It opened, but the words didn't go. */
+  | { readonly is: 'not-sent'; readonly why: string | null; readonly inItsBox: boolean }
+
 /** Keeps conversation drafts through launch, send, queue, archive, deletion and sign-in reopen outcomes. */
 export function useRuntimeConversations({
   store,
@@ -57,6 +66,7 @@ export function useRuntimeConversations({
   persons,
   desktop,
   launchChoices,
+  modelLists,
   firstChoice,
   refreshProfiles,
   say,
@@ -72,6 +82,7 @@ export function useRuntimeConversations({
   persons: PersonsQueue
   desktop: () => ClientDesktopApi
   launchChoices: Ref<LaunchChoices>
+  modelLists: ModelLists
   firstChoice: ReturnType<typeof useFirstConversationChoice>
   refreshProfiles: () => Promise<void>
   say: (message: string) => void
@@ -146,6 +157,7 @@ export function useRuntimeConversations({
     navigated?(): void
     opened?(sessionId: string): void
     refused?: LaunchRefused | undefined
+    restored?(): void
   }
 
   const frontDoorLaunch = createLaunchGuard()
@@ -167,14 +179,16 @@ export function useRuntimeConversations({
     })
   }
 
-  /**
-   * The caret was in the new-conversation screen's box, and that screen is gone: it carries on into
-   * the box of the conversation it started, if that is on screen and focus was left on nothing.
-   */
-  function caretOnInto(sessionId: string): void {
+  /** Both launchers can open a covered conversation. Leave a focus chosen meanwhile alone. */
+  async function caretOnInto(sessionId: string, door: LaunchDoor): Promise<void> {
+    const here = () => place.value === null && activeId.value === sessionId
+    if (!here()) return
+    if (pane.value?.uncover()) await nextTick()
+    else if (door === 'sheet') return
+
     const focused = document.activeElement
     const nowhere = focused === null || focused === document.body || !focused.isConnected
-    if (nowhere && place.value === null && activeId.value === sessionId) pane.value?.focusComposer()
+    if (nowhere && here()) pane.value?.focusComposer()
   }
 
   async function start(
@@ -191,20 +205,39 @@ export function useRuntimeConversations({
       approvalChosen: agentStore.identities.value?.defaultApprovalModeChosen,
       saveApproval: (mode) => agentStore.setApprovalDefault(mode),
       refused: told.refused,
+      lists: modelLists,
       opened(sessionId) {
         told.opened?.(sessionId)
         showConversation(sessionId, from)
         told.navigated?.()
+        void nextTick(() => caretOnInto(sessionId, door))
         if (door === 'front-door') {
-          void nextTick(() => caretOnInto(sessionId))
           // What was picked since is for the next conversation.
           if (launchChoices.value === chosen)
             launchChoices.value = { ...chosen, model: '', reasoningEffort: '' }
         }
         void refreshProfiles()
       },
-      restore: (id, text, paths) => restoreRefused(draftKey(id), text, paths),
+      restore: (id, text, paths) => {
+        told.restored?.()
+        restoreRefused(draftKey(id), text, paths)
+      },
     })
+  }
+
+  /** Starts a conversation with words the person's assistant passes on, and says how that went. */
+  async function startForThePerson(input: CreateSessionInput, words: string): Promise<StartEnded> {
+    let opened: string | null = null
+    let why: string | null = null
+    let inItsBox = false
+    const sent = await start({ ...input, viaAssistant: true }, words, [], 'sheet', {
+      opened: (sessionId) => (opened = sessionId),
+      refused: (sentence) => (why = sentence),
+      restored: () => (inItsBox = true),
+    })
+    if (opened === null) return { is: 'not-started', why }
+    if (sent && !inItsBox) return { is: 'sent' }
+    return { is: 'not-sent', why: store.get(opened)?.error ?? null, inItsBox }
   }
 
   /** Closing and reopening moves the conversation onto the machine's current sign-in. */
@@ -246,17 +279,26 @@ export function useRuntimeConversations({
     intent: SendIntent,
     attachments: HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<boolean> =>
-    sendFromConversation(store, sessionId, text, intent, attachments, {
-      firstChoice,
-      choice,
-      continueIt: (selected) => continueIt(sessionId, text, attachments, selected),
-    })
+    sendFromConversation(
+      store,
+      sessionId,
+      text,
+      intent,
+      attachments,
+      {
+        firstChoice,
+        choice,
+        continueIt: (selected) => continueIt(sessionId, text, attachments, selected, onScreen),
+      },
+      onScreen,
+    )
 
   /** A suggested answer pressed under a message. */
   async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
     const id = activeId.value
-    if (id) await sendPastTheBox(drafts, draftKey(id), text, () => submitTo(id, text, intent, []))
+    if (id) await drafts.sendPastTheBox(draftKey(id), text, () => submitTo(id, text, intent, []))
   }
 
   /** Keep the pair shown when an attaching file outlives its composer. */
@@ -269,17 +311,19 @@ export function useRuntimeConversations({
     text: string,
     attachments: HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<boolean> {
     const from = view()
     // A send finished after the person left its conversation never moves them back to one.
     const watching = activeId.value === sessionId
     const answer: { came: FirstMessageCameTo | null } = { came: null }
     await draftSweep.reopening(sessionId, async () => {
-      answer.came = await store.startAndSend(sessionId, text, attachments, choice)
+      answer.came = await store.startAndSend(sessionId, text, attachments, choice, onScreen)
       return answer.came?.openHere ?? false
     })
     const came = answer.came
-    if (came?.tookItsPlace !== undefined && !came.sent) {
+    // The assistant's small window, which alone says what is on the screen, takes its words back itself.
+    if (came?.tookItsPlace !== undefined && !came.sent && onScreen === undefined) {
       restoreRefused(draftKey(came.tookItsPlace), text, attachments)
     }
     if (watching && came?.tookItsPlace !== undefined && came.openHere)
@@ -292,11 +336,10 @@ export function useRuntimeConversations({
     if (sessionId) void store.compact(sessionId)
   }
 
-  function stopIt(): void {
-    const sessionId = activeId.value
+  async function stopIt(sessionId = activeId.value): Promise<void> {
     if (!sessionId) return
-    if (store.isLaunching(sessionId)) void store.cancelLaunch(sessionId)
-    else void store.interrupt(sessionId)
+    if (store.isLaunching(sessionId)) await store.cancelLaunch(sessionId)
+    else await store.interrupt(sessionId)
   }
 
   function cancelQueued(messageId: string): void {
@@ -347,18 +390,20 @@ export function useRuntimeConversations({
     theyLeft(conversations)
   }
 
-  /**
-   * Archive the conversation on screen: resolves to the refusal, or null once it and its
-   * helpers are archived and their views closed.
-   */
+  /** Archives this conversation and the helpers below it, and closes their views. */
+  async function archive(sessionId: string): Promise<ArchiveOutcome> {
+    const outcome = await archiveConversation(runtime(), sessionId)
+    if (outcome.done) archivedFromTheSheet(outcome.conversations)
+    return outcome
+  }
+
+  /** The Archive press on the conversation on screen: resolves to the refusal, or null. */
   const archiveOfActive = computed(() => {
     const sessionId = active.value?.sessionId
     if (sessionId === undefined) return undefined
     return async (): Promise<string | null> => {
-      const outcome = await archiveConversation(runtime(), sessionId)
-      if (!outcome.done) return outcome.refusal
-      archivedHere(outcome.conversations)
-      return null
+      const outcome = await archive(sessionId)
+      return outcome.done ? null : outcome.refusal
     }
   })
 
@@ -380,34 +425,30 @@ export function useRuntimeConversations({
     library.value?.reread()
   }
 
-  const draftedConversations = () => [
-    ...new Set(
-      [...drafts.keys(), ...drafts.paths.keys()]
-        .map(conversationOfSlot)
-        .filter((id): id is string => typeof id === 'string'),
-    ),
-  ]
   return {
     checkStatus,
     handBack,
     archivedHere,
+    archive,
     archiveOfActive,
     archivedFromTheSheet,
     deletedHere,
     deletedFromTheSheet,
     drafts,
-    draftedConversations,
+    draftedConversations: () => draftedConversations(drafts),
     draftKeyForActive,
     frontDoorApproval,
     frontDoorLaunch,
     startFromFrontDoor,
     startFromSheet,
+    startForThePerson,
     send,
     sendAnswer,
     sendAfterAttaching,
     reopenSignIn,
     compactNow,
     stopIt,
+    submitTo,
     cancelQueued,
     stopQueued,
   }

@@ -137,6 +137,7 @@ async function section(rows?: WorkspaceRow[], firstReadFails = false) {
   const storage: StorageBridge = {
     reveal,
     freeSpace: unusedStorage,
+    nearlyFull: unusedStorage,
     measure: unusedStorage,
     children: unusedStorage,
     clearCache: unusedStorage,

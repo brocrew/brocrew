@@ -1,6 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import AgentCard from '../../src/renderer/src/components/AgentCard.vue'
 import { facetsOfState } from '../../src/renderer/src/lib/agent-state'
@@ -14,7 +14,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 function stateOf(events: TranscriptEvent[]) {
-  const state = createTranscript()
+  const state = reactive(createTranscript())
   events.forEach((event, ordinal) => applyEvent(state, event, 1000 + ordinal, ordinal))
   return state
 }
@@ -125,14 +125,13 @@ describe('empty Codex messages in the conversation', () => {
     },
   )
 
-  it('does not offer a stale answer after a new human turn has an empty final', async () => {
+  it('keeps the earlier answer, with its own question, until the next one turned out empty', async () => {
     const state = stateOf([
       { type: 'user_turn', text: 'Earlier question', humanInitiated: true },
       { type: 'assistant_message', text: 'Earlier answer', phase: 'final' },
       { type: 'turn', state: 'completed' },
       { type: 'user_turn', text: 'New question', humanInitiated: true },
       { type: 'assistant_message', text: '', phase: 'final' },
-      { type: 'turn', state: 'completed' },
     ])
     const navigated: string[] = []
     const m = mount(
@@ -149,9 +148,15 @@ describe('empty Codex messages in the conversation', () => {
       },
       { width: 360, height: 800 },
     )
-    expect(m.all('card-human-answer')).toHaveLength(0)
+    expect(m.q('card-latest-words').textContent?.trim()).toBe('Earlier answer')
+    m.q('card-human-answer').click()
+    await nextTick()
+    expect(m.q('human-answer-prompt').textContent?.trim()).toBe('Earlier question')
+    expect(m.q('human-answer-final').textContent?.trim()).toBe('Earlier answer')
     expect(navigated).toEqual([])
-    expect(m.all('human-answer-dialog')).toHaveLength(0)
+    applyEvent(state, { type: 'turn', state: 'completed' })
+    await nextTick()
+    expect(m.all('card-latest')).toHaveLength(0)
   })
 
   it('does not repeat a structured title when nonempty prose already supplies it', () => {

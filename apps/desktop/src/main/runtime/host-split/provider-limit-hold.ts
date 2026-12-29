@@ -99,7 +99,7 @@ export class ProviderLimitHold {
   /** Something may have changed what the limits say: the next hold reads them again. */
   forgetTheWalls(): void {
     this.wallsForTheHold = null
-    this.host.providerLimitReads().invalidateProviderLimitFacts()
+    this.host.providerLimitReads().invalidateProviderLimitFacts('to-be-read-again')
   }
 
   /** Reads every provider limit recorded lately and keeps it for the hold; undefined if it failed. */
@@ -115,7 +115,8 @@ export class ProviderLimitHold {
       this.host.providerLimitReads().prepareProviderLimitFacts(walk, now, epoch)
       return walk
     } catch (error) {
-      this.forgetTheWalls()
+      this.wallsForTheHold = null
+      this.host.providerLimitReads().invalidateProviderLimitFacts()
       console.warn(`runtime host could not read the providers' limits: ${errorMessage(error)}`)
       return undefined
     }

@@ -829,6 +829,10 @@ describe('a Codex give refused after its profile changed account carries on once
       })
 
       describe('and signs in again with the same account', () => {
+        beforeEach(() => {
+          codex.launchAccountTag = () => 'native-account:fictional-a'
+        })
+
         const LOOKS_FIRST =
           /^Your turn was cut off at .+, when Codex’s sign-in changed\. .*Check what already happened and whether the last message is answered, then continue\.$/
 

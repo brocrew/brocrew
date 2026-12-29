@@ -39,6 +39,7 @@ export const MANIFEST = Object.freeze([
   { name: 'themes', expect: 'dir', why: WORKSPACE, source: 'main/themes/state.ts' },
   { name: 'test-start', expect: 'dir', why: WORKSPACE, source: 'main/test-start.ts' },
   { name: 'tmp', expect: 'dir', why: WORKSPACE, source: 'main/temp-files/folder.ts' },
+  { name: 'dictation', expect: 'dir', why: WORKSPACE, source: 'main/dictation/service.ts' },
   { name: 'logging.json', expect: 'file', why: WORKSPACE, source: 'main/logging/log.ts' },
   {
     name: 'pause.json',
@@ -47,11 +48,18 @@ export const MANIFEST = Object.freeze([
     source: 'main/update-settings.ts (pauseKeptIn)',
   },
   {
+    name: 'assistant.json',
+    expect: 'file',
+    why: WORKSPACE,
+    source: 'main/update-settings.ts (assistantKeptIn)',
+  },
+  {
     name: 'left-on-servers.json',
     expect: 'file',
     why: WORKSPACE,
     source: 'main/update-settings.ts (leftOnServersKeptIn)',
   },
+  { name: 'speaking.json', expect: 'file', why: WORKSPACE, source: 'main/voice/start.ts' },
   { name: 'logs', expect: 'dir', why: WORKSPACE, source: 'main/logging/log.ts' },
   { name: 'brobot2.sqlite', expect: 'file', why: LEDGER, source: 'main/index.ts:218' },
   { name: 'brobot2.sqlite-wal', expect: 'file', why: LEDGER, source: 'main/db/connection.ts:19' },

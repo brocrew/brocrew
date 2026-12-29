@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CALLER_AGENT, type CallerAgent } from '../../shared/conversation-messages.js'
+import { expectPlainWords } from '../../shared/test/wants-to.js'
 import manifest from '../manifest-template.json'
 import { parts } from '../src/voice-maker.js'
 import voices from '../voices/voices.json'
@@ -115,6 +116,15 @@ describe('the voices', () => {
 })
 
 describe('an agent that speaks', () => {
+  it('has the person asked in plain words', async () => {
+    const { engine } = await downloadServer()
+    const { tools } = await (await (await plugin({ engine })).agent()).listTools()
+    expectPlainWords(tools as Parameters<typeof expectPlainWords>[0], {
+      list_voices: 'see the Private Speech voices',
+      choose_voice: 'choose its Private Speech voice',
+      speak: 'speak aloud with Private Speech',
+    })
+  })
   it('is heard sentence by sentence, in its own voice, with numbers in words', async () => {
     const one = await speaking()
     await one.call(NORA, 'choose_voice', { voice_id: 'calm' })

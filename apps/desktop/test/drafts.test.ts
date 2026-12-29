@@ -285,6 +285,29 @@ describe('what a sweep keeps (217 §2)', () => {
   })
 })
 
+describe('words sent past the box', () => {
+  const key = draftKey('a')
+  it('are saved until they are accepted, and are never written into the box twice', async () => {
+    const book = createDraftBook()
+    let end!: (went: boolean) => void
+    const past = book.sendPastTheBox(key, 'past', () => new Promise((done) => (end = done)))
+    book.write(key, 'typed')
+    await book.send(key, async () => false, true)
+    expect(book.read(key)).toBe('typed')
+    expect(book.saved().map(({ text }) => text)).toEqual(['typed\n\npast'])
+    end(true)
+    await past
+    expect(book.saved().map(({ text }) => text)).toEqual(['typed'])
+  })
+
+  it('come back after an error too', async () => {
+    const book = createDraftBook()
+    const fault = new Error('a fictional fault')
+    await expect(book.sendPastTheBox(key, 'past', () => Promise.reject(fault))).rejects.toBe(fault)
+    expect(book.read(key)).toBe('past')
+  })
+})
+
 describe('a submitted draft releases its pending owner', () => {
   it('releases on refusal and on error so the same draft can be tried again', async () => {
     const book = createDraftBook()
@@ -305,7 +328,8 @@ describe('a submitted draft releases its pending owner', () => {
   it.each([
     ['Hello', 'Hello\nand the pots', 'and the pots'],
     ['Hello ', 'Hello and the pots', 'and the pots'],
-    ['Hello', 'Helloes', 'Helloes'],
+    // Letters typed right behind it are new words too: nothing tells them from a correction.
+    ['Hello', 'Helloes', 'es'],
     ['Hello', 'Something else', 'Something else'],
   ])('once %j went, a box holding %j keeps %j', async (sent, typed, kept) => {
     const book = createDraftBook()

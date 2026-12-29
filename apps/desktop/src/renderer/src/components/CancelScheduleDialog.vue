@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { scheduledRowWords, type ScheduledEntry } from '../lib/scheduled-list'
+import type { ScheduledEntry } from '../../../shared/scheduled-sections'
+import { scheduledRowWords } from '../lib/scheduled-list'
 import ListDialogShell from './ListDialogShell.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import NoteBox from './NoteBox.vue'
