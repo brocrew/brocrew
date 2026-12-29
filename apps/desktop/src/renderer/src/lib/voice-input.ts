@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowReactive, watch, type Ref } from 'vue'
 import {
   VOICE_ERRORS,
   appendDictation,
@@ -7,6 +7,11 @@ import {
   type VoiceError,
   type VoicePhase,
 } from '../../../shared/voice'
+
+/** The ways to speak in this window whose microphone is open, or about to open. */
+const open = shallowReactive(new Set<object>())
+/** Whether this window hears the person now: what it plays itself would be in the recording. */
+export const microphoneIsOpen = computed(() => open.size > 0)
 
 export function useVoiceInput(options: {
   /** The way to dictate now; a recording that has begun stays with the one it began with. */
@@ -30,6 +35,11 @@ export function useVoiceInput(options: {
   const active = computed(() => phase.value !== 'idle' && phase.value !== 'error')
   let current:
     { id: string; identity: object; bridge: VoiceBridge; release: () => void } | undefined
+  watch(
+    () => phase.value === 'permission' || phase.value === 'listening',
+    (hears) => (hears ? open.add(phase) : open.delete(phase)),
+    { flush: 'sync' },
+  )
   const cancel = (): void => {
     const request = current
     current = undefined

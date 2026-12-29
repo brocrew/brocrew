@@ -7,6 +7,8 @@ import type { AssistantItem } from '../../src/renderer/src/lib/transcript'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { SpeakingPhase, SpeakingState, SpokenResult } from '../../src/shared/speaking'
+import { useVoiceInput } from '../../src/renderer/src/lib/voice-input'
+import type { VoiceBridge, VoiceResult, VoiceState } from '../../src/shared/voice'
 import { mount, unmountAll } from './harness'
 
 const VOICE = { id: 'fictional-voice', name: 'Fictional Voice', note: 'Text goes to a service.' }
@@ -314,6 +316,78 @@ it('ends the first text when another one is pressed, before the second begins', 
   await settled()
   expect(says()).toEqual(['Read aloud', 'Read aloud'])
 })
+
+/** A message box's microphone; `before` runs as it is about to open. */
+function microphone(before: () => void) {
+  let end!: (result: VoiceResult) => void
+  let news!: (state: VoiceState) => void
+  let id = ''
+  const bridge: VoiceBridge = {
+    supported: true,
+    start: (token) => {
+      id = token
+      before()
+      return new Promise((resolve) => (end = resolve))
+    },
+    stop: async () => {},
+    cancel: async () => {},
+    openSettings: async () => {},
+    onState(next) {
+      news = next
+      return () => {}
+    },
+  }
+  let voice!: ReturnType<typeof useVoiceInput>
+  const box = {}
+  mount(
+    defineComponent(() => {
+      voice = useVoiceInput({
+        bridge: () => bridge,
+        draft: ref(''),
+        identity: () => box,
+        allowed: () => true,
+      })
+      return () => null
+    }),
+    {},
+  )
+  return {
+    voice,
+    listens: () => news({ id, phase: 'listening' }),
+    end: () => end({ ok: true, text: 'x' }),
+  }
+}
+
+it.each(['the computer’s own voice', 'a plugin'])(
+  'is quiet before a microphone of this window opens, and as long as that is open: %s',
+  async (who) => {
+    const own = ownVoice()
+    const isPlugin = who === 'a plugin'
+    const p = plugins(isPlugin ? { chosen: VOICE, plugins: [VOICE], decided: true } : nobody)
+    const ends = isPlugin ? p.client.stop : own.cancel
+    conversation(words('One.'), words('Two.'))
+    let endedBefore = 0
+    const mic = microphone(() => (endedBefore = ends.mock.calls.length))
+    await settled()
+    buttons()[0]!.click()
+    await settled()
+    expect(says()).toEqual(['Stop', 'Read aloud'])
+    const already = ends.mock.calls.length
+    void mic.voice.start()
+    expect(endedBefore).toBe(already + 1)
+    await settled()
+    mic.listens()
+    await settled()
+    expect(says()).toEqual(['Read aloud', 'Read aloud'])
+    expect(buttons().map((one) => one.disabled)).toEqual([true, true])
+    mic.voice.stop()
+    await settled()
+    expect(buttons().map((one) => one.disabled)).toEqual([false, false])
+    mic.end()
+    await settled()
+    expect(document.querySelector('[data-cy="read-aloud-why"]')).toBeNull()
+  },
+)
 
 const card = () => document.querySelector('[data-cy="speaking"]')
 const marked = () =>
