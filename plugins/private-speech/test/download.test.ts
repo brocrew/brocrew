@@ -8,10 +8,11 @@ const kept = (home: string) =>
     ? fs.readdirSync(path.join(home, 'engines'), { recursive: true }).map(String).sort()
     : []
 
-it('tells agents that it has no tools for them', async () => {
+it('has no tools for agents where it has no voices', async () => {
   const { engine } = await downloadServer()
-  const agent = await (await plugin({ engine })).agent()
-  expect(await agent.listTools()).toEqual({ tools: [] })
+  const one = await plugin({ engine, speaks: false })
+  expect(await (await one.agent()).listTools()).toEqual({ tools: [] })
+  expect(await one.view()).not.toHaveProperty('voices')
 })
 
 describe('the download', () => {

@@ -11,7 +11,7 @@ import {
 import { createLogger } from '../../shared/logger.js'
 import { packageTestHelpers } from '../../shared/test/package-helpers.mjs'
 import { startElevenLabs } from '../src/app.js'
-import { systemPlayer } from '../src/player.js'
+import { systemPlayer } from '../../shared/speaking/player.js'
 
 export const KEY = 'fictional-elevenlabs-key-for-tests'
 export const OTHER_KEY = 'fictional-second-key-for-tests'

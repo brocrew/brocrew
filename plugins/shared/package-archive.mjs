@@ -106,10 +106,20 @@ export function copyNotices(destination, packages) {
   )
 }
 
-export function finalizePackage({ root, destination, sourceCommit, target, archiveName, receipt }) {
+/** `adapt` changes the manifest where a target differs from the template. */
+export function finalizePackage({
+  root,
+  destination,
+  sourceCommit,
+  target,
+  archiveName,
+  receipt,
+  adapt = () => {},
+}) {
   const payload = path.join(destination, 'package')
   const files = filesBelow(payload)
   const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest-template.json')))
+  adapt(manifest)
   manifest.sourceCommit = sourceCommit
   manifest.platforms = [{ os: target.os, cpu: target.cpu }]
   manifest.files = files.map((file) => ({

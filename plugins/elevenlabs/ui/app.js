@@ -1,3 +1,5 @@
+import { agentRows, voiceList } from './voices.js'
+
 const element = (id) => document.getElementById(id)
 const status = element('status')
 const controls = element('controls')
@@ -11,24 +13,18 @@ const channel = window.createPluginUiRpc(
 )
 
 function showAssignments(assignments, assignmentsHidden = 0) {
-  const rows = assignments.map(({ slug, name, voiceId, voiceName, speed }) => {
-    const row = document.createElement('tr')
-    row.insertCell().textContent = name === slug ? slug : `${name} (${slug})`
-    const voice = row.insertCell()
-    if (voiceName) {
-      const id = document.createElement('small')
-      id.textContent = voiceId
-      voice.append(voiceName, document.createElement('br'), id)
-    } else voice.textContent = voiceId
-    row.insertCell().textContent = speed === undefined ? 'Normal' : String(speed)
-    const remove = document.createElement('button')
-    remove.type = 'button'
-    remove.textContent = 'Remove'
-    remove.setAttribute('aria-label', `Remove voice for ${name} (${slug})`)
-    remove.addEventListener('click', () => apply({ action: 'remove-voice', slug }))
-    row.insertCell().append(remove)
-    return row
-  })
+  const rows = agentRows(
+    assignments,
+    ({ voiceId, voiceName, speed }) => {
+      if (!voiceName) return [[voiceId], [speed === undefined ? 'Normal' : String(speed)]]
+      const id = Object.assign(document.createElement('small'), { textContent: voiceId })
+      return [
+        [voiceName, document.createElement('br'), id],
+        [speed === undefined ? 'Normal' : String(speed)],
+      ]
+    },
+    (slug) => apply({ action: 'remove-voice', slug }),
+  )
   element('voices').replaceChildren(...rows)
   element('no-voices').hidden = rows.length > 0
   const hidden = element('hidden-assignments')
@@ -43,36 +39,12 @@ const VOICES_NOTE = {
   none: 'No voices',
   more: 'Showing the first voices only.',
 }
-let chosenVoice = ''
-function pressVoice(id) {
-  chosenVoice = id
-  for (const one of element('voice-list').querySelectorAll('button'))
-    one.setAttribute('aria-pressed', String(one.value === id))
-  element('try-voice').disabled = id === ''
-}
+const list = voiceList(element('voice-list'), element('try-voice'))
 function showVoices({ voices, voicesState, voicesProblem }) {
-  if (!voices.some(({ id }) => id === chosenVoice)) chosenVoice = ''
-  element('voice-list').replaceChildren(
-    ...voices.map(({ id, name, detail }) => {
-      const item = document.createElement('li')
-      const pick = document.createElement('button')
-      pick.type = 'button'
-      pick.value = id
-      pick.append(name)
-      if (detail) {
-        const labels = document.createElement('small')
-        labels.textContent = detail
-        pick.append(document.createElement('br'), labels)
-      }
-      pick.addEventListener('click', () => pressVoice(id))
-      item.append(pick)
-      return item
-    }),
-  )
+  list.show(voices)
   const note =
     voices.length === 0 && voicesState === 'ready' ? 'No voices' : VOICES_NOTE[voicesState]
   element('voice-note').textContent = (voicesState === 'failed' && voicesProblem) || note || ''
-  pressVoice(chosenVoice)
   clearTimeout(reload)
   if (voicesState === 'loading') reload = setTimeout(() => void pollVoices(), 1500)
 }
@@ -197,10 +169,10 @@ submit('intro-form', () =>
   }),
 )
 submit('try-form', () => {
-  if (!chosenVoice) return
+  if (!list.chosen()) return
   void apply({
     action: 'try-voice',
-    voiceId: chosenVoice,
+    voiceId: list.chosen(),
     text: element('try-text').value,
   })
 })

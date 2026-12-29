@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach } from 'vitest'
@@ -65,6 +66,7 @@ export async function downloadServer() {
   })
   const engine: Engine = {
     id: 'made-up',
+    options: ['--made-up'],
     files: [file('model'), file('sound')],
   }
   return { engine, asked, faults, close: () => server.closeAllConnections() }
@@ -100,6 +102,18 @@ createServer(async (req, res) => {
   if (req.url === '/health') return res.end('{}')
   let body = ''
   for await (const part of req) body += part
+  if (req.url === '/tts') {
+    const { input, seed, speaker_ref_b64 } = JSON.parse(body)
+    note('says ' + seed + ' ' + speaker_ref_b64.slice(0, 5) + ' ' + input)
+    res.once('close', () => res.writableFinished || note('left'))
+    if (input.includes('slowly')) await new Promise((resolve) => setTimeout(resolve, 2000))
+    if (input.includes('impossible')) return res.writeHead(500).end()
+    // Bytes 28 to 31 say how many bytes a second has.
+    const sound = Buffer.alloc(44 + Buffer.byteLength(input))
+    sound.writeUInt32LE(96000, 28)
+    sound.write(input, 44)
+    return res.end(sound)
+  }
   const sound = Buffer.from(JSON.parse(body).messages[1].content[0].input_audio.data, 'base64')
   const seconds = (sound.length - 44) / 32000
   note('piece ' + seconds.toFixed(2))
@@ -126,11 +140,19 @@ export async function plugin(
   folders.bin = path.join(folders.home, 'bin')
   folders.scratch = path.join(folders.home, 'scratch')
   for (const folder of Object.values(folders)) fs.mkdirSync(folder, { recursive: true })
-  const running = await startPrivateSpeech({ ...folders, port: 0, token, adminToken }, program, {
-    logger: silentLogger,
-    freeBytes: () => 1e12,
-    ...options,
-  })
+  const own = new URL('../', import.meta.url)
+  const running = await startPrivateSpeech(
+    { ...folders, port: 0, token, adminToken },
+    {
+      program: program.path,
+      sha256: program.sha256,
+      voices: fileURLToPath(new URL('voices', own)),
+      rules: fileURLToPath(
+        new URL('node_modules/@fluidinference/text-processing-rs/text_processing_rs_bg.wasm', own),
+      ),
+    },
+    { logger: silentLogger, freeBytes: () => 1e12, speaks: true, ...options },
+  )
   let closed: Promise<void> | undefined
   const close = () => (closed ??= running.close())
   cleanup.push(close)
@@ -152,13 +174,16 @@ export async function plugin(
         }),
       ),
     view,
-    act: (action: string) => send('/v1/configuration', { configRevision: 0, payload: { action } }),
+    act: (action: string, more: object = { part: 'speech' }) =>
+      send('/v1/configuration', { configRevision: 0, payload: { action, ...more } }),
+    send,
+    get: (route: string) => fetch(at + route, { headers }),
     transcribe: (file: string, signal?: AbortSignal) => send('/v1/transcribe', { file }, signal),
     /** Waits until the engine is in the state, and gives what the page would show. */
-    async until(state: string) {
+    async until(state: string, part = 'speech') {
       for (let tries = 0; tries < 500; tries++) {
-        const { speech } = await view()
-        if (speech.state === state) return speech
+        const { [part]: now } = await view()
+        if (now.state === state) return now
         await new Promise((resolve) => setTimeout(resolve, 10))
       }
       throw new Error(`never ${state}: ${JSON.stringify(await view())}`)

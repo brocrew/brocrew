@@ -48,6 +48,7 @@ export function transcriber(program: ReturnType<typeof engineProgram>, scratch: 
         max_tokens: 1024,
       },
       signal,
+      (response) => response.json(),
     )
     return textOf(answer)
   }

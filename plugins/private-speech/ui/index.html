@@ -6,6 +6,7 @@
     <title>Private Speech</title>
     <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="settings.css" />
+    <link rel="stylesheet" href="voices.css" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -13,12 +14,41 @@
       <h1>Private Speech</h1>
       <p id="status" role="status" aria-busy="true">Loading…</p>
       <div id="settings" data-settings-content hidden>
-        <p>Recordings become text on this computer and never leave it.</p>
+        <p id="about">Recordings become text on this computer and never leave it.</p>
         <section aria-labelledby="speech-heading">
           <h2 id="speech-heading">Speech to text</h2>
-          <div id="says" role="status"></div>
-          <progress id="bar" aria-labelledby="speech-heading" hidden></progress>
-          <div class="controls" id="buttons"></div>
+          <div id="speech-says" role="status"></div>
+          <progress id="speech-bar" aria-labelledby="speech-heading" hidden></progress>
+          <div class="controls" id="speech-buttons"></div>
+        </section>
+        <section id="voices-part" aria-labelledby="voices-heading" hidden>
+          <h2 id="voices-heading">Agent voices</h2>
+          <div id="voices-says" role="status"></div>
+          <progress id="voices-bar" aria-labelledby="voices-heading" hidden></progress>
+          <div id="voices-ready" hidden>
+            <p id="no-agents">No agents have chosen a voice.</p>
+            <table id="agents" hidden>
+              <thead>
+                <tr>
+                  <th scope="col">Agent</th>
+                  <th scope="col">Voice</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody id="agent-rows"></tbody>
+            </table>
+            <h3 id="try-heading">Try a voice</h3>
+            <form id="try-form">
+              <ul id="voice-list" aria-labelledby="try-heading"></ul>
+              <label for="try-text">Text to speak</label>
+              <div class="controls">
+                <input id="try-text" type="text" required />
+                <button id="try-voice">Play sample</button>
+              </div>
+              <p id="sample" role="status"></p>
+            </form>
+          </div>
+          <div class="controls" id="voices-buttons"></div>
         </section>
       </div>
     </main>

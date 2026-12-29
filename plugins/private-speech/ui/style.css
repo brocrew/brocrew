@@ -9,3 +9,6 @@ progress {
 .controls:not(:empty) {
   margin-top: 10px;
 }
+#sample:empty {
+  display: none;
+}

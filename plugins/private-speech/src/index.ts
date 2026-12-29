@@ -11,13 +11,16 @@ declare const BROCREW_ENGINE_SHA256: string
 const here = fileURLToPath(import.meta.url)
 
 async function serve() {
+  const beside = path.dirname(here)
   const plugin = await startPrivateSpeech(loadConfig(process.env), {
-    path: path.join(
-      path.dirname(here),
+    program: path.join(
+      beside,
       'bin',
       process.platform === 'win32' ? 'speech-engine.exe' : 'speech-engine',
     ),
     sha256: BROCREW_ENGINE_SHA256,
+    voices: path.join(beside, 'voices'),
+    rules: path.join(beside, 'text_processing_rs_bg.wasm'),
   })
   const shutdown = () => {
     plugin.close().then(

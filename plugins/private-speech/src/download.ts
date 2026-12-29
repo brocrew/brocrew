@@ -42,8 +42,7 @@ export function engineStore(
     onWhole = () => {},
   } = {},
 ) {
-  const engines = path.join(home, 'engines')
-  const folder = path.join(engines, engine.id)
+  const folder = path.join(home, 'engines', engine.id)
   const total = engine.files.reduce((sum, file) => sum + file.bytes, 0)
   const whole = ({ name }: EngineFile) => path.join(folder, name)
   const partial = (file: EngineFile) => `${whole(file)}.part`
@@ -153,7 +152,11 @@ export function engineStore(
     /** Where the engine's two files stand, once they are whole. */
     files: () =>
       isReady() && !deleting
-        ? { model: whole(engine.files[0]), sound: whole(engine.files[1]) }
+        ? {
+            model: whole(engine.files[0]),
+            sound: whole(engine.files[1]),
+            options: engine.options,
+          }
         : undefined,
     /** Starts the download, or goes on with a broken-off one. A second press joins the first. */
     download() {
@@ -175,7 +178,7 @@ export function engineStore(
         running?.stop.abort()
         await running?.done
         await letGo()
-        await fs.promises.rm(engines, { recursive: true, force: true, maxRetries: 10 })
+        await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 10 })
         ended = undefined
       })().finally(() => {
         deleting = undefined

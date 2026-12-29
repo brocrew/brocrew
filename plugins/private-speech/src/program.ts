@@ -39,7 +39,7 @@ export function engineProgram(
     bin,
     scratch,
   }: { program: string; sha256: string; home: string; bin: string; scratch: string },
-  files: () => { model: string; sound: string } | undefined,
+  files: () => { model: string; sound: string; options: readonly string[] } | undefined,
   logger: Logger,
   { idleMs = IDLE_MS, startMs = START_MS } = {},
 ) {
@@ -69,9 +69,8 @@ export function engineProgram(
         freePort(),
       ])
       if (ended) throw new EngineFailed('ended')
-      const args = ['-m', engine.model, '--mmproj', engine.sound, '--jinja', '-c', '8192']
-      // With its marks, so that what it says about the text can be told from the text.
-      args.push('-np', '1', '--special', '--offline', '--log-disable')
+      const args = ['-m', engine.model, '--mmproj', engine.sound, ...engine.options]
+      args.push('-np', '1', '--offline', '--log-disable')
       args.push('--host', '127.0.0.1', '--port', String(port))
       const closed = process.platform === 'darwin'
       const child = spawn(
@@ -143,8 +142,13 @@ export function engineProgram(
      * ones one, and nobody should wait for that with a recording in hand.
      */
     prepare: () => void started().then(rest, () => undefined),
-    /** Sends one request to the engine and gives back its answer. */
-    async ask(path: string, body: unknown, signal: AbortSignal): Promise<unknown> {
+    /** Sends one request to the engine and gives back its answer, as `read` takes it. */
+    async ask<T>(
+      path: string,
+      body: unknown,
+      signal: AbortSignal,
+      read: (response: Response) => Promise<T>,
+    ): Promise<T> {
       clearTimeout(idle)
       asking++
       try {
@@ -158,7 +162,7 @@ export function engineProgram(
           signal,
         })
         if (!response.ok) throw new EngineFailed(`answered ${response.status}`)
-        return await response.json()
+        return await read(response)
       } catch (error) {
         signal.throwIfAborted()
         throw error instanceof EngineFailed ? error : new EngineFailed('gave no answer')

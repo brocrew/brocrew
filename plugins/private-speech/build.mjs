@@ -10,13 +10,33 @@ import {
 } from '../shared/package-archive.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
-const supportFiles = ['base.css', 'settings.css', 'rpc.js', 'settings-load-state.js']
+const supportFiles = [
+  'base.css',
+  'settings.css',
+  'voices.css',
+  'rpc.js',
+  'settings-load-state.js',
+  'voices.js',
+]
 
 /** One archive per system, each with the engine's program for it. */
 export const PRIVATE_SPEECH_TARGETS = Object.freeze([
   Object.freeze({ os: 'darwin', cpu: 'arm64' }),
   Object.freeze({ os: 'win32', cpu: 'x64' }),
 ])
+
+/** On Windows the voices are too slow without a good graphics chip, so there it only hears. */
+function withoutVoices(manifest) {
+  const speaking = ['read-aloud', 'read-aloud-note', 'speaking']
+  const kept = ({ id }) => !speaking.includes(id)
+  manifest.hooks = manifest.hooks.filter(kept)
+  manifest.ui.texts = manifest.ui.texts.filter(kept)
+  manifest.permissions.resources = manifest.permissions.resources.filter(kept)
+  manifest.permissions.description = manifest.permissions.description.replace(
+    ', and agents can speak on it',
+    '',
+  )
+}
 
 /** `program` is the engine's program, made for the target by program/build.mjs. */
 export async function buildPrivateSpeechPackage(
@@ -36,6 +56,7 @@ export async function buildPrivateSpeechPackage(
   const payload = path.join(destination, 'package')
   fs.mkdirSync(payload)
   const { build } = await import('esbuild')
+  const speaks = target.os === 'darwin'
   const engineProgram = target.os === 'win32' ? 'speech-engine.exe' : 'speech-engine'
   fs.mkdirSync(path.join(payload, 'bin'))
   fs.copyFileSync(program, path.join(payload, 'bin', engineProgram))
@@ -43,6 +64,14 @@ export async function buildPrivateSpeechPackage(
   const bundle = await bundleServer(build, root, payload, {
     define: { BROCREW_ENGINE_SHA256: JSON.stringify(programSha256) },
   })
+  if (speaks) {
+    fs.cpSync(path.join(root, 'voices'), path.join(payload, 'voices'), { recursive: true })
+    const rules = 'text_processing_rs_bg.wasm'
+    fs.copyFileSync(
+      path.join(root, 'node_modules/@fluidinference/text-processing-rs', rules),
+      path.join(payload, rules),
+    )
+  }
   const ui = path.join(payload, 'ui')
   fs.cpSync(path.join(root, 'ui'), ui, { recursive: true })
   for (const file of supportFiles)
@@ -59,6 +88,7 @@ export async function buildPrivateSpeechPackage(
     sourceCommit,
     target,
     archiveName: 'private-speech.tar',
+    adapt: speaks ? undefined : withoutVoices,
     receipt: { bundledPackages: packages.size, programSha256 },
   })
 }

@@ -1,18 +1,28 @@
 import { writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Logger } from '../../shared/logger.js'
-import { SpeechError, NotPlayed } from './elevenlabs.js'
+import type { Logger } from '../logger.js'
+import { NotPlayed, SpeechError } from './errors.js'
 import type { systemPlayer } from './player.js'
 
 /** Speech to play, made of one part or more, or words for the computer's own voice. */
-type Message =
+export type Message =
   | {
-      audio: Buffer
+      /** The first part, when it was made while the message waited in line. */
+      audio?: Buffer
       intro?: string
-      /** The part after the last one, or none. A long text comes in parts, one place in line. */
+      /** The next part, or none. A long text comes in parts, one place in line. */
       more?: () => Promise<Buffer | undefined>
     }
   | { aloud: string }
+/** Who makes the sound, and what kind it is. */
+export interface SoundMaker {
+  /** The plugin's name, as agents read it. */
+  name: string
+  /** The kind of file it makes, such as `mp3`. */
+  kind: string
+  /** How long a sound lasts. */
+  seconds: (audio: Buffer) => number
+}
 /** How a message that was played to its end went. */
 export interface Played {
   introFailed: boolean
@@ -21,18 +31,14 @@ interface Slot {
   message?: Message
   /** Aborted when the call that asked for the message is stopped. */
   stopped: AbortSignal
-  /** Told when its turn comes. */
+  /** Told when its sound begins. */
   began?: () => void
   done: (outcome: Played) => void
   failed: (error: SpeechError) => void
 }
 
-const CLOSED =
-  'the ElevenLabs plugin was stopped (BroCrew closed, or the plugin was restarted, updated or turned off).'
 const CALL_STOPPED = 'the call was stopped.'
 
-// ElevenLabs is asked for 128 kbit/s MP3, so its size says how long it sounds.
-const BYTES_PER_SECOND = 16_000
 /** The time a system player or voice may take to start and end, beside the sound itself. */
 const SPARE_MS = 30_000
 /** Slower than any built-in voice reads. */
@@ -42,12 +48,14 @@ export function playQueue(
   home: string,
   player: ReturnType<typeof systemPlayer>,
   logger: Logger,
+  { name, kind, seconds }: SoundMaker,
   spareMs = SPARE_MS,
 ) {
+  const CLOSED = `the ${name} plugin was stopped (BroCrew closed, or the plugin was restarted, updated or turned off).`
   const pending: Slot[] = []
   const shutdown = new AbortController()
   const signal = shutdown.signal
-  const file = join(home, 'playing.mp3')
+  const file = join(home, `playing.${kind}`)
   let playing: Promise<void> | undefined
 
   async function play({ stopped, began }: Slot, message: Message): Promise<Played> {
@@ -66,23 +74,34 @@ export function playQueue(
       if (stop.aborted) throw new SpeechError(`Not played to the end: ${why()}`)
       return !failed
     }
-    began?.()
     if ('aloud' in message) {
+      began?.()
       if (await say(message.aloud)) return { introFailed: false }
       logger.warn('The built-in voice failed.')
       throw new NotPlayed('Not played: the computer’s built-in voice failed.')
     }
+    /** The next part; whatever a stop does to making it, the stop is what is told. */
+    async function next(more: typeof message.more, notPlayed: string) {
+      try {
+        return await more?.()
+      } catch (error) {
+        if (!stop.aborted) throw error
+      } finally {
+        if (stop.aborted) throw new SpeechError(`${notPlayed}: ${why()}`)
+      }
+    }
+    // A first part that was not made while it waited is made now.
+    let audio = message.audio ?? (await next(message.more, 'Not played'))
+    began?.()
     let introFailed = false
     if (message.intro !== undefined && !(await say(message.intro))) {
       introFailed = true
       logger.warn('Built-in intro failed.')
     }
     if (stop.aborted) throw new SpeechError(`Not played: ${why()}`)
-    let audio: Buffer | undefined = message.audio
     while (audio) {
       await playPart(audio, stop, why)
-      audio = await message.more?.()
-      if (stop.aborted) throw new SpeechError(`Not played to the end: ${why()}`)
+      audio = await next(message.more, 'Not played to the end')
     }
     return { introFailed }
   }
@@ -92,7 +111,7 @@ export function playQueue(
     try {
       await writeFile(file, audio, { mode: 0o600 })
       // Whole milliseconds: a timeout takes nothing else.
-      limit = AbortSignal.timeout(spareMs + Math.ceil((audio.length / BYTES_PER_SECOND) * 1000))
+      limit = AbortSignal.timeout(spareMs + Math.ceil(seconds(audio) * 1000))
       await player.play(file, AbortSignal.any([stop, limit]))
       // A player that was told to stop may still end without an error.
       stop.throwIfAborted()
@@ -102,8 +121,8 @@ export function playQueue(
       logger.warn('Speech playback failed.')
       throw new NotPlayed(
         limit?.aborted
-          ? 'Not played to the end: the computer’s audio player did not finish in time. ElevenLabs made the speech.'
-          : 'Not played: the computer’s audio player failed. ElevenLabs made the speech.',
+          ? `Not played to the end: the computer’s audio player did not finish in time. ${name} made the speech.`
+          : `Not played: the computer’s audio player failed. ${name} made the speech.`,
         'The person can check the sound on their computer.',
       )
     } finally {

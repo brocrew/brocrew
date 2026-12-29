@@ -1,20 +1,36 @@
 import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js'
+import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
+import {
+  CallToolRequestSchema,
+  isInitializeRequest,
+  ListToolsRequestSchema,
+} from '@modelcontextprotocol/sdk/types.js'
 import { CallReceipts } from '../../shared/call-receipts.js'
 import { createAuthMiddleware } from '../../shared/http-auth.js'
 import { createLogger } from '../../shared/logger.js'
 import { startMcpHttp } from '../../shared/mcp-http.js'
 import { openInBrowser } from '../../shared/open-in-browser.js'
+import { playQueue } from '../../shared/speaking/play-queue.js'
+import { systemPlayer } from '../../shared/speaking/player.js'
+import { speechService } from '../../shared/speaking/speech.js'
+import { speakingTools } from '../../shared/speaking/tools.js'
 import manifest from '../manifest-template.json' with { type: 'json' }
 import { registerAdminRoutes } from './adminRoutes.js'
 import type { loadConfig } from './config.js'
 import { elevenLabs } from './elevenlabs.js'
-import { playQueue } from './playQueue.js'
-import { systemPlayer } from './player.js'
-import { speechService } from './speech.js'
 import { voiceStore } from './state.js'
-import { createToolServer } from './toolServer.js'
+import { elevenLabsAccount, elevenLabsVoices, SPEED } from './voices.js'
+
+const TOOL_WORDS = {
+  voice: 'an ElevenLabs voice',
+  chosen: 'your chosen ElevenLabs voice',
+  listing:
+    'List ElevenLabs voices with their labels (for example gender, accent, age), description',
+  search: 'A word to search for.',
+  speed: SPEED,
+  unavailable: 'ElevenLabs speech is unavailable. Try again.',
+}
 
 export async function startElevenLabs(
   { home, port, token, adminToken }: ReturnType<typeof loadConfig>,
@@ -38,22 +54,30 @@ export async function startElevenLabs(
   } = {},
 ) {
   const store = voiceStore(home)
-  const playback = playQueue(home, player, logger, spareMs)
-  const speech = speechService(store, elevenLabs(baseUrl, fetch, transcribeMs), playback, player)
+  const api = elevenLabs(baseUrl, fetch, transcribeMs)
+  const voices = elevenLabsVoices(store, api)
+  const playback = playQueue(home, player, logger, voices, spareMs)
+  const speech = speechService(store, voices, playback, player)
+  const account = elevenLabsAccount(store, api, playback.signal)
   const receipts = new CallReceipts()
   const http = await startMcpHttp({
     // Match the supervisor packet limit so Settings can forward full templates and preview text.
     createApp: (hosts) =>
       createMcpExpressApp(hosts).use(createAuthMiddleware(token, adminToken, logger, 16 * 1024)),
     setupRoutes: (app) =>
-      registerAdminRoutes(app, store, speech, logger, manifest.version, openBrowser),
+      registerAdminRoutes(app, store, account, speech, logger, manifest.version, openBrowser),
     port,
     isInitializeRequest,
     createTransport: (options) => new StreamableHTTPServerTransport(options),
     connect(transport) {
-      return createToolServer(manifest.version, speech, store, receipts, progressMs).connect(
-        transport,
+      const tools = speakingTools(TOOL_WORDS, speech, store, receipts, progressMs)
+      const server = new Server(
+        { name: manifest.id, version: manifest.version },
+        { capabilities: tools.capabilities },
       )
+      server.setRequestHandler(ListToolsRequestSchema, tools.listTools)
+      server.setRequestHandler(CallToolRequestSchema, tools.callTool)
+      return server.connect(transport)
     },
   })
   return {

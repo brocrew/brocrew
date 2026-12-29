@@ -9,7 +9,14 @@ import {
 } from '../shared/package-archive.mjs'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
-const supportFiles = ['base.css', 'settings.css', 'rpc.js', 'settings-load-state.js']
+const supportFiles = [
+  'base.css',
+  'settings.css',
+  'voices.css',
+  'rpc.js',
+  'settings-load-state.js',
+  'voices.js',
+]
 
 /** Pure JavaScript: one archive per system, the same files in each. */
 export const ELEVENLABS_TARGETS = Object.freeze([

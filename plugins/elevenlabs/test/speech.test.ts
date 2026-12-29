@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { systemPlayer } from '../src/player.js'
+import { systemPlayer } from '../../shared/speaking/player.js'
 import { A, B, boot, KEY, temporary } from './fixture.js'
 
 const choose = (voice_id: string) => ({ voice_id })

@@ -1,23 +1,21 @@
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import type { Express } from 'express'
 import type { Logger } from '../../shared/logger.js'
+import { NotPlayed, SpeechError } from '../../shared/speaking/errors.js'
+import { nonBlank, readAloud } from '../../shared/speaking/route.js'
+import type { speechService } from '../../shared/speaking/speech.js'
 import {
   MissingKey,
   MissingPermission,
   OutOfCredits,
   PERMISSIONS,
   RefusedKey,
-  SpeechError,
   TooSlow,
   Unreachable,
-  NotPlayed,
   VoiceGone,
 } from './elevenlabs.js'
-import type { speechService } from './speech.js'
 import type { voiceStore } from './state.js'
-
-const nonBlank = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length > 0
+import type { elevenLabsAccount } from './voices.js'
 
 /** ElevenLabs' own page for keys, as its quickstart links it. */
 export const KEYS_PAGE = 'https://elevenlabs.io/app/api/api-keys'
@@ -50,6 +48,7 @@ function readingFailure(error: unknown) {
 export function registerAdminRoutes(
   app: Express,
   store: ReturnType<typeof voiceStore>,
+  account: ReturnType<typeof elevenLabsAccount>,
   speech: ReturnType<typeof speechService>,
   logger: Logger,
   version: string,
@@ -68,7 +67,7 @@ export function registerAdminRoutes(
     balanceNote = null
     balanceMissing = ''
     try {
-      await speech.check(signal)
+      await account.check(signal)
       keyResult = 'works'
     } catch (error) {
       keyResult =
@@ -81,7 +80,7 @@ export function registerAdminRoutes(
       return
     }
     try {
-      balance = await speech.balance(signal)
+      balance = await account.balance(signal)
     } catch (error) {
       balanceNote = error instanceof MissingPermission ? 'missing' : 'unavailable'
       if (error instanceof MissingPermission) balanceMissing = error.permission ?? ''
@@ -199,45 +198,14 @@ export function registerAdminRoutes(
       return res.status(400).json({ error: "Couldn't read the recording." })
     }
     try {
-      return res.json({ text: await speech.transcribe(recording, request.signal) })
+      return res.json({ text: await account.transcribe(recording, request.signal) })
     } catch (error) {
       return res.status(502).json({ error: dictationFailure(error) })
     }
   })
-  app.get('/v1/speak', (_req, res) => {
-    res.json({ used: speech.used() })
-  })
-  // One request for the whole reading, a line for each step; closing it stops the sound.
-  app.post('/v1/speak', async (req, res) => {
-    const request = new AbortController()
-    res.once('close', () => request.abort())
-    const { file, agent } = req.body ?? {}
-    const say = (line: object) => res.write(JSON.stringify(line) + '\n')
-    let playing = false
-    const opened = () => {
-      if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/x-ndjson' })
-    }
-    try {
-      if (!nonBlank(agent?.slug) || !nonBlank(agent?.name)) throw new Error()
-      const text = await readFile(String(file), 'utf8')
-      if (!text.trim()) throw new Error()
-      const { outcome } = await speech.read(agent, text, request.signal, () => {
-        playing = true
-        opened()
-        say({ state: 'playing' })
-      })
-      if (!playing) {
-        opened()
-        say({ state: 'waiting' })
-      }
-      await outcome
-      say({ state: 'played' })
-    } catch (error) {
-      if (!res.headersSent) return res.status(502).json({ error: readingFailure(error) })
-      say({ error: readingFailure(error) })
-    }
-    res.end()
-  })
+  const aloud = readAloud(speech, readingFailure)
+  app.get('/v1/speak', aloud.standing)
+  app.post('/v1/speak', aloud.read)
   app.post('/v1/configuration', async (req, res) => {
     const { configRevision, payload } = req.body ?? {}
     if (!Number.isSafeInteger(configRevision) || configRevision < 0 || !payload)

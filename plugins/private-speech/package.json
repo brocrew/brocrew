@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Speech to text on this computer for BroCrew",
+  "description": "Speech to text and voices on this computer for BroCrew",
   "dependencies": {
+    "@fluidinference/text-processing-rs": "0.3.6",
     "@modelcontextprotocol/sdk": "1.32.1",
+    "eld": "2.1.1",
     "express": "4.22.3",
     "mediabunny": "1.66.5",
     "opus-decoder": "0.7.12"

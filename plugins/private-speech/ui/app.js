@@ -1,46 +1,90 @@
 import { shown } from './states.js'
+import { agentRows, voiceList } from './voices.js'
 
 const element = (id) => document.getElementById(id)
 let revision = 0
 let closed = false
 let busy = false
-/** The person pressed Delete and is being asked once more. */
-let asking = false
 let again
 const channel = window.createPluginUiRpc(
   () => revision,
   () => closed,
 )
-let last = ''
-let lastWords = ''
-function show(view) {
-  const { says, bar, buttons = [] } = shown(view, asking)
-  const progress = element('bar')
-  progress.hidden = bar === undefined
-  if (typeof bar === 'number') progress.value = bar
-  else progress.removeAttribute('value')
-  // Only what changed is drawn again, so a button keeps its focus while the numbers run.
-  const words = JSON.stringify(says)
-  if (words !== lastWords)
-    element('says').replaceChildren(
-      ...says.map((line) => Object.assign(document.createElement('p'), { textContent: line })),
+
+/** One downloadable part of the plugin, drawn in the elements whose ids begin with its name. */
+function section(part) {
+  /** The person pressed Delete and is being asked once more. */
+  let asking = false
+  let last = ''
+  let lastWords = ''
+  const its = (name) => element(`${part}-${name}`)
+  async function press(action) {
+    if (busy) return
+    busy = true
+    try {
+      if (action === 'ask' || action === 'keep') asking = action === 'ask'
+      else {
+        asking = false
+        await channel.rpc('proposeConfig', { action, part })
+      }
+      await refresh()
+    } catch {
+      window.settingsLoadState.fail()
+    } finally {
+      busy = false
+    }
+  }
+  return function show(view) {
+    const { says, bar, buttons = [] } = shown(part, view, asking)
+    const progress = its('bar')
+    progress.hidden = bar === undefined
+    if (typeof bar === 'number') progress.value = bar
+    else progress.removeAttribute('value')
+    // Only what changed is drawn again, so a button keeps its focus while the numbers run.
+    const words = JSON.stringify(says)
+    if (words !== lastWords)
+      its('says').replaceChildren(
+        ...says.map((line) => Object.assign(document.createElement('p'), { textContent: line })),
+      )
+    lastWords = words
+    const drawn = JSON.stringify(buttons)
+    if (drawn === last) return
+    last = drawn
+    const had = its('buttons').contains(document.activeElement)
+    its('buttons').replaceChildren(
+      ...buttons.map(([label, action]) => {
+        const button = Object.assign(document.createElement('button'), {
+          type: 'button',
+          textContent: label,
+        })
+        button.addEventListener('click', () => void press(action))
+        return button
+      }),
     )
-  lastWords = words
-  const now = JSON.stringify(buttons)
-  if (now === last) return
-  last = now
-  const had = element('buttons').contains(document.activeElement)
-  element('buttons').replaceChildren(
-    ...buttons.map(([label, action]) => {
-      const button = Object.assign(document.createElement('button'), {
-        type: 'button',
-        textContent: label,
-      })
-      button.addEventListener('click', () => void press(action))
-      return button
-    }),
+    if (had) its('buttons').querySelector('button')?.focus()
+  }
+}
+const showSpeech = section('speech')
+const showVoices = section('voices')
+
+const list = voiceList(element('voice-list'), element('try-voice'))
+let lastVoices = ''
+function showAgents({ voices, list: all, assignments, sample }) {
+  element('voices-ready').hidden = voices.state !== 'ready'
+  element('sample').textContent = sample
+  const now = JSON.stringify([all, assignments])
+  if (now === lastVoices) return
+  lastVoices = now
+  element('agents').hidden = assignments.length === 0
+  element('no-agents').hidden = assignments.length > 0
+  element('agent-rows').replaceChildren(
+    ...agentRows(
+      assignments,
+      ({ voiceName }) => [[voiceName]],
+      (slug) => void change({ action: 'remove-voice', slug }),
+    ),
   )
-  if (had) element('buttons').querySelector('button')?.focus()
+  list.show(all)
 }
 
 /** Goes on looking after a read that failed, so the progress never stands still. */
@@ -60,29 +104,51 @@ async function refresh() {
   const view = await channel.rpc('read', { surface: 'private-speech' })
   if (closed) return
   revision = view.configRevision
-  show(view)
+  showSpeech(view)
+  // Windows has no voices yet.
+  element('voices-part').hidden = !view.voices
+  if (view.voices) {
+    element('about').textContent =
+      'Recordings become text, and agents’ voices are made, on this computer.'
+    showVoices(view)
+    showAgents(view)
+  }
   element('status').textContent = ''
   delete element('status').dataset.tone
   window.settingsLoadState.ready()
-  if (['downloading', 'checking'].includes(view.speech.state)) lookAgain()
+  if (
+    [view.speech, view.voices].some((part) => ['downloading', 'checking'].includes(part?.state))
+  )
+    lookAgain()
 }
 
-async function press(action) {
+async function change(payload) {
   if (busy) return
   busy = true
+  const play = element('try-voice')
+  if (payload.action === 'try-voice') {
+    play.disabled = true
+    element('sample').textContent = 'Making speech…'
+  }
   try {
-    if (action === 'ask' || action === 'keep') asking = action === 'ask'
-    else {
-      asking = false
-      await channel.rpc('proposeConfig', { action })
-    }
+    await channel.rpc('proposeConfig', payload)
     await refresh()
   } catch {
     window.settingsLoadState.fail()
   } finally {
     busy = false
+    play.disabled = !list.chosen()
   }
 }
+element('try-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  if (list.chosen())
+    void change({
+      action: 'try-voice',
+      voiceId: list.chosen(),
+      text: element('try-text').value,
+    })
+})
 
 window.addEventListener('pagehide', () => {
   closed = true

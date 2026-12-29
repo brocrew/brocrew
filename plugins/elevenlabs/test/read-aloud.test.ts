@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import manifest from '../manifest-template.json'
-import { parts } from '../src/speech.js'
+import { parts } from '../src/voices.js'
 import { A, adminToken, B, boot, temporary } from './fixture.js'
 
 /** A player that records what it plays and says, and holds each until let go. */

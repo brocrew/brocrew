@@ -6,16 +6,8 @@ import http from 'node:http'
 import https from 'node:https'
 import { extname } from 'node:path'
 import { pipeline } from 'node:stream/promises'
+import { SpeechError } from '../../shared/speaking/errors.js'
 
-export class SpeechError extends Error {
-  /** `next`: what an agent hears besides the message, namely who can change it. */
-  constructor(
-    message: string,
-    readonly next?: string,
-  ) {
-    super(message)
-  }
-}
 export class RefusedKey extends SpeechError {
   constructor() {
     super(
@@ -61,8 +53,6 @@ export class TooSlow extends SpeechError {
     super('ElevenLabs took too long to answer.')
   }
 }
-/** No sound came out of this computer, whatever ElevenLabs did. */
-export class NotPlayed extends SpeechError {}
 /** ElevenLabs no longer has the voice it was asked to speak with. */
 export class VoiceGone extends SpeechError {
   constructor() {
