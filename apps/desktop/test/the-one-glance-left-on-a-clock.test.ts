@@ -80,24 +80,19 @@ const GLANCE = functionOf('async function glance(): Promise<void> {')
 const GRAPH_READ = functionOf('async function readWhoIsWorkingOnce(): Promise<void> {')
 
 describe('§1 · no re-read of the work on a clock', () => {
-  it('🔴 no interval reads the forest, the band or the Work tab — and the glance is on one', () => {
+  it('🔴 no interval reads the forest or the band — and the glance is on one', () => {
     const intervals = everyInterval()
     // ⚑ THE POSITIVE CONTROL: the census sees intervals, and the glance is one of them.
     expect(intervals.some((one) => one.includes('glance()'))).toBe(true)
-    for (const reader of ['readWhoIsWorking', 'readTheCast', 'readTheWork']) {
+    for (const reader of ['readWhoIsWorking', 'readTheCast']) {
       expect(
-        // ⚑ The call, not the name: `readTheWorkspace()` is no read of the Work tab.
         intervals.filter((one) => one.includes(`${reader}(`)),
         `an interval re-reads ${reader} on a clock`,
       ).toEqual([])
     }
   })
 
-  it('retries unanswered work and band reads, and refreshes the visible graph window', () => {
-    const work = linesWith(GLANCE, 'readTheWork()')
-    expect(work, 'the glance no longer asks a refused Work tab again').toHaveLength(1)
-    expect(work[0]).toContain('!work.value.answered')
-
+  it('retries an unanswered band read, and refreshes the visible graph window', () => {
     const cast = linesWith(GLANCE, 'readTheCast()')
     expect(cast).toHaveLength(1)
     // ⚑ Its guard is the `if` that opens the block it sits in.

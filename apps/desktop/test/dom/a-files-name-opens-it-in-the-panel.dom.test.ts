@@ -3,11 +3,14 @@ import { h, ref, shallowRef } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import type { OpenMessagePathResult } from '../../src/shared/runtime-ipc'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { castTheWork } from './cast-reading'
 import { mount, paneProps, record, unmountAll } from './harness'
 import { controlFor, HERE, installMain, said, settle, textOf } from './message-path-world'
 
 afterEach(() => {
   unmountAll()
+  screenFacts().update({ reading: null })
   Reflect.deleteProperty(window, 'api')
 })
 
@@ -100,31 +103,30 @@ it.each(['a message', 'the side panel'])(
   'a late answer to a name in %s opens nothing in the conversation the person has gone to',
   async (where) => {
     const there: OpenMessagePathResult = { ok: true, did: 'panel', resourceId: 'doc_1' }
+    castTheWork({
+      took: [
+        {
+          piece: 'work_one',
+          label: 'W1.4',
+          title: `Check ${REPORT} once more`,
+          state: 'working',
+          from: 'sess_giver',
+          fromIdentity: 'pm',
+          to: 'sess_1',
+          toIdentity: 'worker',
+          givenAt: Date.now(),
+          endedAt: null,
+        },
+      ],
+      at: Date.now(),
+    })
     const { view, press, read, shown, shownNow } = await pane(REPORT, there, {
       drawerOpen: true,
-      drawerTab: 'work',
-      work: {
-        conversation: 'sess_1',
-        walk: {
-          rows: [
-            {
-              piece: 'work_one',
-              label: 'W1.4',
-              title: `Check ${REPORT} once more`,
-              state: 'working',
-              givenToProfile: 'worker',
-              holder: 'sess_worker',
-              givenAt: Date.now(),
-            },
-          ],
-          walk: 'every-conversation-this-one-gave-work-to',
-          ledgers: 1,
-          rowsUnread: 0,
-        },
-        answered: true,
-        at: Date.now(),
-      },
+      drawerTab: 'open',
     })
+    await expect
+      .poll(() => view.q('session-drawer').querySelector('[data-cy="message-path"]'))
+      .not.toBeNull()
     const names = view.all('message-path').map(textOf)
     const name = names.find(
       (one) => !!one.closest('[data-cy="session-drawer"]') === (where === 'the side panel'),

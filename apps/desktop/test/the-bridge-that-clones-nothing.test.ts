@@ -330,10 +330,10 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   readResource: { how: 'plain-by-construction' },
   searchWork: {
     how: 'handed-over',
-    note: 'SessionWork hands over the successful strict-schema parse, which creates a fresh query record containing only primitive fields.',
+    note: 'WorkSearch hands over the successful strict-schema parse, which creates a fresh query record containing only primitive fields.',
     producers: [
       {
-        at: 'src/renderer/src/components/SessionWork.vue',
+        at: 'src/renderer/src/components/WorkSearch.vue',
         builds: 'const parsed = workSearchQuery.safeParse(query)',
       },
     ],

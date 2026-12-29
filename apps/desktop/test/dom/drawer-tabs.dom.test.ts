@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
-import { DRAWER_TABS, type DrawerTab } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_TABS, DRAWER_W_MIN, type DrawerTab } from '../../src/renderer/src/lib/drawer'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
 import { PROFILE_OWNS } from '../../src/renderer/src/lib/profile-words'
 import { META, drawerProps, mount, unmountAll } from './harness'
@@ -43,6 +43,22 @@ const Harness = defineComponent({
         },
       })
   },
+})
+
+it('shows every tab with its whole label in the narrowest panel, whichever one is open', async () => {
+  const m = mount(Harness, {}, { width: DRAWER_W_MIN, height: 700 })
+  const strip = m.q('drawer-tabs')
+  expect(strip.clientWidth).toBeGreaterThan(0)
+  for (const { id } of DRAWER_TABS) {
+    m.q(`drawer-tab-${id}`).click()
+    await nextTick()
+    expect(strip.scrollWidth, id).toBe(strip.clientWidth)
+    for (const tab of DRAWER_TABS) {
+      const label = m.q(`drawer-tab-${tab.id}`).querySelector<HTMLElement>('.tab-label')!
+      expect(label.checkVisibility(), tab.label).toBe(true)
+      expect(label.textContent).toBe(tab.label)
+    }
+  }
 })
 
 it('keeps the chosen tab’s colour under the pointer, and lifts another one', async () => {
@@ -164,9 +180,9 @@ describe('the drawer shows one body at a time, and a click is what moves it', ()
     expect(info, 'the Info tab no longer carries the session ref').toContain('session-ref')
 
     expect(m.host.querySelector('[data-cy=drawer-tab-events]')).toBeNull()
-    const work = await show(m.host, 'work')
-    expect(work.size).toBeGreaterThan(0)
-    expect(work).not.toContain('session-ref')
+    const files = await show(m.host, 'changes')
+    expect(files.size).toBeGreaterThan(0)
+    expect(files).not.toContain('session-ref')
   })
 
   /**
