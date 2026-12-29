@@ -8,6 +8,7 @@ import { renameThisWorkspace } from '../lib/this-workspace'
 import { NO_UPDATES_HERE, stopsSays } from '../lib/update-words'
 import { did, not } from '../lib/window-did'
 import { useConnectionChanges } from './useConnectionChanges'
+import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
 import { useUpdates } from './useUpdates'
 
 type Change = Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>
@@ -24,13 +25,13 @@ const isDownloaded = (state: UpdateState | undefined) =>
 
 /** Does the rarer things the assistant is told to, with what the person's own presses use. */
 export function useChangesForPerson(does: {
-  /** Opens the Providers page. */
-  readonly openProviders: () => Promise<WindowDid>
+  readonly openPage: OpensPage
 }): (asked: Change) => Promise<WindowDid> {
   const changes = {
     ...useWorkspaceChanges(),
     ...useUpdateChanges(),
-    ...useConnectionChanges(does.openProviders),
+    ...useConnectionChanges(() => does.openPage('providers')),
+    ...useSettingsChanges(does.openPage),
   }
   return async (asked) => {
     try {

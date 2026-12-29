@@ -32,6 +32,11 @@ export const CHANGES = [
   'rename-connection',
   'remove-server',
   'add-key-connection',
+  'update-plugin',
+  'install-plugin',
+  'set-up-plugin',
+  'start-phone-access',
+  'stop-phone-access',
 ] as const
 
 export type AskedOfWindow =

@@ -67,6 +67,9 @@ const SAYS_WHICH = new Set<Change>([
   'add-server',
   'rename-connection',
   'remove-server',
+  'update-plugin',
+  'install-plugin',
+  'set-up-plugin',
 ])
 const OF_A_PROVIDER = new Set<Change>([
   'add-server',
@@ -204,7 +207,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces and updates of BroCrew, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces, updates of BroCrew, servers, plugins and phone access, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -234,14 +237,14 @@ export function createChangeForPersonTool(
   return {
     name: 'change_for_person',
     description:
-      'Open, make or rename a workspace, update BroCrew, or add, rename or remove a server or connection, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
+      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, or turn phone access on or off, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
     input: {
       change: documentedToolEnum(CHANGES_INPUT, 'What to do.'),
       target: z
         .string()
         .optional()
         .describe(
-          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address.',
+          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, its name.',
         ),
       name: z
         .string()

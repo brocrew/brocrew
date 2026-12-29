@@ -208,6 +208,15 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
     "'remove-server' removes a server; its conversations stop until its address is added again.",
   'add-key-connection':
     "'add-key-connection' opens the form where the person types a provider's API key; never ask for a key.",
+  'update-plugin':
+    "'update-plugin' updates a plugin at once if its publisher and what it may reach stay the same. Otherwise it only opens the update for the person to approve.",
+  'install-plugin':
+    "'install-plugin' gets a plugin ready and shows the person what it may reach. They press Install themselves.",
+  'set-up-plugin':
+    "'set-up-plugin' opens the plugin's own page, where the person types keys and signs in.",
+  'start-phone-access':
+    "'start-phone-access' lets the person's phone in and opens the page with the QR code they scan. You never see the code or its link.",
+  'stop-phone-access': "'stop-phone-access' turns that off again, so no phone gets in.",
 })
 
 /**
