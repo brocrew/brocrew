@@ -36,6 +36,7 @@ import { waitingLines, type WaitingLine } from '../lib/waiting-lines'
 import { whatIsOnScreen } from '../lib/what-is-on-screen'
 import { conversationTitle } from '../lib/conversation-list'
 import { isWorking } from '../lib/who-is-idle'
+import { byTheirTitles } from '../lib/window-did'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
@@ -538,7 +539,7 @@ const doInWindow = useAskedOfWindow({
     !homeNeedsYou.value.unread &&
     waiting.value.length >= homeNeedsYou.value.total,
   openWaiting,
-  resolveLink: resolveMessageLink,
+  resolveLink: byTheirTitles(resolveMessageLink, readRailIdentities),
   pressLink: pressMessageLink,
   goToPage,
   showPanel,

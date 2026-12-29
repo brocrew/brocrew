@@ -1,5 +1,6 @@
 import { runtime } from './runtime-screen-fixture'
 import { expect, it, vi } from 'vitest'
+import { noOwnerLink } from '../../src/shared/link-resolution'
 import type { ExportAsked, ExportedSession, ImportedBundle } from '../../src/shared/runtime-ipc'
 import { askedScreen, change, refused, withDoors } from './asked-screen.fixture'
 import { page } from './library-filter-fixture'
@@ -67,7 +68,7 @@ it('exports nothing for an agent, or for what is not there', async () => {
   await expect(change('export-conversation', { target: 'Editor' })).resolves.toEqual(
     refused('is an agent'),
   )
-  runtime.resolveLink.mockResolvedValueOnce({ state: 'none' } as never)
+  runtime.resolveLink.mockResolvedValueOnce(noOwnerLink())
   await expect(change('export-conversation', { target: 'W9.9' })).resolves.toEqual(
     refused('Nothing is called W9.9.'),
   )

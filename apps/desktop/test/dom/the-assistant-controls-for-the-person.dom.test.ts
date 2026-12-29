@@ -2,6 +2,7 @@ import { runtime, sessions } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import type { AskedOfWindow } from '../../src/shared/asked-of-window'
+import type { ConversationIdentity } from '../../src/shared/conversation-title'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { dockLabelBridge } from '../../look/fixtures/dock-label'
 import { prepareGeneralSettings } from '../../look/fixtures/general-settings'
@@ -240,4 +241,21 @@ it('sets what the page General sets, and the open page shows it', async () => {
       says: expect.stringContaining(says),
     })
   await expect(set('dock-label-name', '!!')).resolves.toMatchObject({ done: false })
+})
+
+it('calls a conversation by the title in the rail, and one without a title by its address', async () => {
+  await harbour()
+  const identity = { conversation: HARBOUR, address: 'W3', title: 'Boats', author: null }
+  const readConversationIdentities = vi.fn(async (): Promise<ConversationIdentity[]> => [identity])
+  Object.assign(window.api.runtime, { readConversationIdentities })
+  await expect(planFirst()).resolves.toMatchObject({
+    says: 'Boats plans first from its next message.',
+  })
+  expect(readConversationIdentities).toHaveBeenLastCalledWith({ sessionIds: [HARBOUR] })
+  readConversationIdentities.mockResolvedValue([
+    { ...identity, title: 'Ada', profileFallback: true },
+  ])
+  await expect(planFirst()).resolves.toMatchObject({
+    says: 'W3 plans first from its next message.',
+  })
 })
