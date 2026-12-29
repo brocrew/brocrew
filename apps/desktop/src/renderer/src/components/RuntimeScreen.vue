@@ -33,9 +33,7 @@ import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
 import { waitingLines, type WaitingLine } from '../lib/waiting-lines'
-import { whatIsOnScreen } from '../lib/what-is-on-screen'
-import { conversationTitle } from '../lib/conversation-list'
-import { isWorking } from '../lib/who-is-idle'
+import { whatThePersonSees } from '../lib/what-is-on-screen'
 import { byTheirTitles } from '../lib/window-did'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
@@ -75,7 +73,7 @@ import { useAskedOfWindow } from '../composables/useAskedOfWindow'
 import { useFilesForPerson } from '../composables/useFilesForPerson'
 import { restoreConversation } from '../lib/archive-and-delete'
 import { theUntouchedForm } from '../lib/start-as-the-form-does'
-import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
+import type { PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
 const client = useClientApi()
@@ -462,24 +460,7 @@ const waiting = computed(() =>
   waitingLines(persons, agentStore.identities.value, waitingHere.value, agentHeadingFor),
 )
 
-/** The page the person sees, as a line for their assistant. */
-function pageSays(): string {
-  if (linkedHistory.value !== null) {
-    const { title, sessionId } = linkedHistory.value
-    return `the archived conversation “${title}” (conversation ${sessionId})`
-  }
-  const here = onScreenNow.value
-  if (here !== null) {
-    const row = listed().find((one) => one.sessionId === here)
-    const title = row ? conversationTitle(row.label, row.named) : 'a conversation'
-    return `the conversation “${title}” (conversation ${here})`
-  }
-  return place.value !== null && isWindowPlace(place.value)
-    ? WINDOW_PLACES[place.value].name
-    : 'a saved conversation'
-}
 const listed = () => useWhoCalledWhom().listedConversations.value ?? []
-
 const assistant = useAssistantConversation({
   runtime,
   store,
@@ -487,15 +468,12 @@ const assistant = useAssistantConversation({
     submitTo(sessionId, text, intent, [], undefined, onScreen),
   stopIt,
   onScreen: () =>
-    whatIsOnScreen(
-      pageSays(),
-      listed()
-        .filter((row) => isWorking(row.state))
-        .map((row) => ({
-          name: conversationTitle(row.label, row.named),
-          sessionId: row.sessionId,
-        })),
-    ),
+    whatThePersonSees({
+      place: place.value,
+      conversation: onScreenNow.value,
+      archived: linkedHistory.value,
+      listed: listed(),
+    }),
 })
 const assistantName = computed(
   () => listed().find((row) => row.sessionId === assistant.sessionId.value)?.label ?? 'Assistant',

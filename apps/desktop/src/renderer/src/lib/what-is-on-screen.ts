@@ -1,4 +1,7 @@
+import { isWindowPlace, WINDOW_PLACES } from '../../../shared/window-places'
 import { asManyAsFit } from './as-many-as-fit'
+import { conversationTitle, type ListedConversation } from './conversation-list'
+import { isWorking } from './who-is-idle'
 
 /** Whatever stands for a card or a conversation carries its id in one of these. */
 const ID = ['data-request-id', 'data-session-id', 'data-conversation'] as const
@@ -94,3 +97,34 @@ export function whatIsOnScreen(
     ),
   ])
 }
+
+/** What the window shows. An archived conversation is read over the page it was opened from. */
+interface Shown {
+  readonly place: string | null
+  readonly conversation: string | null
+  readonly archived: { readonly sessionId: string; readonly title: string } | null
+  readonly listed: readonly ListedConversation[]
+}
+
+function pageCalled({ place, conversation, archived, listed }: Shown): string {
+  if (archived !== null)
+    return `the archived conversation “${archived.title}” (conversation ${archived.sessionId})`
+  if (conversation !== null) {
+    const row = listed.find((one) => one.sessionId === conversation)
+    const title = row ? conversationTitle(row.label, row.named) : 'a conversation'
+    return `the conversation “${title}” (conversation ${conversation})`
+  }
+  return place !== null && isWindowPlace(place) ? WINDOW_PLACES[place].name : 'a saved conversation'
+}
+
+/** The same, with the page and who is at work called as the window calls them. */
+export const whatThePersonSees = (shown: Shown): string =>
+  whatIsOnScreen(
+    pageCalled(shown),
+    shown.listed
+      .filter((row) => isWorking(row.state))
+      .map((row) => ({
+        name: conversationTitle(row.label, row.named),
+        sessionId: row.sessionId,
+      })),
+  )
