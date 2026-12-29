@@ -143,7 +143,6 @@ export function useControlsForPerson({
     if ('done' in found) return found
     const { sessionId, name } = found
     const runs = await whatItRunsOn(sessionId)
-    if (runs?.planNeedsGoAhead) return not(`${name} has a plan that waits for the person.`)
     if (runs?.settings.pendingPlanMode === false)
       return not(`${name} stops planning with its next message. Try again after that.`)
     if (runs?.settings.planMode || runs?.settings.pendingPlanMode)
