@@ -7,9 +7,7 @@ import type {
   SpeakingState,
   SpokenResult,
 } from '../../shared/speaking'
-import type { SpeakingPlugin } from '../plugins/lifecycle/speaking'
-import type { SpeechPlugins } from '../plugins/lifecycle/speech'
-import type { PluginSettingsController } from '../plugins/settings'
+import type { PluginSettingsController, SpeakingPlugin, SpeechPlugins } from '../plugins/settings'
 import { KeptPlugin, PluginChoice } from '../speech/choice'
 import { OnItsWay, type SpeechFiles } from '../speech/on-its-way'
 import { readSettingsObject, writeSettingsObject, writeSpeakingChoice } from '../update-settings'

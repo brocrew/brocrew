@@ -41,6 +41,11 @@ import {
   type PluginScreenBounds,
   type PluginSettingsReply,
 } from '../../shared/plugin-settings'
+
+/** What speaking needs to know of the plugins, beside the controller below. */
+export { SpeakingAgentShape } from './lifecycle/speaking'
+export type { SpeakingPlugin, SpeechPlugins }
+
 function settingsFailureDetail(error: unknown): {
   detail: string
   stack: string

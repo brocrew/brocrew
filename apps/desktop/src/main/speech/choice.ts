@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { SpeechChoice, SpeechPlugin } from '../../shared/speech-choice'
-import type { SpeechPlugins } from '../plugins/lifecycle/speech'
+import type { SpeechPlugins } from '../plugins/settings'
 
 /** Plugins start seconds after the app, and are away while they are updated. */
 const ASK_AGAIN = 3_000
