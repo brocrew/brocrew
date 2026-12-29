@@ -1,7 +1,7 @@
 import { scheduledRepeatWords } from '../../shared/scheduled-work-words'
 import { MAX_INSTANT, clockTimeFrom } from '../../shared/clock'
 import { type CurrentRules } from '../../shared/conversation-title'
-import { localFields, localFormat } from '../../shared/local-time'
+import { localFields, localFormat, localOffset } from '../../shared/local-time'
 import type { PieceRow } from '../../shared/task-contracts'
 import type { ScheduledWorkRow } from '../../shared/scheduled-work-contract'
 import { providerFailureDiagnosis } from '../../shared/work-reconciliation'
@@ -344,7 +344,7 @@ export interface WhoWaitsOnIt {
   readonly askers: readonly AnAskerWaitingOnIt[]
 }
 
-const nowFormat = localFormat({
+const dayAndTime = localFormat({
   weekday: 'long',
   day: 'numeric',
   month: 'long',
@@ -352,6 +352,9 @@ const nowFormat = localFormat({
   hour: '2-digit',
   minute: '2-digit',
 })
+
+/** With its offset, which an agent needs to schedule at a time the person says. */
+const nowFormat = (at: number): string => `${dayAndTime(at)} (UTC${localOffset(at)})`
 
 /**
  * How long ago a moment was, in the largest whole unit: minutes, hours or days. `short` writes the

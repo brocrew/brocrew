@@ -273,6 +273,11 @@ function offsetZone(minutes: number): string {
   return `${minutes < 0 ? '-' : '+'}${hours}:${String(whole % 60).padStart(2, '0')}`
 }
 
+/** The offset on the computer's clock at `at`, as `+01:00`. */
+export function localOffset(at: number): string {
+  return offsetZone(Math.round(offsetAt(at) / 60_000))
+}
+
 /** The saved reading's cutoff and calendar boundary, from the computer's clock. */
 export function localClockReading(readAt: number = Date.now()): {
   readAt: number
@@ -289,6 +294,6 @@ export function localClockReading(readAt: number = Date.now()): {
   return {
     readAt,
     todaySince: low,
-    timezone: offsetZone(Math.round(offsetAt(readAt) / 60_000)),
+    timezone: localOffset(readAt),
   }
 }
