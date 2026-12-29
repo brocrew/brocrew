@@ -605,6 +605,7 @@ import { ServiceConversations } from './host-split/service-conversations'
 import { PieceEndings } from './host-split/piece-endings'
 import { PieceUpdateDelivery } from './host-split/piece-update-delivery'
 import { Reconciliation } from './host-split/reconciliation'
+import { PersonDocuments } from './person-documents'
 import { ScheduledWork } from './host-split/scheduled-work'
 import type { AgentSchedules, ScheduledOccurrence } from '../../shared/scheduled-work-contract'
 import { MovesAndAnswers } from './host-split/moves-and-answers'
@@ -2161,6 +2162,37 @@ export class RuntimeHost implements LiveHost {
       )
     },
   })
+
+  readonly personDocuments = new PersonDocuments({
+    store: () => this.deps.store.personDocuments(),
+    server: (connection) => this.deps.documentsOnServer?.(connection) ?? null,
+    worksIn: (conversation) => {
+      const live = this.slots.get(conversation)?.session
+      const cwd = live?.cwd ?? this.deps.store.find(conversation)?.cwd ?? ''
+      const server = this.runsOnAServer(conversation)
+        ? (live?.connection.id ?? this.deps.store.connectionOf(conversation) ?? '')
+        : null
+      return { cwd, server }
+    },
+    idsOf: (conversation) => this.deliveryAndWindow.theIdsItStandsFor(conversation),
+    conversationNow: (id) => {
+      const now = this.deliveryAndWindow.theOneInItsPlace(id)
+      return this.deps.store.recordedOne(now) === null ? null : now
+    },
+    now: () => this.now(),
+    tell: (conversation, event) => this.ledgerWrites.writeIntoItsLedger(conversation, event),
+    changed: () => this.theWorldMoved('documents'),
+    reveal: (path) => this.deps.revealPath?.(path),
+    open: async (path) => (await this.deps.openPath?.(path)) ?? '',
+  })
+
+  listDocuments(): ReturnType<PersonDocuments['list']> {
+    return this.personDocuments.list()
+  }
+
+  openDocument(id: string): ReturnType<PersonDocuments['open']> {
+    return this.personDocuments.open(id)
+  }
 
   schedulesOf(by: Caller): AgentSchedules | null {
     const sender = sessionSpeakingAs(by)
@@ -4383,8 +4415,12 @@ export class RuntimeHost implements LiveHost {
       this.scheduledWork.upcoming(this.deliveryAndWindow.theIdsItStandsFor(id)),
   })
 
-  private prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
-    return this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)
+  private async prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
+    const [block, shown] = await Promise.all([
+      this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads),
+      this.personDocuments.lately(session.id),
+    ])
+    return { ...block, atUse: () => ({ ...block.atUse(), shown }) }
   }
 
   private readonly sendBlock = this.makeSendBlock()

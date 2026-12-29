@@ -784,6 +784,19 @@ export const identityNoteChanges = sqliteTable(
   (t) => [uniqueIndex('identity_note_changes_uq').on(t.identityId, t.version, t.noteId)],
 )
 
+/**
+ * What agents put in the person's Files. Made at the start like the notes' two tables, and no
+ * numbered change: it is what 0.2.93 made, so a further column needs a step of its own.
+ */
+export const personDocument = sqliteTable('person_document', {
+  id: text('id').primaryKey(),
+  connection: text('connection'),
+  path: text('path').notNull(),
+  title: text('title').notNull(),
+  about: text('about'),
+  addedAt: integer('added_at').notNull(),
+})
+
 /** Its existence tells a start that a 0.2.18-or-later build already tried the side-file import. */
 export const importedSideFile = sqliteTable('imported_side_file', {
   name: text('name').primaryKey(),

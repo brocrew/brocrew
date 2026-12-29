@@ -61,6 +61,8 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   searchWork: { kind: 'searchWork', conversation: SESSION, query: { scope: 'all' } },
   drawResource: { kind: 'drawResource', resourceId: 'res_1' },
   revealResource: { kind: 'revealResource', resourceId: 'res_1' },
+  documents: { kind: 'documents' },
+  openDocument: { kind: 'openDocument', id: 'doc_1' },
   resolveMessagePaths: { kind: 'resolveMessagePaths', sessionId: SESSION, texts: ['notes.md'] },
   openMessagePath: { kind: 'openMessagePath', sessionId: SESSION, text: 'notes.md' },
   revealMessagePath: { kind: 'revealMessagePath', sessionId: null, text: '/tmp' },
