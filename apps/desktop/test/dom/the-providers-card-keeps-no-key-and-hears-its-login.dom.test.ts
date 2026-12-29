@@ -123,13 +123,6 @@ function theCard(
   const runtime = {
     providerConnections: async () => providerConnectionFixtures(),
     onProvidersChanged: () => () => {},
-    reprovisionProviderHomes: vi.fn(async () => ({
-      replaced: 0,
-      pending: 0,
-      skipped: 0,
-      failed: 0,
-      profiles: [],
-    })),
     checkProviderAuth: vi.fn(checkProviderAuth),
     apiKeyStatus: vi.fn(apiKeyStatus),
     setApiKey: vi.fn(setApiKey),
@@ -822,15 +815,6 @@ describe('Codex sign-in without a manual bulk action', () => {
     expect(text(m.host)).not.toContain('switched now')
   })
 
-  it('does not sample bulk-copy results on mount or after a login notice', async () => {
-    const { runtime, moved } = theCard({}, { provider: 'codex' })
-    await settled()
-    moved.value++
-    await settled()
-    expect(runtime.checkProviderAuth).toHaveBeenCalled()
-    expect(runtime.reprovisionProviderHomes).not.toHaveBeenCalled()
-  })
-
   it('keeps individual Codex sign-in and machine-copy controls', async () => {
     const { m, runtime } = theCard(
       { checkProviderAuth: async () => SIGNED_OUT },
@@ -848,16 +832,14 @@ describe('Codex sign-in without a manual bulk action', () => {
       connectionId: compatibilityConnectionId('codex', 'sign-in'),
     })
     expect(m.all('copy-all-sign-ins')).toHaveLength(0)
-    expect(runtime.reprovisionProviderHomes).not.toHaveBeenCalled()
   })
 
   it('does not offer a bulk action for a provider without profile sign-ins', async () => {
-    const { m, runtime, authChanged } = theCard()
+    const { m, authChanged } = theCard()
     await settled()
     expect(m.all('copy-all-sign-ins')).toHaveLength(0)
     expect(m.host.textContent).not.toContain('switched now')
     expect(m.host.textContent).not.toContain('will switch when')
-    expect(runtime.reprovisionProviderHomes).not.toHaveBeenCalled()
     expect(authChanged).toEqual([])
   })
 })

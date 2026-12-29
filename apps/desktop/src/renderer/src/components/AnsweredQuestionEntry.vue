@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import type { AgentIdentity, QueuedMessageDisclosure } from '../../../shared/runtime-ipc'
 import type { AnswerItem } from '../lib/answered-question'
 import type { FilesOnScreen } from '../lib/files-kept'
+import type { PathsHere } from '../composables/useMessagePaths'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 import { relayedSender } from '../lib/relayed-turn'
 import { messageLimitDisplay } from '../lib/provider-limit-status'
@@ -28,6 +29,7 @@ const props = defineProps<{
   withItsNextMessage?: boolean
   kept?: FilesOnScreen | null
   canOpenDocument?: boolean
+  paths?: PathsHere | null
   takenIn?: readonly WorkEdge[] | null
 }>()
 const emit = defineEmits<{
@@ -99,6 +101,7 @@ const holdState = computed(() =>
       :held="held"
       :kept="kept"
       :can-open-document="canOpenDocument"
+      :paths="paths"
       :taken-in="takenIn"
       @open-conversation="(id) => emit('openConversation', id)"
       @open-document="(id) => emit('openDocument', id)"
@@ -114,6 +117,10 @@ const holdState = computed(() =>
       :held="held"
       :recorded="recorded"
       :with-its-next-message="withItsNextMessage"
+      :kept="kept"
+      :can-open-document="canOpenDocument"
+      :paths="paths"
+      @open-document="(id) => emit('openDocument', id)"
       @open-conversation="(id) => emit('openConversation', id)"
     />
   </OutsideCard>

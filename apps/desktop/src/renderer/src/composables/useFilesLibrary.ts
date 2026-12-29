@@ -88,7 +88,6 @@ export function createFilesLibrary(options: {
   const selected = computed(options.selected)
   // A page read before the last one is a lower bound, said with a `+` wherever a count is drawn.
   const countSuffix = computed(() => (page.value?.complete === false ? '+' : ''))
-  const count = computed(() => (page.value ? `${page.value.totalFiles}${countSuffix.value}` : null))
 
   async function read(request: FilesLibraryRequest): Promise<FilesLibraryResult> {
     try {
@@ -311,7 +310,6 @@ export function createFilesLibrary(options: {
     busy,
     paging,
     selected,
-    count,
     countSuffix,
     opened,
     provenance,

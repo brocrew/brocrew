@@ -25,10 +25,9 @@ import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
  * A Codex profile runs on the OpenAI API key a person saved in Providers: BroBot logs its home in
  * with the key, and Codex answers the launch's own sign-in probe with an `apiKey` account. When
  * OpenAI then refuses the key (401), Codex says `unauthorized` — and the conversation read
- * *"This profile’s sign-in was rejected… Start a new conversation to sign in again — the launcher will
- * offer it"*, while the launcher offers no sign-in at all as long as a key is saved. The runtime
+ * that the sign-in was refused, while a sign-in changes nothing as long as a key is saved. The runtime
  * marks the refusal `onAKey` (its own test is in `codex-runtime.test.ts`), and each surface says the
- * key. A profile on its ChatGPT sign-in keeps its notice word for word.
+ * key. A profile on its ChatGPT sign-in is told where to sign in again.
  *
  * ⚑ **And a refused Codex turn is a refused login, as a Claude one is** (§3–§4). A Codex turn that
  * failed on `unauthorized` used to stall its piece as *"its turn ended with this work still open"*,
@@ -38,7 +37,7 @@ import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
  * ⚑ Fake values only: no key, token or login is read or written by any test here.
  */
 
-const noticesFor = (...events: RuntimeEvent[]): NoticeItem[] => {
+const noticesFor = (...events: TranscriptEvent[]): NoticeItem[] => {
   const state = createTranscript()
   for (const event of events)
     applyEvent(
@@ -80,17 +79,65 @@ describe('§1 · the conversation’s notice names the credential Codex refused'
     expect(notice?.text).not.toContain('Incorrect API key provided')
   })
 
-  it('⚑ control: on a ChatGPT sign-in, today’s words exactly', () => {
+  it('🔴 on a ChatGPT sign-in: the provider, and where to sign in again', () => {
+    expect(noticesFor(started('codex'), REFUSED(false)).at(-1)?.text).toBe(
+      'Codex refused this sign-in. Sign in again in Settings → Providers.',
+    )
+
     const [notice] = noticesFor(REFUSED(false))
     expect(notice?.text).toBe(
-      'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.',
+      'The provider refused this sign-in. Sign in again in Settings → Providers.',
     )
+  })
+
+  it.each([{ onAKey: true }, { onAKey: false }])(
+    'said once for a message, however often Codex tries ($onAKey)',
+    ({ onAKey }) => {
+      const unseen: TranscriptEvent = {
+        type: 'unknown',
+        provider: 'codex',
+        category: 'lifecycle',
+        raw: {},
+      }
+      const tries = [REFUSED(onAKey), unseen, REFUSED(onAKey), REFUSED(onAKey)]
+      const message = (text: string): TranscriptEvent => ({ type: 'user_turn', text })
+      const said = noticesFor(
+        started('codex'),
+        message('One.'),
+        ...tries,
+        message('Two.'),
+        ...tries,
+      )
+      expect(said.filter((notice) => notice.level === 'error')).toHaveLength(2)
+    },
+  )
+
+  it('said again as the last thing when the agent went on after the first refusal', () => {
+    const state = createTranscript()
+    const steps: TranscriptEvent[] = [
+      started('codex'),
+      { type: 'user_turn', text: 'One.' },
+      REFUSED(false),
+      { type: 'assistant_message', text: 'I went on with the fictional menu.' },
+      REFUSED(false),
+      REFUSED(false),
+      { type: 'turn', state: 'failed', loginRefused: true },
+    ]
+    for (const event of steps) applyEvent(state, errorForDisplay(event, 'Codex'))
+    expect(state.items.map((item) => item.kind).slice(-3)).toEqual([
+      'notice',
+      'assistant',
+      'notice',
+    ])
+    expect(state.items.at(-1)).toMatchObject({
+      text: 'Codex refused this sign-in. Sign in again in Settings → Providers.',
+    })
   })
 })
 
 describe('§1b · a refused sign-in this app replaces by itself says so', () => {
-  const TODAY =
-    'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.'
+  const refusedBy = (name: string) =>
+    `${name} refused this sign-in. Sign in again in Settings → Providers.`
   /** The refused turn's row, with the host's fact that the app replaces a refused copy. */
   const replaced = (onAKey = false): RuntimeEvent => ({
     ...REFUSED(onAKey),
@@ -118,12 +165,12 @@ describe('§1b · a refused sign-in this app replaces by itself says so', () => 
     )
   })
 
-  it('an older error without the adapter observation keeps the recorded generic notice', () => {
-    expect(errorOf(started('claude'), REFUSED(false))).toBe(TODAY)
+  it('an older error without the adapter observation gets the general notice', () => {
+    expect(errorOf(started('claude'), REFUSED(false))).toBe(refusedBy('Claude'))
   })
 
-  it('Codex without the replacement fact keeps its existing sentence', () => {
-    expect(errorOf(started('codex'), REFUSED(false))).toBe(TODAY)
+  it('Codex without the replacement fact is told where to sign in again', () => {
+    expect(errorOf(started('codex'), REFUSED(false))).toBe(refusedBy('Codex'))
   })
 
   it('⛔ a saved API key keeps its own sentence, whatever the fact says', () => {
@@ -132,10 +179,10 @@ describe('§1b · a refused sign-in this app replaces by itself says so', () => 
     expect(errorOf(started('codex'), replaced(true))).toBe(key)
   })
 
-  it('⛔ a row with no provider to name reads as today, even with the fact', () => {
-    expect(errorOf(replaced())).toBe(TODAY)
+  it('⛔ a row with no provider to name names none, even with the fact', () => {
+    expect(errorOf(replaced())).toBe(refusedBy('The provider'))
     // An older row carries neither.
-    expect(errorOf(REFUSED(false))).toBe(TODAY)
+    expect(errorOf(REFUSED(false))).toBe(refusedBy('The provider'))
   })
 })
 
@@ -262,9 +309,9 @@ describe('§4 · the giver is told whose login was refused, which kind, and who 
     )
   })
 
-  it('a reopened Codex conversation names the workspace account switch and says nothing was resent', () => {
+  it('a reopened Codex conversation names the changed sign-in and says nothing was resent', () => {
     expect(said({ reopened: true, provider: 'codex' })).toBe(
-      'its turn failed because Codex refused its original sign-in after the workspace switched Codex accounts; its conversation has been reopened since, and nothing from that turn was sent again',
+      'its turn failed because Codex refused its original sign-in after the workspace’s Codex sign-in changed; its conversation has been reopened since, and nothing from that turn was sent again',
     )
   })
 
