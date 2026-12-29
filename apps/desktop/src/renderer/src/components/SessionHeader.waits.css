@@ -1,0 +1,92 @@
+/* A wait said by a number stands whole or not at all: without room it wraps out of sight. The title
+   gives way for it, down to its first words. */
+.session-header:not(.compact) .agent-standing.numbered {
+  min-width: 0;
+  min-height: 0;
+  max-height: 1lh;
+  align-items: baseline;
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  overflow: clip;
+}
+
+.session-header:not(.compact) .agent-standing.numbered::before {
+  width: 0;
+  margin-right: calc(-1 * var(--space-4));
+  content: '\200b';
+}
+
+.session-header:not(.compact) .agent-standing.numbered .standing-word {
+  min-width: max-content;
+}
+
+.session-header:not(.compact):has(.agent-standing.numbered:not(.below)) :deep(h1) {
+  min-width: calc-size(max-content, min(size, 8em));
+  flex-shrink: 1e6;
+}
+
+.session-header:not(.compact) .agent-standing.numbered:has(:focus-visible) {
+  flex-shrink: 0;
+}
+
+@container (max-width: 450px) {
+  /* Here the title stays and the wait goes: the picture still says that the agent waits. */
+  .session-header:not(.compact) .agent-standing.numbered:not(:has(:focus-visible)) {
+    flex-shrink: 1e9;
+  }
+
+  .session-header:not(.compact):has(.agent-standing.numbered:not(.below)) :deep(h1) {
+    min-width: 0;
+  }
+}
+
+/* It is on the second line then, for the eye, the keyboard and a screen reader, and the title has
+   its room. */
+.session-header:not(.compact) .agent-standing.numbered.below {
+  flex-basis: 0;
+}
+
+.agent-standing.below > .standing-word {
+  visibility: hidden;
+}
+
+/* Whole or not at all there too. The connection's name gives way for it, the provider's does not. */
+.waits-below {
+  display: flex;
+  min-width: 0;
+  max-height: 1lh;
+  align-items: baseline;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  overflow: clip;
+  font-size: var(--type-caption);
+  letter-spacing: var(--tracking-tight);
+  line-height: var(--leading-tight);
+}
+
+/* Without room here either, the connection has its room back. */
+.waits-below.gone {
+  flex-basis: 0;
+}
+
+/* Reached with the keyboard it is in view, whatever that leaves the rest of the line. */
+.waits-below:has(:focus-visible) {
+  flex: none;
+}
+
+.waits-below::before {
+  width: 0;
+  content: '\200b';
+}
+
+.session-header:not(.compact) > .header-state > .waits-below > .standing-word {
+  min-width: max-content;
+  color: var(--text);
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.header-state.single:has(> .waits-below) > .provider-chip {
+  min-width: calc-size(max-content, min(size, 6em));
+  flex-shrink: 1e6;
+}

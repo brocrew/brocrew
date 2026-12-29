@@ -317,6 +317,13 @@ export function theConversationCalled(agent: string, named: WorkThatNamesIt | nu
   return named === null ? agent : `${agent} (${theOwnerOf(named)})`
 }
 
+const ITS_NUMBER = new RegExp(` \\(${OWNER_OF}(W[\\d.]+)`)
+
+/** The number alone of what {@link theConversationCalled} says, or the agent's name without one. */
+export function numberCalled(called: string): string {
+  return ITS_NUMBER.exec(called)?.[1] ?? called
+}
+
 /**
  * ⚑ **R3 · what a reader passes back to name a conversation** — the label of the piece that names it,
  * which every door that takes an agent takes (R1), or its id when it holds no piece and has no label.
