@@ -19,7 +19,7 @@ it('offers dictation to the app, with the sentence about where recordings go', (
   ])
   const note = manifest.ui.texts.find(({ id }) => id === 'dictation-note')!.text
   expect(note.length).toBeLessThanOrEqual(200)
-  expect(note).toContain('keeps them')
+  expect(note).toContain('keeps it')
 })
 
 it('turns a recording into its text, sending it to ElevenLabs only then', async () => {
