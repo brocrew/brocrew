@@ -20,9 +20,17 @@ export class ClaudeContextWindow {
     this.newest = undefined
   }
 
+  /**
+   * A result files a model's size under the selected name. The API's own name for that model leaves
+   * out `[1m]` and may add a release date.
+   */
   startMessage(reported: string): void {
-    // Claude Code strips [1m] from the API request; the selection and the result keep it.
-    this.model = this.selected === `${reported}[1m]` ? this.selected : reported
+    const asked = this.selected?.replace(/\[1m\]$/, '')
+    const isAsked =
+      asked !== undefined &&
+      reported.startsWith(asked) &&
+      /^(-\d{8})?$/.test(reported.slice(asked.length))
+    this.model = isAsked ? this.selected : reported
   }
 
   reading(used: number): Reading {
