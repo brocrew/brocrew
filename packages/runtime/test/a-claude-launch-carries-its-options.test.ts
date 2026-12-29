@@ -360,6 +360,49 @@ describe('the effective model comes from the provider (081), the effort from us 
     }
   })
 
+  it('knows the selected model under the dated name the API answers with', async () => {
+    const { handle, events, consumer, fq } = await startFake()
+    const start = (model: string) =>
+      fq.emit({
+        type: 'stream_event',
+        event: { type: 'message_start', message: { model, usage: { input_tokens: 20 } } },
+        parent_tool_use_id: null,
+        session_id: 'sess_1',
+      })
+    try {
+      fq.emit({ ...init('sess_1', '/tmp/x'), model: 'claude-haiku-4-5' })
+      start('claude-haiku-4-5-20251001')
+      fq.emit({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        session_id: 'sess_1',
+        modelUsage: { 'claude-haiku-4-5': { contextWindow: 200_000 } },
+      })
+      // A longer name is another model.
+      start('claude-haiku-4-5-5')
+      await vi.waitFor(() =>
+        expect(
+          events.filter((event) => event.type === 'context_reading').map((event) => event.reading),
+        ).toEqual([
+          { kind: 'tokens', used: 20, model: 'claude-haiku-4-5' },
+          {
+            kind: 'proportional',
+            used: 20,
+            window: 200_000,
+            windowSource: 'reported',
+            model: 'claude-haiku-4-5',
+          },
+          { kind: 'tokens', used: 20, model: 'claude-haiku-4-5-5' },
+        ]),
+      )
+    } finally {
+      fq.end()
+      await handle.close()
+      await consumer
+    }
+  })
+
   it('the requested effort reaches the SDK — 081 said this knob did not exist (024)', async () => {
     // `Options.effort` is real in the pinned 0.3.281 (sdk.d.ts:1855). The comment claiming
     // otherwise is what kept the UI showing a hard-coded `n/a`.
