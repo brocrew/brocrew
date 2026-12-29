@@ -171,7 +171,8 @@ export interface AskToStop extends StopAsker {
 
 /**
  * Which asks to stop a read takes, all of them without one: a stop's own rows, not a cancelled card;
- * or those of the conversation alone, not a Stop now or Emergency stop.
+ * or those that hold back what waits in the conversation: not a Stop now or Emergency stop, and not a
+ * Stop and send.
  */
 export type StopsRead = 'work_interrupted' | 'of-it-alone'
 
