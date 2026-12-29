@@ -1,6 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { CHANGES, WindowDid } from '../../../shared/asked-of-window'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
+import { sameName } from '../../../shared/runtime-ipc'
 import { providerCatalogue } from '../client-provider/catalogue'
 import { useClientProviders } from '../client-provider/injection'
 import { freeName, runsOnAServer, serverSays, takesAKey } from '../lib/connection-kinds'
@@ -83,10 +84,7 @@ export function useConnectionChanges(
         }),
       )
     ).flat()
-    const word = target.toLowerCase()
-    const called = listed.filter(
-      ({ row }) => row.name.toLowerCase() === word || row.host === target,
-    )
+    const called = listed.filter(({ row }) => sameName(row.name, target) || row.host === target)
     const found = called.filter(fits)
     const [one] = found
     const says = ({ row, of }: Listed) =>

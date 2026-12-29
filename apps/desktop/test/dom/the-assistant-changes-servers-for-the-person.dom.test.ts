@@ -238,6 +238,18 @@ it('removes a server, and never a connection with a key', async () => {
   )
 })
 
+it.each([
+  ['Café box', 'cafe box'],
+  ['Cafe box', 'CAFÉ BOX'],
+])('finds the server %s when the person says %s', async (name, said) => {
+  rows = [...rows, aServer('codex', name, 'cafe-host')]
+  await askedScreen()
+  await expect(change('remove-server', { target: said })).resolves.toMatchObject({ done: true })
+  expect(doors.removeProviderConnection.mock.calls).toEqual([
+    [{ provider: 'codex', connectionId: `codex:${name}` }],
+  ])
+})
+
 it('opens the empty form for a key at the provider meant, and saves nothing', async () => {
   const m = await askedScreen()
   await expect(change('add-key-connection', { provider: 'codex' })).resolves.toEqual({
