@@ -45,6 +45,8 @@ export const WHAT_CHANGES_NEED = {
   'set-agent-provider': ['target'],
   'turn-skill-on': ['target'],
   'turn-skill-off': ['target'],
+  'set-goal': ['target', 'name'],
+  'clear-goal': ['target'],
   'export-conversation': ['target'],
   'export-provider-file': ['target'],
   'import-conversation': ['target'],
@@ -117,7 +119,7 @@ export type AskedOfWindow =
       readonly kind: (typeof CHANGES)[number]
       /** The name of what it is about, or what else tells it apart; empty where it needs none. */
       readonly target: string
-      /** Its new name, for a kind that gives one; otherwise empty. */
+      /** Its new name or goal, for a kind that gives one; otherwise empty. */
       readonly name: string
       /** The provider a server or a connection belongs to or an agent gets, if said; otherwise empty. */
       readonly provider: Provider | ''

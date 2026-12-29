@@ -81,7 +81,7 @@ const toChange = z
   })
   .refine(({ change, name }) => name !== '' || !needs(change, 'name'), {
     path: ['name'],
-    message: 'give the new name',
+    message: 'give the new name or goal',
   })
 
 const COLOURS = DOCK_LABEL_COLOURS.map(({ id }) => id)
@@ -243,7 +243,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, to pause or stop everyone, or to change something on the page General in Settings, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, who speaks or writes down speech, an agent’s name or usual provider, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, to pause or stop everyone, or to change something on the page General in Settings, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, who speaks or writes down speech, an agent’s name or usual provider, skills, a conversation’s goal, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -273,20 +273,20 @@ export function createChangeForPersonTool(
   return {
     name: 'change_for_person',
     description:
-      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, turn phone access on or off, choose who speaks or writes down speech, rename an agent or set its provider, turn a skill on or off, or export or import a conversation, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
+      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, turn phone access on or off, choose who speaks or writes down speech, rename an agent or set its provider, turn a skill on or off, set or clear a conversation’s current goal, or export or import a conversation, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
     input: {
       change: documentedToolEnum(CHANGES_INPUT, 'What to do.'),
       target: z
         .string()
         .optional()
         .describe(
-          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, an agent or a skill, its name. For who speaks or writes down, the plugin’s name, This Mac or This PC. For an export, the conversation’s address, id or link; for import-conversation, the file’s full path.',
+          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, an agent or a skill, its name. For who speaks or writes down, the plugin’s name, This Mac or This PC. For a goal or an export, the conversation’s address, id or link; for import-conversation, the file’s full path.',
         ),
       name: z
         .string()
         .optional()
         .describe(
-          'The new name, for create-workspace and the renames only; for add-server, a name if they said one.',
+          'The new name, for create-workspace and the renames only; for add-server, a name if they said one; for set-goal, the goal.',
         ),
       provider: documentedToolEnum(
         PROVIDER_OF_INPUT,

@@ -12,6 +12,7 @@ import { did, not } from '../lib/window-did'
 import { useAgentChanges } from './useAgentChanges'
 import { useConnectionChanges } from './useConnectionChanges'
 import { useConversationFiles } from './useConversationFiles'
+import { useGoalChanges } from './useGoalChanges'
 import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
 import { useSpeechChanges } from './useSpeechChanges'
 import { useUpdates } from './useUpdates'
@@ -37,6 +38,7 @@ export function useChangesForPerson(does: {
     ...useConnectionChanges(() => does.openPage('providers')),
     ...useSettingsChanges(does.openPage),
     ...useSpeechChanges(),
+    ...useGoalChanges(does.resolveLink),
     ...useAgentChanges(),
     ...useConversationFiles(does),
   }
