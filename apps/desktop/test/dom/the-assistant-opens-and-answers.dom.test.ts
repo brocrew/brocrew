@@ -217,6 +217,17 @@ it('opens the page behind an archived conversation, and does not only say so', a
   }
 })
 
+it('leaves an archived conversation by New conversation, also from that page', async () => {
+  const m = await screen()
+  await userEvent.click(m.q('new-conversation'))
+  await expect.poll(() => m.all('new-conversation-surface').length).toBe(1)
+  await archivedInFront(m)
+  expect(m.all('new-conversation-surface')).toHaveLength(0)
+  await userEvent.click(m.q('new-conversation'))
+  await expect.poll(() => m.all('linked-history').length).toBe(0)
+  expect(m.all('new-conversation-surface')).toHaveLength(1)
+})
+
 it('answers nothing and sends nothing while it opens', async () => {
   const m = await screen()
   linkTo(THERE, 'Harbour log')
