@@ -161,7 +161,7 @@ export class SignInReopens {
         recovery = {
           type: 'work_recovery',
           turn,
-          since: this.host.aReopenIsBeingDecidedFor().get(session.id)!,
+          since: this.host.now(),
           pieces: this.deps.store.reconciliationDrivenByTurn(session.id, turn),
           phase: 'pending',
         }
@@ -330,7 +330,12 @@ export class SignInReopens {
           try {
             this.host.writeIntoItsLedger(session.id, {
               ...recovery,
-              phase: this.host.runsNow(session.id) ? 'sent' : attempted ? 'failed' : 'declined',
+              phase:
+                this.deps.store.theNewestTurn(session.id) !== recovery.turn
+                  ? 'sent'
+                  : attempted && !this.host.runsNow(session.id)
+                    ? 'failed'
+                    : 'declined',
               ...(waitsForResume ? { waitsForResume: true as const } : {}),
             })
           } catch (error) {
