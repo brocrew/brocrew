@@ -88,16 +88,8 @@ export function writeDictationChoice(file: string, plugin: SpeechPlugin | null):
   writeSettingsObject(file, settings)
 }
 
-/** Who speaks on this computer, and what the plugins that speak have said of themselves. */
-export function writeSpeakingChoice(
-  file: string,
-  speaking: {
-    readonly chosen?: SpeechPlugin | null
-    readonly before?: readonly string[]
-    readonly met: readonly string[]
-    readonly unready: readonly string[]
-  },
-): void {
+/** Who speaks on this computer, as a person chose; null is this computer's own voice. */
+export function writeSpeakingChoice(file: string, speaking: SpeechPlugin | null): void {
   writeSettingsObject(file, { ...settingsToKeep(file), speaking })
 }
 
