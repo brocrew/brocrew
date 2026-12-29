@@ -9,7 +9,8 @@ const failure = swiftDriver(
 import Foundation
 while let line = readLine() {
     let parts = line.split(separator: " ")
-    print(recognitionFailure(NSError(domain: String(parts[0]), code: Int(parts[1])!)))
+    let error = NSError(domain: String(parts[0]), code: Int(parts[1])!)
+    print(parts.count > 2 ? fileFailure(error) : recognitionFailure(error))
 }
 `,
 )
@@ -28,4 +29,13 @@ it.runIf(onMac).each([
   ['no speech', 'kAFAssistantErrorDomain 1110'],
 ])('keeps the general message for %s', (_, error) => {
   expect(said(error)).toBe('Speech could not be transcribed on this Mac. Try again.')
+})
+
+it.runIf(onMac).each([
+  ['AVFoundationErrorDomain -11828 file', 'file'],
+  ['kAFAssistantErrorDomain 1110 file', 'empty'],
+  ['kLSRErrorDomain 201 file', 'dictation'],
+  ['kLSRErrorDomain 300 file', 'recognition'],
+])('tells a file it cannot read and one without speech apart: %s', (error, means) => {
+  expect(failure(error)).toBe(means)
 })

@@ -516,8 +516,14 @@ export function productionPluginController() {
       return connection.dictationPlugins ? connection.dictationPlugins() : fail()
     },
     async transcribe(id, file, signal) {
-      const connection = current()
-      return connection.transcribe ? connection.transcribe(id, file, signal) : fail()
+      let connection: ReturnType<typeof current>
+      try {
+        connection = current()
+      } catch {
+        // Without a line to the plugins, none was given anything.
+        return { off: true }
+      }
+      return connection.transcribe ? connection.transcribe(id, file, signal) : { off: true }
     },
   }
   return Object.assign(facade, {
