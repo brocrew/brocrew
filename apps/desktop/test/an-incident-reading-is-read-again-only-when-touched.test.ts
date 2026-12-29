@@ -231,7 +231,6 @@ it.each([
   'a listing read',
   'a routes read',
   'a reconciliation sweep',
-  'a Work read',
   'a relationship read',
 ])('every table %s reads is one whose writes are placed or read again in full', (what) => {
   const f = fixture()
@@ -254,7 +253,6 @@ it.each([
   if (what === 'an incidents read') engine.read({ kind: 'incidents' })
   else if (what === 'a listing read') engine.read({ kind: 'listing' })
   else if (what === 'a routes read') engine.read({ kind: 'routes' })
-  else if (what === 'a Work read') engine.read({ kind: 'work-given', sessionId: f.given.giver })
   else if (what === 'a relationship read')
     engine.read({ kind: 'work-given-edges', sessionId: f.given.giver })
   else {

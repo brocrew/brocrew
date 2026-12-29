@@ -26,8 +26,7 @@ import { homesUnder } from './helpers/scratch-host'
 /**
  * Who called whom: the host's read of which conversation started which and what work passed
  * between them, by conversation rather than by profile slug, driven through the host on a real
- * database. `WorkGivenOut` names an identity by one word, so §0 shows two conversations of one
- * identity told apart there only by their `holder`.
+ * database.
  *
  * The provider is a double and every directory is temporary.
  */
@@ -152,22 +151,21 @@ describe('543 · who called whom', () => {
 
   /* ══════════ §0 · the premise: one identity, two conversations, one word for both ══════════ */
 
-  describe('§0 · the defect `540` measured, asserted against the shipped reader', () => {
-    it('🔴 two conversations of ONE identity are ONE word to the reader that crosses today', async () => {
+  describe('§0 · two conversations of one identity', () => {
+    it('🔴 two conversations of ONE identity stay two rows, each naming its own conversation', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       // ⚑ **The same identity, twice** — nothing keys a conversation on its identity alone, so a
-      // second conversation of one agent is an ordinary row and not an exotic one. ⛔ **This is the
-      // case the whole dispatch exists for.**
+      // second conversation of one agent is an ordinary row and not an exotic one.
       const first = conversation('sess_worker_1', 'worker')
       const second = conversation('sess_worker_2', 'worker')
       giveWork(pm, first, 'work_a', { title: 'the first job' })
       giveWork(pm, second, 'work_b', { title: 'the second job' })
 
-      const given = await host.workGivenBy(pm)
+      const given = (await host.whoCalledWhom(pm)).workGivenOut
       expect(given.rows.map((row) => row.piece)).toEqual(['work_a', 'work_b'])
       // Two different conversations of one identity: one word, and only the holder separates them.
-      expect(new Set(given.rows.map((row) => row.givenToProfile))).toEqual(new Set(['worker']))
-      expect(new Set(given.rows.map((row) => row.holder)).size).toBe(2)
+      expect(new Set(given.rows.map((row) => row.toIdentity))).toEqual(new Set(['worker']))
+      expect(new Set(given.rows.map((row) => row.to)).size).toBe(2)
       // ⚑ **And the two conversations really are different** — the control that stops this reading
       // as *the fixture only made one*.
       expect(first).not.toBe(second)
@@ -512,7 +510,6 @@ describe('543 · who called whom', () => {
       giveWork(pm, worker, 'work_a')
       // ⚑ **THE CONTROL, before anything is torn**: the same four reads on a clean database count 0.
       expect((await host.whoCalledWhom(pm)).workGivenOut.rowsUnread).toBe(0)
-      expect(store.workGivenOutBy(pm).rowsUnread).toBe(0)
       expect((await host.whoCalledWhom(worker)).workTakenIn.rowsUnread).toBe(0)
       expect(store.workThisOneWasGiven(worker).rowsUnread).toBe(0)
       db.prepare(
@@ -524,9 +521,6 @@ describe('543 · who called whom', () => {
       const drawer = (await host.whoCalledWhom(pm)).workGivenOut
       expect(drawer.rows.map((edge) => edge.piece)).toEqual(['work_a'])
       expect(drawer.rowsUnread).toBe(1)
-      // ⚑ **The shipped Work-tab reader walks the same statement and answers identically.**
-      expect(store.workGivenOutBy(pm).rowsUnread).toBe(1)
-      expect(store.workGivenOutBy(pm).rows).toHaveLength(1)
       // ⚠️ **ONE torn row reaches only the reads that open the ledger holding it** — the candidates
       // of *what I gave out* are `work` rows naming the giver, never a scan of every ledger — so
       // the worker, which gave nothing out, opens no ledger and has nothing to count.
