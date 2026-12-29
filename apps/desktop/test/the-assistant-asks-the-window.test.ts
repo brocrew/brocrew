@@ -215,10 +215,7 @@ it.each(['claude', 'codex'] as const)(
     }
     await press.call({ press: 'star', target: 'W1.2', reason: 'read' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'star', target: 'W1.2', words: 'read' })
-    for (const unclear of [
-      { press: 'delete', target: 'W1.2' },
-      { press: 'cancel-scheduled' },
-    ])
+    for (const unclear of [{ press: 'delete', target: 'W1.2' }, { press: 'cancel-scheduled' }])
       expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
     expect(open).toHaveBeenCalledTimes(13)
 

@@ -2,7 +2,6 @@ import type { BrowserWindow, IpcMain, WebContents } from 'electron'
 import {
   ASKED_OF_WINDOW_CHANNEL,
   WINDOW_DID_CHANNEL,
-  type AskedOfWindow,
   type AsksWindow,
   type WindowDid,
 } from '../shared/asked-of-window'
