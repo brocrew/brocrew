@@ -30,12 +30,11 @@ const PAGES = Object.values(WINDOW_PLACES)
   .join(', ')
 
 const target = z.string().trim().min(1).max(4096)
-const toOpen = z
-  .object({ kind: z.enum(OPENS_IN_WINDOW), target, panel: z.enum(SIDE_PANELS).optional() })
-  .refine(({ kind, panel }) => panel === undefined || kind === 'conversation', {
-    path: ['panel'],
-    message: 'only a conversation has one',
-  })
+const toOpen = z.object({
+  kind: z.enum(OPENS_IN_WINDOW),
+  target,
+  panel: z.enum(SIDE_PANELS).optional(),
+})
 const toAnswer = z
   .object({
     question: target,
@@ -58,12 +57,11 @@ const toWrite = z
     message: 'name the agent with to "new", and only then',
   })
 
-const toPress = z
-  .object({ press: z.enum(PRESSES), target, reason: z.string().trim().default('') })
-  .refine(({ press, reason }) => reason === '' || press === 'cancel-scheduled', {
-    path: ['reason'],
-    message: 'only cancel-scheduled takes one',
-  })
+const toPress = z.object({
+  press: z.enum(PRESSES),
+  target,
+  reason: z.string().trim().default(''),
+})
 
 type Change = (typeof CHANGES)[number]
 const TAKES_A_NAME = new Set<Change>(['create-workspace', 'rename-workspace', 'rename-connection'])
@@ -83,15 +81,6 @@ const SAYS_WHICH = new Set<Change>([
   'export-provider-file',
   'import-conversation',
 ])
-/** A name may be left out here. */
-const MAY_TAKE_A_NAME = new Set<Change>(['add-server', 'rename-agent'])
-const OF_A_PROVIDER = new Set<Change>([
-  'add-server',
-  'rename-connection',
-  'remove-server',
-  'add-key-connection',
-  'set-agent-provider',
-])
 
 const toChange = z
   .object({
@@ -104,16 +93,9 @@ const toChange = z
     path: ['target'],
     message: 'say which one it is about',
   })
-  .refine(
-    ({ change, name }) => MAY_TAKE_A_NAME.has(change) || TAKES_A_NAME.has(change) === (name !== ''),
-    {
-      path: ['name'],
-      message: 'give the new name where something is made or renamed, and only then',
-    },
-  )
-  .refine(({ change, provider }) => provider === undefined || OF_A_PROVIDER.has(change), {
-    path: ['provider'],
-    message: 'only servers, connections and set-agent-provider take one',
+  .refine(({ change, name }) => !TAKES_A_NAME.has(change) || name !== '', {
+    path: ['name'],
+    message: 'give the new name',
   })
 
 const COLOURS = DOCK_LABEL_COLOURS.map(({ id }) => id)
