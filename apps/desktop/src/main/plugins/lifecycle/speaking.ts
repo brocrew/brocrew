@@ -38,13 +38,11 @@ export const speakingNote = (manifest: PluginManifest): string | null =>
 export interface SpeakingPlugin extends SpeechPlugin {
   /** Whether an agent has a voice there already, or null where that isn't asked or known. */
   readonly used: boolean | null
-  /** False only where the plugin says that it cannot speak yet, as while its voices are missing. */
-  readonly ready: boolean
 }
 const SpeakingPlugins = z.strictObject({
   complete: z.boolean(),
   installed: z.array(z.string()),
-  plugins: z.array(SpeechPluginShape.extend({ used: z.boolean().nullable(), ready: z.boolean() })),
+  plugins: z.array(SpeechPluginShape.extend({ used: z.boolean().nullable() })),
 })
 /** `error` is the plugin's own sentence when it could not, null once it was played to the end. */
 const Spoken = z.union([
@@ -62,8 +60,8 @@ const Line = z.object({
   state: z.enum(['waiting', 'playing', 'played']).optional().catch(undefined),
   error: z.string().optional(),
 })
-const Standing = z.object({ used: z.boolean(), ready: z.boolean().default(true) })
-const UNKNOWN = { used: null, ready: true }
+const Standing = z.object({ used: z.boolean() })
+const UNKNOWN = { used: null }
 
 /** The installed plugins that speak, whether they run or not. Those already `met` aren't asked. */
 export async function speakingPlugins(
@@ -73,7 +71,7 @@ export async function speakingPlugins(
   met: readonly string[],
 ): Promise<SpeechPlugins<SpeakingPlugin>> {
   const list = await pluginsWith(controller, visible, speakingNote)
-  const standing = async (id: string): Promise<Pick<SpeakingPlugin, 'used' | 'ready'>> => {
+  const standing = async (id: string): Promise<Pick<SpeakingPlugin, 'used'>> => {
     if (met.includes(id)) return UNKNOWN
     try {
       const plugin = runningPlugin(controller, handle, id, speakingNote)

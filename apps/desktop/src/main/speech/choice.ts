@@ -13,8 +13,8 @@ interface ChoiceDeps<One extends SpeechPlugin> {
   readonly kept: () => SpeechPlugin | null
   readonly keep: (plugin: SpeechPlugin | null) => void
   readonly list: () => Promise<SpeechPlugins<One>> | undefined
-  /** A whole list came; answers which of them a person can choose, and whether it settled that. */
-  readonly listed?: (list: SpeechPlugins<One>) => { offered: readonly One[]; settled: boolean }
+  /** A whole list came; answers whether it settled the choice. */
+  readonly listed?: (list: SpeechPlugins<One>) => boolean
   /** The choice moved, or what there is to choose from. */
   readonly changed: () => void
   readonly ending: AbortSignal
@@ -67,9 +67,8 @@ export class PluginChoice<One extends SpeechPlugin = SpeechPlugin> {
       let settled = false
       const list = await this.deps.list()?.catch(() => undefined)
       if (list?.complete) {
-        const said = this.deps.listed?.(list)
-        settled = said?.settled ?? false
-        this.known = this.withTheChosen(list.installed, said?.offered ?? list.plugins)
+        settled = this.deps.listed?.(list) ?? false
+        this.known = this.withTheChosen(list.installed, list.plugins)
       }
       if (settled || JSON.stringify(this.known) !== before) this.deps.changed()
       if (list?.complete) return
