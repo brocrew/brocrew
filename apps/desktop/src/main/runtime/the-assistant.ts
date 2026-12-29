@@ -4,6 +4,7 @@ import type { TranscriptEvent } from '../../shared/conversation-events'
 import { OPENS_IN_WINDOW, type AskedOfWindow, type AsksWindow } from '../../shared/asked-of-window'
 import type { AssistantStands } from '../../shared/assistant'
 import type { Exchange } from '../../shared/last-exchange'
+import { putTogether, type WordsPutTogether } from './agents-words'
 import type { AssistantKept } from './host-dependencies'
 import { wordsBlock } from './tool-families/documents'
 
@@ -16,7 +17,7 @@ interface TheAssistantHost {
   /** The agent and its conversation: "Ada (W2.1 · Weekly report)". */
   named(conversation: string): string
   lastExchange(conversation: string): Exchange
-  tellNow(conversation: string, words: string): Promise<void>
+  tellNow(conversation: string, words: WordsPutTogether): Promise<void>
 }
 
 /** Something it does for the person through the window, until it has heard how that ended. */
@@ -153,8 +154,16 @@ export class TheAssistant {
       }`,
     }[ending.state]
     const words =
-      answer === null ? 'They wrote nothing back.' : `Their last words:\n\n${wordsBlock(answer)}`
-    this.host.tellNow(assistant, `${how}\n\n${words}`).catch((error: unknown) => {
+      answer === null
+        ? ['They wrote nothing back.']
+        : [
+            'Their last words:',
+            {
+              text: wordsBlock(answer),
+              agents: 'unreadable' in answer ? [] : [[0, answer.text.length] as const],
+            },
+          ]
+    this.host.tellNow(assistant, putTogether([how, ...words], '\n\n')).catch((error: unknown) => {
       console.warn(`Could not tell the assistant of an answer: ${errorMessage(error)}`)
     })
   }

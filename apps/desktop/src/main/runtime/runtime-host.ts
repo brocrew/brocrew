@@ -3166,6 +3166,7 @@ export class RuntimeHost implements LiveHost {
       this.pieceEndings.writeTheRecord(sessionId, table, write),
     ledgerAppends: () => this.ledgerAppends,
     repairingStartup: () => this.repairingStartup,
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
     profileOf: (conversation) => this.profileOf(conversation),
   })
 
@@ -4474,6 +4475,7 @@ export class RuntimeHost implements LiveHost {
     howItsTurnWasCut: (session) =>
       this.signInReopening.howItsTurnWasCut(session) ??
       this.cutTurnContinuations.howItsTurnWasCut(session.id),
+    asItReads: (...args) => this.turnWords.asItReads(...args),
     whereTheSenderStands: (...asked) => this.turnWords.whereTheSenderStands(...asked),
     withWhatThisLifeOwes: (...owed) => this.turnWords.withWhatThisLifeOwes(...owed),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
@@ -4524,6 +4526,7 @@ export class RuntimeHost implements LiveHost {
   private makeSendBlock(): SendBlock {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
+      isTheAssistant: (conversation) => this.assistant.isIt(conversation),
       theScreenWasTold: (...told) => this.assistant.wasTold(...told),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
@@ -5186,6 +5189,7 @@ export class RuntimeHost implements LiveHost {
     anEarlierPressIsUnsettled: (...args) => this.sendAndQueue.anEarlierPressIsUnsettled(...args),
     slots: () => this.slots,
     deliveryWaitMs: () => this.deliveryWaitMs,
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
     profileOf: () => this.profileOf,
     requireToMessage: (sessionId, by, messageAct) =>
       this.callerGates.requireToMessage(sessionId, by, messageAct),
@@ -6754,8 +6758,11 @@ export class RuntimeHost implements LiveHost {
     },
     named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
     lastExchange: (id) => this.deps.store.lastExchange(id),
-    tellNow: (conversation, words) =>
-      this.tellNow(conversation, words, { appNotice: 'what-was-passed-on-was-answered' }),
+    tellNow: (conversation, { text, agents }) =>
+      this.tellNow(conversation, text, {
+        appNotice: 'what-was-passed-on-was-answered',
+        agentsWords: agents,
+      }),
   })
 
   private agentToolsForSession(sessionId: string): AgentToolset {

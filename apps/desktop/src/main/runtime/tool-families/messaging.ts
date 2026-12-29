@@ -303,12 +303,14 @@ export function createMessageAgentTool(
         const preparedWords = context + prepared.text
         const outgoingText = preparedWords + sendFilesSaid(kept.files)
         const messageAct = `message_act_${randomUUID()}`
+        const wordsEnd = context.length + (prepared.preview ?? prepared.text).length
         const facts = {
           ...(about === null || it.is === 'queued-there' ? {} : { aboutPiece: about }),
           addressedAs: spelled,
           messageAct,
+          agentsWords: [[context.length, wordsEnd]] as const,
           sentFileSuffix: {
-            wordsEnd: context.length + (prepared.preview ?? prepared.text).length,
+            wordsEnd,
             filesStart: preparedWords.length,
             fileCount: kept.files.length,
           },
