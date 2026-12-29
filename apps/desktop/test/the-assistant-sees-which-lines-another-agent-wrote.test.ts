@@ -53,6 +53,7 @@ describe('the assistant sees which lines another agent wrote', () => {
   const gives = (giver: string, to: string, title: string) =>
     does(giver, 'give_work', {
       to: at(to),
+      profile: app.store.recordedOne(to)!.profileId,
       title,
       brief: `${title}, please.\n\nFor two.`,
       definition_of_done: 'The number is here.',
@@ -100,7 +101,7 @@ describe('the assistant sees which lines another agent wrote', () => {
       )
       const long = await hears(one, says(`First.\n\n${'and more '.repeat(400)}`))
       expect(long).toContain(`\n\n${m}First.\n${m}\n${m}and more and more`)
-      expect(long).toContain('read the file.')
+      expect(long).toContain(' The full text is attached as ')
       theRecordStaysAsItWas(one)
     })
 
@@ -155,6 +156,14 @@ describe('the assistant sees which lines another agent wrote', () => {
         does(ada, 'reply_to_parent', { piece, outcome: 'done', summary }),
       )
       expect(back).toContain(`: done.\n\n${m}The coast path.\n${m}\n${m}Eight kilometres.`)
+      theRecordStaysAsItWas(one)
+    })
+
+    it('how work stopped without an answer, with its own brief as it wrote it', async () => {
+      const [ada, one] = [await opens('ada'), await opensTheOne()]
+      const told = await hears(one, () => gives(one, ada, 'Find a walk'))
+      expect(told).toContain(':\n\nFind a walk, please. For two.\n\n')
+      expect(told).toMatch(new RegExp(`answer starts:\n\n${m}echo: `))
       theRecordStaysAsItWas(one)
     })
 

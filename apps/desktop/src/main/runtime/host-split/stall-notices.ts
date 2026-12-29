@@ -626,45 +626,43 @@ export class StallNotices {
   ): Promise<void> {
     if (this.host.launches().closed) return
     try {
-      const held = await this.host.queueMessage(
-        parent.id,
-        // 🔴 **614 · the ledger read, here and not inside the composer** (`HO-088` §5.2) —
-        // `reply-rails.ts` has no store and must not grow one.
-        //
-        // ⛔ **By {@link PieceRow.owner}**, the conversation the sentence is already about, and
-        // never by the slot map: a child this host is not running still has a ledger, and the two
-        // triggers reach this line from opposite ends of the edge — {@link tellWhoeverGaveTheWork}
-        // from the CHILD's own pump and {@link tellAboutWorkItGaveOut} from the PARENT registering.
-        //
-        // ⚠️ **One query per notice, and a notice is sent at most once per piece** —
-        // {@link HostedSession.toldAboutStall}, never by a child's turns. It is indexed on
-        // `events.turn_id` and narrowed by the same sub-select `lastEndedTurn` uses, so it costs what
-        // that read costs.
-        // ⚑ **624 · the NAME is read here too, beside the ledger read, and for its reason** —
-        // see {@link whatToCallTheConversation}. ⛔ `reply-rails.ts` has no store and must not
-        // grow one, which is the boundary `614` stated when it put the words read on this line.
-        undrivenWorkText(
-          piece,
-          cause,
-          this.host.theExchangeShownWith(piece),
-          this.host.whatToCallTheConversation(piece.owner),
-          theAskNamed(
-            piece.stalledBy,
-            (conversation) => this.host.nameByItsWorkUnder(conversation, piece.piece),
-            parent.id,
-          ),
-          (who) => this.host.nameByItsWork(who.conversation),
-          this.mayReadTheTranscriptOf(piece.owner),
-          this.theRestartEnded(piece.owner, cause),
-          this.host.whatStillRunsIn(piece.owner),
-          this.host.slots().get(piece.owner)?.session?.lastStopEnded ?? [],
-          this.worksAgain(piece.owner),
+      // 🔴 **614 · the ledger read, here and not inside the composer** (`HO-088` §5.2) —
+      // `reply-rails.ts` has no store and must not grow one.
+      //
+      // ⛔ **By {@link PieceRow.owner}**, the conversation the sentence is already about, and
+      // never by the slot map: a child this host is not running still has a ledger, and the two
+      // triggers reach this line from opposite ends of the edge — {@link tellWhoeverGaveTheWork}
+      // from the CHILD's own pump and {@link tellAboutWorkItGaveOut} from the PARENT registering.
+      //
+      // ⚠️ **One query per notice, and a notice is sent at most once per piece** —
+      // {@link HostedSession.toldAboutStall}, never by a child's turns. It is indexed on
+      // `events.turn_id` and narrowed by the same sub-select `lastEndedTurn` uses, so it costs what
+      // that read costs.
+      // ⚑ **624 · the NAME is read here too, beside the ledger read, and for its reason** —
+      // see {@link whatToCallTheConversation}. ⛔ `reply-rails.ts` has no store and must not
+      // grow one, which is the boundary `614` stated when it put the words read on this line.
+      const { text, agents } = undrivenWorkText(
+        piece,
+        cause,
+        this.host.theExchangeShownWith(piece),
+        this.host.whatToCallTheConversation(piece.owner),
+        theAskNamed(
+          piece.stalledBy,
+          (conversation) => this.host.nameByItsWorkUnder(conversation, piece.piece),
+          parent.id,
         ),
-        THE_APP_ITSELF,
-        [],
-        'notice',
-        { report: workUndriven(piece, cause) },
+        (who) => this.host.nameByItsWork(who.conversation),
+        this.mayReadTheTranscriptOf(piece.owner),
+        this.theRestartEnded(piece.owner, cause),
+        this.host.whatStillRunsIn(piece.owner),
+        this.host.slots().get(piece.owner)?.session?.lastStopEnded ?? [],
+        this.worksAgain(piece.owner),
+        (conversation) => this.host.theOneInItsPlace(conversation) === parent.id,
       )
+      const held = await this.host.queueMessage(parent.id, text, THE_APP_ITSELF, [], 'notice', {
+        report: workUndriven(piece, cause),
+        agentsWords: agents,
+      })
       this.host.publishOurs(parent, {
         type: 'work_stall_told',
         piece: piece.piece,

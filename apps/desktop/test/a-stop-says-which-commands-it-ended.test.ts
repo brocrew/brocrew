@@ -812,7 +812,7 @@ describe('F084 · the giver’s stall notice, line by line', () => {
       false,
       stillRunning,
       endedByTheStop,
-    ).split('\n\n')
+    ).text.split('\n\n')
 
   it('🔴 a stop that stalled it: what the stop ended, and what still runs — each its own paragraph, before the instruction', () => {
     const plain = notice('turn_interrupted', [], [])

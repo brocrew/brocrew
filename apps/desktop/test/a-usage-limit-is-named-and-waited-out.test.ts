@@ -204,7 +204,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
         false,
         [],
         [],
-      )
+      ).text
 
     it('🔴 the notice says Claude’s usage limit and when it resets, and that a message waits until then', () => {
       const said = notice(piece)

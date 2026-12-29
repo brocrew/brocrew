@@ -23,7 +23,12 @@ import {
   YOU_ASKED_IT_TO_STOP,
   type WhoStoppedIt,
 } from '../../shared/how-work-stopped'
-import { exchangePreviewLines, type AConversation, type Exchange } from '../../shared/last-exchange'
+import {
+  exchangePreviewLines,
+  type AConversation,
+  type Exchange,
+  type WhoSentIt,
+} from '../../shared/last-exchange'
 import { pieceLine } from '../../shared/piece-called'
 import { clockTime, clockTimeFrom } from '../../shared/clock'
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
@@ -500,7 +505,9 @@ export function undrivenWorkText(
   endedByTheStop: readonly string[],
   /** Whether the holder runs a turn again, or is about to. */
   worksAgain = false,
-): string {
+  /** Whether the conversation reading this is that one, so its own words are not another agent's. */
+  itIsTheReader: (conversation: string) => boolean = () => false,
+): WordsPutTogether {
   const limit = cause === 'provider_limited' ? theLimitItStoppedOn(piece) : undefined
   const login = cause === 'login_refused' ? piece.stoppedOnALogin : undefined
   const said = undrivenNotice(cause, askedToStop, limit, login, worksAgain)
@@ -515,7 +522,7 @@ export function undrivenWorkText(
   const task = pieceLine(piece.label, piece.title)
   const firstBriefHeld =
     cause === 'app_restarted' && piece.messageId != null && piece.briefHandedOver !== true
-  const lines = [
+  const lines: (string | WordsPutTogether)[] = [
     firstBriefHeld
       ? `${task} is held after the restart. Send ${holder} a message to start it.`
       : `${task} with ${holder}${notWorkedOn}: ${said}`,
@@ -537,12 +544,18 @@ export function undrivenWorkText(
   }
   // The child's last words go after the observed facts and before this app's instruction, for
   // every cause.
-  lines.push(...exchangePreviewLines(holder, exchange, nameOf))
+  const quoted = (words: string, from: WhoSentIt | null) => {
+    const agent = from?.is === 'this-app' ? from.carrying : from?.is === 'an-agent' ? from : null
+    return from === null || (agent !== null && !itIsTheReader(agent.conversation))
+      ? anAgents(words)
+      : words
+  }
+  lines.push(...exchangePreviewLines(holder, exchange, nameOf, quoted))
   if (mayReadIt) {
     lines.push(`To read more of that conversation, call read_transcript with agent ${piece.label}.`)
   }
   lines.push(`It has not been answered. Read its record with list_tasks, naming ${piece.label}.`)
-  return lines.join('\n\n')
+  return putTogether(lines, '\n\n')
 }
 
 /** How many of the stopped things a sentence names before it counts the rest. */
