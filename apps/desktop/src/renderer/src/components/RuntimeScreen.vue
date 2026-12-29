@@ -114,6 +114,7 @@ const libraryReveal = ref<{ entryId: string; visit: number } | null>(null)
 let libraryVisit = 0
 function revealLibraryEntry(entryId: string): void {
   libraryReveal.value = { entryId, visit: ++libraryVisit }
+  linkedHistory.value = null
   place.value = 'sessions'
 }
 
@@ -128,7 +129,7 @@ const librarySearchCaller = ref<string | null>(null)
  */
 const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
 const screen = useSurface(store)
-const { place, activeId, active, surface, view, openLauncher, showConversation } = screen
+const { place, activeId, active, surface, view, showConversation } = screen
 const settingsTab = ref<SettingsTab>('providers')
 const setup = shallowRef<{ provider: Provider; signIn: boolean } | null>(null)
 function openProviderSettings(provider?: Provider, signIn = false): void {
@@ -137,7 +138,13 @@ function openProviderSettings(provider?: Provider, signIn = false): void {
   void nextTick(() => setup.value === asked && (setup.value = null))
 }
 
+// The place may stay the same here and below; an archived conversation read over it goes anyway.
+function openLauncher(): void {
+  linkedHistory.value = null
+  screen.openLauncher()
+}
 function openSettings(tab: SettingsTab = 'providers'): void {
+  linkedHistory.value = null
   settingsTab.value = tab
   place.value = 'settings'
 }
@@ -670,6 +677,7 @@ onUnmounted(() => {
           @reveal-library-entry="revealLibraryEntry"
           @go="
             (destination) => {
+              linkedHistory = null
               linkedIdentity = null
               libraryReveal = null
               if (destination === 'tools' || destination === 'providers') openSettings(destination)
