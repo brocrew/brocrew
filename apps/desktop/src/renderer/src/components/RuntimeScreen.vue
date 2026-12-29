@@ -96,7 +96,7 @@ const openProfile = (profileSlug: string, section: ProfileSection) =>
  */
 const agentStore = useAgentStore()
 /** Called on agents and conversations notices: other windows write identity rows too. */
-const refreshAgents = (): void => void agentStore.load()
+const refreshAgents = (): Promise<void> => agentStore.load()
 
 const persons = usePersonsQueue()
 
@@ -467,6 +467,8 @@ const assistant = useAssistantConversation({
   submitTo: (sessionId, text, intent, onScreen) =>
     submitTo(sessionId, text, intent, [], undefined, onScreen),
   stopIt,
+  marked: () => agentStore.identities.value?.assistant?.conversation ?? null,
+  moved: refreshAgents,
   onScreen: () =>
     whatThePersonSees({
       place: place.value,
@@ -942,9 +944,8 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
-        <!-- Only once the person has chosen a conversation for it, in that conversation's ⋯. -->
         <AssistantFloat
-          v-if="assistant.sessionId.value !== null"
+          v-if="assistant.isOn.value"
           :assistant="assistant"
           :who="assistantName"
           @decide="
@@ -957,6 +958,7 @@ onUnmounted(() => {
           "
           @open-document="(resource) => persons.openFile(resource)"
           @open-conversation="goToTheWork(assistant.sessionId.value!)"
+          @open-providers="openSettings('providers')"
         />
       </div>
       <!-- Every open popup is drawn here, newest last. -->

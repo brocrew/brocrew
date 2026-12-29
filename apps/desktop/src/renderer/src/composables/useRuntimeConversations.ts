@@ -113,7 +113,13 @@ export function useRuntimeConversations({
     () => store.live.value,
     () => draftKeyForActive.value,
     // Listed conversations keep their drafts whether or not anything runs them.
-    () => rail.value?.listedIds ?? [],
+    // The assistant's is known by its mark, before the list has it.
+    () => [
+      ...(rail.value?.listedIds ?? []),
+      ...(agentStore.identities.value?.assistant
+        ? [agentStore.identities.value.assistant.conversation]
+        : []),
+    ],
     // Prune nothing while the app is quitting.
     () => appClosing.value,
     // A "start as agent" sheet's words are kept while its profile exists.
