@@ -5,7 +5,7 @@ import type { AgentToolset, ResumeOptions, StartOptions } from '@brobot2/runtime
 import { ConversationIdle } from '../src/main/runtime/conversation-idle'
 import { asksTheWindow } from '../src/main/ask-the-window'
 import { archivedConversationsIn } from '../src/main/archived-file'
-import { assistantKeptIn } from '../src/main/update-settings'
+import { assistantKeptIn, pauseKeptIn } from '../src/main/update-settings'
 import { onAskedOfWindow } from '../src/preload/asked-of-window'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
@@ -194,9 +194,15 @@ it.each(['claude', 'codex'] as const)(
       kind: 'write',
       target: 'W1.2',
       words: 'yes, publish it',
+      by: chosen,
     })
     await write.call({ to: 'new', agent: 'Ada', message: 'read the menu' })
-    expect(open).toHaveBeenLastCalledWith({ kind: 'start', target: 'Ada', words: 'read the menu' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'start',
+      target: 'Ada',
+      words: 'read the menu',
+      by: chosen,
+    })
     for (const unclear of [
       { to: 'new', message: 'to whom?' },
       { to: 'W1.2', agent: 'Ada', message: 'which of the two?' },
@@ -475,7 +481,7 @@ it('keeps that the assistant passed the words on, and they stay the person’s o
       kind,
       sessionId,
       text: `line ${String(at)}`,
-      ...(at === 2 ? {} : { viaAssistant: true }),
+      ...(at === 2 ? {} : { passedOnBy: sessionId }),
     })
     await waitFor(
       () => world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length > at,
@@ -486,6 +492,7 @@ it('keeps that the assistant passed the words on, and they stay the person’s o
     .events(sessionId)
     .flatMap(({ event }) => (event.type === 'user_turn' ? [event] : []))
   expect(turns.map((turn) => turn.viaAssistant)).toEqual([true, true, undefined])
+  expect(turns.map((turn) => turn.passedOnBy)).toEqual([sessionId, sessionId, undefined])
   for (const turn of turns) {
     expect(turn.humanInitiated).toBe(true)
     expect(TURN_ATTRIBUTION_KEYS.filter((key) => turn[key] !== undefined)).toEqual([])
@@ -503,15 +510,8 @@ it('tells the assistant once what an agent said to words it passed on, and of no
   const agent = await opensOne(host, window)
   const chosen = await opensOne(host, window)
   host.chooseAssistant(chosen)
-  const heard = () =>
-    world.store
-      .events(chosen)
-      .flatMap(({ event }) =>
-        event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
-          ? [event.text]
-          : [],
-      )
-  const says = async (sessionId: string, text: string, viaAssistant?: true) => {
+  const heard = () => heardBy(chosen)
+  const says = async (sessionId: string, text: string, passedOnBy?: string) => {
     const ended = () =>
       world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length
     const before = ended()
@@ -519,12 +519,12 @@ it('tells the assistant once what an agent said to words it passed on, and of no
       kind: 'queueMessage',
       sessionId,
       text,
-      ...(viaAssistant && { viaAssistant }),
+      ...(passedOnBy !== undefined && { passedOnBy }),
     })
     await waitFor(() => ended() > before, 'the turn to end')
   }
   await says(agent, 'typed by the person')
-  await says(agent, 'read the menu', true)
+  await says(agent, 'read the menu', chosen)
   await waitFor(() => heard().length === 1, 'the assistant to hear')
   const answered = world.store
     .events(agent)
@@ -535,12 +535,20 @@ it('tells the assistant once what an agent said to words it passed on, and of no
   expect(heard()[0]).toContain(answered.slice(0, 200))
 
   await says(agent, 'typed again')
-  await says(chosen, 'to the assistant itself', true)
-  host.chooseAssistant(null)
-  await says(agent, 'with nobody chosen', true)
+  await says(chosen, 'to the assistant itself', chosen)
   await new Promise((next) => setTimeout(next, 50))
   expect(heard()).toHaveLength(1)
 })
+
+/** What an assistant was told of the answers to what it passed on. */
+const heardBy = (sessionId: string): string[] =>
+  world.store
+    .events(sessionId)
+    .flatMap(({ event }) =>
+      event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
+        ? [event.text]
+        : [],
+    )
 
 /** An agent at work on what one assistant passed on, until its turn is stopped. */
 async function passedOnAndNotAnswered() {
@@ -559,7 +567,7 @@ async function passedOnAndNotAnswered() {
       kind: 'queueMessage',
       sessionId: agent,
       text,
-      viaAssistant: true,
+      passedOnBy: first,
     })
   const eventsOf = (type: string) =>
     world.store.events(agent).filter(({ event }) => event.type === type).length
@@ -577,14 +585,7 @@ async function passedOnAndNotAnswered() {
       await executeRuntimeCommand(host, window, { kind: 'interrupt', sessionId: agent })
       await waitFor(() => eventsOf('turn') > 0, 'the turn to end')
     },
-    heardBy: (sessionId: string) =>
-      world.store
-        .events(sessionId)
-        .flatMap(({ event }) =>
-          event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
-            ? [event.text]
-            : [],
-        ),
+    heardBy,
   }
 }
 
@@ -597,6 +598,76 @@ it('tells each assistant of the words it passed on itself, also after another is
   expect(heardBy(first)[0]).toContain('was stopped while on what you passed on.')
   expect(heardBy(first)[1]).toContain('has answered what you passed on.')
   await new Promise((next) => setTimeout(next, 50))
+  expect(heardBy(second)).toEqual([])
+})
+
+it('tells the one that was asked to pass them on, also where another is chosen before they go', async () => {
+  const runtime = new ToolsHanded('claude')
+  const window = new RecordingSink('webContents:1')
+  const host = world.host({
+    createRuntime: () => runtime,
+    assistant: assistantKeptIn(world.dir),
+    askWindow: async (asked) => {
+      if (asked.kind !== 'start') return { done: false, says: 'Not this one.' }
+      const sessionId = await opensOne(host, window)
+      host.chooseAssistant(second)
+      const { words: text, by: passedOnBy } = asked
+      await executeRuntimeCommand(host, window, { kind: 'send', sessionId, text, passedOnBy })
+      return OPEN
+    },
+  })
+  const [first, second] = [await opensOne(host, window), await opensOne(host, window)]
+  host.chooseAssistant(first)
+  await waitFor(() => runtime.issued[0]!.status() === 'ended', 'its idle program to end')
+  await host.resumeSession(first, window)
+  await runtime.tools
+    .at(-1)!
+    .tools.find(({ name }) => name === 'write_for_person')!
+    .call({ to: 'new', agent: 'Ada', message: 'read the menu' })
+  await waitFor(() => heardBy(first).length === 1, 'the one that was asked to hear')
+  expect(heardBy(first)[0]).toContain('has answered what you passed on.')
+  await new Promise((next) => setTimeout(next, 50))
+  expect(heardBy(second)).toEqual([])
+})
+
+it('tells the one that passed them on, also where the words waited and went after a quit', async () => {
+  const runtime = new CapturingRuntime('claude')
+  const start = () =>
+    world.host({
+      createRuntime: () => runtime,
+      assistant: assistantKeptIn(world.dir),
+      pause: pauseKeptIn(world.dir),
+    })
+  const window = new RecordingSink('webContents:1')
+  const before = start()
+  const [first, second] = [await opensOne(before, window), await opensOne(before, window)]
+  const agent = await opensOne(before, window)
+  const turns = (sessionId: string) =>
+    world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length
+  for (const one of [first, second, agent]) {
+    await before.send(one, 'hello', window)
+    await waitFor(() => turns(one) === 1, 'its first turn to end')
+  }
+  before.chooseAssistant(first)
+  await before.pause('pause', window)
+  await executeRuntimeCommand(before, window, {
+    kind: 'queueMessage',
+    sessionId: agent,
+    text: 'read the menu',
+    passedOnBy: first,
+  })
+  before.chooseAssistant(second)
+  await before.closeAll()
+  expect(world.store.messagesWaitingIn(agent).map(({ text }) => text)).toEqual(['read the menu'])
+  expect(turns(agent)).toBe(1)
+
+  const after = start()
+  await after.pause('resume', window)
+  await waitFor(() => heardBy(first).length === 1, 'the one that passed them on to hear')
+  expect(heardBy(first)[0]).toContain('has answered what you passed on.')
+  await new Promise((next) => setTimeout(next, 50))
+  expect(turns(agent)).toBe(2)
+  expect(heardBy(first)).toHaveLength(1)
   expect(heardBy(second)).toEqual([])
 })
 

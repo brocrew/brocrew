@@ -61,7 +61,7 @@ export type PickNamed =
 export type ALaunch =
   | {
       readonly kind: 'conversation'
-      readonly asked: { readonly model?: string; readonly viaAssistant?: true }
+      readonly asked: { readonly model?: string; readonly passedOnBy?: string }
       readonly started: {
         readonly provider: Provider
         readonly profileId: string
@@ -96,7 +96,11 @@ export function whatALaunchKeeps(aPerson: boolean, launch: ALaunch): LaunchPick 
   if (!aPerson) return null
   if (launch.kind === 'conversation') {
     const { asked, started } = launch
-    if (asked.viaAssistant || asked.model === undefined || started.settings.model === null)
+    if (
+      asked.passedOnBy !== undefined ||
+      asked.model === undefined ||
+      started.settings.model === null
+    )
       return null
     return {
       provider: started.provider,

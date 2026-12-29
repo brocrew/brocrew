@@ -226,11 +226,14 @@ export function useRuntimeConversations({
   }
 
   /** Starts a conversation with words the person's assistant passes on, and says how that went. */
-  async function startForThePerson(input: CreateSessionInput, words: string): Promise<StartEnded> {
+  async function startForThePerson(
+    input: CreateSessionInput & { passedOnBy: string },
+    words: string,
+  ): Promise<StartEnded> {
     let opened: string | null = null
     let why: string | null = null
     let inItsBox = false
-    const sent = await start({ ...input, viaAssistant: true }, words, [], 'sheet', {
+    const sent = await start(input, words, [], 'sheet', {
       opened: (sessionId) => (opened = sessionId),
       refused: (sentence) => (why = sentence),
       restored: () => (inItsBox = true),

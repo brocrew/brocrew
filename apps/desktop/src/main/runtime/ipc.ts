@@ -37,12 +37,8 @@ export { refusedDuringAQuit } from './ipc-doors'
 type Answer<K extends RuntimeCommandKind> =
   RuntimeCommandResult<K> | Promise<RuntimeCommandResult<K>>
 
-/** Which assistant passed the words on is known now; another may be chosen before their answer. */
-const passedOn = (host: RuntimeHost, { viaAssistant }: { viaAssistant?: true | undefined }) => {
-  if (!viaAssistant) return {}
-  const passedOnBy = host.assistantConversation()
-  return { viaAssistant, ...(passedOnBy !== null && { passedOnBy }) }
-}
+const passedOn = ({ passedOnBy }: { passedOnBy?: string | undefined }) =>
+  passedOnBy === undefined ? {} : ({ viaAssistant: true, passedOnBy } as const)
 
 /**
  * Validate one command and run it. Setting breadcrumbs follow the call, since the new
@@ -110,7 +106,7 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
-        passedOn(host, command),
+        passedOn(command),
       )) satisfies Answer<'send'>
     case 'sendInterrupting':
       // sendInterrupting notes the breadcrumb itself, once the words are held.
@@ -127,7 +123,7 @@ export async function executeRuntimeCommand(
         sink,
         command.attachments,
         'work',
-        passedOn(host, command),
+        passedOn(command),
       )) satisfies Answer<'queueMessage'>
     case 'cancelQueuedMessage':
       return (await host.cancelQueuedMessage(

@@ -227,6 +227,7 @@ export function createAnswerForPersonTool(
 
 export function createWriteForPersonTool(
   askWindow: AsksWindow,
+  by: string,
 ): AgentToolDefinition & { readonly name: 'write_for_person' } {
   return {
     name: 'write_for_person',
@@ -243,10 +244,10 @@ export function createWriteForPersonTool(
       message: z.string().describe('What the person says to the agent.'),
     },
     call: (args) =>
-      asksOf(askWindow, toWrite, args, ({ to, agent, message }) =>
+      asksOf(askWindow, toWrite, args, ({ to, agent, message: words }) =>
         agent === ''
-          ? { kind: 'write', target: to, words: message }
-          : { kind: 'start', target: agent, words: message },
+          ? { kind: 'write', target: to, words, by }
+          : { kind: 'start', target: agent, words, by },
       ),
   }
 }

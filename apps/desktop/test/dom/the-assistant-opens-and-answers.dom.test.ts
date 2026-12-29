@@ -630,8 +630,9 @@ it('opens whatever it lists, and says what each takes', async () => {
   expect(m.all('assistant')).toHaveLength(1)
 })
 
-const writes = (target: string, words: string) => answers({ kind: 'write', target, words })
-const starts = (target: string, words: string) => answers({ kind: 'start', target, words })
+const by = 'sess_assistant'
+const writes = (target: string, words: string) => answers({ kind: 'write', target, words, by })
+const starts = (target: string, words: string) => answers({ kind: 'start', target, words, by })
 
 it('writes into a conversation as the person, marked, and leaves the page where it is', async () => {
   const m = await screen()
@@ -643,7 +644,7 @@ it('writes into a conversation as the person, marked, and leaves the page where 
     says: 'Sent to Harbour log.',
   })
   expect(queueMessage.mock.calls).toEqual([
-    [{ sessionId: THERE, text: 'yes, publish it\n\nvia assistant', viaAssistant: true }],
+    [{ sessionId: THERE, text: 'yes, publish it\n\nvia assistant', passedOnBy: by }],
   ])
   expect(pageBox(m).value).toBe('half a thought')
   expect(document.activeElement).toBe(pageBox(m))
@@ -729,12 +730,12 @@ it('starts a conversation as the agent’s own form would, with the words in it'
     approvalMode: 'ask',
     model: expect.any(String),
     connectionId: expect.any(String),
-    viaAssistant: true,
+    passedOnBy: by,
   })
   expect(runtime.send.mock.lastCall![0]).toEqual({
     sessionId: 'fresh',
     text: 'read the menu\n\nvia assistant',
-    viaAssistant: true,
+    passedOnBy: by,
   })
   await expect.poll(() => m.all('permission-card').length).toBe(0)
   useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
