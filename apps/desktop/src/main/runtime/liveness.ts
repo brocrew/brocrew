@@ -34,7 +34,7 @@ export interface LivenessOptions {
 export class LivenessTracker {
   private state: SessionLiveness
   private working = false
-  /** Whether the last event was the model reasoning, so a silence after it is said as thinking. */
+  /** Whether the last event was the model reasoning, so a silence after it is told apart. */
   private afterReasoning = false
   /** Whether the runtime said of this silence that the model may still be reading. */
   private maybeReads = false

@@ -15,8 +15,8 @@ import { drawnReady } from './drawn'
 import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
 
 /**
- * While the model thinks in silence, the end of the conversation says so in one line whose count
- * moves: "Still thinking (2 min).", then 3, then 4. The runtime's own notice draws no row, the line
+ * While nothing follows the model's reasoning, the conversation's end says so in one line whose count
+ * moves: "No activity for 2 min.", then 3, then 4. The runtime's own notice draws no row, the line
  * goes when the silence ends, and a window opened later counts from when the silence began.
  */
 
@@ -37,7 +37,7 @@ const thought = { type: 'thinking', phase: 'delta', text: 'weighing it' } as Tra
 const runtimesNotice = {
   type: 'error',
   fatal: false,
-  message: 'Still thinking (2 min).',
+  message: 'No activity for 2 min.',
   stall: true,
   thinking: true,
 } as TranscriptEvent
@@ -46,7 +46,7 @@ const runtimesNotice = {
 const thinkingSince = (since: number): SessionLiveness => ({
   state: 'silent',
   since,
-  detail: 'Still thinking (2 min).',
+  detail: 'No activity for 2 min.',
   thinking: true,
 })
 
@@ -83,7 +83,7 @@ async function pane(record: SessionRecord): Promise<Mounted> {
 const text = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 const lines = (m: Mounted): string[] => m.all('transcript-still-thinking').map(text)
 const saysStillThinking = (m: Mounted): number =>
-  (m.host.textContent ?? '').split('Still thinking (').length - 1
+  (m.host.textContent ?? '').split('No activity for ').length - 1
 
 const minutes = async (ms: number): Promise<void> => {
   await vi.advanceTimersByTimeAsync(ms)
@@ -98,20 +98,20 @@ describe('the thinking line counts in place', () => {
     vi.setSystemTime(START + 2 * MIN)
     const m = await pane(conversation(thinkingSince(START)))
 
-    expect(lines(m)).toEqual(['Still thinking (2 min).'])
+    expect(lines(m)).toEqual(['No activity for 2 min.'])
     expect(visible(m.q('transcript-still-thinking'))).toBe(true)
     expect(m.all('transcript-working')).toEqual([])
     // The line at the end, and the header's line under the bar: no transcript row says it.
-    expect(text(m.host.querySelector('.liveness-detail')!)).toBe('Still thinking (2 min).')
+    expect(text(m.host.querySelector('.liveness-detail')!)).toBe('No activity for 2 min.')
     expect(saysStillThinking(m)).toBe(2)
 
     await minutes(MIN - 1)
-    expect(lines(m)).toEqual(['Still thinking (2 min).'])
+    expect(lines(m)).toEqual(['No activity for 2 min.'])
     await minutes(1)
-    expect(lines(m)).toEqual(['Still thinking (3 min).'])
-    expect(text(m.host.querySelector('.liveness-detail')!)).toBe('Still thinking (3 min).')
+    expect(lines(m)).toEqual(['No activity for 3 min.'])
+    expect(text(m.host.querySelector('.liveness-detail')!)).toBe('No activity for 3 min.')
     await minutes(MIN)
-    expect(lines(m)).toEqual(['Still thinking (4 min).'])
+    expect(lines(m)).toEqual(['No activity for 4 min.'])
     expect(saysStillThinking(m)).toBe(2)
   })
 
@@ -122,7 +122,7 @@ describe('the thinking line counts in place', () => {
     vi.setSystemTime(START + 3 * MIN)
     const record = conversation(thinkingSince(START))
     const m = await pane(record)
-    expect(lines(m)).toEqual(['Still thinking (3 min).'])
+    expect(lines(m)).toEqual(['No activity for 3 min.'])
 
     acceptLiveness(record, { state: 'live', since: Date.now() })
     await minutes(0)
@@ -138,9 +138,9 @@ describe('the thinking line counts in place', () => {
     })
     vi.setSystemTime(START + 5 * MIN + 30_000)
     const m = await pane(conversation(thinkingSince(START)))
-    expect(lines(m)).toEqual(['Still thinking (5 min).'])
+    expect(lines(m)).toEqual(['No activity for 5 min.'])
     await minutes(30_000)
-    expect(lines(m)).toEqual(['Still thinking (6 min).'])
+    expect(lines(m)).toEqual(['No activity for 6 min.'])
   })
 
   it('a silence after anything but reasoning draws no thinking line, and keeps the host’s words', async () => {
@@ -191,6 +191,6 @@ describe('the thinking line counts in place', () => {
     feedTheTurn(thinking)
     unmountAll()
     const n = await pane(thinking)
-    expect(lines(n)).toEqual(['Still thinking (4 min).'])
+    expect(lines(n)).toEqual(['No activity for 4 min.'])
   })
 })

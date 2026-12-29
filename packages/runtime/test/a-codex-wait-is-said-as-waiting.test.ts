@@ -58,7 +58,7 @@ describe('waiting on the user is not silence (076)', () => {
   })
 })
 
-describe('a silence after reasoning is said as thinking (F145)', () => {
+describe('a silence after reasoning says how long nothing came (F145)', () => {
   async function silenceAfter(method: string, params: Record<string, unknown>): Promise<string[]> {
     const { transport, handle, events, consumer } = await startCodexInTurn()
     vi.useFakeTimers()
@@ -75,14 +75,14 @@ describe('a silence after reasoning is said as thinking (F145)', () => {
     }
   }
 
-  it('after a reasoning summary, two silent minutes read "Still thinking (2 min)."', async () => {
+  it('after a reasoning summary, two silent minutes read "No activity for 2 min."', async () => {
     expect(
       await silenceAfter('item/reasoning/summaryTextDelta', {
         itemId: 'rs_1',
         summaryIndex: 0,
         delta: 'weighing it',
       }),
-    ).toEqual(['Still thinking (2 min).'])
+    ).toEqual(['No activity for 2 min.'])
   })
 
   it("after the model's words, the same silence keeps today's notice", async () => {
@@ -107,12 +107,10 @@ describe('a silence after reasoning is said as thinking (F145)', () => {
         delta: 'weighing it',
       })
       await vi.advanceTimersByTimeAsync(121_000)
-      expect(stalls()).toEqual([
-        { message: 'Still thinking (2 min).', stall: true, thinking: true },
-      ])
+      expect(stalls()).toEqual([{ message: 'No activity for 2 min.', stall: true, thinking: true }])
       await vi.advanceTimersByTimeAsync(120_000)
       expect(stalls(), 'the notice re-armed the watchdog').toEqual([
-        { message: 'Still thinking (2 min).', stall: true, thinking: true },
+        { message: 'No activity for 2 min.', stall: true, thinking: true },
       ])
 
       // Real progress that is not reasoning re-arms it, and the next silence is said as today.

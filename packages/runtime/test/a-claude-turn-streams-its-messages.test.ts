@@ -674,7 +674,7 @@ describe('a burst the provider starts by itself (123)', () => {
     await consumer
   })
 
-  it('a silence after thinking is said as thinking, not as a stall (F145)', async () => {
+  it('a silence after thinking says how long nothing came (F145)', async () => {
     const { handle, events, consumer, fq } = await aBurst()
     vi.useFakeTimers()
     try {
@@ -687,7 +687,7 @@ describe('a burst the provider starts by itself (123)', () => {
       const stalls = events
         .filter((e) => e.type === 'error')
         .map((e) => (e.type === 'error' ? e.message : ''))
-      expect(stalls).toEqual(['Still thinking (2 min).'])
+      expect(stalls).toEqual(['No activity for 2 min.'])
     } finally {
       vi.useRealTimers()
     }
@@ -709,12 +709,10 @@ describe('a burst the provider starts by itself (123)', () => {
       expect(handle.status(), 'the burst never armed the watchdog').toBe('working')
       thinksSilently(fq)
       await vi.advanceTimersByTimeAsync(121_000)
-      expect(stalls()).toEqual([
-        { message: 'Still thinking (2 min).', stall: true, thinking: true },
-      ])
+      expect(stalls()).toEqual([{ message: 'No activity for 2 min.', stall: true, thinking: true }])
       await vi.advanceTimersByTimeAsync(120_000)
       expect(stalls(), 'the notice re-armed the watchdog').toEqual([
-        { message: 'Still thinking (2 min).', stall: true, thinking: true },
+        { message: 'No activity for 2 min.', stall: true, thinking: true },
       ])
 
       // Real progress that is not reasoning re-arms it, and the next silence is said as today.

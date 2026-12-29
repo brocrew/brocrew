@@ -22,7 +22,7 @@ const says = (text: string): SDKMessage =>
     message: { role: 'assistant', content: [{ type: 'text', text }] },
   }) as unknown as SDKMessage
 
-const THINKING = 'Still thinking (2 min).'
+const THINKING = 'No activity for 2 min.'
 const GENERIC = /^still working — no activity for 120s\./
 
 describe('a silence after thinking, through the adapter and the header together', () => {
