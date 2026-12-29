@@ -83,6 +83,8 @@ it('asks the window, and answers what the window says', async () => {
   const page = vi.fn<AsksWindow>(async () => OPEN)
   await expect(oneWindow(page).open(ASKED)).resolves.toEqual(OPEN)
   expect(page).toHaveBeenCalledExactlyOnceWith(ASKED)
+  const maybe: WindowDid = { done: false, known: false, says: 'It may have arrived.' }
+  await expect(oneWindow(async () => maybe).open(ASKED)).resolves.toEqual(maybe)
 })
 
 it('never says that something was done when the window is closed, goes, fails or keeps silent', async () => {

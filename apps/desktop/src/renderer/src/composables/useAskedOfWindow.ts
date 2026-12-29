@@ -21,7 +21,15 @@ import {
 import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
 import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
 import { readableError } from '../lib/session-record'
-import { agentCalled, conversationCalled, did, keepingTheKeyboard, not } from '../lib/window-did'
+import { DISCONNECTED_BLOCK } from '../lib/send-refusals'
+import {
+  agentCalled,
+  conversationCalled,
+  did,
+  keepingTheKeyboard,
+  maybe,
+  not,
+} from '../lib/window-did'
 import type { StartEnded } from './useRuntimeConversations'
 import { isAChange, useChangesForPerson } from './useChangesForPerson'
 import { isAControl, useControlsForPerson, type WindowControls } from './useControlsForPerson'
@@ -39,6 +47,8 @@ const VIA_ASSISTANT = 'via assistant'
 
 const AN_AGENT =
   'That is an agent, not a conversation. Find their conversations with list_agents and write to the one the person means. Start a new one only if there is none, or if they want one.'
+const MAY_HAVE_ARRIVED =
+  'The link to that server broke, so the message may have arrived. Look at the conversation before you send it again.'
 const NOT_YET = 'This can’t be passed on yet. Open it for the person.'
 
 const PANEL_TABS: Readonly<Record<(typeof SIDE_PANELS)[number], DrawerTab>> = {
@@ -332,7 +342,8 @@ export function useAskedOfWindow({
       const { outcome } = await queueMessage({ sessionId, text, passedOnBy })
       if (outcome === 'sent') return did(`Sent to ${name}.`)
     } catch (cause) {
-      return not(readableError(cause))
+      const why = readableError(cause)
+      return why === DISCONNECTED_BLOCK ? maybe(MAY_HAVE_ARRIVED) : not(why)
     }
     const approval = waiting.value.some(
       ({ opens, question }) =>
@@ -354,11 +365,10 @@ export function useAskedOfWindow({
     if (ended.is === 'sent')
       return did(`A new conversation with ${agent.name} is open, and it is sent.`)
     if (ended.is === 'not-started') return not(`The conversation did not start.${why}`)
-    return not(
-      `The conversation is open, but the message was not sent.${
-        ended.inItsBox ? ' It stands in its message box.' : ''
-      }${why}`,
-    )
+    const inItsBox = ended.inItsBox ? ' It stands in its message box.' : ''
+    if (ended.why === DISCONNECTED_BLOCK)
+      return maybe(`The conversation is open. ${MAY_HAVE_ARRIVED}${inItsBox}`)
+    return not(`The conversation is open, but the message was not sent.${inItsBox}${why}`)
   }
 
   return async (asked) => {
