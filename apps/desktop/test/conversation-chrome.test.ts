@@ -120,8 +120,12 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
   })
 
   it('limits a requested width to the space left when docked or floating', () => {
-    expect(drawerSize(1068, 560).width).toBe(508)
-    expect(drawerSize(1334, 1000).width).toBe(560)
+    // Whoever drags it that wide keeps 360 of the conversation beside it.
+    expect(drawerSize(1068, 560).width).toBe(560)
+    expect(drawerSize(1068, 900).width).toBe(708)
+    expect(drawerSize(1334, 1000).width).toBe(974)
+    // While its computer is away the header needs more, so the conversation keeps that.
+    expect(drawerSize(1068, 900, true)).toMatchObject({ width: 632, belowHeader: false })
     expect(drawerSize(796, 480).width).toBe(480)
     expect(drawerSize(796, 560)).toMatchObject({ width: 560, belowHeader: true })
     for (const away of [true, false]) {
@@ -139,8 +143,19 @@ describe('the squeeze: the transcript always wins (079 §4)', () => {
     expect(drawerSize(320, 560).width).toBe(320)
   })
 
+  it('takes the whole room on request, below the header, and gives the chosen width back', () => {
+    for (const available of [796, 1334])
+      expect(drawerSize(available, 480, false, true)).toMatchObject({
+        fit: 'overlay',
+        belowHeader: true,
+        width: available,
+      })
+    expect(drawerSize(1334, 480)).toMatchObject({ fit: 'docked', width: 480 })
+  })
+
   it('starts at the normal, wide and floating widths before the first resize', () => {
     expect(drawerSize(1068.33).width).toBe(440)
+    expect(drawerSize(920.6).width).toBe(360)
     expect(drawerSize(1333.81).width).toBe(530)
     expect(drawerSize(796)).toMatchObject({ width: 394, belowHeader: false })
     expect(drawerSize(796, undefined, true)).toMatchObject({ width: 360, belowHeader: false })
