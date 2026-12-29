@@ -59,7 +59,12 @@ export async function setup(pkg = packageFixture()) {
     return new Response(JSON.stringify(repoListFor(pkg.release)))
   })
   // Install the inert transport before construction, so an eager-start regression cannot fetch.
-  vi.stubGlobal('fetch', fetch)
+  // It answers for the list alone; what a release has beside its archive isn't there.
+  vi.stubGlobal('fetch', async (url: URL) =>
+    url.hostname === 'github.com' && url.pathname.endsWith('.json')
+      ? new Response(null, { status: 404 })
+      : fetch(url),
+  )
   const controller = productionPluginController()
   controllers.push(controller)
   const peer = {

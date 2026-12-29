@@ -223,6 +223,8 @@ export interface PluginCard {
   name: string
   /** What the plugin does, as the public list says it to agents too. */
   description?: string
+  /** The jobs the app would give it, in words; absent when there are none. */
+  kinds?: readonly string[]
   /** null means storage could not establish presence; never permission to install. */
   installed: boolean | null
   state: PluginState
