@@ -1,7 +1,7 @@
 import { writeFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Logger } from '../../shared/logger.js'
-import { SpeechError } from './elevenlabs.js'
+import { SpeechError, NotPlayed } from './elevenlabs.js'
 import type { systemPlayer } from './player.js'
 
 /** Speech to play, made of one part or more, or words for the computer's own voice. */
@@ -70,7 +70,7 @@ export function playQueue(
     if ('aloud' in message) {
       if (await say(message.aloud)) return { introFailed: false }
       logger.warn('The built-in voice failed.')
-      throw new SpeechError('Not played: the computer’s built-in voice failed.')
+      throw new NotPlayed('Not played: the computer’s built-in voice failed.')
     }
     let introFailed = false
     if (message.intro !== undefined && !(await say(message.intro))) {
@@ -100,7 +100,7 @@ export function playQueue(
     } catch {
       if (stop.aborted) throw new SpeechError(`Not played to the end: ${why()}`)
       logger.warn('Speech playback failed.')
-      throw new SpeechError(
+      throw new NotPlayed(
         limit?.aborted
           ? 'Not played to the end: the computer’s audio player did not finish in time. ElevenLabs made the speech.'
           : 'Not played: the computer’s audio player failed. ElevenLabs made the speech.',

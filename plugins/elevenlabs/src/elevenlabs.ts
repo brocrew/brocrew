@@ -61,6 +61,14 @@ export class TooSlow extends SpeechError {
     super('ElevenLabs took too long to answer.')
   }
 }
+/** No sound came out of this computer, whatever ElevenLabs did. */
+export class NotPlayed extends SpeechError {}
+/** ElevenLabs no longer has the voice it was asked to speak with. */
+export class VoiceGone extends SpeechError {
+  constructor() {
+    super('This voice is unavailable. Call list_voices, then choose_voice with a free voice.')
+  }
+}
 /** What a refusal by ElevenLabs means. Its names: elevenlabs.io/docs/eleven-api/resources/errors, and `status` before those. */
 function refusedBy(status: number, text: string, speaking: boolean): SpeechError {
   let detail: { code?: unknown; status?: unknown; message?: unknown } = {}
@@ -78,10 +86,7 @@ function refusedBy(status: number, text: string, speaking: boolean): SpeechError
   }
   if (says('insufficient_credits', 'quota_exceeded')) return new OutOfCredits()
   if (status === 401 || (!speaking && status === 403)) return new RefusedKey()
-  if (speaking && status === 404)
-    return new SpeechError(
-      'This voice is unavailable. Call list_voices, then choose_voice with a free voice.',
-    )
+  if (speaking && status === 404) return new VoiceGone()
   // Only ElevenLabs' own short name for the reason, never its text.
   const code = /^[a-z_]{1,60}$/.exec(String(detail.code ?? ''))?.[0]
   return new SpeechError(`ElevenLabs could not complete the request${code ? ` (${code})` : ''}.`)
