@@ -79,6 +79,8 @@ export function spawnSsh(
 export interface SshResult {
   readonly code: number | null
   readonly stdout: string
+  /** `stdout` as it came. */
+  readonly bytes: Buffer
   readonly stderr: string
 }
 
@@ -91,12 +93,15 @@ export function runSsh(
 ): Promise<SshResult> {
   return new Promise((resolve, reject) => {
     const child = spawnSsh(host, command, seams, options.signal)
-    let stdout = ''
+    const out: Buffer[] = []
     let stderr = ''
-    child.stdout!.on('data', (chunk) => (stdout += chunk))
+    child.stdout!.on('data', (chunk: Buffer) => out.push(chunk))
     child.stderr!.on('data', (chunk) => (stderr += chunk))
     child.once('error', reject)
-    child.once('close', (code) => resolve({ code, stdout, stderr }))
+    child.once('close', (code) => {
+      const bytes = Buffer.concat(out)
+      resolve({ code, stdout: bytes.toString('utf8'), bytes, stderr })
+    })
     child.stdin!.on('error', () => {})
     child.stdin!.end(options.stdin)
   })

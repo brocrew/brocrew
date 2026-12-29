@@ -1,8 +1,25 @@
 import { expect, it, vi } from 'vitest'
 import { useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import type { Mounted } from './harness'
+import { aDocument } from './person-documents.fixture'
 import { changed, runtime } from './runtime-screen-fixture'
 
-export function registerRootFileCases(screenWithLink: () => Promise<unknown>) {
+export function registerRootFileCases(screenWithLink: () => Promise<Mounted>) {
+  it('lists a file as soon as an agent has shown it', async () => {
+    try {
+      const screen = await screenWithLink()
+      await expect.poll(() => screen.all('documents-empty').length).toBe(1)
+      runtime.documents.mockResolvedValue([
+        aDocument({ id: 'doc_fictional', conversations: ['fictional-source'] }),
+      ])
+      changed({ what: 'documents' })
+      await expect.poll(() => screen.all('document-row').length).toBeGreaterThan(0)
+      expect(screen.q('document-row').textContent).toContain('Shown at ')
+    } finally {
+      runtime.documents.mockResolvedValue([])
+    }
+  })
+
   it('refreshes the actual file rows after the agent changes its display name', async () => {
     let name = 'Original author'
     runtime.filesKept.mockImplementation(async () => {

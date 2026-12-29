@@ -42,6 +42,7 @@ const signIn = (account: string, token: string, refreshed: string): string =>
     last_refresh: refreshed,
   })
 const DEAD = signIn('acct-fictional-a', 'DEAD', '2026-10-08T22:00:00Z')
+const AGAIN = signIn('acct-fictional-a', 'AGAIN', '2026-10-08T22:00:00Z')
 const BROBOTS_OWN_BEFORE = signIn('acct-fictional-a', 'BROBOT-BEFORE', '2026-10-07T09:00:00Z')
 const ANOTHER_ACCOUNT = signIn('acct-fictional-b', 'OTHER', '2026-10-08T22:00:00Z')
 
@@ -238,6 +239,7 @@ describe('a Codex give refused after its profile changed account carries on once
         housekeeping('mcpServer/startupStatus/updated'),
         housekeeping('userMessage', 'echo'),
         housekeeping('userMessage', 'echo'),
+        housekeeping('thread/readState/changed'),
         ...Array.from({ length: 10 }, (): RuntimeEvent => ({
           type: 'error',
           message: 'Fictional transient failure.',
@@ -252,6 +254,9 @@ describe('a Codex give refused after its profile changed account carries on once
         running: [],
       }
       const afterReopen: readonly RuntimeEvent[] = [
+        housekeeping('plugin/launch'),
+        housekeeping('plugin/attachment'),
+        { type: 'error', message: 'configWarning: A fictional setting is unknown.', fatal: false },
         housekeeping('remoteControl/status/changed'),
         housekeeping('account/updated'),
         housekeeping('skills/changed'),
@@ -376,7 +381,7 @@ describe('a Codex give refused after its profile changed account carries on once
       })
 
       const notHousekeeping: readonly { name: string; event: RuntimeEvent }[] = [
-        { name: 'an unrelated lifecycle label', event: housekeeping('thread/reverted') },
+        { name: 'a conversation that lost turns', event: housekeeping('thread/reverted') },
         {
           name: 'tool progress classified as activity',
           event: housekeeping('command/exec/outputDelta', 'activity'),
@@ -433,7 +438,7 @@ describe('a Codex give refused after its profile changed account carries on once
 
       const notStartup: readonly { name: string; event: RuntimeEvent; malformedRunning?: true }[] =
         [
-          { name: 'an unrelated lifecycle label', event: housekeeping('thread/reverted') },
+          { name: 'a conversation that lost turns', event: housekeeping('thread/reverted') },
           { name: 'a new input echo after the ending', event: housekeeping('userMessage', 'echo') },
           {
             name: 'tool progress classified as activity',
@@ -821,6 +826,63 @@ describe('a Codex give refused after its profile changed account carries on once
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(codex.sent).toHaveLength(1)
+      })
+
+      describe('and signs in again with the same account', () => {
+        const LOOKS_FIRST =
+          /^Your turn was cut off at .+, when Codex’s sign-in changed\. .*Check what already happened and whether the last message is answered, then continue\.$/
+
+        function signInAgainAndRefuse(): void {
+          const handle = codex.handles.at(-1)!
+          aHelperHolding(AGAIN)
+          accept(AGAIN)
+          Object.assign(handle, {
+            checkSignIn: async () => true,
+            signInIsTheSameAccount: async () => true,
+          })
+          codex.refuseTheOpenTurn()
+        }
+
+        it('a given turn that had begun is told once to look first, and goes on', async () => {
+          const { helper, piece } = await given()
+          says(codex.handles.at(-1)!, { type: 'assistant_delta', text: 'A partial answer.' })
+          signInAgainAndRefuse()
+          await soon(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
+          expect(codex.sent).toHaveLength(2)
+          expect(codex.sent[1]).toMatch(LOOKS_FIRST)
+          expect(codex.sent[1]).not.toContain(MESSAGE)
+          expect(codex.carriedOn).toBe(0)
+          expect(turnsOf(helper).at(-1)).toMatchObject({
+            attribution: 'app_authored',
+            appNotice: 'a-turn-continued-after-sign-in',
+            drives: piece,
+          })
+        })
+
+        it("so is a person's own turn", async () => {
+          aHelperHolding(DEAD)
+          accept(DEAD)
+          const { sessionId: helper } = await start()
+          codex.turnModes.push('held-open')
+          await host.send(helper, MESSAGE, watching)
+          await soon(() => expect(codex.sent).toHaveLength(1))
+          signInAgainAndRefuse()
+          await soon(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
+          expect(codex.sent).toHaveLength(2)
+          expect(codex.sent[1]).toMatch(LOOKS_FIRST)
+        })
+
+        it('a second refusal does not have it go on again', async () => {
+          const { helper } = await given()
+          codex.turnModes.push('held-open')
+          signInAgainAndRefuse()
+          await soon(() => expect(codex.sent).toHaveLength(2))
+          signInAgainAndRefuse()
+          await soon(() => expect(endingsOf(helper)).toEqual(['failed', 'failed']))
+          await settled()
+          expect(codex.sent).toHaveLength(2)
+          expect(codex.carriedOn).toBe(0)
+        })
       })
 
       async function waitingToCarryOn(): Promise<{ helper: string; release: () => void }> {

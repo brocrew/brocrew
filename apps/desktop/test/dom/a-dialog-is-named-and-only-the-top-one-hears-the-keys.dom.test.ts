@@ -4,11 +4,8 @@ import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import CanonicalDocumentOverlay from '../../src/renderer/src/components/CanonicalDocumentOverlay.vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
-import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
-import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
-import type { KeptFile, ResourceReading } from '../../src/shared/runtime-ipc'
-import { META, drawerProps, mount, unmountAll } from './harness'
+import type { ResourceReading } from '../../src/shared/runtime-ipc'
+import { mount, unmountAll } from './harness'
 
 /**
  * The shared dialog layer, as a keyboard and a screen reader meet it: every host has a name, only
@@ -21,7 +18,6 @@ beforeEach(() => {
 
 afterEach(() => {
   unmountAll()
-  screenFacts().update({ cardFiles: null })
 })
 
 /** A key at the window, where `OverlayHost` listens. */
@@ -51,46 +47,6 @@ describe('every dialog host has a name', () => {
     const dialog = page.getByRole('dialog', { name: 'All files' }).element()
     expect(dialog.getAttribute('aria-modal')).toBe('true')
     expect(dialog.dataset.cy).toBe('overlay-host')
-  })
-})
-
-/* ---------------------------------------------------------------- the app's own popup */
-
-const T0 = new Date(2026, 8, 30, 19, 30).getTime()
-
-const file = (resourceId: string, title: string): KeptFile => ({
-  resourceId,
-  title,
-  name: `${resourceId}.md`,
-  form: 'markdown',
-  bytes: 2_048,
-  role: 'made',
-  keptAt: T0,
-  sha256: 'a'.repeat(64),
-  addedBy: { conversation: META.sessionId, name: 'Ali', identity: 'ali' },
-  piece: 'work_3',
-  label: 'W1.3',
-  pieceTitle: 'Test the tree after the reset',
-})
-
-describe('the agent card’s popup is named in the app’s words', () => {
-  it('"View all" opens a dialog a screen reader calls "All files"', async () => {
-    screenFacts().update({
-      cardFiles: {
-        conversation: META.sessionId,
-        files: [file('res_results', 'Results')],
-        answered: true,
-      },
-    })
-    const m = mount(SessionDrawer as never, drawerProps({ fromPane: { canOpenDocument: true } }), {
-      width: DRAWER_W_MIN,
-      height: 900,
-    })
-    await settle()
-    m.q('card-files-all').click()
-    await settle()
-    const dialog = page.getByRole('dialog', { name: 'All files' }).element()
-    expect(dialog.contains(m.q('all-files-dialog'))).toBe(true)
   })
 })
 

@@ -92,6 +92,11 @@ function clicked(event: MouseEvent): void {
   white-space: nowrap;
 }
 
+/* All items stand on one line here, so there is no bullet's place to move a box to. */
+.markdown-words.compact :deep(.md-task-box) {
+  margin-left: 0;
+}
+
 .markdown-words.compact :deep(br) {
   display: none;
 }
