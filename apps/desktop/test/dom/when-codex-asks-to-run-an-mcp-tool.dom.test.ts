@@ -29,7 +29,14 @@ import {
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { assertDrawn, clipsOf, describeClip, drawnReady, lineCount } from './drawn'
 import { CODEX_META } from './conversation-records'
-import { mount, visible, type Mounted, permissionButtons, windowCleanup } from './harness'
+import {
+  asAPlainCommand,
+  mount,
+  visible,
+  type Mounted,
+  permissionButtons,
+  windowCleanup,
+} from './harness'
 
 /**
  * When Codex asks to run an MCP tool, drawn in a real engine at the transcript's width: what is
@@ -133,13 +140,6 @@ function codexToolCard(): PermissionRequest {
       approvalMode: 'ask',
     },
   }
-}
-
-/** ⚑ The same request with no `mcpToolCall` — a plain command card, one fact over. */
-function plainCommandCard(): PermissionRequest {
-  const { mcpToolCall: _dropped, toolSaid: _words, ...rest } = codexToolCard()
-  void [_dropped, _words]
-  return rest
 }
 
 /**
@@ -340,7 +340,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the t
   })
 
   it('⚑ THE CONTROL — the same request without `mcpToolCall` is a plain command card: *Approve*, and the tool’s wholesale grant in its own words', async () => {
-    const m = await aCard(plainCommandCard())
+    const m = await aCard(asAPlainCommand(codexToolCard()))
     expect(m.all('permission-mcp-call')).toEqual([])
     expect(wordOf(m.q('permission-allow'))).toBe('Approve')
     // ⚑ 736 · R97 — the same elicitation request, so its Cancel is still the request's alone.
@@ -423,7 +423,7 @@ describe('§4 · Home — the same requests, in the same words', () => {
   })
 
   it('a plain command row has the same answers, the widest apart from them', async () => {
-    const m = await home(homeRow(plainCommandCard()))
+    const m = await home(homeRow(asAPlainCommand(codexToolCard())))
     expect(
       permissionButtons(m.q('attention-request-sess_home')).map((button) =>
         text(button.querySelector<HTMLElement>('strong')!),

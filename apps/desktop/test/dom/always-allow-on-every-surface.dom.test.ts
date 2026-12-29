@@ -30,7 +30,15 @@ import type {
 } from '../../src/shared/runtime-ipc'
 import { asTheWireWouldCarry } from '../lib/the-wire'
 import { assertDrawn, drawnReady } from './drawn'
-import { META, mount, paneProps, visible, windowCleanup, type Mounted } from './harness'
+import {
+  asAPlainCommand,
+  META,
+  mount,
+  paneProps,
+  visible,
+  windowCleanup,
+  type Mounted,
+} from './harness'
 
 /**
  * Always allow where a person reads it: its place and its line in the conversation and on Waiting on
@@ -130,13 +138,6 @@ function codexToolCard(persist: readonly string[] = ['session', 'always']): Perm
       approvalMode: 'ask',
     },
   }
-}
-
-/** ⚑ The same request with no `mcpToolCall` — a plain command card, one fact over. */
-function plainCommandCard(): PermissionRequest {
-  const { mcpToolCall: _dropped, toolSaid: _words, ...rest } = codexToolCard()
-  void [_dropped, _words]
-  return rest
 }
 
 /** ⚑ Codex's prefix rule, as it offers it (the render twin's `PREFIX`). */
@@ -475,7 +476,9 @@ describe('§4 · `737` F-5 — the settled card, in the conversation', () => {
   })
 
   it('⚑ THE CONTROL — the same request without `mcpToolCall` (its button *Approve*) reads *Approved*', async () => {
-    const m = await pane(conversation('sess_1', plainCommandCard(), answered('allow')))
+    const m = await pane(
+      conversation('sess_1', asAPlainCommand(codexToolCard()), answered('allow')),
+    )
     expect(text(m.q('permission-verdict'))).toBe('Approved')
     expect(visible(m.q('permission-verdict'))).toBe(true)
   })
