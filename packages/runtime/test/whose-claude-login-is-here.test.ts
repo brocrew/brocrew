@@ -57,6 +57,9 @@ it.skipIf(process.platform === 'win32')('tells accounts apart, and only accounts
   expect(await of({ planTier: 'another', orgName: 'Renamed' })).toBe(first)
   expect(await of({ email: 'someone-else@example.com' })).not.toBe(first)
   expect(await of({ orgId: 'org-2' })).not.toBe(first)
+  const noOrganization = { orgId: undefined, email: 'someone-else@example.com' }
+  expect(await of(noOrganization)).toMatch(/^[0-9a-f]{64}$/)
+  expect(await of(noOrganization)).not.toBe(first)
 })
 
 it.skipIf(process.platform === 'win32')('gives up on one that hangs', async () => {
@@ -71,7 +74,6 @@ it.skipIf(process.platform === 'win32')('gives up on one that hangs', async () =
 it.skipIf(process.platform === 'win32').each([
   ['signed out', JSON.stringify({ ...SIGNED_IN, loggedIn: false }), 0],
   ['on a key', JSON.stringify({ ...SIGNED_IN, authMethod: 'api_key' }), 0],
-  ['with no organization', JSON.stringify({ ...SIGNED_IN, orgId: undefined }), 0],
   ['with no email', JSON.stringify({ loggedIn: true, authMethod: 'claude.ai' }), 0],
   ['an older one that prints words', 'Logged in as someone', 0],
   ['one that fails', JSON.stringify(SIGNED_IN), 1],

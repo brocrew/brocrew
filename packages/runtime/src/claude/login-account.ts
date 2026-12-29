@@ -48,15 +48,15 @@ export function claudeLoginAccount(seams: ClaudeLoginAccountSeams): Promise<stri
   })
 }
 
-/** The email alone isn't enough: one person can have accounts in two organizations. */
+/** With its organization, where it says one: one person can have accounts in two. */
 function accountIn(said: string): string | null {
   try {
     const status = JSON.parse(said) as Record<string, unknown>
     if (status['loggedIn'] !== true || status['authMethod'] !== 'claude.ai') return null
     const account = sessionAccountFrom({ email: status['email'], organization: status['orgId'] })
-    if (account?.organization === undefined) return null
+    if (account === null) return null
     return createHash('sha256')
-      .update(JSON.stringify([account.email, account.organization]))
+      .update(JSON.stringify([account.email, account.organization ?? null]))
       .digest('hex')
   } catch {
     return null

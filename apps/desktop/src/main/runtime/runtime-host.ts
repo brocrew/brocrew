@@ -224,6 +224,7 @@ export type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import {
   THE_APP_ITSELF,
   whoDidIt,
+  aPersonIsAsking,
   agentCallerId,
   sessionSpeakingAs,
   type RuntimeEventSink,
@@ -808,6 +809,8 @@ export class RuntimeHost implements LiveHost {
   private readonly startComingAfterTheRestart = new Set<string>()
   /** Hold stalled notices until the renewed-login reopen is decided. */
   private readonly aReopenIsBeingDecidedFor = new Map<string, number>()
+  /** Those a person stopped meanwhile: once reopened, their cut turn doesn't go on. */
+  private readonly stoppedBeforeItsReopen = new Set<string>()
 
   /** Conversations whose reopen the person's Claude Code renewed the login for, until it launches. */
   private readonly renewedForItsReopen = new Set<string>()
@@ -5634,6 +5637,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   interrupt(sessionId: string, by: Caller): Promise<void> {
+    // Between its two lives there is nothing else to stop.
+    if (this.aPersonStopsItsReopen(sessionId, by) && !this.slots.has(sessionId))
+      return Promise.resolve()
     return this.stopAsks.interrupt(sessionId, by)
   }
 
@@ -6016,6 +6022,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   close(sessionId: string, by: Caller): Promise<void> {
+    this.aPersonStopsItsReopen(sessionId, by)
     return this.teardown.close(sessionId, by, this.settingAside.get(sessionId) === 'archive')
   }
 
@@ -7750,12 +7757,19 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  private aPersonStopsItsReopen(sessionId: string, by: Caller): boolean {
+    if (!aPersonIsAsking(by) || !this.aReopenIsBeingDecidedFor.has(sessionId)) return false
+    this.stoppedBeforeItsReopen.add(sessionId)
+    return true
+  }
+
   private aReopenIsDecided(sessionId: string): void {
     if (!this.aReopenIsBeingDecidedFor.has(sessionId)) return
     const deciding = (this.aReopenIsBeingDecidedFor.get(sessionId) ?? 1) - 1
     if (deciding > 0) this.aReopenIsBeingDecidedFor.set(sessionId, deciding)
     else {
       this.aReopenIsBeingDecidedFor.delete(sessionId)
+      this.stoppedBeforeItsReopen.delete(sessionId)
       const session = this.slots.get(sessionId)?.session
       if (session?.compactionWhenIdle !== undefined) {
         this.compactionRequests.compactBeforeTheNextInput(session)
@@ -7854,7 +7868,8 @@ export class RuntimeHost implements LiveHost {
       this.itNoLongerWaitsForResume(sessionId)
     }
     const stopped = (): boolean => {
-      if (!this.everythingPaused.stoppedAfter(refusedAt)) return false
+      const itsOwn = this.stoppedBeforeItsReopen.has(sessionId)
+      if (!itsOwn && !this.everythingPaused.stoppedAfter(refusedAt)) return false
       ends()
       return true
     }
