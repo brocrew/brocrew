@@ -13,7 +13,12 @@ import type {
   SIDE_PANELS,
   WindowDid,
 } from '../../../shared/asked-of-window'
-import { agentName, type AgentIdentityName, type LinkResolution } from '../../../shared/runtime-ipc'
+import {
+  agentName,
+  agentsCalled,
+  type AgentIdentityName,
+  type LinkResolution,
+} from '../../../shared/runtime-ipc'
 import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
 import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
 import { readableError } from '../lib/session-record'
@@ -45,14 +50,6 @@ const PANEL_TABS: Readonly<Record<(typeof SIDE_PANELS)[number], DrawerTab>> = {
 /** What a line's request goes by: the id each of the assistant's tools takes. */
 const idOf = ({ key, opens }: WaitingLine): string =>
   ('requestId' in opens ? opens.requestId : undefined) ?? key
-
-/** The agents that go by this slug, or else by this name. */
-function agentsCalled(called: string, known: readonly AgentIdentityName[]) {
-  const name = called.toLowerCase()
-  const bySlug = known.filter(({ slug }) => slug.toLowerCase() === name)
-  if (bySlug.length) return bySlug
-  return known.filter(({ slug }) => agentName(slug, known).toLowerCase() === name)
-}
 
 /** The one part of a question that words can answer; null where it takes a press on its card. */
 function takesWords(row: PersonsQueueRow | undefined) {

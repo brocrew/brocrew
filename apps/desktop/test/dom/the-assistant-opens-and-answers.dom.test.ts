@@ -7,7 +7,7 @@ import {
   sessions,
   walk,
 } from './runtime-screen-fixture'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { RuntimeEvent } from '@brobot2/runtime'
@@ -739,6 +739,22 @@ it('starts a conversation as the agent’s own form would, with the words in it'
   await expect.poll(() => m.all('permission-card').length).toBe(0)
   useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })
   await expect.poll(() => itsBox()?.value).toBe('half a thought')
+})
+
+it('finds an agent by name, said with its accent or without', async () => {
+  const known = await runtime.agentIdentities()
+  const named = known.identities.map((one) => ({ ...one, displayName: 'André' }))
+  runtime.agentIdentities.mockResolvedValue({ ...known, identities: named })
+  onTestFinished(() => void runtime.agentIdentities.mockResolvedValue(known))
+  await screen()
+  runtime.send.mockResolvedValue(undefined)
+  for (const said of ['André', 'andre']) {
+    runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: said, profileId: 'editor' })
+    await expect(starts(said, 'hello'), said).resolves.toEqual({
+      done: true,
+      says: 'A new conversation with André is open, and it is sent.',
+    })
+  }
 })
 
 it('says why a conversation did not start, and when its words did not go', async () => {

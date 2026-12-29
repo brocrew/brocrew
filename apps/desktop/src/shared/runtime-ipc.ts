@@ -431,6 +431,19 @@ export function agentNamer(
   }
 }
 
+const NAMES = new Intl.Collator('en', { sensitivity: 'base' })
+
+/** The agent with this slug, or else each one that goes by this name, written with or without its accents. */
+export function agentsCalled<One extends AgentIdentityName>(
+  called: string,
+  identities: readonly One[],
+): readonly One[] {
+  const bySlug = identities.filter(({ slug }) => slug === called.toLowerCase())
+  if (bySlug.length > 0) return bySlug
+  const nameOf = agentNamer(identities)
+  return identities.filter(({ slug }) => NAMES.compare(nameOf(slug), called) === 0)
+}
+
 /**
  * First-run provider choices, applied only when an identity is created.
  * Existing rows are never backfilled: a null choice may already mean the person
