@@ -1,6 +1,6 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
 import { isSpeakingId, SPEAKING_CHANNELS, type SpokenResult } from '../../shared/speaking'
-import { SpeakingAgentShape } from '../plugins/lifecycle/speaking'
+import { SpeakingAgentShape } from '../plugins/settings'
 import { whileTheWindowLasts } from '../voice/while-the-window-lasts'
 import type { SpeakingService } from './service'
 
