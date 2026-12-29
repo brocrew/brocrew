@@ -51,6 +51,7 @@ export const WHAT_CHANGES_NEED = {
   'export-conversation': ['target'],
   'export-provider-file': ['target'],
   'import-conversation': ['target'],
+  'bring-in-conversation': ['target'],
 } satisfies Readonly<Record<string, readonly ('target' | 'name')[]>>
 type Change = keyof typeof WHAT_CHANGES_NEED
 export const CHANGES = Object.keys(WHAT_CHANGES_NEED) as [Change, ...Change[]]
@@ -122,7 +123,7 @@ export type AskedOfWindow =
       readonly target: string
       /** Its new name or goal, for a kind that gives one; otherwise empty. */
       readonly name: string
-      /** The provider a server or a connection belongs to or an agent gets, if said; otherwise empty. */
+      /** The provider it is from or belongs to, or that an agent gets, if said; otherwise empty. */
       readonly provider: Provider | ''
     }
   /** A conversation's model and effort by name; what the person did not name is empty. */

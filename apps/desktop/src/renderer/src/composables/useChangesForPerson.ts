@@ -13,6 +13,7 @@ import { useAgentChanges } from './useAgentChanges'
 import { useConnectionChanges } from './useConnectionChanges'
 import { useConversationFiles } from './useConversationFiles'
 import { useGoalChanges } from './useGoalChanges'
+import { useOutsideConversations } from './useOutsideConversations'
 import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
 import { useSpeechChanges } from './useSpeechChanges'
 import { useUpdates } from './useUpdates'
@@ -44,6 +45,7 @@ export function useChangesForPerson(does: {
     ...useGoalChanges(does.resolveLink),
     ...useAgentChanges(),
     ...useConversationFiles(does),
+    ...useOutsideConversations(does.rereadLibrary),
   }
   return async (asked) => {
     try {

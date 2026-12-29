@@ -249,6 +249,8 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'export-provider-file': "'export-provider-file' copies the provider's own file of it instead.",
   'import-conversation':
     "'import-conversation' brings back a conversation from an exported file, to read only.",
+  'bring-in-conversation':
+    "'bring-in-conversation' brings in a conversation the person had in Claude Code or Codex outside BroCrew.",
 })
 
 export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
