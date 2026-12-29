@@ -25,9 +25,24 @@ export interface RuntimeEventSink {
 export const THE_APP_ITSELF = Symbol('the app itself')
 
 /** Who is asking: a surface's ownerId or THE_APP_ITSELF. */
-export type CallerIdentity = Pick<RuntimeEventSink, 'ownerId'>
+export type CallerIdentity = Pick<RuntimeEventSink, 'ownerId'> & {
+  /** {@link ofEveryAgent}. */
+  readonly everyAgent?: true
+}
 
 export type Caller = CallerIdentity | typeof THE_APP_ITSELF
+
+/**
+ * The same caller pressing Stop now or Emergency stop, which stop every agent. What they write says
+ * so: a message that waits in a conversation they stopped still goes after Resume.
+ */
+export function ofEveryAgent(by: Caller): Caller {
+  return by === THE_APP_ITSELF ? by : { ownerId: by.ownerId, everyAgent: true }
+}
+
+/** What a stop's row keeps of {@link ofEveryAgent}. */
+export const everyAgentIn = (by: Caller): { everyAgent?: true } =>
+  by !== THE_APP_ITSELF && by.everyAgent ? { everyAgent: true } : {}
 
 /** Is this caller the owner (or the app)? The attach paths use it to decide who gets a stream. */
 export function mayControl(slot: { readonly ownerId: string | null }, by: Caller): boolean {

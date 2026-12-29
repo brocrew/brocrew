@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { SpeechPlugin } from '../shared/speech-choice'
-import type { LeftOnServersKept } from './runtime/host-dependencies'
+import type { LeftOnServersKept, PauseKept } from './runtime/host-dependencies'
 
 /**
  * Update settings are per computer (`<appData>/@brobot2/settings.json`), not per workspace.
@@ -94,11 +94,14 @@ export function writeSpeakingChoice(file: string, speaking: SpeechPlugin | null)
 }
 
 /** The person's pause, kept in this data folder so each workspace keeps its own. */
-export function pauseKeptIn(userData: string): { read(): boolean; write(paused: boolean): void } {
+export function pauseKeptIn(userData: string): PauseKept {
   const file = join(userData, 'pause.json')
   return {
-    read: () => readSettingsObject(file).paused === true,
-    write: (paused) => writeSettingsObject(file, { paused }),
+    read: () => {
+      const { paused, since } = readSettingsObject(file)
+      return { paused: paused === true, ...(typeof since === 'number' ? { since } : {}) }
+    },
+    write: (now) => writeSettingsObject(file, { ...now }),
   }
 }
 

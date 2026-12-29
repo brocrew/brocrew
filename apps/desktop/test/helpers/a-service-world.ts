@@ -172,6 +172,8 @@ export interface AServiceWorld {
     readInstructions?: ConstructorParameters<typeof RuntimeHost>[0]['readInstructions']
     announce?: ConstructorParameters<typeof RuntimeHost>[0]['announce']
     statesMoved?: ConstructorParameters<typeof RuntimeHost>[0]['statesMoved']
+    /** Where the person's pause is kept; without it a launch knows nothing of an earlier one. */
+    pause?: ConstructorParameters<typeof RuntimeHost>[0]['pause']
   }): RuntimeHost
   /** An agent made now, on Claude unless `provider` says otherwise, kept as a service unless `kind` does. */
   anAgent(
@@ -383,6 +385,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
           deferStartupUntilFirstList: opts.deferStartupUntilFirstList ?? false,
           ...neutralHostDeps(() => folder),
           ...(opts.archived === undefined ? {} : { archived: opts.archived }),
+          ...(opts.pause === undefined ? {} : { pause: opts.pause }),
           resourcesRoot: () => resourcesRoot(folder),
           createRuntime: (provider: Provider) =>
             new ProviderOfThisWorld(provider, { sessions: issued }),

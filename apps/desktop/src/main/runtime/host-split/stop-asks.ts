@@ -3,6 +3,7 @@ import {
   whoDidIt,
   aPersonIsAsking,
   aPersonTypedIt,
+  everyAgentIn,
   mayControl,
   THE_APP_ITSELF,
 } from '../conversation-caller'
@@ -326,7 +327,11 @@ export class StopAsks {
       !serverStopIsPending(this.deps.store, sessionId)
     ) {
       // As a Stop writes in one that runs: it means every command the turn started.
-      this.host.writeIntoItsLedger(sessionId, { type: 'user_command', command: 'interrupted' })
+      this.host.writeIntoItsLedger(sessionId, {
+        type: 'user_command',
+        command: 'interrupted',
+        ...everyAgentIn(by),
+      })
       this.host.writeIntoItsLedger(sessionId, ask)
     }
   }
@@ -532,6 +537,7 @@ export class StopAsks {
       ...(actor.who === 'an-agent' ? { agent: actor.agent } : {}),
       ...(reason === undefined ? {} : { reason }),
       ...this.theIdentityThatAsked(actor),
+      ...everyAgentIn(by),
     }
   }
 
@@ -667,20 +673,26 @@ export class StopAsks {
     if (slot && !aPersonTypedIt(by) && !mayControl(slot, by)) return
     const session = slot?.session
     if (!session) {
-      if (command === 'closed' && aPersonIsAsking(by)) this.noteClosedWhereNothingRuns(sessionId)
+      if (command === 'closed' && aPersonIsAsking(by))
+        this.noteClosedWhereNothingRuns(sessionId, by)
       return
     }
-    this.host.publishOurs(session, { type: 'user_command', command, ...(target ? { target } : {}) })
+    this.host.publishOurs(session, {
+      type: 'user_command',
+      command,
+      ...(target ? { target } : {}),
+      ...everyAgentIn(by),
+    })
   }
 
   /**
    * Written as it is pressed: a start that a person ends never has a session to write it to, and
    * the next launch must not take what waits there for words still due.
    */
-  private noteClosedWhereNothingRuns(sessionId: string): void {
+  private noteClosedWhereNothingRuns(sessionId: string, by: Caller): void {
     if (this.onlyItsServerMayRunIt(sessionId)) return
     if (this.deps.store.recordedOne(sessionId) === null) return
-    const row: UserCommandEvent = { type: 'user_command', command: 'closed' }
+    const row: UserCommandEvent = { type: 'user_command', command: 'closed', ...everyAgentIn(by) }
     if (this.host.slots().has(sessionId)) this.host.appendIntoItsLedger(sessionId, row)
     else this.host.writeIntoItsLedger(sessionId, row)
   }
