@@ -88,8 +88,7 @@ afterEach(async () => {
   await cleanUp()
 })
 
-const change = (kind: (typeof CHANGES)[number], target = '', name = '') =>
-  asks(kind, { target, name })
+const change = (kind: keyof typeof CHANGES, target = '', name = '') => asks(kind, { target, name })
 
 it('opens a workspace by its name, and says that it is opening', async () => {
   await askedScreen()
