@@ -38,6 +38,7 @@ import type { ServerConversationHost } from './server-conversation-host'
 import { NO_SURFACE } from './unclaimed-sessions'
 import { refusedForItsSignIn } from './why-its-messages-wait'
 import { agentCalling } from '../../plugins/agent-calling'
+import { lastWordsToReachIt } from './reconciliation-notices'
 
 export class ServerConversationRecovery {
   private readonly checking = new Set<string>()
@@ -123,7 +124,7 @@ export class ServerConversationRecovery {
     const newest = this.deps.store.newestOfType
     const from = Math.max(
       newest?.(sessionId, 'launched')?.ordinal ?? 0,
-      newest?.(sessionId, 'user_turn')?.ordinal ?? 0,
+      lastWordsToReachIt(this.deps.store, sessionId),
     )
     let row = newest?.(sessionId, 'user_command', undefined, from)
     while (

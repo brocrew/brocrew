@@ -131,10 +131,18 @@ export function noWordsSinceAPersonsStop(
 ): boolean {
   const stop = store.lastAskToStop(target, undefined, stops)
   if (stop?.by !== 'a-person') return false
+  return Math.max(lastWordsToReachIt(store, target), written) < stop.ordinal
+}
+
+/** The latest input that brought words, even if an automatic continuation landed later. */
+export function lastWordsToReachIt(
+  store: Pick<SessionStore, 'newestOfType'>,
+  target: string,
+): number {
   let reached = store.newestOfType?.(target, 'user_turn')
   while (reached?.event.type === 'user_turn' && itGoesOnByItself(reached.event))
     reached = store.newestOfType?.(target, 'user_turn', reached.ordinal)
-  return Math.max(reached?.ordinal ?? -1, written) < stop.ordinal
+  return reached?.ordinal ?? -1
 }
 
 const itGoesOnByItself = (turn: UserTurnEvent): boolean =>
