@@ -163,6 +163,26 @@ it('sends each spoken sentence by itself while others are on their way, also bes
   expect(sent()).toHaveLength(3)
 })
 
+it('sends spoken words that did not go with the next sentence, once', async () => {
+  const says = ['Go on.', 'And close the door.']
+  const start = vi.fn(async (): Promise<VoiceResult> => ({
+    ok: true,
+    text: says[start.mock.calls.length - 1]!,
+  }))
+  window.api = { ...window.api, voice: { ...inertVoice, supported: true, start } }
+  const { m } = await screen()
+  runtime.send.mockRejectedValueOnce(new Error('a fictional fault'))
+  const microphone = () => m.q('assistant').querySelector('[data-cy="voice-mic"]')!
+  await userEvent.click(microphone())
+  await expect.poll(sent).toEqual(['Go on.'])
+  await expect.poll(() => box(m).value).toBe('Go on.')
+  await userEvent.click(microphone())
+  await expect.poll(sent).toEqual(['Go on.', 'Go on. And close the door.'])
+  await settle()
+  expect(box(m).value).toBe('')
+  expect(sent()).toHaveLength(2)
+})
+
 it('has the words once when another conversation took its place and they did not go', async () => {
   const { m, onFile, lastSave } = await screen([], false)
   runtime.startAndSend.mockImplementationOnce(async () => {
