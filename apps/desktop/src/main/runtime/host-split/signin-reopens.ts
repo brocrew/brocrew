@@ -37,8 +37,8 @@ import { logInfo } from '../../logging/log'
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
 interface SignInReopensHost {
   identityOf(session: HostedSession): Promise<string | null>
-  /** Whether its program names another account now than when this life started. */
-  anotherAccountIsNamed(session: HostedSession): Promise<boolean>
+  /** The account its program named for the login this life started on. */
+  accountNamedFor(session: HostedSession): string | undefined
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
   aReopenIsBeingDecidedFor(): Map<string, number>
@@ -202,11 +202,12 @@ export class SignInReopens {
         )
           return
         if ((await session.handle.checkSignIn?.()) !== true) return
-        // On another account only a person has the work go on.
+        // On another account only a person has the work go on. Where only the program can name it,
+        // it is asked once the conversation runs on the new login.
         const { copy } = providerAuthPolicies[session.provider]
-        const sameAccount = copy.goesOnUnlessAnotherAccountIsNamed
-          ? !(await this.host.anotherAccountIsNamed(session))
-          : (await session.handle.signInIsTheSameAccount?.()) === true
+        const maybeSameAccount =
+          copy.goesOnUnlessAnotherAccountIsNamed === true ||
+          (await session.handle.signInIsTheSameAccount?.()) === true
         const refusedLogin = this.host.refusedLoginOfSession(session)
         if (
           rejected &&
@@ -247,7 +248,7 @@ export class SignInReopens {
           recordedRef.sessionId === failedRef.sessionId &&
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
-        const looksFirst = sameAccount && sameFailedThread
+        const looksFirst = maybeSameAccount && sameFailedThread
         const account =
           looksFirst && copy.continuationNeedsAccount
             ? await this.host.identityOf(session)
@@ -288,6 +289,7 @@ export class SignInReopens {
                     text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
                     ref: failedRef,
                     account,
+                    namedAccount: this.host.accountNamedFor(session),
                   }
                 : undefined,
             )) === 'after-resume'
