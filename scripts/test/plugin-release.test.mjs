@@ -22,7 +22,8 @@ it('keeps legacy release metadata without authors while binding the current app'
     sourceCommit: options.sourceCommit,
     targets: [{ os: 'darwin', cpu: 'arm64' }],
     buildPackage: async (destination) => {
-      fs.mkdirSync(destination)
+      fs.mkdirSync(path.join(destination, 'package'), { recursive: true })
+      fs.writeFileSync(path.join(destination, 'package', 'plugin.json'), '{"fictional":true}')
       fs.writeFileSync(path.join(destination, 'chrome.tar'), 'fictional legacy archive')
       return { version: '0.1.2', manifestSha256: 'a'.repeat(64) }
     },
@@ -33,6 +34,10 @@ it('keeps legacy release metadata without authors while binding the current app'
   expect(entry.version).toBe('0.1.2')
   expect(entry.minAppVersion).toBe('0.2.20')
   expect(entry).not.toHaveProperty('authors')
+  expect(
+    fs.readFileSync(path.join(options.base, 'legacy/chrome-darwin-arm64.json'), 'utf8'),
+    'the manifest lies beside its archive, byte for byte',
+  ).toBe('{"fictional":true}')
 })
 
 it.each([
