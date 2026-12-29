@@ -18,29 +18,29 @@ Additional providers are planned.
 
 **1. Describe the project and the team.** Type what you want, and how you'd like the team set up.
 
-![The New conversation page with a short request typed in.](docs/images/new-conversation.png)
+![The New conversation page with a short request typed in, and what Ask and Auto mean.](docs/images/new-conversation.png)
 
-**2. Follow agents as they hand work to each other.** Every request is a piece of work with an owner. The Graph draws the tree as it grows, and the panel on the right shows each agent's model, files and the agents it started.
+**2. Follow agents as they hand work to each other.** Every request is a piece of work with an owner. The Graph draws the tree as it grows, and the panel on the right shows each agent's model, goal and task. The agents it started are under **Work**, and the files it showed you under **Files here**.
 
 ![The Graph tab with BroBot, a project manager, a developer and a reviewer, and the agent panel on the right.](docs/images/graph-panel.png)
 
 **3. Answer questions and review approval requests in one place.** Questions from agents appear in the conversation, and everything that needs you waits under **Waiting on you**.
 
-![An agent's question about the confirmation wording, waiting for an answer.](docs/images/question.png)
+![An agent's question about the opening hours, with two answers to choose from.](docs/images/question.png)
 
-![The Waiting on you list with a pending request.](docs/images/waiting-on-you.png)
+![The Waiting on you page with an agent's question, and a count of one approval request.](docs/images/waiting-on-you.png)
 
 Approval behaviour depends on the provider. In Ask mode, Claude asks when its permission system requires approval, and Codex can run commands inside its own sandbox without asking (on Windows, unless you have set that sandbox up, it asks before every command and file change). When approval is needed, you see the request before it runs. If approving covers more than is shown, BroCrew says so. See [Safety](docs/safety.md).
 
 ![An approval request for a command, with Approve, Deny and Stop the agent among its buttons.](docs/images/approval.png)
 
-**4. Read the result.** A finished piece of work comes back with its outcome, what was checked, what wasn't, and where the files are.
+**4. Read the result.** A finished piece of work comes back with its outcome, what was checked, what wasn't, and the files it shows you right under the answer. Press **Preview** to open one beside the conversation.
 
-![A project manager's report: result, checks, what wasn't checked, and files.](docs/images/result.png)
+![A project manager's report: result, checks, what wasn't checked, and two files under the answer.](docs/images/result.png)
 
 ## Not just code
 
-Ask for any kind of project in the same conversation. You can ask for a manager and a crew for each new project, and the Graph grows as they are recruited, with Claude and Codex agents side by side.
+Ask for any kind of project in the same conversation. You can ask for a manager and a crew for each new project, and the Graph grows as they are recruited. Claude and Codex agents can work side by side.
 
 ![The Graph growing as a second project is recruited.](docs/images/growing-graph.gif)
 
