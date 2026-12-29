@@ -511,6 +511,14 @@ export function productionPluginController() {
     screen(id) {
       return current().screen(id)
     },
+    async dictationPlugins() {
+      const connection = current()
+      return connection.dictationPlugins ? connection.dictationPlugins() : fail()
+    },
+    async transcribe(id, file, signal) {
+      const connection = current()
+      return connection.transcribe ? connection.transcribe(id, file, signal) : fail()
+    },
   }
   return Object.assign(facade, {
     receiveMessages(receiver: NonNullable<typeof receiveMessage>): void {

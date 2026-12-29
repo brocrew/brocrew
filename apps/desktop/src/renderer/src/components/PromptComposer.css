@@ -1,25 +1,3 @@
-.voice-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-icon);
-  height: var(--control-h);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-/* Listening: the mic is the one lit control until the person stops it. */
-.voice-button.listening {
-  border-color: var(--accent-solid-bg);
-  background: var(--accent-solid-bg);
-  color: var(--accent-ink);
-}
-.voice-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
 .voice-status {
   flex-basis: 100%;
   color: var(--muted);
