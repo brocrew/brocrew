@@ -688,7 +688,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
 
   it('🔴 a login of another account: reopened by itself on it, taken back by the window, said once', async () => {
     locallyReadyAuth()
-    authOps = { ...authOps!, whoseLogin: async () => machineLogin }
+    authOps = { ...authOps!, whoseLogin: async () => ({ email: machineLogin! }) }
     const { window, record, sessionId } = await killedMidTurn(async () => {
       await settle()
       machineLogin = 'test-token-renewed-elsewhere'
