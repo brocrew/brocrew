@@ -6,7 +6,13 @@ import { provideReadAloud } from '../../src/renderer/src/composables/useReadAlou
 import type { AssistantItem } from '../../src/renderer/src/lib/transcript'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import type { SpeakingPhase, SpeakingState, SpokenResult } from '../../src/shared/speaking'
+import { isPathSegment } from '../../src/shared/profile-name'
+import {
+  NOBODYS_VOICE,
+  type SpeakingPhase,
+  type SpeakingState,
+  type SpokenResult,
+} from '../../src/shared/speaking'
 import { useVoiceInput } from '../../src/renderer/src/lib/voice-input'
 import type { VoiceBridge, VoiceResult, VoiceState } from '../../src/shared/voice'
 import { mount, unmountAll } from './harness'
@@ -253,6 +259,53 @@ it.each([
   expect(shown()).toBeUndefined()
   expect(p.readings).toHaveLength(2)
   p.readings[1]!.end({ ok: true })
+  await settled()
+})
+
+it('takes its turn with agents while nobody has chosen, in the computer’s own voice', async () => {
+  const { said } = ownVoice()
+  const p = plugins({ chosen: null, plugins: [VOICE], decided: false })
+  conversation(words('First.\n\nThen more.'))
+  await settled()
+  buttons()[0]!.click()
+  await settled()
+  const [reading] = p.readings
+  // Not in this agent's name: its voice there could send the text to a service nobody chose.
+  expect(reading).toMatchObject({ text: 'First.\n\nThen more.', agent: NOBODYS_VOICE })
+  expect(isPathSegment(NOBODYS_VOICE.slug)).toBe(false)
+  p.phase(reading!.id, 'waiting')
+  await settled()
+  expect(document.querySelector('[data-cy="read-aloud-waits"]')).not.toBeNull()
+  buttons()[0]!.click()
+  await settled()
+  expect(p.client.stop).toHaveBeenCalledWith(reading!.id)
+  expect(says()).toEqual(['Read aloud'])
+  buttons()[0]!.click()
+  await settled()
+  expect(said).toEqual([])
+  // A plugin that isn't running speaks for nobody, so there is nobody to wait for.
+  p.readings[1]!.end({ ok: false, error: null, off: true })
+  await settled()
+  expect(said.map(({ text }) => text)).toEqual(['First.'])
+  buttons()[0]!.click()
+  await settled()
+})
+
+it('reads a text in another script itself while nobody has chosen, to be heard', async () => {
+  const { said } = ownVoice()
+  const p = plugins({ chosen: null, plugins: [VOICE], decided: false })
+  conversation(words('Fresh bread.\n\nخبز طازج'))
+  await settled()
+  buttons()[0]!.click()
+  await settled()
+  expect(p.client.speak).not.toHaveBeenCalled()
+  said[0]!.onend!()
+  await settled()
+  expect(said.map(({ text, lang }) => [text, lang])).toEqual([
+    ['Fresh bread.', ''],
+    ['خبز طازج', 'ar'],
+  ])
+  said[1]!.onend!()
   await settled()
 })
 
