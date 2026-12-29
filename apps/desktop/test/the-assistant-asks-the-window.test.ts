@@ -166,7 +166,8 @@ it.each(['claude', 'codex'] as const)(
     await tool.call({ kind: 'agent', target: 'Ada' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'agent', target: 'Ada' })
     await tool.call({ kind: 'page', target: 'Files', panel: 'files' })
-    expect(open).toHaveBeenCalledTimes(4)
+    expect(open, 'without the panel').toHaveBeenLastCalledWith({ kind: 'page', target: 'Files' })
+    expect(open).toHaveBeenCalledTimes(5)
 
     const answers = tools.find(({ name }) => name === 'answer_for_person')!
     await answers.call({ question: 'req_a', answer: 'the canal one' })
@@ -185,7 +186,7 @@ it.each(['claude', 'codex'] as const)(
     await tools.find(({ name }) => name === 'waiting_for_person')!.call({})
     expect(open).toHaveBeenLastCalledWith({ kind: 'waiting' })
     await answers.call({ question: 'req_c' })
-    expect(open).toHaveBeenCalledTimes(7)
+    expect(open).toHaveBeenCalledTimes(8)
     const write = tools.find(({ name }) => name === 'write_for_person')!
     await write.call({ to: 'W1.2', message: 'yes, publish it' })
     expect(open).toHaveBeenLastCalledWith({
@@ -201,7 +202,7 @@ it.each(['claude', 'codex'] as const)(
       { to: 'W1.2', message: ' ' },
     ])
       expect((await write.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(9)
+    expect(open).toHaveBeenCalledTimes(10)
 
     const press = tools.find(({ name }) => name === 'press_for_person')!
     for (const reason of [undefined, 'the fair is off']) {
@@ -212,13 +213,14 @@ it.each(['claude', 'codex'] as const)(
         words: reason ?? '',
       })
     }
+    await press.call({ press: 'star', target: 'W1.2', reason: 'read' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'star', target: 'W1.2', words: 'read' })
     for (const unclear of [
-      { press: 'dismiss-reminder', target: 'sched_a', reason: 'read' },
       { press: 'delete', target: 'W1.2' },
       { press: 'cancel-scheduled' },
     ])
       expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(11)
+    expect(open).toHaveBeenCalledTimes(13)
 
     const change = tools.find(({ name }) => name === 'change_for_person')!
     await change.call({ change: 'create-workspace', name: ' Garden ' })
@@ -228,12 +230,12 @@ it.each(['claude', 'codex'] as const)(
       name: 'Garden',
       provider: '',
     })
-    await change.call({ change: 'check-updates' })
-    expect(open).toHaveBeenLastCalledWith({
+    await change.call({ change: 'check-updates', name: 'Garden', provider: 'codex' })
+    expect(open, 'also with more than it needs').toHaveBeenLastCalledWith({
       kind: 'check-updates',
       target: '',
-      name: '',
-      provider: '',
+      name: 'Garden',
+      provider: 'codex',
     })
     for (const name of ['', 'Garden']) {
       await change.call({ change: 'add-server', target: ' build-box ', name, provider: 'codex' })
@@ -265,20 +267,15 @@ it.each(['claude', 'codex'] as const)(
       { change: 'open-workspace' },
       { change: 'install-plugin' },
       { change: 'create-workspace', target: 'Garden' },
-      { change: 'open-workspace', target: 'Garden', name: 'Orchard' },
       { change: 'delete-workspace', target: 'Garden' },
       { change: 'remove-agent', target: 'Ada' },
       { change: 'add-server', provider: 'codex' },
       { change: 'rename-connection', target: 'Garden' },
-      { change: 'remove-server', target: 'Garden', name: 'Orchard' },
-      { change: 'check-updates', provider: 'codex' },
       { change: 'rename-agent' },
-      { change: 'rename-agent', target: 'Ada', provider: 'codex' },
-      { change: 'turn-skill-off', target: 'recipe-check', name: 'Fern' },
       { change: 'add-server', target: 'build-box', provider: 'fern' },
     ])
       expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(18)
+    expect(open).toHaveBeenCalledTimes(20)
 
     const control = tools.find(({ name }) => name === 'control_for_person')!
     expect(control.readyFromTheStart, 'looked up when it is needed').toBeUndefined()
@@ -316,11 +313,11 @@ it.each(['claude', 'codex'] as const)(
       { do: 'start-the-plan', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(24)
+    expect(open).toHaveBeenCalledTimes(26)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(24)
+    expect(open).toHaveBeenCalledTimes(26)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
