@@ -155,6 +155,22 @@ it('gets a plugin ready to install, and only the person’s press installs it', 
     .toEqual([{ kind: 'install', id: 'maps', consent: CONSENT }])
 })
 
+it('shows the one it opens, whatever the person had filtered the page by', async () => {
+  cards = cards.map((card) => (card.id === 'fern' ? { ...card, kinds: ['Read aloud'] } : card))
+  const m = await askedScreen()
+  await change('install-plugin', 'Maps')
+  await settle()
+  m.q('plugin-review-cancel').click()
+  await settle()
+  m.q('plugins-job-Read aloud').click()
+  await settle()
+  expect(m.all('plugin-card')).toHaveLength(1)
+  await change('install-plugin', 'Maps')
+  await settle()
+  expect(m.all('plugin-card')).toHaveLength(2)
+  expect(m.q('plugin-review-access').textContent).toContain('Fictional recipes')
+})
+
 it('leaves both to the person where nothing says what a plugin may reach', async () => {
   cards = cards.map((card) => ({ ...card, preparationRequired: undefined }))
   const m = await askedScreen()

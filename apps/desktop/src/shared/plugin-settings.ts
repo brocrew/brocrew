@@ -218,6 +218,9 @@ export const PluginActionSchema = z.strictObject({
   failureAction: z.string().min(1).max(128),
 })
 export type PluginAction = z.infer<typeof PluginActionSchema>
+/** The jobs the app gives to plugins, one of them at a time each, in the words a person reads. */
+export const HEARS = 'Speech to text'
+export const READS_ALOUD = 'Read aloud'
 export interface PluginCard {
   id: string
   name: string

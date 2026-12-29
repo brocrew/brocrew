@@ -8,7 +8,7 @@ import {
 import type { PlaceWord } from '../../../shared/window-places'
 import { useClientApi } from '../client-provider/injection'
 import { did, not } from '../lib/window-did'
-import { holdPlugins, type Plugins } from './usePlugins'
+import { ALL_PLUGINS, holdPlugins, type Plugins } from './usePlugins'
 
 /** Opens a page in front of the person; not done where something they have written in is there. */
 export type OpensPage = (page: PlaceWord) => Promise<WindowDid>
@@ -74,6 +74,7 @@ function usePluginChanges(openPage: OpensPage) {
     const there = await openPage('plugins')
     if (!there.done) return there
     plugins.query.value = ''
+    plugins.job.value = ALL_PLUGINS
     return (await pageShows(plugins)) ? there : not('Plugins did not open.')
   }
 

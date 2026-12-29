@@ -66,6 +66,17 @@ function choiceOf<State extends SpeechChoice>(unknown: State) {
 
 /** What turns speech into text. */
 export const useDictationChoice = choiceOf<DictationState>({ chosen: null, plugins: null })
+const THIS_MAC = { id: null, name: 'This Mac', note: 'Speech becomes text on this Mac.' }
+/** Who does it now, and whom a person can choose; `own`: whether this computer has a way of its own. */
+export function whoHears({ chosen, plugins }: DictationState, own: boolean) {
+  const known = plugins ?? (chosen ? [chosen] : null)
+  return {
+    inUse: chosen ?? (own ? THIS_MAC : null),
+    /** Null while the plugins are not known. */
+    plugins: known,
+    choices: [...(own ? [THIS_MAC] : []), ...(known ?? [])],
+  }
+}
 /** Who speaks. */
 export const useSpeakingChoice = choiceOf<SpeakingState>({
   chosen: null,

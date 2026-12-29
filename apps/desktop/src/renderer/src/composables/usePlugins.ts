@@ -21,6 +21,8 @@ import type {
 } from '../../../shared/plugin-settings'
 
 const unavailable = 'Plugin unavailable. Try again.'
+/** The filter over the cards that leaves out none. */
+export const ALL_PLUGINS = 'All'
 
 /** How installing or updating one ended; `to-review` waits for the person's own press. */
 type ChangeEnded = 'done' | 'to-review' | 'not-done'
@@ -70,6 +72,8 @@ export function usePluginsPage(client: PluginsClient | undefined): Plugins {
 function pluginsOver(client: PluginsClient | undefined) {
   const cards = ref<PluginCard[]>([]),
     query = ref(''),
+    /** The job whose plugins a person asked for, or all. */
+    job = ref(ALL_PLUGINS),
     error = ref<string | { kind: 'restart'; id: string; name: string }>(''),
     removalNotice = ref(''),
     busy = ref(false),
@@ -567,6 +571,7 @@ function pluginsOver(client: PluginsClient | undefined) {
   return {
     cards,
     query,
+    job,
     removalNotice,
     busy,
     starting,
