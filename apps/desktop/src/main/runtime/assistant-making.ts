@@ -19,7 +19,6 @@ interface AssistantMakingHost {
       | 'agentIdentityOf'
       | 'conversationsPerIdentity'
       | 'create'
-      | 'currentOwnInstructionsOf'
       | 'defaultApprovalMode'
       | 'ownInstructionsOf'
       | 'recordedOne'
@@ -71,8 +70,8 @@ export class AssistantMaking {
   async bringItsRulesUpToDate(conversation: string): Promise<void> {
     const slug = this.itsOwnAgent(conversation)
     if (slug === null) return
-    const stands = this.host.deps().store.currentOwnInstructionsOf(slug)
-    if (stands === null || stands.text.trim() === '' || stands.by.who === 'the-app-itself')
+    const [stands] = this.rulesOf(slug)
+    if (stands === undefined || stands.text.trim() === '' || stands.by.who === 'the-app-itself')
       await this.writeItsRules(slug)
   }
 
@@ -95,8 +94,12 @@ export class AssistantMaking {
 
   /** Its first rules were written here, whatever became of them. */
   private madeHere(slug: string): boolean {
-    const [first] = this.host.deps().store.ownInstructionsOf(slug).versions.slice(-1)
-    return first?.by.who === 'the-app-itself'
+    return this.rulesOf(slug).at(-1)?.by.who === 'the-app-itself'
+  }
+
+  /** Every version of them, the newest first. */
+  private rulesOf(slug: string): readonly OwnInstructionsVersion[] {
+    return this.host.deps().store.ownInstructionsOf(slug).versions
   }
 
   /** The one made here before, else a new one under the first name nobody has. */
@@ -115,9 +118,8 @@ export class AssistantMaking {
   }
 
   private async writeItsRules(slug: string): Promise<void> {
-    const { assistantText, store } = this.host.deps()
-    const text = assistantText?.() ?? ''
-    const stands = store.currentOwnInstructionsOf(slug)
+    const text = this.host.deps().assistantText?.() ?? ''
+    const [stands] = this.rulesOf(slug)
     if (text === (stands?.text ?? '')) return
     const written = await this.host.writeRules(
       {
@@ -133,8 +135,9 @@ export class AssistantMaking {
       },
       this.host.now(),
     )
+    if (written === null) return console.warn('The rules of the assistant could not be written.')
     // Nothing for the person to look at: they come with the app.
-    if (written !== null) await this.host.markSeen(slug, written.version, THE_APP_DID_IT)
+    await this.host.markSeen(slug, written.version, THE_APP_DID_IT)
   }
 
   /**

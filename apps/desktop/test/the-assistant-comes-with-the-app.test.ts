@@ -53,7 +53,7 @@ async function started(host: RuntimeHost): Promise<string> {
   return stands.conversation
 }
 const agentOf = (conversation: string) => world.store.recordedOne(conversation)!.profileId!
-const rulesOf = (slug: string) => world.store.currentOwnInstructionsOf(slug)?.text
+const rulesOf = (slug: string) => world.store.ownInstructionsOf(slug).versions[0]?.text
 const names = (tools: AgentToolset | undefined) => tools?.tools.map(({ name }) => name) ?? []
 const byThePerson = (slug: string, text: string, stands = 0) =>
   world.store.writeOwnInstructions(
@@ -186,7 +186,7 @@ it('leaves an agent with other conversations in the lists, and its rules alone',
   writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify({ sessionId: conversation }))
   expect(await started(host)).toBe(conversation)
   expect((await host.agentIdentities()).assistant).toEqual({ conversation })
-  expect(world.store.currentOwnInstructionsOf('helper')).toBeNull()
+  expect(rulesOf('helper')).toBeUndefined()
 })
 
 it('is made again by the same agent once its conversation is deleted', async () => {
