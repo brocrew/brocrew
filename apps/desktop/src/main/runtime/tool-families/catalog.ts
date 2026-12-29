@@ -257,6 +257,8 @@ export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
   model: "'model' sets the model or effort of a conversation from its next message.",
   'plan-first':
     "'plan-first' makes a conversation plan before it works, from its next message. Letting it begin the work stays with the person.",
+  'leave-planning':
+    "'leave-planning' takes that back while there is no plan yet. It approves and sends nothing. If a plan waits, it only opens the conversation, for the person to decide.",
   'take-back':
     "'take-back' cancels one of their own messages that still waits to go out. It stays in the conversation, where they can put it back in the message box.",
   'stop-background':

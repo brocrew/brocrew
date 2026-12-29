@@ -1,12 +1,15 @@
 import { runtime, sessions } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import { holdProviderNames } from '../../src/renderer/src/lib/held-provider-names'
 import type { AskedOfWindow } from '../../src/shared/asked-of-window'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { ConversationIdentity } from '../../src/shared/conversation-title'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { dockLabelBridge } from '../../look/fixtures/dock-label'
 import { prepareGeneralSettings } from '../../look/fixtures/general-settings'
-import { askedScreen, control, withDoors } from './asked-screen.fixture'
+import { holdTheCatalogue } from '../lib/answered-catalogue'
+import { askedScreen, control, refused, withDoors } from './asked-screen.fixture'
 import { META, type Mounted } from './harness'
 
 const computer = vi.hoisted(() => ({ platform: 'Win32' }))
@@ -18,6 +21,7 @@ vi.mock('../../src/renderer/src/lib/this-computer', async (actual) => ({
 const setSessionSetting = vi.fn()
 const cancelQueuedMessage = vi.fn()
 const pause = vi.fn()
+const endPlanMode = vi.fn()
 const stopBackgroundWork = vi.fn()
 const levels = (...ids: string[]) => ids.map((id) => ({ id, label: id }))
 const LISTED = [
@@ -33,12 +37,20 @@ const modelList = vi.fn(async ({ provider }: { provider: string }) => ({
   standIn: null,
   notAsked: null,
 }))
-withDoors({ setSessionSetting, cancelQueuedMessage, pause, stopBackgroundWork, modelList })
+withDoors({
+  setSessionSetting,
+  cancelQueuedMessage,
+  pause,
+  stopBackgroundWork,
+  modelList,
+  endPlanMode,
+})
 beforeEach(() => {
   setSessionSetting
     .mockReset()
     .mockResolvedValue({ settings: META.settings, thePick: { theLastPick: true } })
   cancelQueuedMessage.mockReset().mockResolvedValue(undefined)
+  endPlanMode.mockReset().mockResolvedValue(undefined)
   pause.mockReset().mockImplementation(async (act: string) => act !== 'resume' && act !== 'read')
 })
 afterEach(() => {
@@ -143,6 +155,72 @@ it.each([{ pendingPlanMode: true }, { planMode: true }])(
       says: 'Harbour log plans first already.',
     })
     expect(setSessionSetting).not.toHaveBeenCalled()
+  },
+)
+
+const PLAN: TranscriptEvent = { type: 'plan_update', steps: [], body: '# Sort the shelves' }
+const leavePlanning = () => control({ kind: 'leave-planning', target: 'W3' })
+/** The harbour's conversation while it plans, with these events read from its start on. */
+const planning = async (
+  provider: ResumedSession['provider'],
+  events: TranscriptEvent[],
+  has: Partial<ResumedSession> = {},
+) => {
+  await harbour({
+    provider,
+    planNeedsGoAhead: true,
+    settings: { ...META.settings, planMode: true },
+    history: {
+      entries: events.map((event, at) => ({ ordinal: at, at: 1_000 + at, event })),
+      from: 0,
+      hasOlder: false,
+      turnAligned: true,
+    },
+    ...has,
+  })
+  holdTheCatalogue()
+}
+const ASKED: TranscriptEvent = { type: 'user_turn', text: 'plan the shelves' }
+
+it.each([
+  ['codex', [ASKED]],
+  // It records no finished plan, so there is none to wait for.
+  ['opencode', [ASKED, PLAN]],
+] as const)(
+  'leaves planning while no plan waits, and sends nothing: %s',
+  async (provider, events) => {
+    await planning(provider, [...events])
+    await expect(leavePlanning()).resolves.toEqual({
+      done: true,
+      says: 'Harbour log no longer plans first. No plan was approved, and nothing was sent.',
+    })
+    expect(endPlanMode.mock.calls).toEqual([[{ sessionId: HARBOUR }]])
+    endPlanMode.mockRejectedValue(new Error('a fictional refusal'))
+    await expect(leavePlanning()).resolves.toEqual(refused('a fictional refusal'))
+    holdProviderNames([])
+  },
+)
+
+it('leaves a plan that waits to the person, and opens the conversation', async () => {
+  await planning('codex', [ASKED, PLAN])
+  await expect(leavePlanning()).resolves.toEqual({
+    done: false,
+    says: 'A plan waits in Harbour log, so the person starts the work or leaves planning there. Harbour log is open.',
+  })
+  expect(endPlanMode).not.toHaveBeenCalled()
+  holdProviderNames([])
+})
+
+it.each([
+  ['claude', {}, 'can’t leave planning from here'],
+  ['codex', { settings: META.settings }, 'is not planning'],
+] as const)(
+  'changes nothing where the window offers no leaving: %s',
+  async (provider, has, says) => {
+    await planning(provider, [ASKED], { planNeedsGoAhead: false, ...has })
+    await expect(leavePlanning()).resolves.toEqual(refused(says))
+    expect(endPlanMode).not.toHaveBeenCalled()
+    holdProviderNames([])
   },
 )
 

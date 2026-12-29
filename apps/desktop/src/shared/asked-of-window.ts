@@ -75,6 +75,7 @@ export const SETTINGS = [
 export const CONTROLS = [
   'model',
   'plan-first',
+  'leave-planning',
   'take-back',
   'stop-background',
   ...FOR_EVERYONE,
@@ -134,6 +135,7 @@ export type AskedOfWindow =
       readonly effort: string
     }
   | { readonly kind: 'plan-first'; readonly target: string }
+  | { readonly kind: 'leave-planning'; readonly target: string }
   /** One thing in a conversation, by its id: a message of the person's that still waits there. */
   | { readonly kind: 'take-back'; readonly target: string; readonly id: string }
   /** A helper or a command that runs in the background of a conversation, by its id. */

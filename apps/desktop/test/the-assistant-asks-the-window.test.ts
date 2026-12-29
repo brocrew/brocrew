@@ -283,8 +283,10 @@ it.each(['claude', 'codex'] as const)(
       model: '',
       effort: 'high',
     })
-    await control.call({ do: 'plan-first', conversation: 'W1.2' })
-    expect(open).toHaveBeenLastCalledWith({ kind: 'plan-first', target: 'W1.2' })
+    for (const kind of ['plan-first', 'leave-planning']) {
+      await control.call({ do: kind, conversation: 'W1.2' })
+      expect(open).toHaveBeenLastCalledWith({ kind, target: 'W1.2' })
+    }
     await expect(
       control.call({ do: 'stop-background', conversation: 'W1.2', id: 'task_a' }),
     ).resolves.toMatchObject({ text: expect.stringContaining('Nothing with that id runs there') })
@@ -310,11 +312,11 @@ it.each(['claude', 'codex'] as const)(
       { do: 'start-the-plan', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(26)
+    expect(open).toHaveBeenCalledTimes(27)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(26)
+    expect(open).toHaveBeenCalledTimes(27)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )

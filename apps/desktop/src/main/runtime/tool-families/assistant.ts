@@ -89,7 +89,7 @@ const named = z.string().trim().default('')
 const toControl = z
   .discriminatedUnion('do', [
     z.strictObject({ do: z.literal('model'), conversation: target, model: named, effort: named }),
-    z.strictObject({ do: z.literal('plan-first'), conversation: target }),
+    z.strictObject({ do: z.enum(['plan-first', 'leave-planning']), conversation: target }),
     z.strictObject({ do: z.literal('take-back'), conversation: target, id: target }),
     z.strictObject({ do: z.literal('stop-background'), conversation: target, id: target }),
     z.strictObject({ do: z.enum(FOR_EVERYONE) }),
@@ -126,6 +126,7 @@ function theControl(said: z.output<typeof toControl>): AskedOfWindow {
         effort: said.effort,
       }
     case 'plan-first':
+    case 'leave-planning':
       return { kind: said.do, target: said.conversation }
     case 'take-back':
     case 'stop-background':
