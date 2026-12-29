@@ -171,8 +171,16 @@ describe('the candidate’s first recovery copy', () => {
       'database.sqlite': Buffer.from('the beta databasE'),
     })
     fails('changed drafts.json', { state: { 'drafts.json': Buffer.from('other') } })
-    fails('registry is', {}, (m) => ({ ...m, files: m.files.slice(0, 1) }))
-    fails('listed absent', {}, (m) => m, { ...files, 'workspace.json': Buffer.from('{}') })
+    fails('does not list drafts.json', {}, (m) => ({ ...m, files: m.files.slice(1) }))
+    fails('lists a file twice', {}, (m) => ({
+      ...m,
+      files: [{ name: 'drafts.json', present: false }, ...m.files],
+    }))
+    fails('registry is', {}, (m) => ({
+      ...m,
+      files: [...m.files, { name: 'unknown.json', present: false }],
+    }))
+    fails('which was not there', {}, (m) => m, { ...files, 'workspace.json': Buffer.from('{}') })
     fails('the beta left it present', {
       state: { 'drafts.json': drafts, 'workspace.json': drafts },
     })
