@@ -34,15 +34,17 @@ onMounted(() => {
     })
 })
 const list = computed(() => (held.value?.state === 'answered' ? held.value.list : null))
+const triesAgain = ref(false)
+const readsAgain = computed(() => props.modelsRefreshing || triesAgain.value)
 /** Whether the list is being read again: the words say so, and no Try again is offered then. */
 const updating = computed(
-  () => held.value?.state === 'answered' && (props.modelsRefreshing || !!held.value.refreshing),
+  () => held.value?.state === 'answered' && (readsAgain.value || !!held.value.refreshing),
 )
 /** What this connection's own list says over its rows. */
 const listSays = computed(() =>
   modelListSays({
     held: held.value,
-    refreshing: props.modelsRefreshing,
+    refreshing: readsAgain.value,
     name: props.name,
     ready: props.ready,
   }),
@@ -83,8 +85,11 @@ async function removeModel(id: string): Promise<void> {
   })
 }
 
-function readModelsAgain(): void {
-  void props.lists.read(props.provider, undefined, { connectionId: props.connectionId })
+async function readModelsAgain(): Promise<void> {
+  triesAgain.value = true
+  await props.lists
+    .read(props.provider, undefined, { connectionId: props.connectionId })
+    .finally(() => (triesAgain.value = false))
 }
 </script>
 

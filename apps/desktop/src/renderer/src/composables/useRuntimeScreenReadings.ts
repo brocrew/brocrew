@@ -116,7 +116,11 @@ export function useRuntimeScreenReadings({
   resolveMessageLink: ResolveMessageLink
   refreshAgents: () => void
   refreshConversationStars: () => Promise<void>
-  authChangedFor: (profileId: string, changedProvider?: Provider) => void
+  authChangedFor: (
+    profileId: string,
+    changedProvider?: Provider,
+    changed?: 'sign-ins' | 'connections',
+  ) => void
   invalidatePrograms: () => void
   readPrograms: () => Promise<void>
   /** Whether the conversation is on screen now. */
@@ -746,7 +750,11 @@ export function useRuntimeScreenReadings({
         message.what === 'key' ||
         (message.what === 'connections' && !message.metadataOnly)
       )
-        authChangedFor(DEFAULT_PROFILE_ID, message.provider)
+        authChangedFor(
+          DEFAULT_PROFILE_ID,
+          message.provider,
+          message.what === 'login' ? 'sign-ins' : 'connections',
+        )
       if (message.what === 'connections') store.connectionsMoved(message.provider)
       // A last pick, a hand-added model or a new version: that provider's lists are read again.
       if (message.what === 'models') void modelLists.reread(message.provider)
@@ -844,7 +852,7 @@ export function useRuntimeScreenReadings({
       compact: (conversation) => store.compact(conversation),
       pickModel: (conversation, pick) =>
         askOr(async () => {
-          await pickInAConversation(store, conversation, pick, 'throw')
+          await pickInAConversation(store, conversation, pick, 'throw', modelLists)
           return null
         }, readableError),
     })
