@@ -7,6 +7,7 @@ import { readableError } from '../lib/session-record'
 import { renameThisWorkspace } from '../lib/this-workspace'
 import { NO_UPDATES_HERE, stopsSays } from '../lib/update-words'
 import { did, not } from '../lib/window-did'
+import { useAgentChanges } from './useAgentChanges'
 import { useConnectionChanges } from './useConnectionChanges'
 import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
 import { useUpdates } from './useUpdates'
@@ -32,6 +33,7 @@ export function useChangesForPerson(does: {
     ...useUpdateChanges(),
     ...useConnectionChanges(() => does.openPage('providers')),
     ...useSettingsChanges(does.openPage),
+    ...useAgentChanges(),
   }
   return async (asked) => {
     try {

@@ -37,6 +37,11 @@ export const CHANGES = [
   'set-up-plugin',
   'start-phone-access',
   'stop-phone-access',
+  'rename-agent',
+  'remove-agent',
+  'set-agent-provider',
+  'turn-skill-on',
+  'turn-skill-off',
 ] as const
 
 export type AskedOfWindow =
@@ -81,7 +86,7 @@ export type AskedOfWindow =
       readonly target: string
       /** Its new name, for a kind that gives one; otherwise empty. */
       readonly name: string
-      /** The provider a server or a connection belongs to, if said; otherwise empty. */
+      /** The provider a server or a connection belongs to or an agent gets, if said; otherwise empty. */
       readonly provider: Provider | ''
     }
 

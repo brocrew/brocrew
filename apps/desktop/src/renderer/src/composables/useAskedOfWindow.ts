@@ -14,7 +14,6 @@ import type {
   WindowDid,
 } from '../../../shared/asked-of-window'
 import {
-  agentName,
   agentsCalled,
   type AgentIdentityName,
   type LinkResolution,
@@ -22,7 +21,7 @@ import {
 import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
 import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
 import { readableError } from '../lib/session-record'
-import { conversationCalled, did, keepingTheKeyboard, not } from '../lib/window-did'
+import { agentCalled, conversationCalled, did, keepingTheKeyboard, not } from '../lib/window-did'
 import type { StartEnded } from './useRuntimeConversations'
 import { isAChange, useChangesForPerson } from './useChangesForPerson'
 import { isAPress, usePressesForPerson, type ConversationPresses } from './usePressesForPerson'
@@ -184,7 +183,7 @@ export function useAskedOfWindow({
   }
 
   function toAgent(called: string): WayThere {
-    const agent = agentCalled(called)
+    const agent = agentCalled(called, agents())
     if ('done' in agent) return agent
     const opens = { identityId: agent.id }
     return async () =>
@@ -338,22 +337,8 @@ export function useAskedOfWindow({
     )
   }
 
-  /** The one agent called this, by its own name or the one it is shown with, or why there is none. */
-  function agentCalled(called: string): WindowDid | { id: string; slug: string; name: string } {
-    const known = agents()
-    if (known === null) return not('The agents could not be read yet. Try again in a moment.')
-    const found = agentsCalled(called, known)
-    const [agent] = found
-    if (agent === undefined) return not(`There is no agent called ${called}.`)
-    if (found.length > 1)
-      return not(
-        `Several agents are called ${called}: ${found.map(({ slug }) => slug).join(', ')}.`,
-      )
-    return { id: agent.id, slug: agent.slug, name: agentName(agent.slug, known) }
-  }
-
   async function startWith(called: string, text: string): Promise<WindowDid> {
-    const agent = agentCalled(called)
+    const agent = agentCalled(called, agents())
     if ('done' in agent) return agent
     await leaveEverySheet()
     const ended = await keepingTheKeyboard(() => startAs(agent.slug, text))

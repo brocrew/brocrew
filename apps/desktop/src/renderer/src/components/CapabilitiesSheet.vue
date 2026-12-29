@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import SheetShell from './SheetShell.vue'
 
 import { computed, ref, useId, watch } from 'vue'
@@ -10,7 +9,7 @@ import type {
   ProviderCapabilityMap,
 } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
-import { identityIn, runsOnIn, type AgentStore } from '../lib/agent-store'
+import { identityIn, providersToChooseFrom, runsOnIn, type AgentStore } from '../lib/agent-store'
 import { calendarDay } from '../lib/clock'
 import {
   aProviderNotChosenSays,
@@ -223,14 +222,8 @@ watch(
 
 /* ------------------------------------------------------- what it runs on, which is not a rail */
 
-/**
- * Provider values stay in their existing order; names come from the selected catalogue. One saved
- * for this agent is shown even where it is no longer offered.
- */
-const providers = computed<Provider[]>(() => {
-  const saved = identity.value?.provider
-  return [...new Set([...OFFERED_PROVIDERS, ...(saved ? [saved] : [])])]
-})
+/** Names come from the selected catalogue. */
+const providers = computed(() => providersToChooseFrom(identity.value?.provider))
 const nameOf = useProviderNames(useClientProviders())
 const names = computed(() => providerNamesIn(nameOf))
 

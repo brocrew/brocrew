@@ -118,7 +118,7 @@ const AGENT_KIND_INPUT = toolInputVocabulary(['normal', 'service'] as const, {
     "'service' has one top-level conversation shared by the whole workspace, recorded when the agent is created. Give it work by address or profile name. You can ask it by profile name. It takes one request at a time, in order.",
 })
 
-/** Whose agents a server or a connection is for. */
+/** Whose agents a server or a connection is for, or what an agent runs on. */
 export const PROVIDER_OF_INPUT = toolInputVocabulary(
   OFFERED_PROVIDERS as [Provider, ...Provider[]],
   providerRecord((provider) => `'${provider}' is ${providerDescriptor(provider).displayName}.`),
@@ -217,6 +217,14 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'start-phone-access':
     "'start-phone-access' lets the person's phone in and opens the page with the QR code they scan. You never see the code or its link.",
   'stop-phone-access': "'stop-phone-access' turns that off again, so no phone gets in.",
+  'rename-agent':
+    "'rename-agent' changes the name an agent is shown with; without a new name it goes back to its profile's name.",
+  'remove-agent':
+    "'remove-agent' takes an agent off the team; one that has had conversations stays, and the answer says so.",
+  'set-agent-provider':
+    "'set-agent-provider' sets an agent's default provider; without a provider it takes that choice away.",
+  'turn-skill-on': "'turn-skill-on' turns a shared skill on for every agent.",
+  'turn-skill-off': "'turn-skill-off' turns it off for every agent.",
 })
 
 /**

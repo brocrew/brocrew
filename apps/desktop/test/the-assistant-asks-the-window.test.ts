@@ -243,6 +243,23 @@ it.each(['claude', 'codex'] as const)(
         provider: 'codex',
       })
     }
+    for (const said of [{ name: 'Fern' }, {}]) {
+      await change.call({ change: 'rename-agent', target: 'Ada', ...said })
+      expect(open).toHaveBeenLastCalledWith({
+        kind: 'rename-agent',
+        target: 'Ada',
+        name: '',
+        provider: '',
+        ...said,
+      })
+    }
+    await change.call({ change: 'set-agent-provider', target: 'Ada', provider: 'codex' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'set-agent-provider',
+      target: 'Ada',
+      name: '',
+      provider: 'codex',
+    })
     for (const unclear of [
       { change: 'open-workspace' },
       { change: 'install-plugin' },
@@ -253,14 +270,17 @@ it.each(['claude', 'codex'] as const)(
       { change: 'rename-connection', target: 'Garden' },
       { change: 'remove-server', target: 'Garden', name: 'Orchard' },
       { change: 'check-updates', provider: 'codex' },
+      { change: 'remove-agent' },
+      { change: 'remove-agent', target: 'Ada', provider: 'codex' },
+      { change: 'turn-skill-off', target: 'recipe-check', name: 'Fern' },
       { change: 'add-server', target: 'build-box', provider: 'fern' },
     ])
       expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(15)
+    expect(open).toHaveBeenCalledTimes(18)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(15)
+    expect(open).toHaveBeenCalledTimes(18)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )

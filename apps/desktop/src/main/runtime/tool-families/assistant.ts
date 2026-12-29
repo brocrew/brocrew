@@ -70,12 +70,20 @@ const SAYS_WHICH = new Set<Change>([
   'update-plugin',
   'install-plugin',
   'set-up-plugin',
+  'rename-agent',
+  'remove-agent',
+  'set-agent-provider',
+  'turn-skill-on',
+  'turn-skill-off',
 ])
+/** A name may be left out here. */
+const MAY_TAKE_A_NAME = new Set<Change>(['add-server', 'rename-agent'])
 const OF_A_PROVIDER = new Set<Change>([
   'add-server',
   'rename-connection',
   'remove-server',
   'add-key-connection',
+  'set-agent-provider',
 ])
 
 const toChange = z
@@ -90,7 +98,7 @@ const toChange = z
     message: 'say which one it is about',
   })
   .refine(
-    ({ change, name }) => change === 'add-server' || TAKES_A_NAME.has(change) === (name !== ''),
+    ({ change, name }) => MAY_TAKE_A_NAME.has(change) || TAKES_A_NAME.has(change) === (name !== ''),
     {
       path: ['name'],
       message: 'give the new name where something is made or renamed, and only then',
@@ -98,7 +106,7 @@ const toChange = z
   )
   .refine(({ change, provider }) => provider === undefined || OF_A_PROVIDER.has(change), {
     path: ['provider'],
-    message: 'only servers and connections have one',
+    message: 'only servers, connections and set-agent-provider take one',
   })
 
 async function asksOf<Asked>(
@@ -207,7 +215,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces, updates of BroCrew, servers, plugins and phone access, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces, updates of BroCrew, servers, plugins, phone access, agents and skills, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -237,24 +245,24 @@ export function createChangeForPersonTool(
   return {
     name: 'change_for_person',
     description:
-      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, or turn phone access on or off, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
+      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, turn phone access on or off, rename or remove an agent or set its provider, or turn a skill on or off, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
     input: {
       change: documentedToolEnum(CHANGES_INPUT, 'What to do.'),
       target: z
         .string()
         .optional()
         .describe(
-          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, its name.',
+          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, an agent or a skill, its name.',
         ),
       name: z
         .string()
         .optional()
         .describe(
-          'The new name, for create-workspace, rename-workspace and rename-connection only; for add-server, a name if they said one.',
+          'The new name, for create-workspace and the renames only; for add-server, a name if they said one.',
         ),
       provider: documentedToolEnum(
         PROVIDER_OF_INPUT,
-        'For servers and connections only: whose agents it is for. Ask them if it is not clear.',
+        'For servers and connections: whose agents it is for. For set-agent-provider: what the agent runs on. Ask them if it is not clear.',
       ).optional(),
     },
     call: (args) =>
