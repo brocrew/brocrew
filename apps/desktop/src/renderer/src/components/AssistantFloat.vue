@@ -5,6 +5,7 @@ import type { AssistantConversation } from '../composables/useAssistantConversat
 import { useDraggedPlace } from '../composables/useDraggedPlace'
 import { useEscapeClosesFirst } from '../composables/useEscapeClosesFirst'
 import { useHoldToSpeak } from '../composables/useHoldToSpeak'
+import { isReadingAloud } from '../composables/useReadAloud'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
 import { joiningTheBox } from '../lib/drafts'
 import { requestDraft } from '../lib/session-record'
@@ -51,9 +52,10 @@ const isEarly = ref(false)
 /** When the button was let go, for the words being written down now. */
 let letGoAt: number | undefined
 const { isHeld, press, release, endsAHold } = useHoldToSpeak({
-  // The first word is often said with the press.
+  // The first word is often said with the press. While something is read aloud, a recording would
+  // have to end that first, and only a hold may.
   press() {
-    if (!hearing.value?.ready || hearing.value.active) return
+    if (!hearing.value?.ready || hearing.value.active || isReadingAloud.value) return
     isEarly.value = true
     void box.value?.dictateEarly(() => isEarly.value || isHeld.value)
   },

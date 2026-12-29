@@ -37,6 +37,10 @@ interface Pressed {
 
 /** One text at a time in this window; a second press on another one ends the first. */
 const pressed = shallowRef<Pressed | null>(null)
+/** Whether this window reads something aloud, or is about to. */
+export const isReadingAloud = computed(
+  () => pressed.value !== null && pressed.value.now !== 'failed',
+)
 let current: { readonly end: AbortController; readonly over: Promise<unknown> } | null = null
 
 function stop(): void {

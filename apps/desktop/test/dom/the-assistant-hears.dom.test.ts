@@ -2,9 +2,12 @@ import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { computed, defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
 import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue'
+import AssistantMessage from '../../src/renderer/src/components/AssistantMessage.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
+import { provideReadAloud } from '../../src/renderer/src/composables/useReadAloud'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
 import type { DictationClient, DictationResult, DictationState } from '../../src/shared/dictation'
+import type { SpeakingClient, SpokenResult } from '../../src/shared/speaking'
 import {
   VOICE_ERRORS,
   type VoiceBridge,
@@ -17,6 +20,7 @@ import { mount, permission, record, unmountAll } from './harness'
 afterEach(() => {
   unmountAll()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   localStorage.clear()
 })
 
@@ -271,6 +275,67 @@ it.each(['click', 'drag'])('forgets what it recorded when the press was a %s', a
   expect(f.m.all('assistant-heard')).toHaveLength(0)
   expect(f.assistant.stop).not.toHaveBeenCalled()
   expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+/** Something is read aloud in this window; tells whether it goes on. */
+async function readingAloud(): Promise<() => boolean> {
+  const voice = { id: 'fictional-voice', name: 'Fictional Voice', note: 'Text goes to a service.' }
+  let end!: (result: SpokenResult) => void
+  const speaking: SpeakingClient = {
+    read: async () => ({ chosen: voice, plugins: [voice], decided: true }),
+    choose: () => Promise.reject(new Error('Unexpected call')),
+    onChanged: () => () => {},
+    speak: () => new Promise((resolve) => (end = resolve)),
+    onPhase: () => () => {},
+    stop: async () => end({ ok: false, error: null }),
+  }
+  vi.stubGlobal('api', { ...window.api, speaking })
+  const item = {
+    kind: 'assistant',
+    id: 'fictional-words',
+    text: 'The menu.',
+    streaming: false,
+    endsTurn: true,
+    at: 1000,
+  }
+  const m = mount(
+    defineComponent(() => {
+      provideReadAloud(() => ({ sessionId: 'fictional-session', meta: null }), ref('Mira'))
+      return () => h(AssistantMessage, { item: item as never })
+    }),
+    {},
+  )
+  await expect.poll(() => m.all('read-aloud').length).toBe(1)
+  const button = m.q('read-aloud')
+  button.click()
+  const reads = (): boolean => button.textContent!.trim() === 'Stop'
+  await expect.poll(reads).toBe(true)
+  onTestFinished(() => end({ ok: true }))
+  return reads
+}
+
+it.each(['click', 'drag'])('lets a text be read on when the press was a %s', async (what) => {
+  const reads = await readingAloud()
+  const f = floating(undefined, true)
+  f.down()
+  // Long enough for a recording to begin, too short for a hold.
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  if (what === 'drag') f.move(-60)
+  else f.up()
+  await new Promise((resolve) => setTimeout(resolve, 450))
+  expect(reads()).toBe(true)
+  expect(f.isOpen()).toBe(what === 'click')
+  expect(f.voice.start).not.toHaveBeenCalled()
+})
+
+it('ends what is read aloud once it is held, before it listens', async () => {
+  const reads = await readingAloud()
+  const f = floating(undefined, true)
+  f.down()
+  await isSpokenTo(f)
+  await expect.poll(reads).toBe(false)
+  expect(f.isOpen()).toBe(true)
+  f.up()
 })
 
 it('asks for the microphone only for a real hold', async () => {
