@@ -4,7 +4,12 @@ import type { TranscriptItem } from './transcript'
 export function isVisibleIn(item: TranscriptItem, debug = false): boolean {
   switch (item.kind) {
     case 'assistant':
-      return item.streaming || item.text.trim() !== '' || (item.questions?.length ?? 0) > 0
+      return (
+        item.streaming ||
+        item.text.trim() !== '' ||
+        (item.questions?.length ?? 0) > 0 ||
+        item.shown !== undefined
+      )
     case 'notice':
       return item.level !== 'info' || item.wokenByAJob === true
     case 'unknown':

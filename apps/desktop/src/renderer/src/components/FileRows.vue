@@ -1,11 +1,23 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { QuestionFiles } from '../../../shared/question-contracts'
 import type { PathsHere } from '../composables/useMessagePaths'
 import { clockTime } from '../../../shared/clock'
 import { localFormat } from '../../../shared/local-time'
+import type { PersonDocument } from '../../../shared/person-documents'
 import type { KeptFile } from '../../../shared/runtime-ipc'
+import { usePersonDocuments } from '../composables/usePersonDocuments'
+import { documentSays } from '../lib/person-documents'
 import { fullTime } from '../lib/clock'
+import {
+  shownKey,
+  shownKind,
+  shownSays,
+  shownTitle,
+  type ShownFailure,
+  type ShownFile,
+} from '../lib/shown-files'
+import { fileManagerHere } from '../lib/this-computer'
 import { addedBySays, fileTitleSays, ROLE_WORD } from '../lib/files-kept'
 import { sizeWords } from '../../../shared/byte-words'
 
@@ -19,34 +31,60 @@ import { sizeWords } from '../../../shared/byte-words'
  * ⛔ **Nothing an agent wrote runs here**: every word is interpolated as text, and the viewer that
  * opens the file never runs it either.
  */
-type FileRow = KeptFile | QuestionFiles[number]
+type FileRow = KeptFile | QuestionFiles[number] | PersonDocument | ShownFile
 
 const props = defineProps<{
   files: readonly FileRow[]
   paths?: PathsHere | null
-  collection?: 'card' | 'library'
+  /**
+   * `documents`: the person's documents of the workspace; `here`: one conversation's; `answer`:
+   * those an agent showed in it, one line each with its presses.
+   */
+  collection?: 'library' | 'documents' | 'here' | 'answer'
   matchingKeeps?: ReadonlyMap<string, number>
   /** ⚑ `true` where a reader can open a file, so each row is a press. */
   canOpen: boolean
+  /** Whether a file of this computer can be shown in its folder here. */
+  canReveal?: boolean
+  /** By document, how the last press on it ended when it led nowhere. */
+  failures?: ReadonlyMap<string, ShownFailure>
 }>()
 
 const emit = defineEmits<{
   openDocument: [resourceId: string, opener: HTMLElement]
+  revealDocument: [resourceId: string]
 }>()
 
 const failure = ref<string | null>(null)
+const documents = usePersonDocuments()
+const documentMeta = (file: PersonDocument): string => {
+  const says = documentSays(file, documents?.shownBy(file) ?? null)
+  const from = props.collection === 'here' ? null : (documents?.from(file) ?? null)
+  return from === null ? says : `${from} · ${says}`
+}
 /** Where a row's file sits when it opens there: a file a question or a person attached. */
-const pathOf = (file: FileRow): string | undefined => ('path' in file ? file.path : undefined)
+const pathOf = (file: FileRow): string | undefined =>
+  'path' in file && !('opens' in file) ? file.path : undefined
 const keyOf = (file: FileRow): string =>
-  'resourceId' in file ? file.resourceId : 'path' in file ? file.path : file.resource
-const nameOf = (file: FileRow): string =>
   'resourceId' in file
+    ? file.resourceId
+    : 'opens' in file
+      ? 'id' in file
+        ? file.id
+        : shownKey(file)
+      : 'path' in file
+        ? file.path
+        : file.resource
+const nameOf = (file: FileRow): string =>
+  'title' in file
     ? file.title
     : 'path' in file
       ? (file.name ?? file.path.split(/[\\/]/).at(-1) ?? '')
       : file.name
-const canOpen = (file: FileRow): boolean =>
-  pathOf(file) !== undefined ? props.paths != null : props.canOpen
+const canOpen = (file: FileRow): boolean => {
+  if ('opens' in file) return props.canOpen && file.opens !== 'nowhere'
+  return pathOf(file) !== undefined ? props.paths != null : props.canOpen
+}
 
 // The line under the rows says how the latest press went; an earlier press that ends later says nothing.
 let presses = 0
@@ -76,19 +114,65 @@ const shortTime = localFormat({
   hour12: false,
 })
 
-function formatOf(file: KeptFile): string {
-  if (props.collection === 'library') {
-    if (file.form === 'image') return 'IMG'
-    if (file.form === 'markdown') return 'MD'
-    return file.form?.toUpperCase() ?? '?'
-  }
-  const dot = file.name.lastIndexOf('.')
-  return dot > 0 ? file.name.slice(dot + 1).toUpperCase() : ''
+const KIND_WORD: Readonly<Record<string, string>> = {
+  image: 'IMG',
+  markdown: 'MD',
+  address: 'LINK',
 }
+const KIND_ICON: Readonly<Record<string, string>> = { image: '#i-image', folder: '#i-folder' }
+const kindOf = (file: FileRow): string => ('form' in file && file.form) || ''
+const formatOf = (file: FileRow): string =>
+  KIND_WORD[kindOf(file)] ?? (kindOf(file).toUpperCase() || '?')
+
+const fileManager = fileManagerHere()
+/** What a press on a shown file says it does; null where none can open it. */
+const openSays = (file: ShownFile): string | null => {
+  if (!props.canOpen || file.document === null) return null
+  if (file.opens === 'browser') return 'Open in browser'
+  return file.opens === 'preview' ? 'Preview' : null
+}
+const failureOf = (file: ShownFile): ShownFailure | undefined => props.failures?.get(shownKey(file))
+const folderSays = (file: ShownFile): string =>
+  `${kindOf(file) === 'folder' ? 'Open' : 'Show'} in ${fileManager}`
+const FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
+  gone: 'File not found. Ask the agent.',
+  'server-unavailable': 'Server unavailable.',
+  failed: "Couldn't open this file.",
+}
+/** The shown file pressed last: its presses give way to why it led nowhere. */
+let pressed: HTMLElement | null = null
+function openShown(file: ShownFile, event: MouseEvent): void {
+  pressed = event.currentTarget as HTMLElement
+  emit('openDocument', shownKey(file), pressed)
+}
+function revealShown(file: ShownFile, event: MouseEvent): void {
+  pressed = event.currentTarget as HTMLElement
+  emit('revealDocument', shownKey(file))
+}
+/** A failed press is made again: the one that opens, or the folder for a file that has none. */
+const again = (file: ShownFile, event: MouseEvent): void =>
+  openSays(file) === null ? revealShown(file, event) : openShown(file, event)
+// Found before the press is gone, so the keyboard, and what is read aloud, stay in its row.
+watch(
+  () => props.failures && [...props.failures],
+  () => {
+    const acts = pressed === document.activeElement ? pressed?.closest('.acts') : null
+    pressed = null
+    if (!acts) return
+    void nextTick(() => {
+      // Not once the viewer has opened over it and holds the keyboard.
+      if (document.activeElement !== document.body) return
+      const next =
+        acts.querySelector<HTMLElement>('button') ?? acts.querySelector<HTMLElement>('.failed')
+      next?.focus()
+    })
+  },
+)
 
 const itemHook = computed(() => {
   if (props.collection === 'library') return 'library-file'
-  return props.collection === 'card' ? 'card-file' : 'file-row'
+  if (props.collection === 'documents' || props.collection === 'here') return 'document-row'
+  return 'file-row'
 })
 </script>
 
@@ -104,7 +188,109 @@ const itemHook = computed(() => {
       :key="keyOf(file)"
       :data-hash="collection === 'library' && 'sha256' in file ? file.sha256 : undefined"
     >
+      <div v-if="'document' in file" class="file-row flat shown" data-cy="shown-file">
+        <span class="what">
+          <span class="glyph" aria-hidden="true">
+            <svg class="icon"><use :href="shownKind(file).glyph" /></svg>
+            {{ shownKind(file).word }}
+          </span>
+          <!-- The title does what the first press on the right does, so the keyboard stops once. -->
+          <component
+            :is="openSays(file) ? 'button' : 'span'"
+            v-bind="openSays(file) ? { type: 'button', tabindex: -1 } : {}"
+            class="title"
+            :title="file.title"
+            @click="openSays(file) && openShown(file, $event)"
+            >{{ shownTitle(file) }}</component
+          >
+        </span>
+        <!-- A purpose too long to stand beside the presses is left to Files, which has it too. A web
+             address and a note of what changed stand only here, so their words are cut instead. -->
+        <span
+          v-if="shownSays(file)"
+          class="what"
+          :class="props.canOpen && (file.isNew && file.document !== null ? 'purpose' : 'only-here')"
+        >
+          <span class="mark" data-cy="shown-file-mark">{{ shownSays(file)!.mark }}</span>
+          <span
+            v-if="shownSays(file)!.words"
+            class="words"
+            :title="shownSays(file)!.words"
+            data-cy="shown-file-words"
+            >{{ shownSays(file)!.words }}</span
+          >
+        </span>
+        <span class="acts">
+          <span
+            v-if="file.document !== null && documents?.opening.value === file.document"
+            class="failed"
+            role="status"
+            data-cy="shown-file-opening"
+            >Opening…</span
+          >
+          <span
+            v-else-if="failureOf(file)"
+            class="failed"
+            tabindex="-1"
+            data-cy="shown-file-failed"
+            >{{ FAILURE_SAYS[failureOf(file)!] }}</span
+          >
+          <button
+            v-if="failureOf(file) && failureOf(file) !== 'gone'"
+            type="button"
+            data-cy="shown-file-again"
+            :aria-label="`${FAILURE_SAYS[failureOf(file)!]} Try again: ${file.title}`"
+            @click="again(file, $event)"
+          >
+            Try again
+          </button>
+          <!-- The window hands a web address to the person's own browser, as it does any link. -->
+          <a
+            v-if="file.document === null"
+            :href="file.path"
+            target="_blank"
+            rel="noreferrer"
+            data-cy="shown-file-link"
+            :aria-label="`Open in browser: ${file.title}`"
+          >
+            <svg class="icon"><use href="#i-open" /></svg>
+            Open in browser
+          </a>
+          <template v-else-if="!failureOf(file)">
+            <button
+              v-if="openSays(file)"
+              type="button"
+              data-cy="shown-file-open"
+              :aria-label="`${openSays(file)}: ${file.title}`"
+              @click="openShown(file, $event)"
+            >
+              <svg class="icon">
+                <use :href="file.opens === 'browser' ? '#i-open' : '#i-eye'" />
+              </svg>
+              {{ openSays(file) }}
+            </button>
+            <button
+              v-if="props.canReveal && file.server === null"
+              type="button"
+              data-cy="shown-file-reveal"
+              :aria-label="`${folderSays(file)}: ${file.title}`"
+              @click="revealShown(file, $event)"
+            >
+              <svg class="icon"><use href="#i-folder" /></svg>
+              {{ folderSays(file) }}
+            </button>
+            <span
+              v-else-if="file.server !== null && file.opens === 'nowhere'"
+              class="failed"
+              :title="file.path"
+              data-cy="shown-file-place"
+              >{{ file.server }}</span
+            >
+          </template>
+        </span>
+      </div>
       <component
+        v-else
         :is="canOpen(file) ? 'button' : 'div'"
         v-bind="canOpen(file) ? { type: 'button' } : {}"
         class="file-row"
@@ -112,7 +298,9 @@ const itemHook = computed(() => {
         :data-cy="itemHook"
         :data-document="pathOf(file) === undefined ? keyOf(file) : undefined"
         :data-role="'role' in file ? file.role : undefined"
-        :title="'resourceId' in file ? fileTitleSays(file) : nameOf(file)"
+        :title="
+          'resourceId' in file ? fileTitleSays(file) : 'opens' in file ? file.path : nameOf(file)
+        "
         :aria-label="
           collection === 'library' && 'resourceId' in file
             ? `${fileTitleSays(file)} · ${file.label} · ${addedBySays(file)} · ${fullTime(file.keptAt)}${file.path === undefined ? ` · ${sizeWords(file.bytes)}` : ''}`
@@ -127,7 +315,7 @@ const itemHook = computed(() => {
             aria-hidden="true"
           >
             <svg class="icon">
-              <use :href="'form' in file && file.form === 'image' ? '#i-image' : '#i-file'" />
+              <use :href="KIND_ICON[kindOf(file)] ?? '#i-file'" />
             </svg>
             <span v-if="collection && 'form' in file">{{ formatOf(file) }}</span>
           </span>
@@ -136,8 +324,25 @@ const itemHook = computed(() => {
             ROLE_WORD[file.role]
           }}</span>
         </span>
+        <template v-if="'opens' in file">
+          <span v-if="file.about" class="meta file-about">{{ file.about }}</span>
+          <span class="meta file-meta">{{ documentMeta(file) }}</span>
+          <span
+            v-if="documents?.opening.value === file.id"
+            class="meta"
+            role="status"
+            data-cy="document-opening"
+            >Opening…</span
+          >
+          <span
+            v-else-if="documents?.refused.value?.id === file.id"
+            class="meta file-refused"
+            role="status"
+            >{{ documents.refused.value.why }}</span
+          >
+        </template>
         <span
-          v-if="collection && 'resourceId' in file"
+          v-else-if="collection && 'resourceId' in file"
           class="meta file-meta"
           :title="fullTime(file.keptAt)"
         >
@@ -147,7 +352,7 @@ const itemHook = computed(() => {
             class="kept-time"
             :datetime="new Date(file.keptAt).toISOString()"
             :title="fullTime(file.keptAt)"
-            >{{ collection === 'library' ? shortTime(file.keptAt) : clockTime(file.keptAt) }}</time
+            >{{ shortTime(file.keptAt) }}</time
           >
         </span>
         <span
@@ -250,18 +455,36 @@ const itemHook = computed(() => {
   white-space: nowrap;
 }
 
+.documents .file-row,
+.here .file-row {
+  padding: var(--space-7);
+  gap: var(--space-2);
+}
+
+.here .file-row {
+  padding: var(--space-5);
+}
+
+.documents .file-title,
+.documents .meta,
+.here .file-title,
+.here .meta,
 .library .file-title,
 .library .file-meta,
 .library .extra {
   font-size: var(--type-small);
 }
 
+.documents .meta,
+.here .meta,
 .library .file-meta,
 .extra {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
+.documents .file-title,
+.here .file-title,
 .library .file-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -279,15 +502,149 @@ const itemHook = computed(() => {
   color: var(--muted);
 }
 
-.card .file-tag {
-  padding-inline: var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--accent-mix-12);
+.file-about {
+  color: var(--text-soft);
+}
+
+.answer {
+  max-width: none;
+  gap: var(--space-3);
+}
+
+.shown {
+  min-height: 36px;
+  flex-flow: row wrap;
+  align-items: center;
+  padding: var(--space-1) var(--space-5);
+  gap: 0 var(--space-3);
+}
+
+/* Titles under one another begin at one place, whatever their kind. */
+.shown .glyph {
+  min-width: 4.5em;
+}
+
+.what {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.what > .title {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: var(--type-body);
+  line-height: var(--leading-normal);
+  text-align: left;
+}
+
+.what > button.title {
+  cursor: pointer;
+}
+
+.what > button.title:hover {
+  color: var(--accent-text-soft);
+}
+
+.mark {
+  flex: none;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-xs);
+  background: var(--accent-fill);
   color: var(--accent-text);
+  font-size: var(--type-caption);
   font-weight: var(--fw-semibold);
 }
 
-.card .file-row {
-  background: var(--accent-mix-5);
+/* One line high: words that don't fit beside the mark wrap out of sight. */
+.purpose {
+  overflow: hidden;
+  min-width: 3.1em;
+  height: 1.85em;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  font-size: var(--type-small);
+  row-gap: 1.85em;
+}
+
+.only-here {
+  min-width: 8em;
+  flex: 1 1 0;
+}
+
+/* The first line fills the box, so the mark stands level with the title when its words are gone. */
+.purpose::before {
+  height: 1.85em;
+  margin-right: calc(-1 * var(--space-3));
+  content: '';
+}
+
+.purpose > .words {
+  flex: none;
+}
+
+.words {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  color: var(--text-soft);
+  font-size: var(--type-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acts {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-left: auto;
+}
+
+.acts :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-4);
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--accent-text-soft);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+  gap: var(--space-3);
+  text-decoration: none;
+}
+
+.acts :is(button, a):last-child {
+  padding-right: 0;
+}
+
+.acts button + button {
+  border-left: var(--border-width) solid var(--line);
+}
+
+.acts :is(button, a):hover {
+  text-decoration: underline;
+}
+
+.acts .icon {
+  width: 14px;
+  height: 14px;
+  color: inherit;
+}
+
+.failed {
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+
+.file-refused {
+  color: var(--danger-text);
 }
 </style>

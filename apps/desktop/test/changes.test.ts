@@ -746,6 +746,17 @@ const APP_EVENTS: Record<
     title: 'the work',
     brief: 'do it',
   },
+  document_shown: {
+    type: 'document_shown',
+    document: 'doc_1',
+    title: 'Website progress',
+    name: 'progress.md',
+    path: '/bakery/progress.md',
+    form: 'markdown',
+    opens: 'preview',
+    server: null,
+    isNew: true,
+  },
   // 415 · the twelfth, and it arrived as a compile error like the eleven before it. ⚠️ It must not
   // open a turn for `work_replied`'s reason, one row further on: it is written from inside the very
   // turn that called `reply_to_parent`, immediately after the reply it is about, and a turn opened

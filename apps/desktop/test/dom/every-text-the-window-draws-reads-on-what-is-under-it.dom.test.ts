@@ -183,7 +183,7 @@ const STATES: readonly [string, () => Promise<Element>][] = [
     'a dialog open',
     async () => {
       const m = await stackingWindow()
-      await mustPress(m.host, '.files-all')
+      await mustPress(m.host, '.card-section .text-action')
       await pause()
       // The dialog is drawn in the overlay, outside the window's own element.
       return document.body

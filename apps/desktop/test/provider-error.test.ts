@@ -195,7 +195,7 @@ describe('what a person reads when a turn fails', () => {
       ),
     )
     expect(said).toHaveLength(2)
-    expect(said[0]).toContain('sign-in was rejected')
+    expect(said[0]).toContain('refused this sign-in')
     expect(said[0]).not.toContain('refresh token')
     expect(said[1]).toBe('turn failed')
   })

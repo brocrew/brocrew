@@ -184,6 +184,8 @@ export type RuntimeCommand =
   // its row.
   | { kind: 'drawResource'; resourceId: string }
   | { kind: 'revealResource'; resourceId: string }
+  | { kind: 'documents' }
+  | { kind: 'openDocument'; id: string }
   // Each takes the message's text, not a path; main resolves it on every call.
   | ({ kind: 'resolveMessagePaths' } & MessagePathAsk)
   | ({ kind: 'openMessagePath' } & MessagePathTarget)
@@ -251,7 +253,6 @@ export type RuntimeCommand =
   // Keyed by profile, because a credential belongs to a provider home.
   | ({ kind: 'checkProviderAuth' } & CheckProviderAuthInput)
   | ({ kind: 'reprovisionProviderAuth' } & ProviderProfileInput & { connectionId?: string })
-  | { kind: 'reprovisionProviderHomes'; provider: Provider; statusOnly?: boolean }
   | ({ kind: 'signInProvider' } & ProviderProfileInput & { connectionId?: string })
   | ({ kind: 'cancelProviderSignIn' } & ProviderProfileInput)
   | { kind: 'agentIdentities' }

@@ -183,8 +183,8 @@ export interface MessageSentEvent {
   /** Derived from the sending slot, never stated by a caller; see the interface note. */
   onBehalfOfAPerson: boolean
   /**
-   * The sent words, cut (never refused) at PREVIEW_CHARS UTF-16 units; clipped marks a cut. Absent
-   * on old rows.
+   * The sent words, cut (never refused) at PREVIEW_CHARS UTF-16 units; clipped marks a cut. The lines
+   * that name its files stay whole under them. Absent on old rows.
    */
   text?: string
   /** True exactly when text is cut; the whole is in the recipient's conversation. */
