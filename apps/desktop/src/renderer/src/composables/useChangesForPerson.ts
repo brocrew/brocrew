@@ -12,13 +12,19 @@ import { did, not } from '../lib/window-did'
 import { useAgentChanges } from './useAgentChanges'
 import { useConnectionChanges } from './useConnectionChanges'
 import { useConversationFiles } from './useConversationFiles'
+import { useGoalChanges } from './useGoalChanges'
+import { useOutsideConversations } from './useOutsideConversations'
 import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
+import { useSpeechChanges } from './useSpeechChanges'
 import { useUpdates } from './useUpdates'
 
 type Change = Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>
 
 export const isAChange = (asked: AskedOfWindow): asked is Change =>
   CHANGES.some((change) => change === asked.kind)
+
+/** A folder's whole path, as macOS, Linux or Windows writes it. */
+const isAFolder = (target: string): boolean => /^([\\/]|[a-z]:[\\/])/i.test(target)
 
 const isDownloaded = (state: UpdateState | undefined) =>
   state?.kind === 'ready' || state?.kind === 'waiting-to-restart'
@@ -35,8 +41,11 @@ export function useChangesForPerson(does: {
     ...useUpdateChanges(),
     ...useConnectionChanges(() => does.openPage('providers')),
     ...useSettingsChanges(does.openPage),
+    ...useSpeechChanges(),
+    ...useGoalChanges(does.resolveLink),
     ...useAgentChanges(),
     ...useConversationFiles(does),
+    ...useOutsideConversations(does.rereadLibrary),
   }
   return async (asked) => {
     try {
@@ -53,8 +62,8 @@ function useWorkspaceChanges() {
   const opened = (answer: WorkspaceOpened, done: string): WindowDid =>
     answer.opened ? did([done, answer.warning].filter(Boolean).join(' ')) : not(answer.refusal)
 
-  async function open({ target }: Change): Promise<WindowDid> {
-    const rows = await client.workspaces.list()
+  /** The one in the list by this folder or name, or why there is none. */
+  function listed(rows: readonly WorkspaceRow[], target: string): WorkspaceRow | WindowDid {
     const byFolder = rows.filter(({ path }) => path === target)
     const found = byFolder.length ? byFolder : rows.filter(({ name }) => sameName(name, target))
     const [row] = found
@@ -62,10 +71,15 @@ function useWorkspaceChanges() {
       return not(
         `There is no workspace called ${target}. There are: ${rows.map(({ name }) => name).join(', ')}.`,
       )
-    if (found.length > 1)
-      return not(
-        `Several workspaces are called ${target}: ${found.map(({ path }) => path).join(', ')}.`,
-      )
+    return found.length > 1
+      ? not(`Several workspaces are called ${target}: ${found.map(({ path }) => path).join(', ')}.`)
+      : row
+  }
+
+  async function open({ target }: Change): Promise<WindowDid> {
+    const rows = await client.workspaces.list()
+    const row = listed(rows, target)
+    if ('done' in row) return isAFolder(target) ? openFolder(target, rows) : row
     if (row.isThisOne) return not(`${row.name} is the workspace this window is in.`)
     return opened(
       await client.workspaces.open(row.path),
@@ -73,6 +87,28 @@ function useWorkspaceChanges() {
         ? `${row.name} was open already. Its window was called to the front.`
         : `${row.name} is opening in a window of its own.`,
     )
+  }
+
+  /** One that is not in the list, or is there under another spelling of its path. */
+  async function openFolder(folder: string, rows: readonly WorkspaceRow[]): Promise<WindowDid> {
+    const answer = await client.workspaces.open(folder)
+    // Main answers this for the workspace it runs on, however its folder was spelled.
+    if (answer.opened && rows.some(({ isThisOne, path }) => isThisOne && path === answer.path))
+      return not('That is the workspace this window is in.')
+    return opened(
+      answer,
+      `${answer.opened ? answer.path : folder} is opening in a window of its own.`,
+    )
+  }
+
+  /** The window offers this only where the folder is gone. */
+  async function unlist({ target }: Change): Promise<WindowDid> {
+    const row = listed(await client.workspaces.list(), target)
+    if ('done' in row) return row
+    if (row.state !== 'missing')
+      return not(`${row.name} stays in the list: its folder ${row.path} is still there.`)
+    const removed = await client.workspaces.remove(row.path)
+    return removed.done ? did(`${row.name} is no longer in the list.`) : not(removed.refusal)
   }
 
   async function create({ name }: Change): Promise<WindowDid> {
@@ -94,7 +130,12 @@ function useWorkspaceChanges() {
     return renamed.done ? did(`${row.name} is now called ${renamed.name}.`) : not(renamed.refusal)
   }
 
-  return { 'open-workspace': open, 'create-workspace': create, 'rename-workspace': rename }
+  return {
+    'open-workspace': open,
+    'create-workspace': create,
+    'rename-workspace': rename,
+    'unlist-workspace': unlist,
+  }
 }
 
 function useUpdateChanges() {

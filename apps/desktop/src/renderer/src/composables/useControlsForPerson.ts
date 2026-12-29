@@ -6,6 +6,7 @@ import {
 } from '../../../shared/asked-of-window'
 import { theListedRow } from '../../../shared/model-choice'
 import { useClientApi } from '../client-provider/injection'
+import { recordsAFinishedPlan } from '../lib/held-provider-names'
 import type { ResolveMessageLink } from '../lib/message-links'
 import {
   pickInAConversation,
@@ -13,7 +14,8 @@ import {
   theEffortsOffered,
   type ModelLists,
 } from '../lib/model-lists'
-import { readableError } from '../lib/session-record'
+import { LEAVE_PLAN_UNAVAILABLE, planAwaitsAGoAhead } from '../lib/plan-mode'
+import { readableError, type SessionRecord } from '../lib/session-record'
 import type { SessionStore } from '../lib/session-store'
 import { conversationCalled, did, not } from '../lib/window-did'
 import { usePause } from './usePause'
@@ -64,7 +66,11 @@ export function useControlsForPerson({
   store,
   lists,
   onScreen,
-}: WindowControls & { resolveLink: ResolveMessageLink }): (asked: Control) => Promise<WindowDid> {
+  openConversation,
+}: WindowControls & {
+  resolveLink: ResolveMessageLink
+  openConversation: (target: string) => Promise<WindowDid>
+}): (asked: Control) => Promise<WindowDid> {
   const client = useClientApi()
   const everyone = usePause()
   const set = useSettingsForPerson()
@@ -77,16 +83,17 @@ export function useControlsForPerson({
     return { sessionId: found.opens.sessionId, name: found.title ?? target }
   }
 
-  /** What a conversation runs on. One the window does not hold is read, and let go again. */
-  async function whatItRunsOn(sessionId: string) {
-    const held = store.get(sessionId)?.meta
-    if (held) return held
+  /** A conversation as the window knows it. One it does not hold is read, and let go again. */
+  async function asItStands(sessionId: string): Promise<SessionRecord | null> {
+    const held = store.get(sessionId)
+    if (held?.meta) return held
     const read = await store.look(sessionId, 'again')
     if (read === null) return null
-    const meta = store.get(read)?.meta ?? null
+    const record = store.get(read)
     if (onScreen() !== read) store.forget(read)
-    return meta
+    return record
   }
+  const whatItRunsOn = async (sessionId: string) => (await asItStands(sessionId))?.meta ?? null
 
   async function setModel(asked: Asked<'model'>): Promise<WindowDid> {
     const found = await conversation(asked.target)
@@ -151,6 +158,33 @@ export function useControlsForPerson({
     return did(`${name} plans first from its next message.`)
   }
 
+  /** As Leave planning over the message box. Once there is a plan, what becomes of it is their press. */
+  async function leavePlanning({ target }: Asked<'leave-planning'>): Promise<WindowDid> {
+    const found = await conversation(target)
+    if ('done' in found) return found
+    const { sessionId, name } = found
+    const record = await asItStands(sessionId)
+    if (!record?.meta) return not(`${name} could not be read.`)
+    const { planNeedsGoAhead, provider, settings } = record.meta
+    if (!planNeedsGoAhead) {
+      if (settings.pendingPlanMode === false)
+        return did(`${name} stops planning with its next message already.`)
+      return settings.planMode || settings.pendingPlanMode
+        ? not(`${name} can’t leave planning from here. ${LEAVE_PLAN_UNAVAILABLE}`)
+        : not(`${name} is not planning.`)
+    }
+    if (recordsAFinishedPlan(provider) !== false && planAwaitsAGoAhead(record)) {
+      const { says } = await openConversation(target)
+      return not(
+        `${
+          record.control.planCame ? `A plan waits in ${name}` : `A plan may wait in ${name}`
+        }, so the person starts the work or leaves planning there. ${says}`,
+      )
+    }
+    await client.sessions.endPlanMode({ sessionId })
+    return did(`${name} no longer plans first. No plan was approved, and nothing was sent.`)
+  }
+
   async function takeBack({ target, id }: Asked<'take-back'>): Promise<WindowDid> {
     const found = await conversation(target)
     if ('done' in found) return found
@@ -179,6 +213,7 @@ export function useControlsForPerson({
   function control(asked: Control): Promise<WindowDid> {
     if (asked.kind === 'model') return setModel(asked)
     if (asked.kind === 'plan-first') return planFirst(asked)
+    if (asked.kind === 'leave-planning') return leavePlanning(asked)
     if (asked.kind === 'take-back') return takeBack(asked)
     if (asked.kind === 'stop-background') return stopInTheBackground(asked)
     if (asked.kind === 'setting') return set(asked)

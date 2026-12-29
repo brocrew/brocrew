@@ -201,6 +201,8 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'open-workspace': "'open-workspace' opens another workspace in a window of its own.",
   'create-workspace': "'create-workspace' makes a new workspace and opens it.",
   'rename-workspace': "'rename-workspace' renames the workspace this window is in, and no other.",
+  'unlist-workspace':
+    "'unlist-workspace' takes a workspace whose folder is gone off the list. It deletes nothing.",
   'check-updates':
     "'check-updates' looks for a new version of BroCrew, and says where an update stands.",
   'download-update':
@@ -229,23 +231,34 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'start-phone-access':
     "'start-phone-access' lets the person's phone in and opens the page with the QR code they scan. You never see the code or its link.",
   'stop-phone-access': "'stop-phone-access' turns that off again, so no phone gets in.",
+  'choose-who-speaks':
+    "'choose-who-speaks' chooses who reads aloud and speaks for agents on this computer.",
+  'choose-who-writes-down':
+    "'choose-who-writes-down' chooses what turns the person's speech into text on this computer.",
   'rename-agent':
     "'rename-agent' changes the name an agent is shown with; without a new name it goes back to its profile's name.",
   'set-agent-provider':
     "'set-agent-provider' sets an agent's default provider; without a provider it takes that choice away.",
   'turn-skill-on': "'turn-skill-on' turns a shared skill on for every agent.",
   'turn-skill-off': "'turn-skill-off' turns it off for every agent.",
+  'set-goal':
+    "'set-goal' sets another conversation's current goal, which its agent reads every turn.",
+  'clear-goal': "'clear-goal' takes it away.",
   'export-conversation':
     "'export-conversation' writes a conversation to a file that 'import-conversation' can bring back.",
   'export-provider-file': "'export-provider-file' copies the provider's own file of it instead.",
   'import-conversation':
     "'import-conversation' brings back a conversation from an exported file, to read only.",
+  'bring-in-conversation':
+    "'bring-in-conversation' brings in a conversation the person had in Claude Code or Codex outside BroCrew.",
 })
 
 export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
   model: "'model' sets the model or effort of a conversation from its next message.",
   'plan-first':
     "'plan-first' makes a conversation plan before it works, from its next message. Letting it begin the work stays with the person.",
+  'leave-planning':
+    "'leave-planning' takes that back while there is no plan yet. It approves and sends nothing. If a plan waits, it only opens the conversation, for the person to decide.",
   'take-back':
     "'take-back' cancels one of their own messages that still waits to go out. It stays in the conversation, where they can put it back in the message box.",
   'stop-background':

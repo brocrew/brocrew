@@ -23,6 +23,7 @@ export const WHAT_CHANGES_NEED = {
   'open-workspace': ['target'],
   'create-workspace': ['name'],
   'rename-workspace': ['name'],
+  'unlist-workspace': ['target'],
   'check-updates': [],
   'download-update': [],
   'update-when-quiet': [],
@@ -39,13 +40,18 @@ export const WHAT_CHANGES_NEED = {
   'set-up-plugin': ['target'],
   'start-phone-access': [],
   'stop-phone-access': [],
+  'choose-who-speaks': ['target'],
+  'choose-who-writes-down': ['target'],
   'rename-agent': ['target'],
   'set-agent-provider': ['target'],
   'turn-skill-on': ['target'],
   'turn-skill-off': ['target'],
+  'set-goal': ['target', 'name'],
+  'clear-goal': ['target'],
   'export-conversation': ['target'],
   'export-provider-file': ['target'],
   'import-conversation': ['target'],
+  'bring-in-conversation': ['target'],
 } satisfies Readonly<Record<string, readonly ('target' | 'name')[]>>
 type Change = keyof typeof WHAT_CHANGES_NEED
 export const CHANGES = Object.keys(WHAT_CHANGES_NEED) as [Change, ...Change[]]
@@ -69,6 +75,7 @@ export const SETTINGS = [
 export const CONTROLS = [
   'model',
   'plan-first',
+  'leave-planning',
   'take-back',
   'stop-background',
   ...FOR_EVERYONE,
@@ -115,9 +122,9 @@ export type AskedOfWindow =
       readonly kind: (typeof CHANGES)[number]
       /** The name of what it is about, or what else tells it apart; empty where it needs none. */
       readonly target: string
-      /** Its new name, for a kind that gives one; otherwise empty. */
+      /** Its new name or goal, for a kind that gives one; otherwise empty. */
       readonly name: string
-      /** The provider a server or a connection belongs to or an agent gets, if said; otherwise empty. */
+      /** The provider it is from or belongs to, or that an agent gets, if said; otherwise empty. */
       readonly provider: Provider | ''
     }
   /** A conversation's model and effort by name; what the person did not name is empty. */
@@ -128,6 +135,7 @@ export type AskedOfWindow =
       readonly effort: string
     }
   | { readonly kind: 'plan-first'; readonly target: string }
+  | { readonly kind: 'leave-planning'; readonly target: string }
   /** One thing in a conversation, by its id: a message of the person's that still waits there. */
   | { readonly kind: 'take-back'; readonly target: string; readonly id: string }
   /** A helper or a command that runs in the background of a conversation, by its id. */
