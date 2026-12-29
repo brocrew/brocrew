@@ -15,11 +15,11 @@
   { "id": "spark", "name": "Spark", "detail": "woman, bright, fast" },
   { "id": "smooth", "name": "Smooth", "detail": "man, low, velvety" },
   { "id": "soft", "name": "Soft", "detail": "man, quiet, kind" },
-  { "id": "radio", "name": "Radio", "detail": "man, full, strong" },
+  { "id": "radio", "name": "Radio", "detail": "man, full, resonant" },
   { "id": "plain", "name": "Plain", "detail": "man, even, clear" },
   { "id": "oxford", "name": "Oxford", "detail": "man, British, precise" },
   { "id": "grandpa", "name": "Grandpa", "detail": "man, old, slow" },
-  { "id": "coach", "name": "Coach", "detail": "man, energetic, loud" },
+  { "id": "coach", "name": "Coach", "detail": "man, firm, brisk" },
   { "id": "deep", "name": "Deep", "detail": "man, very deep, calm" },
   { "id": "light", "name": "Light", "detail": "man, high, friendly" },
   { "id": "captain", "name": "Captain", "detail": "man, rough, warm" }
