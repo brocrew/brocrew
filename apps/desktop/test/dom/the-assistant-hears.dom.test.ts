@@ -191,6 +191,77 @@ it('leaves spoken words in the box while a card waits', async () => {
   expect(f.box().value).toBe('Go on')
 })
 
+/** Holds the button, says it and lets go. */
+async function says(f: ReturnType<typeof floating>, text: string) {
+  const before = f.voice.start.mock.calls.length
+  f.down()
+  await expect.poll(() => f.voice.start.mock.calls.length).toBe(before + 1)
+  await f.tell({ phase: 'listening' })
+  f.up()
+  await f.finish({ ok: true, text })
+}
+
+it('sends spoken words that waited for a card with the next sentence, as one message', async () => {
+  const f = floating()
+  const card = f.assistant.record.value.transcript.items
+  f.assistant.cards.value = card
+  await says(f, 'Read me the menu.')
+  await says(f, 'Only the soups.')
+  f.assistant.cards.value = []
+  await nextTick()
+  f.assistant.cards.value = [...card]
+  await says(f, 'And the prices.')
+  expect(f.box().value).toBe('Read me the menu. Only the soups. And the prices.')
+  f.assistant.cards.value = []
+  await nextTick()
+  expect(f.assistant.send, 'an answered card sends nothing').not.toHaveBeenCalled()
+
+  await says(f, 'Thank you.')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'Read me the menu. Only the soups. And the prices. Thank you.',
+    expect.any(Number),
+  )
+  expect(f.box().value).toBe('')
+  await says(f, 'What is on tomorrow?')
+  expect(f.assistant.send).toHaveBeenLastCalledWith('What is on tomorrow?', expect.any(Number))
+})
+
+it('lets spoken words wait on when the person writes an answer on the card', async () => {
+  const f = floating()
+  const questions = [{ id: 'size', prompt: 'How many?', options: [] }]
+  f.assistant.cards.value = record([
+    { type: 'user_input_request', id: 'req_size', prompt: 'A table', questions },
+  ]).transcript.items
+  await says(f, 'By the window.')
+  await userEvent.fill(f.m.q('assistant').querySelector('[data-cy="user-input-card"] input')!, '4')
+  f.assistant.cards.value = []
+  await says(f, 'Thank you.')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'By the window. Thank you.',
+    expect.any(Number),
+  )
+})
+
+it('sends nothing by itself once the person typed in the box, also the very words it held', async () => {
+  const f = floating()
+  f.assistant.cards.value = f.assistant.record.value.transcript.items
+  await says(f, 'Tell the kitchen')
+  await userEvent.fill(f.box(), 'Tell the kitchen now')
+  await userEvent.fill(f.box(), 'Tell the kitchen')
+  f.assistant.cards.value = []
+  await says(f, 'that we are late')
+  expect(f.box().value).toBe('Tell the kitchen that we are late')
+  expect(f.assistant.send).not.toHaveBeenCalled()
+
+  await userEvent.fill(f.box(), '')
+  await says(f, 'No')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('No', expect.any(Number))
+  await userEvent.fill(f.box(), 'No')
+  await says(f, 'soup today')
+  expect(f.box().value).toBe('No soup today')
+  expect(f.assistant.send).toHaveBeenCalledOnce()
+})
+
 it('forgets a hold that ended before it listened, and says when it heard nothing', async () => {
   const f = floating()
   f.down()
