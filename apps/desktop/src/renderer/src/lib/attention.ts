@@ -255,7 +255,7 @@ export function attentionQueue<Conversation extends ConversationWithCards>(
         queue.push({
           ...common,
           kind: 'permission',
-          asked: item.request.summary ?? item.request.action,
+          asked: item.request.toolSaid ?? item.request.summary ?? item.request.action,
           scope: permissionScopeLines(item.request.detail, scope),
           actionLines: actionScopeLines(item.request.detail, scope).length,
           underDisclosed: scope.underDisclosed,

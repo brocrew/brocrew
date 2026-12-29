@@ -246,6 +246,7 @@ function ruleSaid(rule: GrantRules[number], cwd?: string, asWritten = true): str
       const folder = rule.tool === 'Read' ? A_FOLDER_FROM_THE_ROOT.exec(rule.content ?? '') : null
       if (folder !== null) return `reading from /${folder[1]}${written}`
       const on = rule.server === undefined ? '' : ` on ${rule.server}`
+      if (rule.said !== undefined) return asWritten ? `${rule.said} (${rule.tool}${on})` : rule.said
       if (rule.server !== undefined && rule.tool === '') {
         return rule.content === undefined
           ? `every call to this tool${on}`
@@ -295,6 +296,10 @@ function ruleSaid(rule: GrantRules[number], cwd?: string, asWritten = true): str
 export function grantRulesSaid(rules: GrantRules, cwd?: string): string {
   return rules.map((rule) => ruleSaid(rule, cwd)).join('; ')
 }
+
+/** Whether it is a server's whole tool, which goes by its plain words. */
+export const isAToolInWords = (rule: GrantRules[number]): boolean =>
+  rule.kind === 'tool' && rule.said !== undefined
 
 /** The same without the provider's own notation. */
 export function grantRulesInPlainWords(rules: GrantRules, cwd?: string): string[] {

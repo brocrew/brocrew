@@ -12,6 +12,7 @@ import {
   captureTheCards,
   SERVER,
   TOOL,
+  SAID,
   TITLE,
   BODY,
   PARAMS,
@@ -62,7 +63,7 @@ const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 const THE_CALL = oneLine(asItIsSent(`${TOOL} ${JSON.stringify(PARAMS)}`, TOOL))
 
 /** What the conversation's grant for Codex's one tool says it covers. */
-const THE_GRANT = `In this conversation: every ${TOOL} call on ${SERVER}.`
+const THE_GRANT = `In this conversation, every time without asking: ${SAID}.`
 
 describe('§0 · what main’s host sends — the premise every section below stands on', () => {
   it('⚑ Codex’s approval reaches the window as a card that carries the call, and the DOM suite’s composers build that same card', () => {
@@ -91,8 +92,8 @@ describe('§0 · what main’s host sends — the premise every section below st
     // ⚑ 736 · R94 — what each standing button installs, and the file an *Always allow* is kept in.
     const listedAs = `mcp__${SERVER}__${TOOL}`
     expect(sent.scope.grants).toEqual({
-      allow_all_for_session: [{ kind: 'tool', tool: TOOL, server: SERVER, listedAs }],
-      allow_always: [{ kind: 'tool', tool: TOOL, server: SERVER, listedAs }],
+      allow_all_for_session: [{ kind: 'tool', tool: TOOL, server: SERVER, listedAs, said: SAID }],
+      allow_always: [{ kind: 'tool', tool: TOOL, server: SERVER, listedAs, said: SAID }],
       alwaysFile: join(captured.asks.home, 'brobot-kept-tool-approvals.json'),
       alwaysFor: 'this-agent',
     })
@@ -146,8 +147,10 @@ describe('§0 · what main’s host sends — the premise every section below st
 describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
   it('says who wants what, the tool and every parameter, and keeps the whole call under Details', async () => {
     const html = await card(cardItem(captured.asks), { ownAgent: 'Ada' })
-    expect(textsOf(html, 'permission-wants')).toEqual([`Ada wants to use a tool of ${SERVER}`])
-    expect(textsOf(html, 'permission-mcp-tool')).toEqual([TOOL])
+    expect(textsOf(html, 'permission-wants')).toEqual([`Ada wants to use a tool: ${SAID}`])
+    // The title names the tool; what the server calls it stands under Details.
+    expect(textsOf(html, 'permission-mcp-tool')).toEqual([])
+    expect(textsOf(html, 'permission-own-tool')).toEqual([TOOL])
     expect(textsOf(html, 'permission-mcp-parameter-name')).toEqual(['repo', 'title'])
     expect(textsOf(html, 'permission-mcp-parameter-value')).toEqual(['demo-org/notes-app', TITLE])
     // The one long parameter is what the person reads right above the answers, under its name.
@@ -167,7 +170,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
       [
         'allow_always',
         'Always allow',
-        `From now on for this agent: every ${TOOL} call on ${SERVER}.`,
+        `From now on for this agent, every time without asking: ${SAID}.`,
       ],
       ['deny', 'Deny', 'Not this time.'],
       ['cancel', 'Cancel request', R81_WORDS],
@@ -182,13 +185,14 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     const [says] = textsOf(html, 'permission-does-allow_all_for_session')
     expect(says).toBe(THE_GRANT)
     expect(says).not.toContain('command')
-    // ⛔ **730 review — never that the rest is asked about**: Codex runs a tool its server marks
-    // read-only, or harmless and closed, with no ask (measured).
-    expect(says).not.toMatch(/ask/i)
+    // Only of this tool, never that others are asked about: Codex runs a tool its server marks
+    // read-only, or harmless and closed, with no question.
+    expect(says).not.toMatch(/\bother|\brest\b|\basks\b/i)
   })
 
   it('the same card without `mcpToolCall` has the same answers, in the plain card’s words', async () => {
-    const html = await card(wiredItem(without(captured.asks.card, 'mcpToolCall')), {
+    const plain = without(without(captured.asks.card, 'mcpToolCall'), 'toolSaid')
+    const html = await card(wiredItem(plain), {
       provider: 'codex',
     })
     expect(at(html, 'permission-mcp-call')).toBe(-1)
@@ -286,7 +290,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
   it("🔴 a tool name the adapter could not clean (`''`) draws no empty tool row — the server is still named", async () => {
     const call = captured.asks.card.mcpToolCall!
     const html = await card(
-      wiredItem({ ...captured.asks.card, mcpToolCall: { ...call, tool: '' } }),
+      wiredItem({ ...without(captured.asks.card, 'toolSaid'), mcpToolCall: { ...call, tool: '' } }),
       {
         provider: 'codex',
       },
@@ -295,7 +299,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
     expect(at(html, 'permission-mcp-tool')).toBe(-1)
     // 🔴 **730 review — and every sentence that names the tool says *this tool*, never a gap**.
     const event = {
-      ...captured.asks.card,
+      ...without(captured.asks.card, 'toolSaid'),
       mcpToolCall: { ...call, tool: '' },
       scope: {
         ...captured.asks.card.scope,
@@ -336,9 +340,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
   it('🔴 739 review · the plain card’s wholesale grant reads back what it covers — never *Always allowed this session*', async () => {
     const html = await card(plainPressedWide(), { provider: 'codex' })
     // ⛔ What `main` draws: *Always allowed this session*.
-    expect(textsOf(html, 'permission-verdict')).toEqual([
-      `Allowed for this conversation: every ${TOOL} call on ${SERVER}`,
-    ])
+    expect(textsOf(html, 'permission-verdict')).toEqual([`Allowed for this conversation: ${SAID}`])
     expect(textsOf(html, 'permission-verdict')[0]).not.toMatch(/always/i)
   })
 })

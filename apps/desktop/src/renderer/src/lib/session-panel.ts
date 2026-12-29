@@ -77,7 +77,7 @@ export function sessionPanel(state: TranscriptState): SessionPanel {
       permissions.push({
         key: item.id,
         itemId: item.id,
-        title: item.request.action,
+        title: item.request.toolSaid ?? item.request.action,
         detail: item.request.detail,
         facets: { needing: 'permission' },
       })

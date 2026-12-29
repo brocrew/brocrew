@@ -151,9 +151,10 @@ export class WaitsStaleAndLevels {
     const asked = this.host.deps().store.newestOfType?.(sessionId, 'permission_request')?.event
     if (asked?.type === 'permission_request' && asked.id === requestId) {
       const what = oneLine(asked.summary ?? asked.detail)
+      const tool = asked.toolSaid ?? asked.action
       return what === '' || what === asked.action
-        ? `its request to use ${asked.action}`
-        : `its request to use ${asked.action} (${what})`
+        ? `its request to use ${tool}`
+        : `its request to use ${tool} (${what})`
     }
     if (permissionOnly) return null
     const question = this.host.deps().store.newestOfType?.(sessionId, 'user_input_request')?.event
