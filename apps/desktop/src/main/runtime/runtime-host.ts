@@ -7907,6 +7907,8 @@ export class RuntimeHost implements LiveHost {
 
   private readonly signInReopening = new SignInReopens(() => this.deps, {
     identityOf: (session) => this.identityOf(session),
+    anotherAccountIsNamed: (session): Promise<boolean> =>
+      this.previousAccount.anotherAccountIsNamed(session),
     slots: () => this.slots,
     launches: () => this.launches,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,

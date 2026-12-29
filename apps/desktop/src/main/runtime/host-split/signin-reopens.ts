@@ -37,6 +37,8 @@ import { logInfo } from '../../logging/log'
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
 interface SignInReopensHost {
   identityOf(session: HostedSession): Promise<string | null>
+  /** Whether its program names another account now than when this life started. */
+  anotherAccountIsNamed(session: HostedSession): Promise<boolean>
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
   aReopenIsBeingDecidedFor(): Map<string, number>
@@ -200,9 +202,11 @@ export class SignInReopens {
         )
           return
         if ((await session.handle.checkSignIn?.()) !== true) return
-        // Only where the login is certainly the same account's does any turn go on; one replaced
-        // elsewhere may be another's, and then only a person has the work go on.
-        const sameAccount = (await session.handle.signInIsTheSameAccount?.()) === true
+        // On another account only a person has the work go on.
+        const { copy } = providerAuthPolicies[session.provider]
+        const sameAccount = copy.goesOnUnlessAnotherAccountIsNamed
+          ? !(await this.host.anotherAccountIsNamed(session))
+          : (await session.handle.signInIsTheSameAccount?.()) === true
         const refusedLogin = this.host.refusedLoginOfSession(session)
         if (
           rejected &&
@@ -245,13 +249,13 @@ export class SignInReopens {
           recordedRef.rotation === failedRef.rotation
         const looksFirst = sameAccount && sameFailedThread
         const account =
-          looksFirst && providerAuthPolicies[session.provider].copy.continuationNeedsAccount
+          looksFirst && copy.continuationNeedsAccount
             ? await this.host.identityOf(session)
             : undefined
         const carryOn =
           (looksFirst ||
             (!rejected &&
-              providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
+              copy.carriesAcceptedAfterAccountChange &&
               session.itsSignInMovedOn === true)) &&
           session.itCarriedOnAfterARepair !== true &&
           wasFor?.words === true
