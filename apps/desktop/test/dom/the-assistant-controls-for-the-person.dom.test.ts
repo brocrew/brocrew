@@ -134,14 +134,17 @@ it('starts planning first', async () => {
   await expect(planFirst()).resolves.toEqual({ done: false, says: 'a fictional refusal' })
 })
 
-it('leaves a plan that waits to the person', async () => {
-  await harbour({ planNeedsGoAhead: true })
-  await expect(planFirst()).resolves.toEqual({
-    done: false,
-    says: 'Harbour log has a plan that waits for the person.',
-  })
-  expect(setSessionSetting).not.toHaveBeenCalled()
-})
+it.each([{ pendingPlanMode: true }, { planMode: true }])(
+  'changes nothing where a conversation plans first already: %o',
+  async (planning) => {
+    await harbour({ planNeedsGoAhead: true, settings: { ...META.settings, ...planning } })
+    await expect(planFirst()).resolves.toEqual({
+      done: true,
+      says: 'Harbour log plans first already.',
+    })
+    expect(setSessionSetting).not.toHaveBeenCalled()
+  },
+)
 
 const takeBack = (id: string) => control({ kind: 'take-back', target: 'W3', id })
 
