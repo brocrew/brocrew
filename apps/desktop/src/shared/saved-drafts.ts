@@ -85,6 +85,9 @@ export function assistantDraftSlot(sessionId: string): string {
   return `${ASSISTANT_SLOT}${sessionId}`
 }
 
+/** What is said to the assistant before it has a conversation. It moves there with the first one. */
+export const NEW_ASSISTANT = 'new'
+
 /** The conversation the small window's words are for, `null` for any other slot. */
 export function assistantOfSlot(slot: string): string | null {
   return slot.startsWith(ASSISTANT_SLOT) ? slot.slice(ASSISTANT_SLOT.length) : null
@@ -108,7 +111,8 @@ export function cardOfSlot(slot: string): { kind: CardDraftKind; request: string
  * `undefined` for a string that is none of these — which a reader of the saved file DROPS rather than guesses at.
  */
 export function conversationOfSlot(slot: string): string | null | undefined {
-  if (slot === LAUNCHER_SLOT || isNewAgentDraftSlot(slot) || cardOfSlot(slot) !== null) return null
+  if (slot === LAUNCHER_SLOT || slot === assistantDraftSlot(NEW_ASSISTANT)) return null
+  if (isNewAgentDraftSlot(slot) || cardOfSlot(slot) !== null) return null
   const kind = [CONVERSATION_SLOT, GOAL_SLOT, ASSISTANT_SLOT].find((each) => slot.startsWith(each))
   if (kind === undefined) return undefined
   const id = slot.slice(kind.length)
