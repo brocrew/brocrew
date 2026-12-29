@@ -277,6 +277,12 @@ it('says why a download did not finish, or that none can be had here', async () 
   await becomes({ kind: 'not-here', why: 'a-development-build' })()
   tell(snapshot)
   updates.checkNow.mockImplementation(async () => snapshot)
-  for (const kind of ['check-updates', 'download-update'] as const)
+  for (const kind of [
+    'check-updates',
+    'download-update',
+    'check-by-itself',
+    'stop-checking-by-itself',
+  ] as const)
     await expect(change(kind)).resolves.toEqual(refused('aren’t available in this build'))
+  expect(updates.set).not.toHaveBeenCalled()
 })
