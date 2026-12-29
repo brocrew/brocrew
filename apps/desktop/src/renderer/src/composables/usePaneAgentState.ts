@@ -19,6 +19,7 @@ import {
   whoIsIn,
   type SessionRecord,
 } from '../lib/session-record'
+import { planAwaitsAGoAhead } from '../lib/plan-mode'
 import type { SessionPanel } from '../lib/session-panel'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import { useMinuteClock } from './useMinuteClock'
@@ -51,6 +52,9 @@ export function usePaneAgentState(
    */
   const needsGoAhead = computed(() => props.record.meta?.planNeedsGoAhead ?? false)
 
+  /** Whether there is a plan to start work on; leaving planning needs none. */
+  const planIsHere = computed(() => planAwaitsAGoAhead(props.record))
+
   /** Leaves out the cards routed to another conversation; that one answers them. */
   const cardsForAPerson = computed(() =>
     forAPerson(
@@ -71,7 +75,7 @@ export function usePaneAgentState(
     liveness: props.record.meta?.liveness.state ?? null,
     needing: needingFor({
       ...cardsForAPerson.value,
-      planNeedsGoAhead: needsGoAhead.value,
+      planNeedsGoAhead: planIsHere.value,
     }),
     parkedOnAnotherAnswer: parkedOnAnotherAnswer(cardsForAPerson.value, control.value.routedAway),
     detached: somethingRunning(control.value.background),
@@ -157,6 +161,7 @@ export function usePaneAgentState(
     who,
     ownAgent,
     needsGoAhead,
+    planIsHere,
     cardsForAPerson,
     facetInput,
     hostSays,

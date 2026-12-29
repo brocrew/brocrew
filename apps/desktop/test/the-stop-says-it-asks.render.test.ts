@@ -135,6 +135,7 @@ const approval = (over: Partial<CreatedSession>, fixed = false) =>
     onServer: () => false,
     fixed: () => fixed,
     recorded: () => fixed,
+    planIsHere: () => true,
     setApprovalMode: () => {},
     setSessionSetting: () => {},
   }).approval.value

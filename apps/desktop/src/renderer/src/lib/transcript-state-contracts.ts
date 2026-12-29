@@ -228,6 +228,11 @@ export interface TranscriptState {
    * above the reader.
    */
   planId: string | null
+  /**
+   * Whether a finished plan has come since planning was last turned on; null while the events read
+   * so far do not reach back far enough to say. Carried across a window release.
+   */
+  planCame: boolean | null
   /** tool-call id → item id. */
   toolItems: Record<string, string>
   /**

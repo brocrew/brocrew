@@ -25,6 +25,8 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
     // Worded around what the person does, not around a limit: a planning Codex turn can still run shell
     // commands, so no copy may suggest the agent was forbidden to act.
     note: 'The agent researches and proposes first. You give the go-ahead, and it gets to work in the same conversation.',
+    // A completed `plan` item, sent only once the whole plan is written.
+    recordsAFinishedPlan: true,
   },
   /**
    * A written summary, and only because the adapter asks for one: `summary: REASONING_SUMMARY` (`'detailed'`) in
