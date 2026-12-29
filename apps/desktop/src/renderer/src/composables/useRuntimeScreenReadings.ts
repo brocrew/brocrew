@@ -34,7 +34,6 @@ import {
 } from '../lib/forest-reading'
 import { foldGraphReading } from '../lib/forest-graph-reading'
 import { ROSTER_EVERY_MS } from '../lib/team-roster'
-import type { WorkGivenOutReading } from '../lib/work-given-out'
 import type {
   ConversationIdentity,
   ConversationRenameInput,
@@ -338,55 +337,12 @@ export function useRuntimeScreenReadings({
     if (surface.value === 'conversation' && mainTab.value === 'graph') void readOwnForest()
   })
 
-  const work = ref<WorkGivenOutReading | null>(null)
-  let workRead = 0
-  /** When the newest answered read was asked: a kept answer keeps its first `at`, an age needs this. */
-  let workAnsweredAt = 0
-  let workReading = false
-  let workClosed = false
-
-  async function readTheWork(): Promise<void> {
-    workRead += 1
-    if (workReading) return
-
-    workReading = true
-    try {
-      while (!workClosed && surface.value === 'conversation' && activeId.value !== null) {
-        const asked = activeId.value
-        const mine = workRead
-        const at = Date.now()
-        const answer = await store.workGivenBy(asked)
-        // A newer ask arrived during this read, so this answer is not written.
-        if (mine !== workRead) continue
-        if (workClosed || surface.value !== 'conversation' || asked !== activeId.value) return
-        // A re-read with the same rows keeps the last answer. The age a failed read draws counts
-        // from the newest answered read, so that read's `at` goes in only then.
-        if (answer !== null) workAnsweredAt = at
-        work.value =
-          answer !== null
-            ? keptIfSame(
-                work.value,
-                { conversation: asked, walk: answer, answered: true, at },
-                'at',
-              )
-            : work.value?.conversation === asked
-              ? { ...work.value, answered: false, at: workAnsweredAt }
-              : null
-        return
-      }
-    } finally {
-      workReading = false
-    }
-  }
-
-  watch([activeId, surface], () => void readTheWork())
-
   const cast = useWhoCalledWhom()
   const castFacts = screenFacts()
   const atWorkNow = sharedAtWork(store, castFacts)
   /** The conversation id cannot tell two reads of one conversation apart. */
   let castRead = 0
-  /** The newest answered read's own `readAt`, which a kept answer may not carry (see `workAnsweredAt`). */
+  /** The newest answered read's own `readAt`: a kept answer may not carry it, and an age needs it. */
   let castAnsweredAt = 0
 
   async function readTheCast(): Promise<void> {
@@ -506,8 +462,6 @@ export function useRuntimeScreenReadings({
     const asked = surface.value === 'conversation' ? activeId.value : null
     // Away from a conversation, only the open usage panel needs what each agent is doing.
     if (asked === null) return void (usagePanelOpen.value && (await atWorkNow()))
-    // ⚑ Rows kept after a read that did not answer are asked again, whole.
-    if (work.value?.conversation === asked && !work.value.answered) void readTheWork()
     const files = cast.treeFiles.value
     if (files?.conversation === asked && !files.answered) void readTheFiles()
     if (cast.reading.value?.conversation === asked && !cast.reading.value.answered) {
@@ -794,7 +748,6 @@ export function useRuntimeScreenReadings({
         // The rail's rows name each conversation's work.
         void rail.value?.refreshResumable()
         void readWhoIsWorking(true)
-        void readTheWork()
         // File rows show each piece's current title, so a retitle re-reads them.
         void readTheFiles()
       },
@@ -884,7 +837,6 @@ export function useRuntimeScreenReadings({
     memoryClosed = true
     filesClosed = true
     glanceRead++
-    workClosed = true
     // The shared refs outlive this component under HMR; release clears what belongs to this
     // screen.
     castFacts.release()
@@ -909,7 +861,6 @@ export function useRuntimeScreenReadings({
     chooseOwnForestWindow,
     ownGraph,
     chooseForestWindow,
-    work,
     castFacts,
     readTheCast,
     listedStateOfActive,

@@ -216,9 +216,7 @@ const heading = computed(() => {
   margin: 0 auto var(--space-10);
 }
 
-/* ⚑ **The card vocabulary, by its TOKENS** — `SessionWork`'s row and its quiet `.gap` box: a hairline,
-   the medium radius, a washed surface. ⛔ Not by its class: a scoped class from another component
-   matches nothing here. */
+/* A card by its tokens: a hairline, the medium radius and a washed surface. */
 .outside {
   padding: var(--space-5) var(--space-6);
   border: var(--border-width) solid var(--line);

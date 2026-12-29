@@ -197,7 +197,7 @@ async function selecting(over: Record<string, unknown> = {}, lines = 1) {
       record: recordOf(ID, lines),
       drawerOpen: true,
       forest: FOREST(),
-      'onUpdate:drawerTab': (tab: 'open' | 'work') => {
+      'onUpdate:drawerTab': (tab: 'open') => {
         state.drawerTab = tab
       },
       identities: IDS,

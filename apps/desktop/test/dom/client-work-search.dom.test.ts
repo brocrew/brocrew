@@ -5,7 +5,8 @@ import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { WorkSearchHit, WorkSearchPage, WorkSearchResult } from '../../src/shared/work-search'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { sessionClientView } from '../lib/session-client-view'
-import SessionWork from '../../src/renderer/src/components/SessionWork.vue'
+import WorkSearch from '../../src/renderer/src/components/WorkSearch.vue'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { mount, unmountAll } from './harness'
 
 beforeEach(() => {
@@ -18,6 +19,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   unmountAll()
+  screenFacts().update({ goTo: null })
   Reflect.deleteProperty(window, 'api')
 })
 
@@ -41,7 +43,7 @@ function screen(initial?: Partial<ClientSessionApi>) {
     sessionClientView(
       CLIENT_PROVIDERS,
       capability,
-      () => () => h(SessionWork, { conversation: conversation.value, view: null }),
+      () => () => h(WorkSearch, { conversation: conversation.value }),
     ),
     {},
     { width: 700, height: 700 },
@@ -165,7 +167,7 @@ it('opens in the shared list frame with the field ready: Enter searches, and × 
   expect(view.all('work-search')).toHaveLength(0)
 })
 
-it('keeps a long code line inside its own block, so the panel never scrolls sideways', async () => {
+it('keeps a long code line inside its own block, and opens the conversation of a hit', async () => {
   const hit: WorkSearchHit = {
     kind: 'piece',
     piece: 'work_bread',
@@ -210,4 +212,13 @@ it('keeps a long code line inside its own block, so the panel never scrolls side
   const code = view.q('work-search-hit').querySelector<HTMLElement>('pre')!
   expect(body.scrollWidth).toBe(body.clientWidth)
   expect(code.scrollWidth).toBeGreaterThan(code.clientWidth)
+
+  // A press on what was found shows its conversation, and the search is done.
+  const goTo = vi.fn()
+  screenFacts().update({ goTo })
+  await nextTick()
+  view.q('work-search-hit').click()
+  await nextTick()
+  expect(goTo.mock.calls).toEqual([['fern-one', 'conversation']])
+  expect(view.all('work-search')).toHaveLength(0)
 })

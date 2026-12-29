@@ -264,7 +264,7 @@ it('opens every part of Settings, an agent’s page and a part of the side panel
   linkTo(THERE, 'Harbour log')
   for (const [panel, tab] of [
     ['agent', 'open'],
-    ['work', 'work'],
+    ['work', 'open'],
     ['files', 'changes'],
     ['info', 'info'],
   ] as const) {

@@ -310,7 +310,7 @@ export function foldEvent(
 
     /**
      * 🔴 **UI-003 · a status line set on a piece taken on for the person** lands on its take-on's
-     * card — ⚠️ the Work tab lists no such piece, so this card is the one place a person reads it.
+     * card.
      * The newest stands. ⛔ No item: a status line on any other piece draws nothing here.
      */
     case 'work_status_set': {
@@ -326,7 +326,7 @@ export function foldEvent(
      * ⚠️ **A take-back and a close already reach this conversation as words**: the app tells the
      * owner with a notice turn (`a-piece-taken-back`, `a-piece-closed`), which draws as this app's
      * own report. A new brief reaches it as its giver's words — see the arm above. A title set on a
-     * piece is the Work tab's and `list_tasks`' to show; a status line lands on a take-on's card
+     * piece is for Tasks and `list_tasks` to show; a status line lands on a take-on's card
      * (the arm above).
      */
     // A conversation's title, like a piece's, is the header's and the lists' to show.
