@@ -1,6 +1,6 @@
 # Reading aloud through a plugin
 
-A plugin can speak for the app: it reads an answer to the person who presses **Read aloud**, and it is where agents' own speaking goes. The person chooses who speaks in **Settings → General**, and the app knows no plugin by name, no voice and no price.
+A plugin can speak for the app: it reads an answer to the person who presses **Read aloud**, and it is where agents' own speaking goes. The person chooses who speaks in **Plugins**, under **Read aloud**, and the app knows no plugin by name, no voice and no price.
 
 ## Declare it
 
