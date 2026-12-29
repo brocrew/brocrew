@@ -44,7 +44,7 @@ import type {
   MethodLibrary,
 } from '../saved-method-library'
 import type { SkillsReply } from '../skills-window'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
+import type { WhatEachConversationIsWaitingOn } from '../task-contracts'
 import type { ForestNodesPage, ForestReading } from '../the-whole-forest'
 import type { WorkUnder } from '../work-under'
 import type { WhatIsBeingDone } from '../what-is-being-done'
@@ -210,7 +210,6 @@ export interface RuntimeCommandResults {
   /** One window's reading, echoed with the standing limit for any window. */
   digest: DigestReading
   recentActivity: RecentActivityReading
-  workGivenBy: LedgerWalk<WorkGivenOut>
   whoCalledWhom: WhoCalledWhom
   whatBecameOfHeldMessages: readonly HeldMessageFate[]
   readWorkspace: WorkspaceReading

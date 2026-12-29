@@ -94,8 +94,8 @@ export const NOTHING_IT_WAITS_ON: WhatAConversationIsWaitingOn = {
  *     ⛔ When two are true, the one worth saying is the one somebody can act on.
  *
  * 🔴 **A row carries one word and the others are not lost**: the question is still in
- * `list_questions`, the card is still in the person's queue, and the handed-out work is still on
- * the Work tab.
+ * `list_questions`, the card is still in the person's queue, and the handed-out work is still in
+ * Tasks.
  *
  * ## ⚠️ Why it is here and not inside {@link derivePieces}
  *

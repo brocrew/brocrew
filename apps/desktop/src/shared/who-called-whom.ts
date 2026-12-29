@@ -239,8 +239,8 @@ export interface SpawnEdge {
  *
  * ⛔ **No stall cause, no asker, no person-flag, no held message and no resources** — `WorkReport`'s
  * rule, which is the rule rather than the precedent: *"a dead field on a DURABLE wire contract is
- * worse than dead code."* ⚠️ Those are the Work tab's fields and `WorkGivenOut` already carries the
- * ones it draws; this shape is about the EDGE.
+ * worse than dead code."* ⚠️ `WorkGivenOut` carries the ones that are drawn; this shape is about the
+ * EDGE.
  */
 export interface WorkEdge {
   /** Null is known absence; omitted when the ledger read was incomplete. */
@@ -285,9 +285,8 @@ export interface WorkEdge {
    * added its two neighbours. ⛔ Nothing is folded FURTHER here; the composition is above the fold
    * and this row carries its answer across.
    *
-   * 🔴 **The producers are `SessionStore`'s three, and all three compose**: `workThisOneGaveOut`
-   * (through `walkWorkGivenBy`, shared with the Work tab), `workThisOneWasGiven`, and
-   * `forestNodesOf`'s piece nodes. {@link workEdge} copies whatever state it is handed,
+   * 🔴 **The producers are `SessionStore`'s three, and all three compose**: `workThisOneGaveOut`,
+   * `workThisOneWasGiven`, and `forestNodesOf`'s piece nodes. {@link workEdge} copies whatever state it is handed,
    * so the composition is the CALLER's.
    */
   readonly state: TaskState

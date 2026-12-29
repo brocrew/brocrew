@@ -6,7 +6,7 @@ export const WINDOW_DID_CHANNEL = 'app:window-did'
 
 export const OPENS_IN_WINDOW = ['conversation', 'question', 'page', 'agent', 'file'] as const
 /** The parts of a conversation's side panel. */
-export const SIDE_PANELS = ['agent', 'work', 'files', 'info'] as const
+export const SIDE_PANELS = ['agent', 'files', 'info'] as const
 
 /** What the assistant can do for the person as their own press in the window does it. */
 export const PRESSES = [

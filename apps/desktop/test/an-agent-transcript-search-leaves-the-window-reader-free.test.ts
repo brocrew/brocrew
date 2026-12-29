@@ -93,9 +93,9 @@ it('answers the window while an agent searches, then serves both queued agent re
       Array.from({ length: 10 }, () => agent.readTranscript(session, query)),
     )
     void pages.catch(() => {})
-    await expect(window.read({ kind: 'work-given', sessionId: session })).resolves.toMatchObject({
-      kind: 'work-given',
-    })
+    await expect(
+      window.read({ kind: 'work-given-edges', sessionId: session }),
+    ).resolves.toMatchObject({ kind: 'work-given-edges' })
     expect(transcriptFinished).toBe(false)
     expect(mainRead).not.toHaveBeenCalled()
 
