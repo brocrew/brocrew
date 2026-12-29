@@ -9,9 +9,15 @@ import {
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { DRAWER_TABS } from '../../src/renderer/src/lib/drawer'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { RuntimeEvent } from '@brobot2/runtime'
-import type { AskedOfWindow, AsksWindow, OPENS_IN_WINDOW } from '../../src/shared/asked-of-window'
+import {
+  SIDE_PANELS,
+  type AskedOfWindow,
+  type AsksWindow,
+  type OPENS_IN_WINDOW,
+} from '../../src/shared/asked-of-window'
 import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
@@ -270,17 +276,16 @@ it('opens every part of Settings, an agent’s page and a part of the side panel
   }
 
   linkTo(THERE, 'Harbour log')
-  for (const [panel, tab] of [
-    ['agent', 'open'],
-    ['work', 'open'],
-    ['files', 'changes'],
-    ['info', 'info'],
-  ] as const) {
+  const tabOf = { agent: 'open', files: 'changes', info: 'info' } as const
+  expect(SIDE_PANELS.map((panel) => tabOf[panel])).toEqual(DRAWER_TABS.map(({ id }) => id))
+  for (const panel of SIDE_PANELS) {
     await expect(open!({ kind: 'conversation', target: THERE, panel })).resolves.toEqual({
       done: true,
       says: 'Harbour log is open.',
     })
-    await expect.poll(() => m.q(`drawer-tab-${tab}`).getAttribute('aria-selected')).toBe('true')
+    await expect
+      .poll(() => m.q(`drawer-tab-${tabOf[panel]}`).getAttribute('aria-selected'))
+      .toBe('true')
   }
 })
 

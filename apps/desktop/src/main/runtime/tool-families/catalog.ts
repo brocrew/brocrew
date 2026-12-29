@@ -180,8 +180,7 @@ export const OPENS_IN_WINDOW_INPUT = toolInputVocabulary(OPENS_IN_WINDOW, {
 })
 
 export const SIDE_PANELS_INPUT = toolInputVocabulary(SIDE_PANELS, {
-  agent: "'agent' has the agent, its settings and its current work.",
-  work: "'work' has the work it gave to others.",
+  agent: "'agent' has the agent, its settings, its current work and the agents it gave work to.",
   files: "'files' has the files and changes in it.",
   info: "'info' has its folder, profile and memory.",
 })
