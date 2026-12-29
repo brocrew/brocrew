@@ -2,7 +2,7 @@
 import { limitDrawerWidth, type drawerSize } from '../lib/drawer'
 
 const props = defineProps<{ size: ReturnType<typeof drawerSize> }>()
-const emit = defineEmits<{ resize: [width: number] }>()
+const emit = defineEmits<{ resize: [width: number]; whole: [] }>()
 
 let drag: { pointer: number; x: number; width: number } | undefined
 
@@ -21,7 +21,11 @@ function stop(event: PointerEvent): void {
   if (drag?.pointer === event.pointerId) drag = undefined
 }
 
+/** Dragged this far past its widest, the panel takes the whole room. */
+const PAST = 80
+
 function resize(width: number): void {
+  if (width > props.size.max + PAST) return emit('whole')
   const next = limitDrawerWidth(width, props.size)
   if (next !== props.size.width) emit('resize', next)
 }
@@ -29,7 +33,7 @@ function resize(width: number): void {
 function keydown(event: KeyboardEvent): void {
   const { min, max, width } = props.size
   if (event.key === 'ArrowLeft') resize(width + 10)
-  else if (event.key === 'ArrowRight') resize(width - 10)
+  else if (event.key === 'ArrowRight') resize(Math.min(max, width) - 10)
   else if (event.key === 'Home') resize(min)
   else if (event.key === 'End') resize(max)
   else return
@@ -46,7 +50,7 @@ function keydown(event: KeyboardEvent): void {
     aria-label="Right panel width"
     aria-orientation="vertical"
     :aria-valuemin="size.min"
-    :aria-valuemax="size.max"
+    :aria-valuemax="Math.max(size.max, size.width)"
     :aria-valuenow="size.width"
     :aria-valuetext="size.width + ' pixels'"
     tabindex="0"

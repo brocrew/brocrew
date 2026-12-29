@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { nextTick, defineComponent, ref, h } from 'vue'
 import type { DrawerTab } from '../../src/renderer/src/lib/drawer'
 import { listingOf } from '../lib/listing-of'
@@ -27,16 +27,16 @@ async function open(width: number) {
     handle.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
     await nextTick()
   }
-  return { m, handle, panel, reading, key }
-}
-
-it('drags the left edge, stops at the transcript floor and releases the pointer', async () => {
-  const { handle, panel, reading } = await open(1068)
   const capture = vi.spyOn(handle, 'setPointerCapture').mockImplementation(() => {})
   const pointer = async (type: string, clientX: number, pointerId = 1) => {
     handle.dispatchEvent(new PointerEvent(type, { pointerId, isPrimary: true, button: 0, clientX }))
     await nextTick()
   }
+  return { m, handle, panel, reading, key, pointer, capture }
+}
+
+it('drags the left edge, keeps a strip of the conversation and releases the pointer', async () => {
+  const { panel, reading, pointer, capture } = await open(1068)
   const start = panel().left
   const height = reading().height
   await pointer('pointerdown', start)
@@ -46,12 +46,12 @@ it('drags the left edge, stops at the transcript floor and releases the pointer'
   await pointer('pointermove', start + 80)
   expect(panel().width).toBe(360)
   await pointer('pointermove', start - 300)
-  expect(reading().width).toBe(560)
+  expect(reading().width).toBe(360)
   expect(reading().height).toBe(height)
   await pointer('lostpointercapture', start - 300)
   await pointer('pointermove', start)
-  expect(panel().width).toBe(508)
-  expect(localStorage.getItem('brobot2.drawerWidth')).toBe('508')
+  expect(panel().width).toBe(708)
+  expect(localStorage.getItem('brobot2.drawerWidth')).toBe('708')
 })
 
 it('moves with the arrow keys and restores the chosen width after the window grows', async () => {
@@ -63,12 +63,12 @@ it('moves with the arrow keys and restores the chosen width after the window gro
   await key('ArrowRight')
   expect(panel().width).toBe(initial)
   await key('End')
-  expect(panel().width).toBe(560)
+  expect(panel().width).toBe(840)
   m.host.style.width = '1000px'
-  await expect.poll(() => panel().width).toBe(440)
-  expect(handle.getAttribute('aria-valuemax')).toBe('440')
+  await expect.poll(() => panel().width).toBe(640)
+  expect(handle.getAttribute('aria-valuemax')).toBe('640')
   m.host.style.width = '1200px'
-  await expect.poll(() => panel().width).toBe(560)
+  await expect.poll(() => panel().width).toBe(840)
   expect(document.activeElement).toBe(handle)
   await key('Home')
   expect(handle.getAttribute('aria-valuenow')).toBe('360')
@@ -91,20 +91,78 @@ it('keeps a floating panel aligned to the header without squeezing the transcrip
   expect(document.elementFromPoint(panel().left, edge.top + 40)).toBe(handle)
 })
 
+it('takes the whole room by a press, and by one more is as wide as before', async () => {
+  const { m, panel, key } = await open(1200)
+  await key('Home')
+  const button = m.q('drawer-whole')
+  expect(button.getAttribute('aria-label')).toBe('Full width')
+  button.focus()
+  button.click()
+  await nextTick()
+  expect(panel().width).toBe(1200)
+  expect(panel().top).toBeGreaterThanOrEqual(m.q('session-header').getBoundingClientRect().bottom)
+  expect(button.textContent?.trim()).toBe('Back to conversation')
+  expect(button.getAttribute('aria-label')).toBeNull()
+  button.click()
+  await nextTick()
+  expect(panel().width).toBe(360)
+  expect(document.activeElement).toBe(button)
+
+  // Escape goes back the same way, and leaves the panel open.
+  button.click()
+  await nextTick()
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => panel().width).toBe(360)
+  expect(localStorage.getItem('brobot2.drawerWidth')).toBe('360')
+})
+
+it('takes the whole room when dragged well past its widest, and comes back by the same drag', async () => {
+  const { panel, pointer } = await open(1200)
+  const start = panel().left
+  await pointer('pointerdown', start)
+  await pointer('pointermove', 340)
+  expect(panel().width).toBe(840)
+  await pointer('pointermove', 200)
+  expect(panel().width).toBe(1200)
+  await pointer('pointermove', 500)
+  expect(panel().width).toBe(700)
+  await pointer('pointermove', 200)
+  await pointer('pointerup', 200)
+  expect(panel().width).toBe(1200)
+
+  // Its edge can be taken again where it stands now.
+  await pointer('pointerdown', 0)
+  await pointer('pointermove', 600)
+  await pointer('pointerup', 600)
+  expect(panel().width).toBe(600)
+})
+
+it('comes back from the whole room by the arrow key, to its widest beside the conversation', async () => {
+  const { m, handle, panel, key } = await open(1200)
+  m.q('drawer-whole').click()
+  await nextTick()
+  expect(handle.getAttribute('aria-valuenow')).toBe('1200')
+  expect(handle.getAttribute('aria-valuemax')).toBe('1200')
+  await key('ArrowLeft')
+  expect(panel().width).toBe(1200)
+  await key('ArrowRight')
+  expect(panel().width).toBe(830)
+})
+
 it('keeps the chosen width across remounts, including a visit in a smaller window', async () => {
-  localStorage.setItem('brobot2.drawerWidth', '900')
+  localStorage.setItem('brobot2.drawerWidth', '90')
   const first = await open(1068)
   expect(first.panel().width).toBe(440)
-  await first.key('ArrowLeft')
-  expect(first.panel().width).toBe(450)
+  await first.key('End')
+  expect(first.panel().width).toBe(708)
   first.m.unmount()
 
   const small = await open(960)
-  expect(small.panel().width).toBe(400)
+  expect(small.panel().width).toBe(600)
   small.m.unmount()
 
   const back = await open(1334)
-  expect(back.panel().width).toBe(450)
+  expect(back.panel().width).toBe(708)
 })
 
 it('opens conversation files in one step from a closed header without moving the transcript', async () => {

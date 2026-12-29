@@ -39,6 +39,10 @@
       <path d="M14 4h6v6M20 4l-9 9" />
       <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
     </symbol>
+    <!-- Give it the whole width. -->
+    <symbol id="i-widen" viewBox="0 0 24 24">
+      <path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" />
+    </symbol>
     <symbol id="i-search" viewBox="0 0 24 24">
       <circle cx="11" cy="11" r="6" />
       <path d="m20 20-4.5-4.5" />

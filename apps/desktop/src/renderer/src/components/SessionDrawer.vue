@@ -46,6 +46,9 @@ const props = defineProps<{
   identities: readonly AgentIdentity[] | null
 }>()
 
+/** The panel has the whole room, over the conversation. */
+const whole = defineModel<boolean>('whole', { default: false })
+
 const emit = defineEmits<{
   'update:tab': [tab: DrawerTab]
   navigate: [itemId: string]
@@ -127,26 +130,41 @@ const tabs = computed(() =>
     :data-fit="props.fit"
     :data-waiting="props.waiting"
   >
-    <TabStrip
-      class="drawer-tabs"
-      :model-value="selected"
-      :tabs="tabs"
-      label="This conversation's panel"
-      :tab-id="tabDomId"
-      :panel-id="() => panelId"
-      cy="drawer-tab-"
-      data-cy="drawer-tabs"
-      @update:model-value="(one) => emit('update:tab', one)"
-    >
-      <template #default="{ tab: entry }">
-        <span
-          v-if="entry.id === 'open' && traces.tabDot"
-          class="tab-attn"
-          data-cy="drawer-tab-attention"
-          aria-hidden="true"
-        ></span>
-      </template>
-    </TabStrip>
+    <div class="drawer-top">
+      <TabStrip
+        class="drawer-tabs"
+        :model-value="selected"
+        :tabs="tabs"
+        label="This conversation's panel"
+        :tab-id="tabDomId"
+        :panel-id="() => panelId"
+        cy="drawer-tab-"
+        data-cy="drawer-tabs"
+        @update:model-value="(one) => emit('update:tab', one)"
+      >
+        <template #default="{ tab: entry }">
+          <span
+            v-if="entry.id === 'open' && traces.tabDot"
+            class="tab-attn"
+            data-cy="drawer-tab-attention"
+            aria-hidden="true"
+          ></span>
+        </template>
+      </TabStrip>
+      <button
+        type="button"
+        class="whole"
+        :aria-label="whole ? undefined : 'Full width'"
+        :title="whole ? undefined : 'Full width'"
+        data-cy="drawer-whole"
+        @click="whole = !whole"
+      >
+        <svg class="icon" aria-hidden="true">
+          <use :href="whole ? '#i-chat' : '#i-widen'" />
+        </svg>
+        <template v-if="whole">Back to conversation</template>
+      </button>
+    </div>
 
     <!-- A waiting card is never MERELY a dot. On any tab that is not where it lives, the drawer
          says what is waiting and offers one click to it — and never moves you there itself. -->
@@ -289,8 +307,41 @@ const tabs = computed(() =>
   box-shadow: var(--shadow);
 }
 
+.drawer-top {
+  display: flex;
+  flex: none;
+}
+
+.whole {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--space-5);
+  border: 0;
+  border-bottom: var(--border-width) solid var(--line);
+  border-radius: 0;
+  background-color: var(--drawer-tabs-bg-color, var(--wash-1));
+  color: var(--accent-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+  gap: var(--space-3);
+}
+
+.whole .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.whole:hover {
+  background: var(--wash-3);
+}
+
 /* One row that slides sideways when the panel is narrow. */
 .drawer-tabs {
+  min-width: 0;
+  flex: 1;
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: thin;
