@@ -164,6 +164,7 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
             class="bb-button"
             :class="{ sounding: aloud.now === 'playing' }"
             data-cy="read-aloud"
+            :disabled="!aloud.canPress"
             @click="aloud.press()"
           >
             <svg class="icon" aria-hidden="true">
