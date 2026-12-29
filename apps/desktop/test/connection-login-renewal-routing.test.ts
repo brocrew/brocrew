@@ -360,10 +360,10 @@ it('through the local link, a turn refused for an expired login is renewed and i
   await f.fail(id)
   const events = () => world.store.events(id).map(({ event }) => event)
   const afterReopen = () => events().slice(events().findIndex((event) => event.type === 'reopened'))
-  // The cut turn's work is taken up again on the reopened conversation, as on the direct path.
+  // It runs again, and its cut turn waits for the person.
   await vi.waitFor(() =>
     expect(
-      afterReopen().some((event) => event.type === 'work_recovery' && event.phase === 'sent'),
+      afterReopen().some((event) => event.type === 'work_recovery' && event.phase === 'declined'),
     ).toBe(true),
   )
 

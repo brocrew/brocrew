@@ -45,7 +45,7 @@ export function registerPersonIncidentAnnouncementCase(
       type: 'work_reconciliation',
       incident: 'fictional-incident-that-reached-the-person',
       piece: work.piece,
-      kind: 'recovery-failed',
+      kind: 'notice-not-delivered',
       since: tick(),
       waitKey: `${owner}:${store.theActiveGeneration(owner)}:${revision}`,
       step: 'person',

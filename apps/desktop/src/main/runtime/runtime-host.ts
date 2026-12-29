@@ -3517,6 +3517,7 @@ export class RuntimeHost implements LiveHost {
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
     workRunningElsewhere: () => workRunningElsewhere(this),
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+    goesOnAfterResume: (id) => this.goesOnAfterResume(id),
     launches: () => this.launches,
     now: () => this.now,
     reconciliationNotices: () => this.reconciliationNotices,
@@ -3626,6 +3627,7 @@ export class RuntimeHost implements LiveHost {
       windowRoutingReads: () => this.windowRoutingReads,
       workRunningElsewhere: () => workRunningElsewhere(this),
       aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+      goesOnAfterResume: (id) => this.goesOnAfterResume(id),
       archived: () => this.archived,
       arrivals: () => this.arrivals,
       cutsAreReadable: () => this.cutsAreReadable,
@@ -7851,12 +7853,22 @@ export class RuntimeHost implements LiveHost {
   private itNoLongerWaitsForResume(sessionId: string): void {
     try {
       const recovery = this.deps.store.reconciliationRecovery(sessionId)
-      if (recovery?.phase === 'sent') this.ledgerWrites.writeIntoItsLedger(sessionId, recovery)
+      if (recovery !== null && recovery.phase !== 'pending')
+        this.ledgerWrites.writeIntoItsLedger(sessionId, {
+          ...recovery,
+          phase:
+            this.deps.store.theNewestTurn(sessionId) === recovery.turn ? recovery.phase : 'sent',
+        })
     } catch (error) {
       console.warn(
         `runtime host could not record how ${sessionId} went on after Resume: ${errorMessage(error)}`,
       )
     }
+  }
+
+  /** Whether its cut turn still goes on by itself, at Resume or just now after it. */
+  private goesOnAfterResume(sessionId: string): boolean {
+    return this.goingOnAfterResume.has(sessionId) || this.everythingPaused.keepsATurnOf(sessionId)
   }
 
   private async carryOnAfterARepair(
@@ -7872,6 +7884,7 @@ export class RuntimeHost implements LiveHost {
       } finally {
         this.goingOnAfterResume.delete(sessionId)
         this.stoppedBeforeGoingOn.delete(sessionId)
+        this.reconciliation.reconcileWork(new Set([sessionId]))
       }
     }
     const itMay = (): HostedSession | null => {

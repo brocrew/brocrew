@@ -451,7 +451,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       if (what === 'work taken back') await does(giver, 'withdraw_task', { piece })
       expect(fq.sent).toEqual([])
       expect(ledger.newestOfType?.(agent, 'work_recovery')?.event).toMatchObject({
-        phase: 'sent',
+        phase: 'declined',
         waitsForResume: true,
       })
       await host.pause('resume', sink)
@@ -460,7 +460,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       expect(fq.sent).toHaveLength(goesOn ? 1 : 0)
       // Said either way, so the page never goes on promising it.
       const after = ledger.newestOfType?.(agent, 'work_recovery')?.event
-      expect(after).toMatchObject({ phase: 'sent' })
+      expect(after).toMatchObject({ phase: goesOn ? 'sent' : 'declined' })
       expect(after).not.toHaveProperty('waitsForResume')
     },
   )

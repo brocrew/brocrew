@@ -81,3 +81,17 @@ export function aPersonCanActOn(one: Pick<WorkIncident, 'kind' | 'giver'>): bool
       return true
   }
 }
+
+/**
+ * A turn a sign-in cut is listed once for its conversation's own work. Work another conversation
+ * gave is listed by itself, since each can be taken back.
+ */
+export function ownWorkOnceForEachSignInCut(rows: readonly WorkIncident[]): WorkIncident[] {
+  const listed = new Set<string>()
+  return rows.filter((one) => {
+    if (one.recovery?.because !== 'sign-in' || one.giver !== null) return true
+    if (listed.has(one.holder)) return false
+    listed.add(one.holder)
+    return true
+  })
+}
