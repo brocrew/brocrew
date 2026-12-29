@@ -4,18 +4,22 @@ import {
   type DocumentOpens,
   type DocumentShownEvent,
 } from '../../../shared/person-documents'
+import { OPEN_ON_YOUR_COMPUTER } from '../../../shared/phone-files'
 
 /** A file, folder or web address an agent showed in one answer, with what it said of it then. */
 export type ShownFile = Omit<DocumentShownEvent, 'type'>
 
 /** Why a press on a shown file led nowhere. */
-export type ShownFailure = 'gone' | 'server-unavailable' | 'not-readable-there' | 'failed'
+export type ShownFailure =
+  'gone' | 'server-unavailable' | 'not-readable-there' | 'failed' | 'on-your-computer' | 'silent'
 
 /** What a press needs to know of a file, from an answer or from a list. */
 interface OpensHere {
   readonly id: string
   readonly title: string
   readonly opens: DocumentOpens
+  /** Its full path, where the press knows it. */
+  readonly path?: string
 }
 
 export const SHOWN_FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
@@ -23,15 +27,27 @@ export const SHOWN_FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
   'server-unavailable': 'Server unavailable.',
   'not-readable-there': "Couldn't read this file on its server. Ask the agent.",
   failed: "Couldn't open this file.",
+  'on-your-computer': OPEN_ON_YOUR_COMPUTER,
+  silent: 'Connection lost.',
 }
 
-/** Whether only the agent can help: pressing again would lead nowhere. */
+/** Whether only the agent, or the computer, can help: pressing again would lead nowhere. */
 export const isForTheAgent = (failure: ShownFailure): boolean =>
-  failure === 'gone' || failure === 'not-readable-there'
+  failure === 'gone' || failure === 'not-readable-there' || failure === 'on-your-computer'
+
+/**
+ * Opens a file of a conversation beside this page, on a phone, whose browser shows it; answers why
+ * it did not. In the press itself, since a browser may block a page that opens later.
+ */
+export const OPENS_BESIDE: InjectionKey<
+  (file: { readonly conversation: string; readonly path: string }) => ShownFailure | null
+> = Symbol('opens a file beside this page')
 
 /** What a conversation can do with the files shown in it. */
 export interface ShownFilesHere {
   readonly canOpen: boolean
+  /** Every file opens beside this page: there is no preview here. */
+  readonly beside: boolean
   readonly canReveal: boolean
   /** By document, how the last press on it ended when it led nowhere. */
   readonly failures: ReadonlyMap<string, ShownFailure>

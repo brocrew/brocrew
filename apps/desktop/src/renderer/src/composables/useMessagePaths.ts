@@ -106,12 +106,14 @@ export function useClientMessagePaths(
   )
 }
 
-/** What a pane adds for a conversation on a server. */
+/** What a pane adds: for a conversation on a server, and in a browser. */
 interface ServerPaths {
   /** Whether its server is away. Once it is back, what it could not answer is asked again. */
   readonly away?: () => boolean
   /** Shows a file in the panel by its id: a server's as the copy kept of it. Null without a panel. */
   readonly panel?: () => FilePanel | null
+  /** A web link stays the link it is, which a phone's browser opens beside the page. */
+  readonly plainLinks?: boolean
 }
 
 /**
@@ -146,6 +148,7 @@ export function useMessagePaths(
       canOpen: here.open !== null,
       panel: panel !== null,
       fileManager,
+      plainLinks: onServer.plainLinks,
     }
     const known = (text: string): MessagePath | undefined => answers.get(keyOf(session, text))
 

@@ -554,7 +554,10 @@ defineExpose({
                 ? compact
                   ? 'Queue a message…'
                   : `${who} is working — type to queue a message…`
-                : placeholder
+                : compact && touch
+                  ? // One line beside the buttons, in the letters a phone needs.
+                    'Message…'
+                  : placeholder
         "
         data-cy="prompt-input"
         @keydown.enter="onEnter"

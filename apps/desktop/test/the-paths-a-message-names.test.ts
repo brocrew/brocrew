@@ -513,6 +513,14 @@ describe('what the window reads off main', () => {
   })
 })
 
+it('on a phone a name stays words: its Open control lies over it, and a web link is the browser’s', () => {
+  const html = renderChatMarkdown('See reports/plan.md and https://site.example.org/.')
+  const out = markPathsIn(html, (text) => FOUND(text), { ...MAC, plainLinks: true })
+  expect(out).toContain('<span class="message-path-text"')
+  expect(out).toContain('<a href="https://site.example.org/"')
+  expect(out).not.toMatch(/data-message-name|tabindex|aria-hidden="true" data/)
+})
+
 describe('a web link that wraps an image', () => {
   it('draws the image as the link text, then Copy and Open, with no address the window could go to', () => {
     const html = renderChatMarkdown(

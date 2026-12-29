@@ -323,14 +323,11 @@ const filePanel = computed<FilePanel | null>(() =>
 )
 provide(FILE_PANEL, filePanel)
 
-const messagePaths = useClientMessagePaths(
-  () => props.record.sessionId,
-  () => props.desktopActions !== false,
-  {
-    away,
-    panel: () => filePanel.value,
-  },
-)
+const messagePaths = useClientMessagePaths(() => props.record.sessionId, undefined, {
+  away,
+  panel: () => filePanel.value,
+  plainLinks: props.desktopActions === false,
+})
 
 async function openResource(resourceId: string): Promise<void> {
   // The tree or card row, when either lists this resource, gives the viewer its header details.

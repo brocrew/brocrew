@@ -234,6 +234,8 @@ export interface PathWords {
   readonly canOpen: boolean
   /** "Finder", "Explorer" or "your file manager". */
   readonly fileManager: string
+  /** On a phone: web links are left as they are, and a file's Open control lies over its name. */
+  readonly plainLinks?: boolean
   /** This window has a panel: a file of this computer that it can show opens there from its name. */
   readonly panel?: boolean
 }
@@ -308,12 +310,13 @@ function pathMarkup(
   // This window can't bring a server's file here, and there is nothing of it to show.
   if (found.onServer && !opens)
     return pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) + '</span>'
+  const pressable = words.plainLinks !== true
   const inThePanel =
     words.panel === true && !found.onServer && found.kind === 'file' && hasPreview(found.name)
   return (
-    pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label, true) +
+    pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label, pressable) +
     `<button type="button" class="message-path-icon" data-cy="message-path" ` +
-    `${inThePanel ? '' : BESIDE_ITS_NAME} ${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
+    `${pressable && !inThePanel ? BESIDE_ITS_NAME : ''} ${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
     `title="${name}" aria-label="${name}">${icon(opens ? '#i-open' : '#i-folder')}</button></span>`
   )
 }
@@ -408,7 +411,8 @@ export function markPathsIn(
       return out + run.slice(end)
     },
   })
-  return withAmpersandsBack(shownAs(markLocalLinksIn(markWebLinksIn(marked), links, known, words)))
+  const web = words.plainLinks ? marked : markWebLinksIn(marked)
+  return withAmpersandsBack(shownAs(markLocalLinksIn(web, links, known, words)))
 }
 
 /** The attributes a web link's Copy and Open controls carry the address on. */
