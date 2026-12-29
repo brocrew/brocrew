@@ -395,6 +395,19 @@ describe('§2 · where it does not know, it says so — and only then', () => {
     expect(gapKinds(gaps)).toContain('collision-target')
   })
 
+  it('does not call something refused that may have been done', () => {
+    conversation('sess_a')
+    at('sess_a', INSIDE, {
+      type: 'tool_refused',
+      tool: 'write_for_person',
+      rail: 'not-known',
+      permanence: 'permanent',
+      retryable: false,
+      remedy: null,
+    })
+    expect(digestOf().lines.filter((line) => line.kind === 'tool-refused')).toEqual([])
+  })
+
   it('🔴 a window with nothing unanswerable in it shows NO gaps at all', () => {
     // ⛔ **HO-025 §5.3's test, made checkable.** *"If your digest shows a gap on every project
     // every time, something is wrong with the design rather than with the ledger."* Every gap

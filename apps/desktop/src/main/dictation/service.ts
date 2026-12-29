@@ -1,6 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { DICTATION_TEXT, type DictationResult, type DictationState } from '../../shared/dictation'
+import {
+  DICTATION_PIECE,
+  DICTATION_TEXT,
+  type DictationResult,
+  type DictationState,
+} from '../../shared/dictation'
 import { VOICE_ERRORS, type VoiceError } from '../../shared/voice'
 import type { PluginSettingsController } from '../plugins/settings'
 import { KeptPlugin, PluginChoice } from '../speech/choice'
@@ -29,7 +34,12 @@ export type OwnWay = (
  * takes.
  */
 export class DictationService {
+  /** What a person said to the end. */
   private readonly work = new OnItsWay()
+  /** The beginning of a recording still going on: one at a time. */
+  private readonly soFar = new OnItsWay()
+  /** Agents' recordings. A person's words so far don't wait for them. */
+  private readonly forAgents = new OnItsWay()
   private readonly choice: PluginChoice
   /** An agent's recording as text. */
   readonly textOf: TextOfRecording
@@ -51,8 +61,8 @@ export class DictationService {
     })
     this.textOf = createRecordings({
       chosen: () => this.state().chosen,
-      through: (plugin, file) => this.work.run((signal) => this.through(plugin, file, signal)),
-      own: own && ((file, language, asking) => own(file, language, asking, this.work.ending)),
+      through: (plugin, file) => this.forAgents.run((signal) => this.through(plugin, file, signal)),
+      own: own && ((file, language, asking) => own(file, language, asking, this.forAgents.ending)),
       newFolder: () => files.newFolder(),
       remove: (folder) => files.remove(folder),
       textBeside,
@@ -68,27 +78,38 @@ export class DictationService {
     return this.choice.now()
   }
 
-  /** `plugin`: null for this computer's own way, which takes a WAV file. */
+  /**
+   * `plugin`: null for this computer's own way, which takes a WAV file. `soFar`: a piece of a
+   * recording still going on, as a WAV file, for the words while one speaks. It goes only when
+   * nothing else a person said is on its way, and a whole recording takes its place at once.
+   */
   async transcribe(
     id: string,
     plugin: string | null,
     recording: Uint8Array,
+    soFar = false,
   ): Promise<DictationResult> {
-    if (this.work.size >= AT_ONCE)
+    if (soFar && this.work.size + this.soFar.size > 0) return { ok: false, error: null }
+    if (!soFar) this.soFar.cancelAll()
+    if (this.work.size + this.forAgents.size >= AT_ONCE)
       return { ok: false, error: 'Other recordings are still on their way. Try again later.' }
-    return this.work.run(async (signal) => {
+    return (soFar ? this.soFar : this.work).run(async (signal) => {
       let folder: string | undefined
       try {
         folder = await this.files.newFolder()
-        const file = join(folder, plugin === null ? 'recording.wav' : 'recording.webm')
+        const file = join(
+          folder,
+          soFar || plugin === null ? `recording${DICTATION_PIECE}` : 'recording.webm',
+        )
         await writeFile(file, recording, { mode: 0o600 })
         return await (plugin === null
           ? this.onThisComputer(file, signal)
           : this.through(plugin, file, signal))
       } catch (error) {
-        if (!signal.aborted)
-          console.warn(`Dictation through ${plugin ?? 'this computer'} failed.`, error)
-        return { ok: false, error: null }
+        if (signal.aborted) return { ok: false, error: null }
+        console.warn(`Dictation through ${plugin ?? 'this computer'} failed.`, error)
+        // The window asks for no more pieces of this recording; nobody reads the sentence.
+        return { ok: false, error: soFar ? 'The plugin did not answer the piece.' : null }
       } finally {
         if (folder) await this.files.remove(folder)
       }
@@ -120,9 +141,10 @@ export class DictationService {
 
   cancel(id: string): void {
     this.work.cancel(id)
+    this.soFar.cancel(id)
   }
 
   close(): void {
-    this.work.close()
+    for (const one of [this.work, this.soFar, this.forAgents]) one.close()
   }
 }

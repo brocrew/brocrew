@@ -57,7 +57,7 @@ export interface ToolItem {
    */
   told?: RefusalTold
   /** The rail from the uniquely matched refusal row for this call. */
-  refusalRail?: 'that-agent-is-you' | 'that-server-may-have-it'
+  refusalRail?: 'that-agent-is-you' | 'that-server-may-have-it' | 'not-known'
   /** Of a call to one of this app's tools that did nothing and has no card: "notes not saved". */
   undone?: { readonly how: Undone; readonly says: string }
   /**

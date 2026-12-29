@@ -197,6 +197,36 @@ it('lets agents wait for their turn and keeps a place for the person', async () 
   for (const one of asked) expect(await one).toContain('text')
 })
 
+it('lets the words of a person who speaks come while agents’ recordings are on their way', async () => {
+  /** By what they hold: they don't arrive in the order they were asked for. */
+  const agents = new Map<string, () => void>()
+  const c = computer({
+    chosen: SPEECH,
+    plugin: async (_id, file, signal) => {
+      if (extname(file) === '.ogg')
+        await new Promise<void>((go, stop) => {
+          agents.set(readFileSync(file, 'utf8'), go)
+          signal.addEventListener('abort', () => stop(signal.reason as Error))
+        })
+      writeFileSync(file + DICTATION_TEXT, `heard ${extname(file)}`)
+      return { error: null }
+    },
+  })
+  const say = (id: string, soFar: boolean) =>
+    c.service.transcribe(id, SPEECH.id, new Uint8Array(4), soFar)
+  const asked = [0, 1, 2].map((i) => c.ask(c.recording(`${i}.ogg`, `sound ${i}`)))
+  await vi.waitFor(() => expect(agents.size).toBe(3))
+  expect(await say('piece-one', true)).toEqual({ ok: true, text: 'heard .wav' })
+  expect(await say('piece-two', true)).toEqual({ ok: true, text: 'heard .wav' })
+  expect(await say('whole', false)).toEqual({ ok: true, text: 'heard .webm' })
+  agents.get('sound 0')!()
+  expect(await asked[0]).toContain('heard .ogg')
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  c.service.close()
+  for (const one of asked.slice(1)) expect(await one).not.toContain('heard')
+  await vi.waitFor(() => expect(c.left()).toEqual([]))
+})
+
 it('does it on the Mac by itself where nobody chose a plugin, one after another', async () => {
   let now = 0
   let most = 0

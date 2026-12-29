@@ -3,7 +3,7 @@ import type { WorkflowRunCard, SubAgentToolRow } from '../transcript-tool-contra
 import { mergeWorkflowAgents, mergeWorkflowPhases } from '../workflow'
 import { drawsAsACard } from '../draws-as-a-card'
 import { ownToolOf, runningCall } from '../tool-inventory'
-import { undoneBy, undoneSays } from '../own-call'
+import { mayBeDone, undoneBy, undoneSays } from '../own-call'
 import { messageCall, messageResult } from '../message-receipts'
 import { nextId, itemById } from './items'
 import { removeRows, tellItsRefusal } from './notices'
@@ -198,8 +198,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
         }
         // The call's own row says that it wasn't done, with the reason when opened.
         const told = tellItsRefusal(state, item.name, event.summary, true, (rail, line) => {
-          if (rail === 'that-agent-is-you' || rail === 'that-server-may-have-it')
-            item.refusalRail = rail
+          if (rail === 'that-agent-is-you' || mayBeDone(rail)) item.refusalRail = rail
           removeRows(state, [line])
         })
         if (told !== null) item.told = told

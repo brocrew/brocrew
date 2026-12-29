@@ -25,8 +25,9 @@ export const DICTATION_FEATURE = 'dictation-v1'
 
 /**
  * What a plugin says happens to recordings, or null when it does not turn speech into text.
- * `speech.transcribe` in its first version takes one file: WebM with Opus sound from dictation, any
- * sound or video file from an agent.
+ * `speech.transcribe` in its first version takes one file: WebM with Opus sound from dictation, or,
+ * while one still speaks, a WAV file of 16 bit, one channel, 16,000 a second, and any sound or video
+ * file from an agent. Its ending tells which.
  */
 export const dictationNote = (manifest: PluginManifest): string | null =>
   speechNote(

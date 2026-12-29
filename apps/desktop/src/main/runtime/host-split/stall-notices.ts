@@ -718,6 +718,7 @@ export class StallNotices {
       ...(read.before === undefined ? {} : { before: read.before }),
       ...(about === undefined ? {} : { about }),
       ...(read.kind === undefined ? {} : { kind: read.kind }),
+      ...(read.lastAnswer === undefined ? {} : { lastAnswer: read.lastAnswer }),
     }
     const name = this.host.whatToCallTheConversation(target)
     const readAgentTranscript = this.deps.readAgentTranscript
