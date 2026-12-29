@@ -24,6 +24,7 @@ import {
   PROFILES_PER_PAGE,
   type ProfileReport,
   type ConversationOnARecord,
+  type WhatThePersonCanEnd,
   type WhoStartedIt,
 } from '../agent-records'
 import {
@@ -174,6 +175,17 @@ export class AgentDirectoryReads {
         return card === null ? [] : [{ card: { ...listed, ...card }, archivedAt }]
       }),
       ...continuation,
+    }
+  }
+
+  /** What the person can still take back in it, as its own rows in the window offer it. */
+  whatThePersonCanEnd(id: string): WhatThePersonCanEnd {
+    const target = this.host.theOneInItsPlace(id)
+    return {
+      waiting: this.deps.store
+        .messagesWaitingIn(target)
+        .filter(({ authorship }) => authorship.attribution === undefined)
+        .map(({ messageId, text }) => ({ id: messageId, text })),
     }
   }
 

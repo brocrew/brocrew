@@ -76,7 +76,7 @@ import type {
   PastWorkSearchResult,
   PastWorkTranscriptScope,
 } from '../../../shared/past-work-search'
-import type { ProfileReading } from '../agent-records'
+import type { ProfileReading, WhatThePersonCanEnd } from '../agent-records'
 import type { RefusalFacts } from '../../../shared/refusals'
 import type { ReplyOutcome } from '../reply-rails'
 import type { ResourceRefusal } from '../../resources/resources'
@@ -171,6 +171,7 @@ export interface AgentToolHost {
   agentCards(ids: readonly string[]): Promise<ReadonlyMap<string, AgentCard | null>>
   agentStatus(id: string, by: Caller, me: string): Promise<AgentStatusRead | null>
   servicePieceForStatus(owner: string): string | null | undefined
+  whatThePersonCanEnd(id: string): WhatThePersonCanEnd
   whatOpenedItsLastTurn(id: string): {
     readonly took: ReceivedInATurn | null
     readonly readAt: number

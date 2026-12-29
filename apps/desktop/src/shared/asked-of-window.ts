@@ -47,7 +47,7 @@ export const CHANGES = [
 ] as const
 
 /** What the assistant can change for the person as the window's own controls do it. */
-export const CONTROLS = ['model', 'plan-first'] as const
+export const CONTROLS = ['model', 'plan-first', 'take-back'] as const
 
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
@@ -102,6 +102,8 @@ export type AskedOfWindow =
       readonly effort: string
     }
   | { readonly kind: 'plan-first'; readonly target: string }
+  /** One thing in a conversation, by its id: a message of the person's that still waits there. */
+  | { readonly kind: 'take-back'; readonly target: string; readonly id: string }
 
 export interface WindowDid {
   readonly done: boolean

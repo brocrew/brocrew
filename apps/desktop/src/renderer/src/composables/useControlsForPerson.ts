@@ -1,5 +1,6 @@
 import { CONTROLS, type AskedOfWindow, type WindowDid } from '../../../shared/asked-of-window'
 import { theListedRow } from '../../../shared/model-choice'
+import { useClientApi } from '../client-provider/injection'
 import type { ResolveMessageLink } from '../lib/message-links'
 import {
   pickInAConversation,
@@ -46,6 +47,8 @@ export function useControlsForPerson({
   lists,
   onScreen,
 }: WindowControls & { resolveLink: ResolveMessageLink }): (asked: Control) => Promise<WindowDid> {
+  const client = useClientApi()
+
   /** The conversation this leads to, or why there is none. */
   async function conversation(target: string) {
     const found = await conversationCalled(resolveLink, target)
@@ -129,8 +132,17 @@ export function useControlsForPerson({
     return did(`${name} plans first from its next message.`)
   }
 
+  async function takeBack({ target, id }: Asked<'take-back'>): Promise<WindowDid> {
+    const found = await conversation(target)
+    if ('done' in found) return found
+    const { sessionId, name } = found
+    await client.sessions.cancelQueuedMessage({ sessionId, messageId: id })
+    return did(`Taken back. It stands in ${name}, not sent.`)
+  }
+
   function control(asked: Control): Promise<WindowDid> {
     if (asked.kind === 'model') return setModel(asked)
+    if (asked.kind === 'take-back') return takeBack(asked)
     return planFirst(asked)
   }
 

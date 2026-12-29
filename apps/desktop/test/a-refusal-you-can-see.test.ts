@@ -3,8 +3,7 @@ import type { ToolRefusedEvent, TranscriptEvent } from '../src/shared/conversati
 import { navigationReply } from './helpers/navigation-reply'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
@@ -38,10 +37,8 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
+  migrationsFolder,
 } from './lib/host-fixture'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * 🔴 **405 · a refusal you can see** (HO-019 §4, `402` F2).
@@ -191,6 +188,7 @@ describe('405 · a refusal you can see', () => {
     agentStatus: (...args) => host.agentStatus(...args),
     agentCards: (...args) => host.agentCards(...args),
     servicePieceForStatus: (...args) => host.servicePieceForStatus(...args),
+    whatThePersonCanEnd: (...args) => host.whatThePersonCanEnd(...args),
     whatOpenedItsLastTurn: (...args) => host.whatOpenedItsLastTurn(...args),
     // ⚑ **D-016 · commit 7 · R1 — the one reading of an agent address**, delegated like every other
     // member — see this helper's own note.

@@ -40,6 +40,7 @@ import {
   createWriteForPersonTool,
 } from './tool-families/assistant'
 import type { AsksWindow } from '../../shared/asked-of-window'
+import { parseLinkTarget } from '../../shared/link-resolution'
 import {
   createCompactAgentTool,
   createInterruptAgentTool,
@@ -164,7 +165,14 @@ export function agentToolsFor(
 
   const tools: (AgentToolDefinition & { readonly name: ToolName })[] = [
     createListAgentsTool(host, by, me, readerInputs, readerFieldRefusal),
-    createGetAgentStatusTool(host, by, me, readerInputs, readerFieldRefusal),
+    createGetAgentStatusTool(
+      host,
+      by,
+      me,
+      readerInputs,
+      readerFieldRefusal,
+      askWindow !== undefined,
+    ),
     createGiveWorkTool(host, by, theModels, theEfforts, launchedOrSaid),
     createMessageAgentTool(host, by, me),
     createReadDocumentTool(host, readerInputs, readerFieldRefusal),
@@ -252,7 +260,13 @@ export function agentToolsFor(
             createWriteForPersonTool(askWindow),
             createPressForPersonTool(askWindow),
             createChangeForPersonTool(askWindow),
-            createControlForPersonTool(askWindow),
+            createControlForPersonTool(askWindow, (conversation) => {
+              const link = parseLinkTarget(conversation)
+              const named = link === null ? conversation : 'label' in link ? link.label : link.id
+              return host.whatThePersonCanEnd(
+                host.theConversationAddressed(named, by, me, 'reading'),
+              )
+            }),
           ]),
     ].map((definition) => {
       const tool = recordsWhatItRefused(

@@ -199,6 +199,7 @@ import type {
   RulesOnARecord,
   ConversationOnARecord,
   PieceOnARecord,
+  WhatThePersonCanEnd,
 } from './agent-records'
 export type { ProfileReading } from './agent-records'
 import {
@@ -2713,6 +2714,10 @@ export class RuntimeHost implements LiveHost {
 
   whenItWasArchived(id: string): number | null {
     return this.agentDirectoryReads.whenItWasArchived(id)
+  }
+
+  whatThePersonCanEnd(id: string): WhatThePersonCanEnd {
+    return this.agentDirectoryReads.whatThePersonCanEnd(id)
   }
 
   whatOpenedItsLastTurn(id: string): {

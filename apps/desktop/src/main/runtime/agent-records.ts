@@ -63,3 +63,9 @@ export interface PieceOnARecord {
   readonly held: PieceHeld
   readonly givenBy: WhoGaveIt
 }
+
+/** What the person can still take back in a conversation, each with the id that does it. */
+export interface WhatThePersonCanEnd {
+  /** Their own messages that still wait to go out. */
+  readonly waiting: readonly { readonly id: string; readonly text: string }[]
+}

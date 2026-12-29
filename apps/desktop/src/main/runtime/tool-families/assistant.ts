@@ -10,6 +10,7 @@ import {
   type AsksWindow,
 } from '../../../shared/asked-of-window'
 import { WINDOW_PLACES } from '../../../shared/window-places'
+import type { WhatThePersonCanEnd } from '../agent-records'
 import { answer, refusalAnswer } from './answers'
 import {
   CHANGES_INPUT,
@@ -118,6 +119,7 @@ const toControl = z
   .discriminatedUnion('do', [
     z.strictObject({ do: z.literal('model'), conversation: target, model: named, effort: named }),
     z.strictObject({ do: z.literal('plan-first'), conversation: target }),
+    z.strictObject({ do: z.literal('take-back'), conversation: target, id: target }),
   ])
   .refine((said) => said.do !== 'model' || said.model !== '' || said.effort !== '', {
     path: ['model'],
@@ -125,10 +127,19 @@ const toControl = z
   })
 
 function theControl(said: z.output<typeof toControl>): AskedOfWindow {
-  const { do: kind, conversation } = said
-  return kind === 'model'
-    ? { kind, target: conversation, model: said.model, effort: said.effort }
-    : { kind, target: conversation }
+  switch (said.do) {
+    case 'model':
+      return {
+        kind: said.do,
+        target: said.conversation,
+        model: said.model,
+        effort: said.effort,
+      }
+    case 'plan-first':
+      return { kind: said.do, target: said.conversation }
+    case 'take-back':
+      return { kind: said.do, target: said.conversation, id: said.id }
+  }
 }
 
 async function asksOf<Asked>(
@@ -237,7 +248,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, or to take back a message that still waits, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -299,7 +310,17 @@ export function createChangeForPersonTool(
 
 export function createControlForPersonTool(
   askWindow: AsksWindow,
+  theyCanEnd: (conversation: string) => WhatThePersonCanEnd,
 ): AgentToolDefinition & { readonly name: 'control_for_person' } {
+  /** Why an id leads to nothing the person can end there. The window holds only some of it. */
+  const notTheirs = (asked: AskedOfWindow): string | null => {
+    if (
+      asked.kind === 'take-back' &&
+      !theyCanEnd(asked.target).waiting.some(({ id }) => id === asked.id)
+    )
+      return 'No message of theirs with that id waits there, so nothing was taken back.'
+    return null
+  }
   return {
     name: 'control_for_person',
     description:
@@ -317,8 +338,21 @@ export function createControlForPersonTool(
           'For model only: the model’s name, if they named one. If it is not one the conversation can use, the answer lists those.',
         ),
       effort: z.string().optional().describe('For model only: the effort, if they named one.'),
+      id: z
+        .string()
+        .optional()
+        .describe('For take-back only: the message’s id from get_agent_status.'),
     },
-    call: (args) => asksOf(askWindow, toControl, args, theControl),
+    call: (args) =>
+      asksOf(
+        async (asked) => {
+          const says = notTheirs(asked)
+          return says === null ? askWindow(asked) : { done: false, says }
+        },
+        toControl,
+        args,
+        theControl,
+      ),
   }
 }
 

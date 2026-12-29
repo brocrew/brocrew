@@ -6,6 +6,7 @@ import { ConversationIdle } from '../src/main/runtime/conversation-idle'
 import { asksTheWindow } from '../src/main/ask-the-window'
 import { assistantKeptIn } from '../src/main/update-settings'
 import { onAskedOfWindow } from '../src/preload/asked-of-window'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { messageNamingItsSender } from '../src/main/runtime/turn-origin'
 import { waitFor } from './helpers/test-timing'
@@ -291,6 +292,7 @@ it.each(['claude', 'codex'] as const)(
     await control.call({ do: 'plan-first', conversation: 'W1.2' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'plan-first', target: 'W1.2' })
     for (const unclear of [
+      { do: 'take-back', conversation: 'W1.2' },
       { do: 'model', conversation: 'W1.2' },
       { do: 'model', model: 'opus' },
       { do: 'plan-first', conversation: 'W1.2', effort: 'high' },
@@ -566,4 +568,58 @@ it('ends a program at work once it has nothing left to do, not before', () => {
   programs.countTheIdleMinutes('sess_busy')
   programs.cancel('sess_busy')
   expect(close).toHaveBeenCalledOnce()
+})
+
+it('tells the assistant which of the person’s messages still wait, and any other agent not', async () => {
+  const runtime = new ToolsHanded('claude')
+  const asked = vi.fn<AsksWindow>(async () => OPEN)
+  const host = world.host({
+    createRuntime: () => runtime,
+    askWindow: asked,
+    assistant: assistantKeptIn(world.dir),
+  })
+  const window = new RecordingSink('webContents:1')
+  const statusIn = (at: number, agent: string) =>
+    runtime.tools
+      .at(at)!
+      .tools.find(({ name }) => name === 'get_agent_status')!
+      .call({ agent })
+  const chosen = await opensOne(host, window)
+  host.chooseAssistant(chosen)
+  await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
+  const other = await opensOne(host, window)
+  runtime.latest().holdNextTurn()
+  await host.send(other, 'count the boats', window)
+  await host.queueMessage(other, 'and the harbour seals', window)
+  await host.queueMessage(other, 'from another agent', { ownerId: agentCallerId(chosen) })
+  await host.resumeSession(chosen, window)
+
+  const control = (what: string, id: string) =>
+    runtime.tools
+      .at(-1)!
+      .tools.find(({ name }) => name === 'control_for_person')!
+      .call({ do: what, conversation: `brocrew://conversation/${other}`, id })
+  const [message, theirs] = world.store.messagesWaitingIn(other)
+  await control('take-back', theirs!.messageId)
+  await control('take-back', 'msg_gone')
+  expect(asked).not.toHaveBeenCalled()
+  await control('take-back', message!.messageId)
+  expect(asked).toHaveBeenLastCalledWith({
+    kind: 'take-back',
+    target: `brocrew://conversation/${other}`,
+    id: message!.messageId,
+  })
+  const seen = (await statusIn(-1, other)).text
+  expect(seen).toContain(
+    `Their message still waits to go out: and the harbour seals (id ${message!.messageId})`,
+  )
+  expect(seen).not.toContain('from another agent')
+  expect((await statusIn(-2, other)).text).not.toContain('and the harbour seals')
+
+  await executeRuntimeCommand(host, window, {
+    kind: 'cancelQueuedMessage',
+    sessionId: other,
+    messageId: message!.messageId,
+  })
+  expect((await statusIn(-1, other)).text).not.toContain('still waits to go out')
 })

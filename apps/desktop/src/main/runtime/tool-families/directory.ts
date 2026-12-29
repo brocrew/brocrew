@@ -8,7 +8,7 @@ import {
 } from '../agent-directory'
 import { type AgentRecord } from '../host-split/host-command-contracts'
 import { oncePerAnswer } from '../../db/session-store'
-import { PROFILES_PER_PAGE, type ProfileReport } from '../agent-records'
+import { PROFILES_PER_PAGE, type ProfileReport, type WhatThePersonCanEnd } from '../agent-records'
 import {
   type AgentToolDefinition,
   agentToolHandlerInput,
@@ -31,7 +31,7 @@ import { READ_ONE_WITH_READ_DOCUMENT } from '../reply-rails'
 import { type ToolName, agentToolInput } from './catalog'
 import { WHEN_THE_ASK_LANDED } from './delivery'
 import { sameModel } from '../../../shared/model-choice'
-import { agentStateWords } from '../../../shared/agent-state'
+import { agentStateWords, rowText } from '../../../shared/agent-state'
 import { providerFailureDiagnosis } from '../../../shared/work-reconciliation'
 import { answer, answerList, refusalAnswer } from './answers'
 import { clockTimeFrom } from '../../../shared/clock'
@@ -530,26 +530,43 @@ export function createListAgentsTool(
   }
 }
 
+const ENDS_FOR_THE_PERSON =
+  "It also lists the person's own messages that still wait there, with the ids control_for_person takes."
+
+const WORDS_SHOWN = 200
+
+/** What the person can still take back there, a line each. */
+const theirsToEnd = ({ waiting }: WhatThePersonCanEnd): string[] =>
+  waiting.map(
+    ({ id, text }) =>
+      `Their message still waits to go out: ${rowText(text, WORDS_SHOWN).text} (id ${id})`,
+  )
+
 export function createGetAgentStatusTool(
   host: Pick<
     AgentToolHost,
     | 'agentStatus'
+    | 'isTheAssistant'
     | 'nameByItsWork'
     | 'nameByItsWorkUnder'
     | 'theConversationAddressed'
     | 'whatOpenedItsLastTurn'
+    | 'whatThePersonCanEnd'
     | 'whenItWasArchived'
   >,
   by: Caller,
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
+  /** It is the person's assistant, which also reads what control_for_person can end there. */
+  forTheAssistant = false,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'get_agent_status',
     handlerOwnsMissingInput: true,
     description:
-      "One conversation's status, by any of its labels or its id: conversation <address> · <title>, its profile, whether it is working or idle (and what it is waiting on: the person, another conversation's answer, work it gave, a schedule, or something running in the background), whether it owes an answer, its provider, model and effort (and what the provider last reported, when that differs), its context size, the tasks it holds, and when it was last active. For a service, it also shows how many tasks are waiting, or says if its queue could not be read.",
+      "One conversation's status, by any of its labels or its id: conversation <address> · <title>, its profile, whether it is working or idle (and what it is waiting on: the person, another conversation's answer, work it gave, a schedule, or something running in the background), whether it owes an answer, its provider, model and effort (and what the provider last reported, when that differs), its context size, the tasks it holds, and when it was last active. For a service, it also shows how many tasks are waiting, or says if its queue could not be read." +
+      (forTheAssistant ? ` ${ENDS_FOR_THE_PERSON}` : ''),
     input: agentToolInput(readerInputs.get_agent_status),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
@@ -603,9 +620,14 @@ export function createGetAgentStatusTool(
             })
       const archivedAt = host.whenItWasArchived(card.agent)
       const archived = archivedAt === null ? '' : archivedSaid(archivedAt, last.readAt)
+      const theirs =
+        forTheAssistant && host.isTheAssistant(by)
+          ? theirsToEnd(host.whatThePersonCanEnd(card.agent))
+          : []
       const short = [
         shortCardText(card, conversation) + theStopOnAPerson(card.stoppedOnAPerson) + archived,
         ...(diagnosis === undefined ? [] : [diagnosis]),
+        ...theirs,
       ].join('\n\n')
       return answer(
         {
@@ -628,6 +650,7 @@ export function createGetAgentStatusTool(
           ...(questionFailure !== null && diagnosis !== undefined ? [diagnosis] : []),
           ...(unknownDiagnosis.length === 0 ? [] : [unknownDiagnosis.join(' ')]),
           ...theLastTurnSaid(card.lastEndedTurn, last, named, askedBy, card.lastAskToStop),
+          ...theirs,
         ].join('\n\n'),
         short,
       )

@@ -6,6 +6,7 @@ import { askedScreen, control, withDoors } from './asked-screen.fixture'
 import { META, type Mounted } from './harness'
 
 const setSessionSetting = vi.fn()
+const cancelQueuedMessage = vi.fn()
 const levels = (...ids: string[]) => ids.map((id) => ({ id, label: id }))
 const LISTED = [
   { id: 'opus', label: 'Opus', efforts: levels('low', 'high'), defaultEffort: 'low' },
@@ -20,11 +21,12 @@ const modelList = vi.fn(async ({ provider }: { provider: string }) => ({
   standIn: null,
   notAsked: null,
 }))
-withDoors({ setSessionSetting, modelList })
+withDoors({ setSessionSetting, cancelQueuedMessage, modelList })
 beforeEach(() => {
   setSessionSetting
     .mockReset()
     .mockResolvedValue({ settings: META.settings, thePick: { theLastPick: true } })
+  cancelQueuedMessage.mockReset().mockResolvedValue(undefined)
 })
 
 async function screen(): Promise<Mounted> {
@@ -123,4 +125,17 @@ it('leaves a plan that waits to the person', async () => {
     says: 'Harbour log has a plan that waits for the person.',
   })
   expect(setSessionSetting).not.toHaveBeenCalled()
+})
+
+const takeBack = (id: string) => control({ kind: 'take-back', target: 'W3', id })
+
+it('takes back a message that still waits, and says so only when it was', async () => {
+  await harbour()
+  await expect(takeBack('msg_a')).resolves.toEqual({
+    done: true,
+    says: 'Taken back. It stands in Harbour log, not sent.',
+  })
+  expect(cancelQueuedMessage.mock.calls).toEqual([[{ sessionId: HARBOUR, messageId: 'msg_a' }]])
+  cancelQueuedMessage.mockRejectedValue(new Error('too late to cancel'))
+  await expect(takeBack('msg_a')).resolves.toEqual({ done: false, says: 'too late to cancel' })
 })
