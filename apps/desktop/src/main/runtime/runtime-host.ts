@@ -90,6 +90,7 @@ import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
+import { AssistantMaking } from './assistant-making'
 import { TheAssistant } from './the-assistant'
 import { catalogueMoves, ModelCatalogues } from '../models/catalogues'
 import type { ALaunch, PickAsked } from '../models/model-picks'
@@ -414,6 +415,7 @@ import type {
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
+import type { AssistantStands, AssistantStarted } from '../../shared/assistant'
 import { ledgersSkippedOf, oncePerAnswer } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type {
@@ -6653,8 +6655,8 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
   })
 
-  assistantConversation(): string | null {
-    return this.assistant.conversation()
+  assistantStands(): AssistantStands {
+    return this.assistant.stands()
   }
 
   isTheAssistant(by: Caller): boolean {
@@ -6662,9 +6664,46 @@ export class RuntimeHost implements LiveHost {
     return speaking !== null && this.assistant.isIt(speaking)
   }
 
-  chooseAssistant(sessionId: string | null): string | null {
-    return this.assistant.choose(sessionId)
+  switchAssistant(on: boolean): AssistantStands {
+    const stands = this.assistant.switch(on)
+    this.theWorldMoved('agents')
+    return stands
   }
+
+  /** Two presses in a row make one assistant. */
+  startAssistant(): Promise<AssistantStarted> {
+    return (this.assistantBeingMade ??= this.readyTheAssistant().finally(() => {
+      this.assistantBeingMade = null
+    }))
+  }
+  private assistantBeingMade: Promise<AssistantStarted> | null = null
+
+  private async readyTheAssistant(): Promise<AssistantStarted> {
+    const stands = this.assistant.stands()
+    if (!stands.on) return stands
+    if (stands.conversation !== null) {
+      await this.assistantMaking.bringItsRulesUpToDate(stands.conversation)
+      return stands
+    }
+    const made = await this.assistantMaking.make()
+    if (made === null) return { noProvider: true }
+    // Switched off meanwhile: it is there for the next time.
+    const now = this.assistant.isNow(this.assistant.stands().on, made)
+    this.theWorldMoved('conversations')
+    this.theWorldMoved('agents')
+    return now
+  }
+
+  private readonly assistantMaking = new AssistantMaking({
+    deps: () => this.deps,
+    createAgent: (slug) => this.createAgent({ slug, provider: null }, THE_APP_ITSELF),
+    writeRules: (said, at) => this.creationBook.writeItsFirstRules(said, at),
+    markSeen: (...seen) => this.rulesBook.markInstructionsSeen(...seen),
+    nameIt: (slug, name) => this.agentBookAndModels.setAgentDisplayName(slug, name),
+    launchChoices: (provider) => this.agentBookAndModels.providerLaunchChoices(provider),
+    usualProvider: () => this.agentBookAndModels.usualProvider(),
+    now: () => this.now(),
+  })
 
   assistantSees(sessionId: string, onScreen: string): void {
     this.assistant.sees(sessionId, onScreen)
@@ -6796,6 +6835,10 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly agentKnowledge = new AgentKnowledge(() => this.deps, {
+    theAssistantApart: () => {
+      const conversation = this.assistant.evenWhileOff()
+      return conversation === null ? null : this.assistantMaking.apart(conversation)
+    },
     slots: () => this.slots,
     closing: () => this.closing,
     profileExecution: () => this.roster.read,

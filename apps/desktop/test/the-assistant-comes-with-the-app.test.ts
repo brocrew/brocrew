@@ -1,0 +1,237 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import type { AgentToolset, StartOptions } from '@brobot2/runtime'
+import type { Provider } from '@brobot2/shared'
+import type { ProviderAuthOps } from '../src/main/connections/auth-operations'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { assistantKeptIn, assistantTextIn } from '../src/main/update-settings'
+import { agentName } from '../src/shared/runtime-ipc'
+import { CapturingRuntime, RecordingSink } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+
+const world = hostsOverAScratchDatabase('brobot2-comes-with-', {
+  synthetic: true,
+  idsAcrossHosts: true,
+})
+const TEXT = 'You are the person’s own assistant.'
+
+class Starts extends CapturingRuntime {
+  readonly options: StartOptions[] = []
+  override start(options: StartOptions) {
+    this.options.push(options)
+    return super.start(options)
+  }
+}
+
+/** A host on this test's workspace, where only `signedIn` can run anything. */
+function aHost({
+  signedIn = ['claude', 'codex'] as readonly Provider[],
+  text = () => TEXT,
+}: { signedIn?: readonly Provider[]; text?: () => string } = {}) {
+  const runtimes = { claude: new Starts('claude'), codex: new Starts('codex') }
+  const host = world.host({
+    createRuntime: (provider) => runtimes[provider as keyof typeof runtimes],
+    askWindow: async () => ({ done: true, says: 'It is open.' }),
+    assistant: assistantKeptIn(world.dir),
+    assistantText: text,
+    providerAuth: {
+      credentialHome: (provider: Provider) => join(world.dir, provider),
+      check: async (provider: Provider) =>
+        signedIn.includes(provider)
+          ? { state: 'usable', login: 'account', expiresAt: null }
+          : { state: 'absent', reason: 'Not signed in.' },
+    } as unknown as ProviderAuthOps,
+  })
+  return { host, runtimes }
+}
+
+const window = () => new RecordingSink('webContents:1')
+async function started(host: RuntimeHost): Promise<string> {
+  const stands = await host.startAssistant()
+  if (!('on' in stands) || stands.conversation === null) throw new Error('There is no assistant')
+  return stands.conversation
+}
+const agentOf = (conversation: string) => world.store.recordedOne(conversation)!.profileId!
+const rulesOf = (slug: string) => world.store.currentOwnInstructionsOf(slug)?.text
+const names = (tools: AgentToolset | undefined) => tools?.tools.map(({ name }) => name) ?? []
+const byThePerson = (slug: string, text: string, stands = 0) =>
+  world.store.writeOwnInstructions(
+    {
+      profileSlug: slug,
+      text,
+      whoWroteIt: 'a-person',
+      by: { who: 'a-person' },
+      conversation: null,
+      said: null,
+      broughtBack: null,
+      expectedVersion: stands,
+    },
+    1,
+  )
+
+it('is made at the first press, once and without a question, and answers', async () => {
+  const { host, runtimes } = aHost()
+  expect(host.assistantStands()).toEqual({ on: true, conversation: null })
+  expect(await host.agentIdentities()).not.toHaveProperty('assistant')
+  expect(world.store.agentIdentities()).toEqual([])
+
+  const [first, second] = await Promise.all([started(host), started(host)])
+  expect(second).toBe(first)
+  expect(await started(host)).toBe(first)
+  expect(host.assistantStands()).toEqual({ on: true, conversation: first })
+  expect(runtimes.claude.options, 'nothing runs yet').toEqual([])
+
+  const agents = world.store.agentIdentities()
+  expect(agents.map(({ slug }) => agentName(slug, agents))).toEqual(['Assistant'])
+  const agent = agentOf(first)
+  expect(rulesOf(agent)).toBe(TEXT)
+  expect(world.store.instructionUnread(agent).unread).toBe(false)
+  expect((await host.agentIdentities()).assistant).toEqual({ conversation: first, agent })
+
+  const sink = window()
+  await host.reopenForAPerson(first, sink, null)
+  expect(runtimes.claude.options).toMatchObject([{ model: 'sonnet', reasoningEffort: 'low' }])
+  expect(names(runtimes.claude.options[0]!.agentTools)).toContain('write_for_person')
+  await host.send(first, 'Who is working?', sink)
+  await expect.poll(() => sink.types()).toContain('assistant_message')
+})
+
+it('starts what a person said to it before it ever ran', async () => {
+  const { host } = aHost()
+  const conversation = await started(host)
+  const sink = window()
+  expect(await host.startAndSend(conversation, 'Who is working?', sink)).toHaveProperty('sent')
+  await expect.poll(() => sink.types()).toContain('assistant_message')
+})
+
+it('runs on what a new conversation would start with where Claude is not signed in', async () => {
+  const { host } = aHost({ signedIn: ['codex'] })
+  const conversation = await started(host)
+  const { provider, model } = world.store.findLive(conversation)!
+  const { startsOn } = (await host.providerLaunchChoices('codex')).list
+  expect({ provider, model }).toEqual({ provider: 'codex', model: startsOn!.model })
+})
+
+it('is not made where nothing is signed in, and is at the next press once something is', async () => {
+  const nothing = aHost({ signedIn: [] }).host
+  expect(await nothing.startAssistant()).toEqual({ noProvider: true })
+  expect(world.store.agentIdentities()).toEqual([])
+  await nothing.closeAll()
+  expect(await started(aHost().host)).toEqual(expect.any(String))
+})
+
+it('goes when it is switched off, and is the same one when it is switched on again', async () => {
+  const { host } = aHost()
+  const conversation = await started(host)
+  const apart = (await host.agentIdentities()).assistant
+  expect(host.switchAssistant(false)).toEqual({ on: false, conversation: null })
+  expect(await host.startAssistant()).toEqual({ on: false, conversation: null })
+  expect((await host.agentIdentities()).assistant, 'still in none of the lists').toEqual(apart)
+  await host.closeAll()
+
+  const { host: later } = aHost()
+  expect(later.assistantStands()).toEqual({ on: false, conversation: null })
+  expect(later.switchAssistant(true)).toEqual({ on: true, conversation })
+  expect(world.store.agentIdentities()).toHaveLength(1)
+})
+
+it('takes newer rules of the app, and leaves those a person wrote', async () => {
+  let text = TEXT
+  const { host } = aHost({ text: () => text })
+  const agent = agentOf(await started(host))
+  text = 'You are the person’s own assistant, and brief.'
+  await started(host)
+  expect(rulesOf(agent)).toBe(text)
+  await started(host)
+  expect(world.store.ownInstructionsOf(agent).versions).toHaveLength(2)
+
+  byThePerson(agent, 'Call me captain.', 2)
+  await started(host)
+  expect(rulesOf(agent)).toBe('Call me captain.')
+  byThePerson(agent, '', 3)
+  await started(host)
+  expect(rulesOf(agent)).toBe(text)
+})
+
+/** A conversation with an agent a person made, as the person does it in the window. */
+async function byHand(host: RuntimeHost, profileId: string): Promise<string> {
+  const { sessionId } = await host.createSession(
+    { provider: 'claude', profileId, cwd: world.dir, model: 'fake-claude-a' },
+    window(),
+  )
+  return sessionId
+}
+
+it('is the one a person had prepared and chosen in an older build', async () => {
+  const { host } = aHost()
+  await host.createAgent({ slug: 'helper', provider: null }, window())
+  byThePerson('helper', 'You help me.')
+  const conversation = await byHand(host, 'helper')
+  // As 0.2.102 keeps the choice.
+  writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify({ sessionId: conversation }))
+
+  expect(await started(host)).toBe(conversation)
+  expect(world.store.agentIdentities()).toHaveLength(1)
+  expect(rulesOf('helper')).toBe('You help me.')
+  expect((await host.agentIdentities()).assistant).toEqual({ conversation, agent: 'helper' })
+  host.switchAssistant(false)
+  expect(host.switchAssistant(true)).toEqual({ on: true, conversation })
+})
+
+it('leaves an agent with other conversations in the lists, and its rules alone', async () => {
+  const { host } = aHost()
+  const conversation = await byHand(host, 'helper')
+  await byHand(host, 'helper')
+  writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify({ sessionId: conversation }))
+  expect(await started(host)).toBe(conversation)
+  expect((await host.agentIdentities()).assistant).toEqual({ conversation })
+  expect(world.store.currentOwnInstructionsOf('helper')).toBeNull()
+})
+
+it('is made again by the same agent once its conversation is deleted', async () => {
+  const { host } = aHost()
+  await host.createAgent({ slug: 'assistant', provider: null }, window())
+  const first = await started(host)
+  const agent = agentOf(first)
+  expect(agent, 'not under a name somebody has').toBe('assistant-2')
+  expect(await host.deleteConversation(first, ['records'], window())).toMatchObject({ done: true })
+  expect(host.assistantStands()).toEqual({ on: true, conversation: null })
+  const second = await started(host)
+  expect(second).not.toBe(first)
+  expect(agentOf(second)).toBe(agent)
+})
+
+it.each([
+  ['nothing', null, { on: true, conversation: null }],
+  ['one chosen in an older build', { sessionId: 'a' }, { on: true, conversation: 'a' }],
+  ['one taken back in an older build', { sessionId: null }, { on: false, conversation: null }],
+])('reads %s', (_what, file, stands) => {
+  if (file !== null) writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify(file))
+  expect(assistantKeptIn(world.dir).read()).toEqual(stands)
+})
+
+it('keeps what an older build reads as its own choice, on and off', () => {
+  const kept = assistantKeptIn(world.dir)
+  const olderReads = () =>
+    (JSON.parse(readFileSync(join(world.dir, 'assistant.json'), 'utf8')) as { sessionId: unknown })
+      .sessionId
+  for (const on of [true, false]) {
+    kept.write({ on, conversation: 'a' })
+    expect(olderReads()).toBe(on ? 'a' : null)
+    expect(kept.read()).toEqual({ on, conversation: 'a' })
+  }
+})
+
+it('has its text from the file beside the settings of all workspaces, else the one it ships', () => {
+  const shipped = join(world.dir, 'shipped.md')
+  writeFileSync(shipped, 'Shipped.\n')
+  const settings = join(world.dir, 'shared', 'settings.json')
+  expect(assistantTextIn(settings, shipped)).toBe('Shipped.')
+  mkdirSync(join(world.dir, 'shared'))
+  const own = join(world.dir, 'shared', 'assistant.md')
+  writeFileSync(own, '\n')
+  expect(assistantTextIn(settings, shipped)).toBe('Shipped.')
+  writeFileSync(own, 'Mine.\n')
+  expect(assistantTextIn(settings, shipped)).toBe('Mine.')
+})

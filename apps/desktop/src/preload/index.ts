@@ -243,9 +243,9 @@ const runtime: RuntimeBridge = Object.freeze({
 
   interrupt: (input: SessionInput): Promise<void> => command({ kind: 'interrupt', ...input }),
   pause: (act: PauseAct): Promise<boolean> => command({ kind: 'pause', act }),
-  assistantConversation: (): Promise<string | null> => command({ kind: 'assistantConversation' }),
-  chooseAssistant: ({ sessionId }: { sessionId: string | null }): Promise<string | null> =>
-    command({ kind: 'chooseAssistant', sessionId }),
+  assistant: () => command({ kind: 'assistant' }),
+  switchAssistant: ({ on }) => command({ kind: 'switchAssistant', on }),
+  startAssistant: () => command({ kind: 'startAssistant' }),
 
   stopBackgroundWork: (input: StopBackgroundWorkInput): Promise<boolean> =>
     command({ kind: 'stopBackgroundWork', ...input }),

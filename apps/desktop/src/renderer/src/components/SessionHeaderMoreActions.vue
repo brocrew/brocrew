@@ -24,15 +24,15 @@ const handBack = computed(() =>
   props.desktopActions === false ? null : handBackOffer(props.session),
 )
 
-/** One conversation is the assistant that floats over every page; chosen and taken back here. */
+/** One conversation is the assistant that floats over every page; it is switched off here. */
 const assistant = useAssistantChoice()
 const isAssistant = computed(
   () => props.session !== null && assistant?.sessionId.value === props.session?.sessionId,
 )
-async function chooseIt(): Promise<void> {
+async function switchItOff(): Promise<void> {
   emit('archiveRefusal', null)
   try {
-    await assistant!.choose(isAssistant.value ? null : props.session!.sessionId)
+    await assistant!.switch(false)
   } catch {
     emit('archiveRefusal', 'Could not change the assistant. Try again.')
   }
@@ -104,16 +104,15 @@ async function archiveIt(): Promise<void> {
       </button>
       <template v-if="session && props.archive">
         <button
-          v-if="assistant && props.desktopActions !== false"
+          v-if="isAssistant && props.desktopActions !== false"
           class="bb-menu-item"
           type="button"
           :popovertarget="moreId"
           popovertargetaction="hide"
-          data-cy="make-assistant"
-          @click="chooseIt"
+          data-cy="switch-off-assistant"
+          @click="switchItOff"
         >
-          <svg class="icon"><use href="#i-mic" /></svg
-          >{{ isAssistant ? 'Stop using as my assistant' : 'Use as my assistant' }}
+          <svg class="icon"><use href="#i-mic" /></svg>Switch off the assistant
         </button>
         <button
           class="bb-menu-item"
