@@ -1,5 +1,5 @@
 import type { CallerAgent } from '../../shared/conversation-messages.js'
-import { MissingKey, SpeechError, type elevenLabs, NotPlayed, OtherWriting } from './elevenlabs.js'
+import { MissingKey, SpeechError, type elevenLabs, NotPlayed } from './elevenlabs.js'
 import type { systemPlayer } from './player.js'
 import type { playQueue } from './playQueue.js'
 import type { voiceStore } from './state.js'
@@ -77,9 +77,6 @@ export function speechService(
     const choice = store.choice(agent.slug)
     if (!choice) {
       if (!player.introAvailable()) throw new NotPlayed('There is no built-in voice.')
-      // The computer says nothing, without an error, when most letters are of another writing.
-      const letters = text.match(/\p{L}/gu)?.length ?? 0
-      if ((text.match(/\p{Script=Latin}/gu)?.length ?? 0) * 2 < letters) throw new OtherWriting()
       return queue.enqueue(async () => ({ aloud: text }), stopped, began)
     }
     const savedKey = key()

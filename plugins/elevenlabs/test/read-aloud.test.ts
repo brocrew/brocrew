@@ -112,15 +112,6 @@ it('reads an agent without a voice in the computer’s own, sending nothing out'
   expect(f.provider.syntheses).toEqual([])
 })
 
-it('says why, where the computer’s voice would say nothing of another writing', async () => {
-  const sound = player()
-  const f = await boot({ player: sound, withKey: false })
-  expect((await read(f, 'مرحبا بكم جميعا, OK?', B).done).lines).toEqual([
-    { error: "Your computer's voice can't read this, and this agent has no ElevenLabs voice yet." },
-  ])
-  expect(sound.heard).toEqual([])
-})
-
 it('waits for who is speaking, and nobody is talked over', async () => {
   const sound = player({ holding: true })
   const f = await boot({ player: sound })

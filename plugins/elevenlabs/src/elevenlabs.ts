@@ -62,12 +62,6 @@ export class TooSlow extends SpeechError {
 }
 /** No sound came out of this computer, whatever ElevenLabs did. */
 export class NotPlayed extends SpeechError {}
-/** The computer's voice is for its own language: it stays silent on letters it does not know. */
-export class OtherWriting extends SpeechError {
-  constructor() {
-    super('Not played: the computer’s voice can’t read this writing.')
-  }
-}
 /** ElevenLabs no longer has the voice it was asked to speak with. */
 export class VoiceGone extends SpeechError {
   constructor() {

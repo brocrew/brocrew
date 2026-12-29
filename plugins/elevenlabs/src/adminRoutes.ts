@@ -11,7 +11,6 @@ import {
   TooSlow,
   Unreachable,
   NotPlayed,
-  OtherWriting,
   VoiceGone,
 } from './elevenlabs.js'
 import type { speechService } from './speech.js'
@@ -44,8 +43,6 @@ function dictationFailure(error: unknown) {
 function readingFailure(error: unknown) {
   if (error instanceof MissingPermission) return 'Add Text to Speech to your ElevenLabs key.'
   if (error instanceof NotPlayed) return "Couldn't play the sound on this computer."
-  if (error instanceof OtherWriting)
-    return "Your computer's voice can't read this, and this agent has no ElevenLabs voice yet."
   if (error instanceof VoiceGone) return "This agent's ElevenLabs voice is no longer available."
   return accountFailure(error) ?? "Couldn't read this aloud."
 }
