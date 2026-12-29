@@ -13,11 +13,8 @@ import type {
   SIDE_PANELS,
   WindowDid,
 } from '../../../shared/asked-of-window'
-import {
-  agentsCalled,
-  type AgentIdentityName,
-  type LinkResolution,
-} from '../../../shared/runtime-ipc'
+import type { AgentIdentityName, LinkResolution } from '../../../shared/runtime-ipc'
+import { agentsCalled } from '../../../shared/same-name'
 import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
 import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
 import { readableError } from '../lib/session-record'

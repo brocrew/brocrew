@@ -29,10 +29,10 @@ import {
 } from '../agent-records'
 import {
   type AgentIdentity,
-  agentsCalled,
   type ProviderUsageReading,
   type UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
+import { agentsCalled } from '../../../shared/same-name'
 import { backgroundWhat } from '../../../shared/agent-state'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
 import type { RowsUnread } from '../../../shared/rows-unread'

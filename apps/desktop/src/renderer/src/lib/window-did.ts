@@ -2,7 +2,8 @@ import { nextTick } from 'vue'
 import type { WindowDid } from '../../../shared/asked-of-window'
 import type { ConversationIdentity } from '../../../shared/conversation-title'
 import { parseLinkTarget } from '../../../shared/link-resolution'
-import { agentName, agentsCalled, type AgentIdentityName } from '../../../shared/runtime-ipc'
+import { agentName, type AgentIdentityName } from '../../../shared/runtime-ipc'
+import { agentsCalled } from '../../../shared/same-name'
 import { linkFailureReason, type ResolveMessageLink } from './message-links'
 
 /** How something the assistant asked of the window ended. */

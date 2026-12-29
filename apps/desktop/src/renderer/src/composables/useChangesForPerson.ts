@@ -1,6 +1,6 @@
 import { watch } from 'vue'
 import { CHANGES, type AskedOfWindow, type WindowDid } from '../../../shared/asked-of-window'
-import { sameName } from '../../../shared/runtime-ipc'
+import { sameName } from '../../../shared/same-name'
 import { afterTheUpdateSays, type UpdateState } from '../../../shared/updates'
 import type { WorkspaceOpened, WorkspaceRow } from '../../../shared/workspaces'
 import { useClientApi } from '../client-provider/injection'

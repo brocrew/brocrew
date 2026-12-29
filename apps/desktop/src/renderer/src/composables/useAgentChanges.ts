@@ -1,10 +1,6 @@
 import type { AskedOfWindow, CHANGES, WindowDid } from '../../../shared/asked-of-window'
-import {
-  AGENT_DISPLAY_NAME_CHARS,
-  agentName,
-  sameName,
-  type Provider,
-} from '../../../shared/runtime-ipc'
+import { AGENT_DISPLAY_NAME_CHARS, agentName, type Provider } from '../../../shared/runtime-ipc'
+import { sameName } from '../../../shared/same-name'
 import { useClientApi } from '../client-provider/injection'
 import { heldProviderName } from '../lib/held-provider-names'
 import { readSharedSkills, turnSharedSkill } from '../lib/shared-skills'

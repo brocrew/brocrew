@@ -1,7 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 import type { CHANGES, WindowDid } from '../../../shared/asked-of-window'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
-import { sameName } from '../../../shared/runtime-ipc'
+import { sameName } from '../../../shared/same-name'
 import { providerCatalogue } from '../client-provider/catalogue'
 import { useClientProviders } from '../client-provider/injection'
 import { freeName, runsOnAServer, serverSays, takesAKey } from '../lib/connection-kinds'
