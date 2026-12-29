@@ -14,7 +14,8 @@ const inATurn = (session: HostedSession | null): boolean =>
 interface EverythingPausedHost {
   slots(): ReadonlyMap<string, SessionSlot>
   /** Ends the wait of every conversation that would go on by itself after its program or a limit. */
-  aPersonStoppedEveryTurn(): void
+  aPersonStoppedEveryTurn(by: Caller): void
+  now(): number
   /** The conversations a server may still run since before a restart, which have no slot yet. */
   leftOnTheirServers(): readonly string[]
   /** Records a stop there that goes on to the server once it is met again. */
@@ -37,7 +38,7 @@ interface EverythingPausedHost {
 }
 
 interface KeptForResume {
-  readonly ends: () => void
+  readonly ends: (by: Caller) => void
   readonly start: () => unknown
 }
 
@@ -75,16 +76,24 @@ export class EverythingPaused {
    * While paused, keeps a turn that would start by itself for Resume, and says so. A stop ends it
    * with `ends`.
    */
-  keepsForResume(conversation: string, ends: () => void, start: () => unknown): boolean {
+  keepsForResume(
+    conversation: string,
+    ends: KeptForResume['ends'],
+    start: KeptForResume['start'],
+  ): boolean {
     if (this.paused) this.forResume.set(conversation, { ends, start })
     return this.paused
   }
 
+  keepsATurnOf(conversation: string): boolean {
+    return this.forResume.has(conversation)
+  }
+
   /** A person stopped this conversation alone: whether that ended what it kept for Resume. */
-  endsWhatItKeeps(conversation: string): boolean {
+  endsWhatItKeeps(conversation: string, by: Caller): boolean {
     const kept = this.forResume.get(conversation)
     this.forResume.delete(conversation)
-    kept?.ends()
+    kept?.ends(by)
     return kept !== undefined
   }
 
@@ -100,8 +109,8 @@ export class EverythingPaused {
     if (act !== 'read') this.set(act !== 'resume')
     if (act === 'stopTurns' || act === 'endProcesses') {
       if (act === 'endProcesses') this.host.endProviderReads()
-      this.host.aPersonStoppedEveryTurn()
-      for (const { ends } of this.takeWhatIsKept()) ends()
+      this.host.aPersonStoppedEveryTurn(by)
+      for (const { ends } of this.takeWhatIsKept()) ends(by)
       const all = [...this.host.slots().values()]
       const left = this.host.leftOnTheirServers()
       if (act === 'endProcesses') {

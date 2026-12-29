@@ -16,6 +16,7 @@ export function aPauseOverAStandIn(over: Partial<Host> = {}): EverythingPaused {
     {
       slots: () => new Map(),
       aPersonStoppedEveryTurn: () => {},
+      now: () => Date.now(),
       leftOnTheirServers: () => [],
       stopOnceItsServerIsBack: () => {},
       closesOnceItsServerIsBack: () => false,

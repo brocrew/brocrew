@@ -39,6 +39,8 @@ type HeldQueueDeps = Pick<RuntimeHostDeps, 'store'>
 interface HeldQueueHost {
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
+  /** Whether a cut turn of it goes on at Resume, on the program that runs now. */
+  keepsATurnForResume(sessionId: string): boolean
   /** Emergency stop is still to close it on its server: words go to its next program. */
   isToBeClosedThere(sessionId: string): boolean
   /** Whether a close is the last thing asked of it, with no words since. */
@@ -215,6 +217,7 @@ export class HeldQueue {
       !this.host.somethingIsOnItsWayTo(session) &&
       session.inputsNotYetTaken === 0 &&
       session.holdingQueue === 0 &&
+      !this.host.keepsATurnForResume(conversation) &&
       !planning.effective &&
       !planning.requested
     )

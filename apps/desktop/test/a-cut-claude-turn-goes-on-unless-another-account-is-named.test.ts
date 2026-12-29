@@ -4,16 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
+import { noWordsSinceAPersonsStop } from '../src/main/runtime/host-split/reconciliation-notices'
 import type { SessionSlot } from '../src/main/runtime/host-split/session-slot'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { pauseKeptIn } from '../src/main/update-settings'
 import { pollUntil, settle } from './helpers/test-timing'
 import { type ClaudeLaunch, GOES_ON, refused, scriptedClaude } from './lib/a-window-over-a-host'
 import { fixtureLaunches, RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
-import { sdkInit } from './lib/scripted-claude-query'
+import { sdkInit, sdkResult, sdkSays } from './lib/scripted-claude-query'
 
 const ONE = { email: 'one', organization: 'first' }
 const ANOTHER = { email: 'another', organization: 'first' }
+const WAITED = 'Water the beds'
 
 /**
  * Another program replaces the login under a running turn. The token says nothing of its account,
@@ -45,9 +48,16 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     launches = []
     whileStarting = () => {}
     clock = Date.now
+    opensTheApp()
+  })
+
+  function opensTheApp(idleStopAfterMs?: number): void {
     host = scratch.host({
       ...fixtureLaunches(() => scratch.dir),
       now: () => clock(),
+      startGapMs: 5,
+      pause: pauseKeptIn(scratch.dir),
+      ...(idleStopAfterMs === undefined ? {} : { idleStopAfterMs }),
       createRuntime: () =>
         scriptedClaude(
           launches,
@@ -80,20 +90,18 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     })
     // Its background look at the model list would count as a launch.
     vi.spyOn(host, 'afterALaunch').mockResolvedValue(undefined)
-  })
+  }
 
   const eventsOf = (id: string) => store.events(id).map((entry) => entry.event)
   const failures = (id: string) =>
     eventsOf(id).filter((event) => event.type === 'turn' && event.state === 'failed')
   const saysItWasCut = ({ fq }: ClaudeLaunch) => JSON.stringify(fq.sent).includes('was cut off at')
+  const isBeingDecided = (id: string) =>
+    (
+      host as unknown as { aReopenIsBeingDecidedFor: Map<string, number> }
+    ).aReopenIsBeingDecidedFor.has(id)
   const decided = (id: string) =>
-    until(
-      () =>
-        !(
-          host as unknown as { aReopenIsBeingDecidedFor: Map<string, number> }
-        ).aReopenIsBeingDecidedFor.has(id),
-      'the decision about its cut turn',
-    )
+    until(() => !isBeingDecided(id), 'the decision about its cut turn')
 
   const handleOf = (id: string) =>
     (host as unknown as { slots: Map<string, SessionSlot> }).slots.get(id)!.session!.handle
@@ -273,8 +281,8 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     let answer: () => void
 
     /** Started again, and the answer is still on its way. */
-    async function asking(): Promise<string> {
-      accounts = { 'first login': ONE, 'second login': ONE }
+    async function asking(named: SessionAccount = ONE): Promise<string> {
+      accounts = { 'first login': ONE, 'second login': named }
       const one = await working()
       login = 'second login'
       answering = new Promise<void>((resolve) => (answer = resolve))
@@ -292,6 +300,17 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       await host.pause('resume', person)
       await until(() => saysItWasCut(launches[1]!), 'the turn going on at Resume')
       expect(launches[1]!.fq.sent).toHaveLength(1)
+    })
+
+    it('a pause keeps it longer than an idle program is left running', async () => {
+      opensTheApp(50)
+      const id = await asking()
+      await host.pause('pause', person)
+      answer()
+      await decided(id)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      await host.pause('resume', person)
+      await until(() => saysItWasCut(launches[1]!), 'the turn going on at Resume')
     })
 
     it.each([
@@ -359,14 +378,116 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       expect(interrupt).toHaveBeenCalledOnce()
     })
 
-    it('a Stop of that conversation says that a person ended it', async () => {
-      const id = await asking()
-      await host.interrupt(id, person)
-      answer()
-      await decided(id)
-      expect(eventsOf(id)).toContainEqual(
-        expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
-      )
+    // What waits in a conversation stays there after a quit only where it was stopped alone.
+    describe('a stop is recorded', () => {
+      const alone = (id: string) => host.interrupt(id, person)
+      const everyAgent = () => host.pause('stopTurns', person)
+      const waits = (id: string) => host.queueMessage(id, WAITED, person)
+      const isRecorded = (id: string, stops?: 'of-it-alone') =>
+        noWordsSinceAPersonsStop(store, id, stops)
+
+      /** What waited there goes in once everything is resumed after a quit, or stays. */
+      async function quitAndResume(id: string, goes: boolean): Promise<void> {
+        await host.closeAll()
+        const before = launches.length
+        opensTheApp()
+        await settle()
+        await host.pause('resume', person)
+        if (goes) {
+          await until(() => launches.length > before, 'the start for what waited')
+          const { fq } = launches.at(-1)!
+          fq.emit(sdkInit('provider-1', join(scratch.dir, 'work')))
+          await until(() => JSON.stringify(fq.sent).includes(WAITED), 'what waited')
+        } else {
+          await settle()
+          expect(launches).toHaveLength(before)
+          expect(store.messagesWaitingIn(id).map(({ text }) => text)).toContain(WAITED)
+        }
+      }
+
+      it.each([
+        ['as one of it alone', [alone], true],
+        ['as one of every agent', [everyAgent], false],
+        ['as one of it alone after one of every agent', [everyAgent, alone], true],
+        ['as one of it alone before one of every agent', [alone, everyAgent], true],
+      ])('%s', async (_what, stops, ofItAlone) => {
+        const id = await asking()
+        for (const stop of stops) await stop(id)
+        answer()
+        await decided(id)
+        expect(isRecorded(id)).toBe(true)
+        expect(isRecorded(id, 'of-it-alone')).toBe(ofItAlone)
+      })
+
+      it.each([
+        ['of it alone', alone, true],
+        ['of every agent', everyAgent, false],
+      ])('as one %s while a pause keeps the turn', async (_what, stop, ofItAlone) => {
+        const id = await asking()
+        await host.pause('pause', person)
+        answer()
+        await decided(id)
+        await stop(id)
+        expect(isRecorded(id)).toBe(true)
+        expect(isRecorded(id, 'of-it-alone')).toBe(ofItAlone)
+      })
+
+      // Whether it is pressed while Claude Code is asked, or once the pause keeps the turn.
+      describe.each(['while it is asked', 'once it is kept'])('%s', (when) => {
+        it.each([
+          ['a stop of it alone', [alone], false],
+          ['a stop of every agent', [everyAgent], true],
+          ['a stop of it alone and words after it', [alone, waits], true],
+          ['a stop of it alone, words after it and one more stop', [alone, waits, alone], false],
+        ])('%s, and a quit: what waited there goes at Resume or stays', async (_w, acts, goes) => {
+          const id = await asking()
+          await host.pause('pause', person)
+          await waits(id)
+          if (when === 'once it is kept') {
+            answer()
+            await decided(id)
+          }
+          for (const act of acts) {
+            await settle()
+            await act(id)
+          }
+          answer()
+          await decided(id)
+          await quitAndResume(id, goes)
+        })
+      })
+
+      it('also right after the refusal, in a turn its program began after an earlier stop', async () => {
+        const { id, cut } = await working()
+        const stopping = alone(id)
+        cut.fq.emit(sdkResult())
+        await stopping
+        await settle()
+        cut.fq.emit(sdkSays('One more thing'))
+        await host.pause('pause', person)
+        await waits(id)
+        await settle()
+        const pressed = vi.fn()
+        handleOf(id).checkSignIn = async () => {
+          if (!isBeingDecided(id)) return false
+          pressed()
+          await alone(id)
+          return true
+        }
+        login = 'second login'
+        await refuse({ cut })
+        await decided(id)
+        expect(pressed).toHaveBeenCalled()
+        await quitAndResume(id, false)
+      })
+
+      it('also where another account is named', async () => {
+        const id = await asking(ANOTHER)
+        await alone(id)
+        answer()
+        await decided(id)
+        expect(isRecorded(id, 'of-it-alone')).toBe(true)
+      })
     })
   })
 })

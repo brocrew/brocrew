@@ -43,8 +43,8 @@ describe('a carry-on kept for Resume', () => {
         () => said.push(`${one} started`),
       )
     }
-    expect(pause.endsWhatItKeeps('one')).toBe(true)
-    expect(pause.endsWhatItKeeps('one')).toBe(false)
+    expect(pause.endsWhatItKeeps('one', THE_APP_ITSELF)).toBe(true)
+    expect(pause.endsWhatItKeeps('one', THE_APP_ITSELF)).toBe(false)
     await pause.act('resume', THE_APP_ITSELF)
     expect(said).toEqual(['one ended', 'another started'])
   })
