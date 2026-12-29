@@ -2,7 +2,9 @@
 export const ASKED_OF_WINDOW_CHANNEL = 'app:asked-of-window'
 export const WINDOW_DID_CHANNEL = 'app:window-did'
 
-export const OPENS_IN_WINDOW = ['conversation', 'question', 'page'] as const
+export const OPENS_IN_WINDOW = ['conversation', 'question', 'page', 'agent', 'file'] as const
+/** The parts of a conversation's side panel. */
+export const SIDE_PANELS = ['agent', 'work', 'files', 'info'] as const
 
 /** What the assistant can do for the person as their own press in the window does it. */
 export const PRESSES = ['cancel-scheduled', 'dismiss-reminder'] as const
@@ -11,8 +13,18 @@ export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
   | { readonly kind: 'waiting' }
   | {
-      readonly kind: (typeof OPENS_IN_WINDOW)[number]
-      /** A conversation's address, id or link, an open question's id, or a page's name. */
+      readonly kind: 'conversation'
+      /** Its address, id or link. */
+      readonly target: string
+      /** The part of its side panel to show with it. */
+      readonly panel?: (typeof SIDE_PANELS)[number]
+    }
+  | {
+      readonly kind: Exclude<(typeof OPENS_IN_WINDOW)[number], 'conversation'>
+      /**
+       * An open question's id, a page's name, an agent's name, or a file: its path under Files, or
+       * the id of one kept with a piece of work.
+       */
       readonly target: string
     }
   /** What the person said to a question put to them, by its id, or to a to-do. */
