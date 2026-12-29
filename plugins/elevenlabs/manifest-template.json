@@ -294,7 +294,7 @@
       },
       {
         "id": "dictation-note",
-        "text": "Your recordings and your agents', including other people's voices, go to your ElevenLabs account, also while you speak. It keeps them and the text by default."
+        "text": "What you dictate goes to your ElevenLabs account, and so does any recording an agent has turned into text for you, including other people's voices. ElevenLabs keeps the recordings and the text by default."
       }
     ]
   },
