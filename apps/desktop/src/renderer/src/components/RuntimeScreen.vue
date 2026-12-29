@@ -483,6 +483,7 @@ const listed = () => useWhoCalledWhom().listedConversations.value ?? []
 const assistant = useAssistantConversation({
   runtime,
   store,
+  drafts,
   submitTo: (sessionId, text, intent, onScreen) =>
     submitTo(sessionId, text, intent, [], undefined, onScreen),
   stopIt,

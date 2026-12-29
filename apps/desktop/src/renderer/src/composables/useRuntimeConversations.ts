@@ -23,7 +23,6 @@ import {
   draftKey,
   draftSlot,
   handRefusedBack,
-  sendPastTheBox,
   sweepDrafts,
 } from '../lib/drafts'
 import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
@@ -299,7 +298,7 @@ export function useRuntimeConversations({
   /** A suggested answer pressed under a message. */
   async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
     const id = activeId.value
-    if (id) await sendPastTheBox(drafts, draftKey(id), text, () => submitTo(id, text, intent, []))
+    if (id) await drafts.sendPastTheBox(draftKey(id), text, () => submitTo(id, text, intent, []))
   }
 
   /** Keep the pair shown when an attaching file outlives its composer. */
@@ -323,7 +322,8 @@ export function useRuntimeConversations({
       return answer.came?.openHere ?? false
     })
     const came = answer.came
-    if (came?.tookItsPlace !== undefined && !came.sent) {
+    // The assistant's small window, which alone says what is on the screen, takes its words back itself.
+    if (came?.tookItsPlace !== undefined && !came.sent && onScreen === undefined) {
       restoreRefused(draftKey(came.tookItsPlace), text, attachments)
     }
     if (watching && came?.tookItsPlace !== undefined && came.openHere)
