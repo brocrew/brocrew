@@ -57,24 +57,15 @@ export function speechService(
       next?.catch(() => undefined)
     }
     const more = async () => {
+      if (!next) start()
       const part = await next
       if (part) start()
       return part
     }
     async function prepare(): Promise<Message> {
-      if (early) {
-        start()
-        return { audio: await next, intro, more }
-      }
-      let first = true
-      return {
-        intro,
-        more: () => {
-          if (first) start()
-          first = false
-          return more()
-        },
-      }
+      if (!early) return { intro, more }
+      start()
+      return { audio: await next, intro, more }
     }
     return queue.enqueue(prepare, stopped, () => {
       began?.()

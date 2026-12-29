@@ -61,10 +61,6 @@ export function voiceMaker(
         voices: async () =>
           voices.map(({ id, name, detail }) => ({ id, name, labels: { sounds: detail } })),
         async make(id, text, signal) {
-          if (!voices.some((voice) => voice.id === id))
-            throw new SpeechError(
-              'This voice is unavailable. Call list_voices, then choose_voice with a free voice.',
-            )
           try {
             return await program.ask(
               '/tts',
