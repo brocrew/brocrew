@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
+import type { SessionSlot } from '../src/main/runtime/host-split/session-slot'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { pollUntil, settle } from './helpers/test-timing'
 import { type ClaudeLaunch, GOES_ON, refused, scriptedClaude } from './lib/a-window-over-a-host'
@@ -188,33 +189,45 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     await waitsForAPerson(one.id, again)
   })
 
-  it.each(['still open', 'closed since'])(
-    'waits where a conversation %s was told of another account, and no answer comes now',
-    async (which) => {
+  describe('while another conversation was told of another account', () => {
+    /** A cut turn, and one opened since on the second login. */
+    async function besideAnother() {
       accounts = { 'first login': ONE, 'second login': ANOTHER }
       const one = await working()
       login = 'second login'
       const other = await open()
       await until(() => asked.includes('second login'), 'the question about the new login')
       await settle()
-      accounts = {}
-      if (which === 'closed since') await host.close(other, person)
-      await waitsForAPerson(one.id, await refuse(one))
-    },
-  )
+      return { one, other }
+    }
 
-  it('goes on where the other account was named for a login since replaced again', async () => {
-    accounts = { 'first login': ONE, 'second login': ANOTHER }
-    const one = await working()
-    login = 'second login'
-    const other = await open()
-    await until(() => asked.includes('second login'), 'the question about the new login')
-    await settle()
-    await host.close(other, person)
-    login = 'third login'
-    const { fq } = await refuse(one)
-    await until(() => fq.sent.length === 1, 'the turn going on')
-    expect(fq.sent).toMatchObject([{ message: { role: 'user', content: GOES_ON } }])
+    it('waits while that one is open, also where no answer comes now', async () => {
+      const { one } = await besideAnother()
+      accounts = {}
+      await waitsForAPerson(one.id, await refuse(one))
+      expect(asked).toEqual(['first login', 'second login'])
+    })
+
+    it.each(['is closed', 'can’t be asked'])('asks again and waits where it %s', async (how) => {
+      const { one, other } = await besideAnother()
+      if (how === 'is closed') await host.close(other, person)
+      else {
+        const { slots } = host as unknown as { slots: Map<string, SessionSlot> }
+        slots.get(other)!.session!.handle.checkSignIn = () => Promise.reject(new Error('it closed'))
+      }
+      await waitsForAPerson(one.id, await refuse(one))
+      expect(asked).toEqual(['first login', 'second login', 'second login'])
+    })
+
+    it('goes on where the login is replaced again and no answer comes', async () => {
+      const { one, other } = await besideAnother()
+      await host.close(other, person)
+      login = 'third login'
+      const { fq } = await refuse(one)
+      await until(() => fq.sent.length === 1, 'the turn going on')
+      expect(fq.sent).toMatchObject([{ message: { role: 'user', content: GOES_ON } }])
+      expect(asked).toEqual(['first login', 'second login', 'third login'])
+    })
   })
 
   describe('while Claude Code is asked whose the new login is', () => {

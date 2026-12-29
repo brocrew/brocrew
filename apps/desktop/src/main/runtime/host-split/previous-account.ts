@@ -59,8 +59,6 @@ export class PreviousAccount {
   /** What the program last said of each login, and what it said of the one each life started on. */
   private readonly loginIs = new Map<string, SessionAccount>()
   private readonly startedOn = new WeakMap<HostedSession, SessionAccount>()
-  /** The last life named on each login. Closed too, it still tells whether that login is in use. */
-  private readonly lastNamed = new Map<string, HostedSession>()
   /** The last question about each login, so that they are asked one after the other. */
   private readonly asking = new Map<string, Promise<unknown>>()
   /** Being moved now, each with what goes on once its reopen has ended. */
@@ -134,11 +132,6 @@ export class PreviousAccount {
     return now !== undefined && areTwoAccounts(now, account)
   }
 
-  private isNamed(session: HostedSession, login: string, account: SessionAccount): void {
-    this.startedOn.set(session, account)
-    this.lastNamed.set(login, session)
-  }
-
   private ask(session: HostedSession, changed = false): Promise<unknown> {
     const login = this.loginOf(session)
     const asked = (this.asking.get(login) ?? Promise.resolve())
@@ -163,18 +156,17 @@ export class PreviousAccount {
     for (const life of lives) {
       const named = this.startedOn.get(life)
       if (named !== undefined && !areTwoAccounts(named, account)) continue
-      if (await isOnTheLoginOfNow(life)) this.isNamed(life, login, account)
+      if (await isOnTheLoginOfNow(life)) this.startedOn.set(life, account)
     }
   }
 
   /** Whether one whose account is known runs on the login of now too: the program isn't asked. */
   private async isOnTheLoginOfAnother(session: HostedSession, login: string): Promise<boolean> {
-    const last = this.lastNamed.get(login)
-    for (const other of [...this.livesOn(login), ...(last === undefined ? [] : [last])]) {
+    for (const other of this.livesOn(login)) {
       const on = this.startedOn.get(other)
       if (other === session || on === undefined || other.handle.signInSuperseded === true) continue
       if (!(await isOnTheLoginOfNow(other)) || !(await isOnTheLoginOfNow(session))) continue
-      this.isNamed(session, login, on)
+      this.startedOn.set(session, on)
       return true
     }
     return false
@@ -373,8 +365,14 @@ function accountOf(session: HostedSession): IdentityFact {
   }
 }
 
-const isOnTheLoginOfNow = async (session: HostedSession): Promise<boolean> =>
-  (await session.handle.checkSignIn?.()) === false
+/** One that can't be asked, as while it closes, isn't known to be: the program is asked instead. */
+async function isOnTheLoginOfNow(session: HostedSession): Promise<boolean> {
+  try {
+    return (await session.handle.checkSignIn?.()) === false
+  } catch {
+    return false
+  }
+}
 
 /** Whether what both name differs: the program may name only one of them with its organization. */
 const areTwoAccounts = (one: SessionAccount, other: SessionAccount): boolean =>
