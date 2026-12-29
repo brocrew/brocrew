@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
+import { filesNamedIn, TOOL_PATH_FIELDS, TOOL_PATH_LISTS } from '@brobot2/runtime'
 import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
 import { lastLineOf, agentHostFolder } from '@brobot2/shared/remote-server'
 import { pluginToolNotes } from '../plugins/tool-notes'
@@ -37,10 +38,6 @@ export interface BroughtFile {
   readonly path: string
   release(): void
 }
-
-/** The argument fields a BroCrew tool names files in. */
-const PATH_LISTS = ['resources', 'resource_paths', 'inputs'] as const
-const PATH_FIELDS = ['result_document'] as const
 
 /** Every string in a value, however deep. */
 function stringsIn(value: unknown, found: Set<string> = new Set()): Set<string> {
@@ -180,24 +177,10 @@ export function serverFiles(
     args: Readonly<Record<string, unknown>>,
     run: (args: Readonly<Record<string, unknown>>) => Promise<T>,
   ): Promise<T> {
-    const assets = toolName === 'save_theme' && Array.isArray(args['assets']) ? args['assets'] : []
-    const named = new Set<string>()
-    for (const asset of assets) {
-      if (typeof asset === 'object' && asset !== null && typeof asset.path === 'string') {
-        named.add(asset.path)
-      }
-    }
-    for (const field of PATH_LISTS) {
-      const list = args[field]
-      if (Array.isArray(list)) for (const one of list) if (typeof one === 'string') named.add(one)
-    }
-    for (const field of PATH_FIELDS) {
-      const one = args[field]
-      if (typeof one === 'string') named.add(one)
-    }
+    const assets = Array.isArray(args['assets']) ? args['assets'] : []
     const brought = new Map<string, BroughtFile>()
     try {
-      for (const one of named) brought.set(one, await bring(one))
+      for (const one of filesNamedIn(args)) brought.set(one, await bring(one))
       const swap = (one: unknown): unknown =>
         typeof one === 'string' ? (brought.get(one)?.path ?? one) : one
       const inside: Record<string, unknown> = { ...args }
@@ -208,10 +191,10 @@ export function serverFiles(
             : asset,
         )
       }
-      for (const field of PATH_LISTS) {
+      for (const field of TOOL_PATH_LISTS) {
         if (Array.isArray(args[field])) inside[field] = (args[field] as unknown[]).map(swap)
       }
-      for (const field of PATH_FIELDS) if (field in args) inside[field] = swap(args[field])
+      for (const field of TOOL_PATH_FIELDS) if (field in args) inside[field] = swap(args[field])
       const answer = await run(inside)
       return toolName === 'read_document' ? await withServerPath(answer) : answer
     } finally {
