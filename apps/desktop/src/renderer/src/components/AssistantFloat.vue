@@ -334,7 +334,13 @@ const chord = chordSaid(platformHere(), 'J')
           :own-agent="who"
           :provider="record?.meta?.provider ?? null"
           :paths="paths"
-          @decide="(id, decision) => answered(() => emit('decide', id, decision, card.ordinal))"
+          @decide="
+            (id, decision) =>
+              answered(() => {
+                assistant.decided(card, decision)
+                emit('decide', id, decision, card.ordinal)
+              })
+          "
         />
         <QuestionCard
           v-else
