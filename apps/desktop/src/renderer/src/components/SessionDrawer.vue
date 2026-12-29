@@ -265,7 +265,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :profile="profileItRunsAs(props.session)"
         :session="props.session"
         :capabilities="props.capabilities"
-        :on-reveal-path="props.onRevealPath"
         :cast="cast.reading.value"
         :conversation="props.session.sessionId"
         :identities="props.identities"
@@ -277,7 +276,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         @compact-now="(intent) => emit('compactNow', intent)"
         @open-conversation="(conversation) => cast.goTo.value?.(conversation)"
         @open-document="(resourceId) => emit('openDocument', resourceId)"
-        @open-inputs="emit('openInputs')"
         @open-book="(profile) => emit('openBook', profile)"
         @set-approval-mode="(mode) => emit('setApprovalMode', mode)"
         @set-session-setting="(body) => emit('setSessionSetting', body)"
@@ -354,7 +352,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   top: 0;
   right: 0;
   bottom: 0;
-  width: min(var(--drawer-w-min), 100%);
+  width: var(--drawer-width, 100%);
   background-color: var(--chat-bg);
   background-image:
     var(--drawer-panel-bg-image, none),

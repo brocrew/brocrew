@@ -32,27 +32,21 @@ export interface FromThePane {
   readonly onOpenRun?: OpenPanelRun | undefined
   /** ⚑ **718 · `R60`** · the conversation's send facts for "Compact now…"; absent offers nothing. */
   readonly compaction?: CompactionFacts | null | undefined
-  /** ⚑ **F093** · `true` where "What this agent receives" can open — absent draws no button. */
-  readonly canOpenInputs?: boolean | undefined
   /** `false` while the conversation is still opening: what Jobs holds is not yet read, not zero. */
   readonly jobsRead?: boolean | undefined
 }
 </script>
 
 <script setup lang="ts">
-import { vButtonKeys } from '../lib/button-keys'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import type { HumanTurnAnswer } from '../../../shared/human-answer-contracts'
 
 import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
-import { fileManagerHere } from '../lib/this-computer'
-import { showName } from '../lib/message-paths'
 import { computed, ref, watch } from 'vue'
 import { assetUrl } from '../../../shared/asset-url'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { AgentFacets } from '../lib/agent-state'
-import { agoWords } from '../lib/clock'
 import {
   barFraction,
   formatTokens,
@@ -65,14 +59,11 @@ import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 import type { PanelAsset, PanelEntry, SessionPanel as SessionPanelView } from '../lib/session-panel'
 import type { PlanItem } from '../lib/transcript'
 import { isVisibleIn } from '../lib/transcript-mode'
-import { panelWords } from '../lib/latest-words'
 import { briefsOf } from '../lib/piece-briefs'
 
 import HumanAnswerDialog from './HumanAnswerDialog.vue'
 import SearchBox from './SearchBox.vue'
-import MarkdownWords from './MarkdownWords.vue'
 import type { CastTask } from '../lib/working-together'
-import { useMinuteClock } from '../composables/useMinuteClock'
 import type { AgentPanelActs } from '../composables/useAgentPanel'
 import type { ConversationModelPick } from '../composables/useConversationModelPick'
 import {
@@ -82,7 +73,6 @@ import {
 import ModelPicker from './ModelPicker.vue'
 import { conversationModelFace } from '../lib/model-picker-section'
 import AgentBookButton from './AgentBookButton.vue'
-import CopyButton from './CopyButton.vue'
 import CardApproval from './CardApproval.vue'
 import AgentState from './AgentState.vue'
 import RunningNowCard from './RunningNowCard.vue'
@@ -92,6 +82,7 @@ import CurrentRulesSection from './CurrentRulesSection.vue'
 import FileRows from './FileRows.vue'
 import RunFigures from './RunFigures.vue'
 import SessionBot from './SessionBot.vue'
+import ConversationTaskCounts from './ConversationTaskCounts.vue'
 import TaskList from './TaskList.vue'
 import ConversationTasks from './ConversationTasks.vue'
 import { useConversationTaskPage } from '../composables/useConversationTaskPage'
@@ -106,7 +97,7 @@ import type { Fact } from '../lib/agent-panel'
  * List work given to this conversation. Agents below it appear as nodes in the main panel's Graph tab, with the work given to each.
  *
  * Draw three parts in order:
- * 1. `SessionBot` shows the plate, name, profile, state and place, with latest words when this window holds the transcript.
+ * 1. `SessionBot` shows the plate, name, profile, state and the paired answer when available.
  * 2. Current task lists work given to the agent and its giver, with an empty section when none exists.
  * 3. Transcript facts show permissions, questions, provider sub-agents, workflows, checklist and assets for the selected conversation.
  *
@@ -148,7 +139,7 @@ const props = defineProps<{
   /** ⚑ The card that fills the panel: parts 1–2 stay, part 3 and the slot scroll. */
   scrolls?: boolean
   /**
-   * Pass the facts and actions folded by `useAgentPanel` together: folder, run strip, task counts and files. When absent, draw none of them.
+   * Pass the facts and actions folded by `useAgentPanel` together: run strip, task counts and files. When absent, draw none of them.
    */
   agent?: AgentPanelActs
   /**
@@ -176,8 +167,6 @@ const emit = defineEmits<{
   openConversation: [conversation: string]
   /** ⚑ **UI-002 · show this file** — the surface above opens it, by its id. */
   openDocument: [resourceId: string]
-  /** ⚑ **F093 · open "What this agent receives"** — the pane above raises the popup. */
-  openInputs: []
   openBook: [profileSlug: string]
   /** ⚑ **the person answered the confirm** — sent up as the Context popup sends it. */
   compactNow: [intent: 'now' | 'queue']
@@ -211,7 +200,6 @@ function openThePicker(event: MouseEvent, at: 'model' | 'effort'): void {
   const button = event.currentTarget
   if (button instanceof HTMLElement) picker.value?.openedFrom(button, at)
 }
-const workspace = computed(() => props.agent?.panel.value.workspace ?? null)
 const files = computed(() => props.agent?.panel.value.files ?? null)
 const counts = computed(() => props.agent?.panel.value.taskCounts ?? null)
 const taskPage = useConversationTaskPage(
@@ -238,8 +226,6 @@ const showAllTasks = computed(() =>
     ? props.agent !== undefined && (allTasks.value === null || allTasks.value > 0)
     : (allTasks.value ?? 0) > (hasOpenTask.value ? 1 : 0),
 )
-/** ⚑ "Workspace ⌄" shows the folder's path under the two buttons. */
-const pathShown = ref(false)
 
 // Current reasons keep the listed jobs visible even when automatic starts leave the state idle.
 const scheduleShown = computed(
@@ -274,10 +260,6 @@ const hasOpenTask = computed(
 
 const briefs = computed(() => briefsOf(props.state))
 
-/**
- * Show the latest words and their age beside the plate only when this window holds the transcript. See `latest-words.ts`.
- */
-const latest = computed(() => panelWords(props.state))
 const checklist = computed(() =>
   props.state.items.find(
     (item): item is PlanItem => item.kind === 'plan' && item.id === props.panel.todo?.itemId,
@@ -298,16 +280,9 @@ watch(
     answerPopup.value = null
   },
 )
-const minute = useMinuteClock()
-const latestAgo = computed(() =>
-  latest.value?.at == null ? null : agoWords(latest.value.at, minute.value),
-)
-function showLatest(): void {
-  if (humanAnswer.value !== null) {
-    answerPopup.value = { ...humanAnswer.value, final: { ...humanAnswer.value.final! } }
-    return
-  }
-  if (latest.value && canReach(latest.value.itemId)) emit('navigate', latest.value.itemId)
+function showAnswer(): void {
+  const answer = humanAnswer.value
+  if (answer?.final) answerPopup.value = { ...answer, final: { ...answer.final } }
 }
 
 /**
@@ -366,7 +341,6 @@ const reachable = computed(() => {
     for (const entry of view[section.key] as PanelEntry[]) wanted.add(entry.itemId)
   for (const entry of [...view.agents, ...view.workflows]) wanted.add(entry.itemId)
   if (view.todo) wanted.add(view.todo.itemId)
-  if (latest.value) wanted.add(latest.value.itemId)
 
   // Walked over what is RENDERED, which is a different fold from the one listed above whenever the
   // reader has scrolled off the tail. The two folds have their own id spaces, so nothing from the
@@ -391,8 +365,6 @@ const sections = computed(() => {
     entries: view[section.key] as PanelEntry[],
   })).filter((section) => section.entries.length > 0)
 })
-
-const fileManager = fileManagerHere()
 </script>
 
 <template>
@@ -420,76 +392,18 @@ const fileManager = fileManagerHere()
           @choose="(mode) => props.controls?.chooseApproval(mode)"
         />
       </template>
-      <!-- Show the workspace path with actions to reveal it in the file manager or copy it. -->
-      <template v-if="workspace && workspace.name" #rail>
-        <span class="workspace-dock" data-cy="card-workspace">
-          <button
-            type="button"
-            class="workspace-label"
-            :aria-expanded="pathShown"
-            :title="workspace.path.value ?? ''"
-            data-cy="card-workspace-name"
-            @click="pathShown = !pathShown"
-          >
-            Workspace
-            <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
-          </button>
-          <span class="workspace-tools">
-            <button
-              v-if="props.agent?.mayOpenFolder.value"
-              type="button"
-              class="workspace-control"
-              :title="showName(workspace.name, fileManager)"
-              :aria-label="showName(workspace.name, fileManager)"
-              data-cy="card-workspace-open"
-              @click="void props.agent?.openFolder()"
-            >
-              <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>
-            </button>
-            <CopyButton
-              v-if="workspace.path.value !== null"
-              icon
-              :text="workspace.path.value"
-              label="Copy the workspace path"
-              refused="Couldn’t copy it. Open Workspace to see the path and select it."
-              class="workspace-control"
-              data-cy="card-workspace-copy"
-            />
-          </span>
-          <span v-if="pathShown" class="workspace-path" data-cy="card-workspace-path">{{
-            workspace.path.value
-          }}</span>
-          <span v-if="props.agent?.folderSaid.value" class="workspace-said" role="status">
-            {{ props.agent.folderSaid.value }}
-          </span>
-        </span>
-      </template>
       <p v-if="approval?.pendingLine" class="approval-pending" data-cy="card-approval-pending">
         {{ approval.pendingLine }}
       </p>
-      <!-- ⚑ **Its latest words, in a bubble beside the plate** — a way IN like every row here: a
-           press shows the message in the conversation, where it is on screen. -->
-      <div
-        v-if="latest"
-        class="said"
-        :class="{ pressable: humanAnswer || canReach(latest.itemId) }"
-        v-bind="humanAnswer || canReach(latest.itemId) ? { role: 'button', tabindex: 0 } : {}"
-        data-cy="card-latest"
-        :data-item="latest.itemId"
-        :title="latest.text"
-        @click="showLatest"
-        v-button-keys
+      <button
+        v-if="humanAnswer"
+        type="button"
+        class="bb-link answer-link"
+        data-cy="card-human-answer"
+        @click="showAnswer"
       >
-        <svg class="icon said-icon" aria-hidden="true"><use href="#i-chat" /></svg>
-        <MarkdownWords
-          class="said-text"
-          data-cy="card-latest-words"
-          :text="latest.text"
-          own-words
-          :session-id="props.conversation"
-        />
-        <span v-if="latestAgo" class="said-ago" data-cy="card-latest-ago">{{ latestAgo }}</span>
-      </div>
+        Answer to you
+      </button>
       <HumanAnswerDialog
         v-if="answerPopup"
         :answer="answerPopup"
@@ -500,12 +414,11 @@ const fileManager = fileManagerHere()
       />
     </SessionBot>
 
-    <!-- Show model, effort, context usage and process memory in the run strip. Omit facts this window lacks and explain missing readings where the strip names them. Provide the door to the conversation's supplied context. -->
+    <!-- Show model, effort, and context usage in the run strip. Omit facts this window lacks and explain missing readings where the strip names them. Provide the door to the conversation's supplied context. -->
     <div class="run-strip" data-cy="card-run">
       <RunFigures
         :model="modelFigure"
         :effort="run?.effort ?? NOT_SAID"
-        :memory="run?.memory ?? NOT_SAID"
         :from="{ model: picker?.reportedSays ?? undefined }"
         :pick="
           mayOpenPicker
@@ -585,18 +498,6 @@ const fileManager = fileManagerHere()
         <span v-for="line in pending" :key="line.cy" :data-cy="line.cy">{{ ' ' + line.text }}</span>
       </p>
     </div>
-    <!-- 🔴 **F093 (C1 a) · the one addition to v3** — the door to everything it is given. -->
-    <button
-      v-if="props.fromPane?.canOpenInputs"
-      type="button"
-      class="bb-button bb-button--quiet inputs-door"
-      data-cy="card-open-inputs"
-      @click="emit('openInputs')"
-    >
-      <svg class="icon" aria-hidden="true"><use href="#i-info" /></svg>
-      Instructions, memory and tools
-    </button>
-
     <!-- ⚑ **3 · Whatever else is known about it**, and the caller's slot at the end. ⚠️ On the
          scrolling card this is `090` §3's scroller: parts 1–2 above it never scroll away. -->
     <div class="panel-body" data-cy="panel-body">
@@ -670,21 +571,7 @@ const fileManager = fileManagerHere()
             :briefs="briefs"
             @open-conversation="(conversation) => emit('openConversation', conversation)"
           />
-          <!-- Show work counts by state. -->
-          <p v-if="counts && counts.all > 0" class="task-counts" data-cy="card-task-counts">
-            <span class="task-count active"
-              ><svg class="icon" aria-hidden="true"><use href="#i-play" /></svg
-              ><strong>{{ counts.active }}</strong> active</span
-            >
-            <span class="task-count open"
-              ><svg class="icon" aria-hidden="true"><use href="#i-clock" /></svg
-              ><strong>{{ counts.open }}</strong> open</span
-            >
-            <span class="task-count closed"
-              ><svg class="icon" aria-hidden="true"><use href="#i-check" /></svg
-              ><strong>{{ counts.closed }}</strong> closed</span
-            >
-          </p>
+          <ConversationTaskCounts v-if="counts && counts.all > 0" :counts="counts" />
           <!-- 🔴 **678 · F-R18a** — the walk behind it counted rows it could not read. -->
           <p v-if="props.tasksShort" class="bb-note-box" data-cy="cast-taken-short">
             <strong>{{ ROWS_UNREAD_LEAD }}</strong>

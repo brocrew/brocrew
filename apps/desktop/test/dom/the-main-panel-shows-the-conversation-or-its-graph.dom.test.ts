@@ -492,9 +492,9 @@ describe('the main panel shows the conversation, or its whole tree', () => {
         ['sess_arjun', 1536 * MB],
       ]),
     })
-    const { m } = await selecting()
+    const { m } = await selecting({ drawerTab: 'info' })
     const memory = () =>
-      m.q('session-panel').querySelector('[data-cy="card-run-memory"]')?.textContent?.trim()
+      m.q('session-info').querySelector('[data-cy="session-process-memory"]')?.textContent?.trim()
     // ⛔ THE CONTROL — before a selection the card is this conversation's, and so is its figure.
     expect(memory()).toBe('300 MB')
     await toGraph(m)

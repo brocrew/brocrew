@@ -22,8 +22,7 @@ const props = defineProps<{
   wait?: string
 }>()
 
-/** Off the SIZES scale on purpose: a size for this block alone, about 20% under `hero`. */
-const PLATE = 77
+const PLATE = 46
 
 const name = computed(() => props.who ?? 'agent')
 
@@ -38,16 +37,10 @@ const dot = computed(() => priorityDotToken(props.facets))
 </script>
 
 <template>
-  <!-- Place the plate left of the name, profile, state, place and optional slotted content such as latest words. `AgentState` draws only the plate; this block owns the adjacent text. -->
   <!-- ⚑ **The whole name on the block's own title** — the name clips at its width, and an agent
        card draws a spawned agent's longer name here too. -->
   <div class="session-bot" data-cy="session-bot" :title="name">
-    <!-- ⚑ the plate, and whatever the card puts under it (v3's workspace dock). -->
-    <!-- ⚠️ A span, never a div: the plate block holds no div (`session-panel.render.test.ts`). -->
-    <span class="bot-rail">
-      <AgentState v-bind="props.facets" :size="PLATE" :label="name" :state="props.state" />
-      <slot name="rail" />
-    </span>
+    <AgentState v-bind="props.facets" :size="PLATE" :label="name" :state="props.state" />
     <div class="bot-copy">
       <div class="bot-head">
         <span class="bot-name" data-cy="session-bot-name">{{ name }}</span>
@@ -89,12 +82,6 @@ const dot = computed(() => priorityDotToken(props.facets))
   padding: var(--space-7) var(--space-6) var(--space-5);
   column-gap: var(--space-6);
   grid-template-columns: auto minmax(0, 1fr);
-}
-
-.bot-rail {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
 }
 
 .bot-copy {

@@ -79,7 +79,7 @@ it('keeps the running count on a saved fold and leaves agent information visible
   await nextTick()
   expect(visible(view.q('running-now-rows'))).toBe(false)
   expect(visible(view.q('session-bot'))).toBe(true)
-  expect(visible(view.q('card-open-inputs'))).toBe(true)
+  expect(view.all('told-index')).toHaveLength(0)
   expect(visible(view.q('card-files'))).toBe(true)
   expect(storage.getItem(KEY)).toBe('true')
   const saved = storage.getItem(KEY)!
@@ -122,10 +122,6 @@ it('matches neighboring cards and keeps the instructions-to-first-card spacing',
   const gap = parseFloat(style.marginBottom)
   expect(run.getBoundingClientRect().top - task.getBoundingClientRect().bottom).toBeCloseTo(gap)
   expect(files.getBoundingClientRect().top - run.getBoundingClientRect().bottom).toBeCloseTo(gap)
-  const inputs = view.q('card-open-inputs')
-  expect(task.getBoundingClientRect().top - inputs.getBoundingClientRect().bottom).toBeCloseTo(
-    parseFloat(getComputedStyle(inputs).marginBottom),
-  )
   expect(view.host.querySelector('[data-cy="card-agent"]')).toBeNull()
   expect(started.getBoundingClientRect().bottom).toBeLessThanOrEqual(
     view.host.getBoundingClientRect().bottom,

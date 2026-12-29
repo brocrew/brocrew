@@ -458,7 +458,7 @@ describe('§1 · the roster is read, whole, from the import AND the tag', () => 
     // ⚑ **The one size this app computes rather than names, READ** — `SessionBot`'s `:size="PLATE"`.
     // Without the constant table it would be a refusal; with it, it is the number the drawer draws.
     const bot = ROSTER.get('components/SessionBot.vue')!.tags[0]!
-    expect(bot.size).toEqual({ px: 77 })
+    expect(bot.size).toEqual({ px: 46 })
   })
 })
 
