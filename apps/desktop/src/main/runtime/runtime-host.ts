@@ -1561,7 +1561,6 @@ export class RuntimeHost implements LiveHost {
       }
     }
     const activateAfterRepairs = (): void => {
-      const plannedBefore = this.startComingAfterTheRestart.size
       const foreign = new Set([...elsewhere, ...workRunningElsewhere(this)])
       const running = new Set([...foreign, ...this.slots.keys()])
       if (listening) {
@@ -1574,7 +1573,7 @@ export class RuntimeHost implements LiveHost {
           foreign,
         )
       }
-      if (this.startComingAfterTheRestart.size !== plannedBefore) this.theWorldMoved('persons')
+      if (deps.deferStartupUntilFirstList) this.theWorldMoved('persons')
       this.startupAfterRestart.wakeForBriefsTheQuitLeft(quitClosed, running)
       try {
         for (const one of this.deps.store.servicesBorn()) {
@@ -1658,7 +1657,11 @@ export class RuntimeHost implements LiveHost {
   private beginTheDeferredStartup(): void {
     if (this.startupBegun || this.launches.closed) return
     this.startupBegun = true
-    void this.startupAfterRestart.finishTheDeferredStartup()
+    void this.startupAfterRestart.finishTheDeferredStartup().finally(() => {
+      if (this.finishStartup === undefined) return
+      this.finishStartup = undefined
+      this.theWorldMoved('persons')
+    })
   }
 
   private readonly startupAfterRestart = new StartupAfterRestart(() => this.deps, {
@@ -1743,15 +1746,16 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly restartCuts: RestartCuts = new RestartCuts(() => this.deps, {
-    personQueueMoved: () => this.theWorldMoved('persons'),
     aProgramsWakeComes: (...args) => this.cutTurnContinuations.aProgramsWakeComes(...args),
     askItsGiversAgain: (...args) => this.startupAfterRestart.askItsGiversAgain(...args),
+    continuationLife: () => this.continuationLife,
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
     goAtTheReset: (...args) => this.limitHold.goAtTheReset(...args),
     forgetTheAccountsOf: (gone) => this.limitHold.forgetTheAccountsOf(gone),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
     notContinued: (...args) => this.cutTurnContinuations.notContinued(...args),
+    personQueueMoved: () => this.theWorldMoved('persons'),
     readTheWalls: (now) => this.limitHold.readTheWalls(now),
     releaseTheFirstBatch: (...args) => this.cutTurnContinuations.releaseTheFirstBatch(...args),
     runsOrStartsHere: (...args) => this.runsOrStartsHere(...args),
@@ -1797,6 +1801,8 @@ export class RuntimeHost implements LiveHost {
     startComingAfterTheRestart: () => this.startComingAfterTheRestart,
     startsForAJob: (one) => this.wakeUps.get(one)?.forATimeAhead === false,
     startsInFlight: () => this.startsInFlight,
+    startupAwaitingActivation: () => this.finishStartup !== undefined,
+    upSince: () => this.upSince,
     watchingTheCut: () => this.watchingTheCut,
   })
 
