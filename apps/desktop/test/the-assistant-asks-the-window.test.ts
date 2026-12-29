@@ -221,21 +221,45 @@ it.each(['claude', 'codex'] as const)(
 
     const change = tools.find(({ name }) => name === 'change_for_person')!
     await change.call({ change: 'create-workspace', name: ' Garden ' })
-    expect(open).toHaveBeenLastCalledWith({ kind: 'create-workspace', target: '', name: 'Garden' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'create-workspace',
+      target: '',
+      name: 'Garden',
+      provider: '',
+    })
     await change.call({ change: 'check-updates' })
-    expect(open).toHaveBeenLastCalledWith({ kind: 'check-updates', target: '', name: '' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'check-updates',
+      target: '',
+      name: '',
+      provider: '',
+    })
+    for (const name of ['', 'Garden']) {
+      await change.call({ change: 'add-server', target: ' build-box ', name, provider: 'codex' })
+      expect(open).toHaveBeenLastCalledWith({
+        kind: 'add-server',
+        target: 'build-box',
+        name,
+        provider: 'codex',
+      })
+    }
     for (const unclear of [
       { change: 'open-workspace' },
       { change: 'create-workspace', target: 'Garden' },
       { change: 'open-workspace', target: 'Garden', name: 'Orchard' },
       { change: 'delete-workspace', target: 'Garden' },
+      { change: 'add-server', provider: 'codex' },
+      { change: 'rename-connection', target: 'Garden' },
+      { change: 'remove-server', target: 'Garden', name: 'Orchard' },
+      { change: 'check-updates', provider: 'codex' },
+      { change: 'add-server', target: 'build-box', provider: 'fern' },
     ])
       expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(13)
+    expect(open).toHaveBeenCalledTimes(15)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(13)
+    expect(open).toHaveBeenCalledTimes(15)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
@@ -385,7 +409,7 @@ it('leaves that line out of work given to the assistant too', () => {
   expect(words(true)).toBe(words(false).replace(line, ''))
 })
 
-it('waits longer for what starts or ends a program, and for a download', async () => {
+it('waits longer for what starts or ends a program, for a download and for a server', async () => {
   const silent = new EventEmitter()
   const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: () => {} })
   const window = { isDestroyed: () => false, webContents: contents }
@@ -396,13 +420,13 @@ it('waits longer for what starts or ends a program, and for a download', async (
       ask({ kind, target: 'W1', words: '' }).then(() => (wrote = true)),
     ),
   )
-  const downloading = ask({ kind: 'download-update', target: '', name: '' }).then(
-    () => (wrote = true),
+  const changing = (['download-update', 'add-server'] as const).map((kind) =>
+    ask({ kind, target: '', name: '', provider: '' }).then(() => (wrote = true)),
   )
   await expect(ask(ASKED)).resolves.toMatchObject({ done: false })
   expect(wrote).toBe(false)
   contents.emit('destroyed')
-  await Promise.all([writing, downloading])
+  await Promise.all([writing, ...changing])
 })
 
 it('keeps that the assistant passed the words on, and they stay the person’s own', async () => {

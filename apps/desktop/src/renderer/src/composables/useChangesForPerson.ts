@@ -7,6 +7,7 @@ import { readableError } from '../lib/session-record'
 import { renameThisWorkspace } from '../lib/this-workspace'
 import { NO_UPDATES_HERE, stopsSays } from '../lib/update-words'
 import { did, not } from '../lib/window-did'
+import { useConnectionChanges } from './useConnectionChanges'
 import { useUpdates } from './useUpdates'
 
 type Change = Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>
@@ -22,8 +23,15 @@ const isDownloaded = (state: UpdateState | undefined) =>
   state?.kind === 'ready' || state?.kind === 'waiting-to-restart'
 
 /** Does the rarer things the assistant is told to, with what the person's own presses use. */
-export function useChangesForPerson(): (asked: Change) => Promise<WindowDid> {
-  const changes = { ...useWorkspaceChanges(), ...useUpdateChanges() }
+export function useChangesForPerson(does: {
+  /** Opens the Providers page. */
+  readonly openProviders: () => Promise<WindowDid>
+}): (asked: Change) => Promise<WindowDid> {
+  const changes = {
+    ...useWorkspaceChanges(),
+    ...useUpdateChanges(),
+    ...useConnectionChanges(does.openProviders),
+  }
   return async (asked) => {
     try {
       return await changes[asked.kind](asked)

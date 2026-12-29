@@ -118,6 +118,12 @@ const AGENT_KIND_INPUT = toolInputVocabulary(['normal', 'service'] as const, {
     "'service' has one top-level conversation shared by the whole workspace, recorded when the agent is created. Give it work by address or profile name. You can ask it by profile name. It takes one request at a time, in order.",
 })
 
+/** Whose agents a server or a connection is for. */
+export const PROVIDER_OF_INPUT = toolInputVocabulary(
+  OFFERED_PROVIDERS as [Provider, ...Provider[]],
+  providerRecord((provider) => `'${provider}' is ${providerDescriptor(provider).displayName}.`),
+)
+
 const PROVIDER_INPUT = toolInputVocabulary(
   OFFERED_PROVIDERS as [Provider, ...Provider[]],
   providerRecord((provider) => providerDescriptor(provider).words.providerChoice),
@@ -195,6 +201,13 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'update-now':
     "'update-now' stops everyone at work in every open workspace, you included, and restarts at once; so say what you are doing first. Only a Mac has it.",
   'cancel-update': "'cancel-update' takes back a restart that still waits.",
+  'add-server':
+    "'add-server' adds a Linux server for a provider's agents and sets it up, which can take minutes.",
+  'rename-connection': "'rename-connection' renames a server or another connection in Providers.",
+  'remove-server':
+    "'remove-server' removes a server; its conversations stop until its address is added again.",
+  'add-key-connection':
+    "'add-key-connection' opens the form where the person types a provider's API key; never ask for a key.",
 })
 
 /**

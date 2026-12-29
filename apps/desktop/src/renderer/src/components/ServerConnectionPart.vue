@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
 import { useFocusKept } from '../composables/useFocusKept'
-import { serverNotReached, SETTING_UP_SERVER } from '../lib/connection-kinds'
+import { serverSays, SETTING_UP_SERVER } from '../lib/connection-kinds'
 import type { ProviderAccess } from '../lib/provider-access'
 import { readableError } from '../lib/session-record'
 import CheckAgainButton from './CheckAgainButton.vue'
@@ -39,15 +39,7 @@ const settingUp = computed(() => onServer.value && checking.value && auth.value 
 const answer = computed(() => (checking.value ? null : auth.value))
 const line = computed(() => {
   if (settingUp.value) return SETTING_UP_SERVER
-  const said = answer.value
-  // Ready needs no line: the status label says it.
-  if (said?.state === 'usable') return null
-  if (said?.state === 'unknown' && said.linkFailed)
-    return [serverNotReached(props.connection.name), said.hint].filter(Boolean).join(' ')
-  if ((said?.state === 'absent' || said?.state === 'unknown') && said.server) return said.reason
-  // The check itself failed, so the server said nothing; why is behind Details.
-  if (said?.state === 'unknown') return `Couldn't check the ${named.value}. Try again.`
-  return null
+  return answer.value && serverSays(answer.value, props.connection.name, named.value)
 })
 const failed = computed(() => {
   const said = answer.value

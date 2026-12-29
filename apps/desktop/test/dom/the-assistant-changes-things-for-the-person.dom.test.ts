@@ -1,15 +1,13 @@
 import { disposeRuntimeScreenFixture, installRuntimeScreenFixture } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { forgetUpdates } from '../../src/renderer/src/composables/useUpdates'
-import type { AsksWindow, CHANGES } from '../../src/shared/asked-of-window'
+import type { CHANGES } from '../../src/shared/asked-of-window'
 import type { UpdatesSnapshot, UpdateState } from '../../src/shared/updates'
 import type { WorkspaceRow } from '../../src/shared/workspaces'
 import { inertDesktop } from '../lib/inert-window-api'
-import { mount, windowCleanup, type Mounted } from './harness'
+import { askedScreen, change as asks, onAskedOfWindow, refused } from './asked-screen.fixture'
+import { windowCleanup } from './harness'
 import { settleFrames as settle } from './settle-dom'
-
-const { default: RuntimeScreen } =
-  await import('../../src/renderer/src/components/RuntimeScreen.vue')
 
 const aWorkspace = (name: string, over: Partial<WorkspaceRow> = {}): WorkspaceRow => ({
   path: `/fictional/${name}`,
@@ -23,7 +21,6 @@ const aWorkspace = (name: string, over: Partial<WorkspaceRow> = {}): WorkspaceRo
 const NEWER = '9.9.9'
 const READY: UpdateState = { kind: 'ready', version: NEWER, how: 'restart', path: null }
 
-let ask: AsksWindow | undefined
 let rows: WorkspaceRow[]
 let snapshot: UpdatesSnapshot
 let tell: (next: UpdatesSnapshot) => void
@@ -81,10 +78,7 @@ beforeEach(() => {
         return () => {}
       },
     },
-    onAskedOfWindow: (listener) => {
-      ask = listener
-      return () => (ask = undefined)
-    },
+    onAskedOfWindow,
   }
 })
 const cleanUp = windowCleanup()
@@ -94,18 +88,11 @@ afterEach(async () => {
   await cleanUp()
 })
 
-async function screen(): Promise<Mounted> {
-  const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
-  await expect.poll(() => ask).toBeDefined()
-  await settle()
-  return m
-}
 const change = (kind: (typeof CHANGES)[number], target = '', name = '') =>
-  ask!({ kind, target, name })
-const refused = (words: string) => ({ done: false, says: expect.stringContaining(words) })
+  asks(kind, { target, name })
 
 it('opens a workspace by its name, and says so once it is open', async () => {
-  await screen()
+  await askedScreen()
   await expect(change('open-workspace', 'personal')).resolves.toEqual({
     done: true,
     says: 'Personal is open in a window of its own.',
@@ -114,7 +101,7 @@ it('opens a workspace by its name, and says so once it is open', async () => {
 })
 
 it('opens nothing for a name that is not there, is there twice or is this one', async () => {
-  await screen()
+  await askedScreen()
   await expect(change('open-workspace', 'Garden')).resolves.toEqual({
     done: false,
     says: 'There is no workspace called Garden. There are: Default, Personal.',
@@ -132,7 +119,7 @@ it('opens nothing for a name that is not there, is there twice or is this one', 
 })
 
 it('passes on why a workspace was not opened, made or renamed', async () => {
-  await screen()
+  await askedScreen()
   const refusal = 'a fictional reason'
   workspaces.open.mockResolvedValue({ opened: false, refusal })
   workspaces.create.mockResolvedValue({ opened: false, refusal })
@@ -146,7 +133,7 @@ it('passes on why a workspace was not opened, made or renamed', async () => {
 })
 
 it('does not call a workspace open that was started and never showed', async () => {
-  await screen()
+  await askedScreen()
   workspaces.open.mockImplementation(async (path: string) => ({
     opened: true,
     path,
@@ -163,7 +150,7 @@ it('does not call a workspace open that was started and never showed', async () 
 })
 
 it('makes a workspace in the folder the form suggests', async () => {
-  await screen()
+  await askedScreen()
   await expect(change('create-workspace', '', 'Garden')).resolves.toEqual({
     done: true,
     says: 'Garden is made, and open in a window of its own.',
@@ -172,7 +159,7 @@ it('makes a workspace in the folder the form suggests', async () => {
 })
 
 it('renames the workspace this window is in, and no other', async () => {
-  const m = await screen()
+  const m = await askedScreen()
   await expect(change('rename-workspace', 'Personal', 'Garden')).resolves.toEqual(
     refused('that is Default'),
   )
@@ -186,7 +173,7 @@ it('renames the workspace this window is in, and no other', async () => {
 })
 
 it('looks for a version, downloads all of it, and restarts once nothing is running', async () => {
-  await screen()
+  await askedScreen()
   await expect(change('download-update')).resolves.toEqual(refused('check-updates first'))
   await expect(change('update-when-quiet')).resolves.toEqual(refused('no downloaded version'))
   expect(updates.download).not.toHaveBeenCalled()
@@ -241,7 +228,7 @@ it('looks for a version, downloads all of it, and restarts once nothing is runni
 
 it('updates now only where that button is there, and says why it did not', async () => {
   snapshot = { ...snapshot, state: READY }
-  await screen()
+  await askedScreen()
   await expect(change('update-now')).resolves.toEqual(refused('update-when-quiet'))
   expect(updates.restartNow).not.toHaveBeenCalled()
 
@@ -258,14 +245,14 @@ it.each<[string, UpdateState]>([
   ['did not take the restart', READY],
 ])('does not call a refused restart done: %s', async (says, state) => {
   snapshot = { ...snapshot, state: READY }
-  await screen()
+  await askedScreen()
   updates.restartWhenQuiet.mockImplementation(becomes(state))
   await expect(change('update-when-quiet')).resolves.toEqual(refused(says))
 })
 
 it('says why a download did not finish, or that none can be had here', async () => {
   snapshot = { ...snapshot, state: { kind: 'available', version: NEWER } }
-  await screen()
+  await askedScreen()
   const message = 'The download was damaged.'
   updates.download.mockImplementation(becomes({ kind: 'error', message, at: 1 }))
   await expect(change('download-update')).resolves.toEqual({ done: false, says: message })
