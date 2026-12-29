@@ -159,9 +159,11 @@ describe('the assistant sees which lines another agent wrote', () => {
       theRecordStaysAsItWas(one)
     })
 
-    it('how work stopped without an answer, with its own brief as it wrote it', async () => {
-      const [ada, one] = [await opens('ada'), await opensTheOne()]
-      const told = await hears(one, () => gives(one, ada, 'Find a walk'))
+    it('how work was stopped, with its own brief as it wrote it', async () => {
+      const [ada, one] = [await opens('ada', 'ask'), await opensTheOne()]
+      await gives(one, ada, 'Find a walk')
+      await waitFor(() => app.cards(ada).length === 1, 'the brief to be answered')
+      const told = await hears(one, () => app.host.interrupt(ada, app.window))
       expect(told).toContain(':\n\nFind a walk, please. For two.\n\n')
       expect(told).toMatch(new RegExp(`answer starts:\n\n${m}echo: `))
       theRecordStaysAsItWas(one)
@@ -178,9 +180,10 @@ describe('the assistant sees which lines another agent wrote', () => {
     })
 
     it('why another agent stopped its turn', async () => {
-      const [noor, one] = [await opens('noor'), await opensTheOne('ask')]
+      const [noor, one] = [await opens('noor'), await opensTheOne()]
+      app.handles.at(-1)!.holdNextTurn()
       await gives(noor, one, 'Book the bus')
-      await waitFor(() => app.cards(one).length === 1, 'the brief to be read')
+      await waitFor(() => app.turns(one).length === 1, 'the brief to be read')
       await does(noor, 'interrupt_agent', { agent: at(one), reason: 'it is booked' })
       const next = await hears(one, () => types(one, 'good morning'))
       expect(next).toMatch(
