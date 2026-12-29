@@ -48,6 +48,7 @@ import { phoneAccessBridge } from './phone-access'
 import { DOCK_LABEL_CHANNELS, type DockLabel, type DockLabelChange } from '../shared/dock-label'
 import {
   APP_NAVIGATE_CHANNEL,
+  PRESSED_CHANNEL,
   isNavigationDirection,
   type NavigationDirection,
 } from '../shared/app-navigation'
@@ -202,7 +203,12 @@ type KeyOfConnection = { provider: Provider; connectionId?: string }
  * Commands are validated in main.
  */
 
-if (process.isMainFrame) themeBeforePaint(ipcRenderer)
+declare const window: { addEventListener(on: 'click', heard: () => void, first: true): void }
+
+if (process.isMainFrame) {
+  themeBeforePaint(ipcRenderer)
+  window.addEventListener('click', () => ipcRenderer.send(PRESSED_CHANNEL), true)
+}
 
 const runtime: RuntimeBridge = Object.freeze({
   providerLaunchChoices: (input: ProviderModelReadInput) =>
