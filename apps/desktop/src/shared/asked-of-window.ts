@@ -49,6 +49,18 @@ export const CHANGES = [
 /** What the pause at the top of the window does with every agent at once. */
 export const FOR_EVERYONE = ['pause', 'resume', 'stop-now', 'emergency-stop'] as const
 
+/**
+ * What the person's page General in Settings switches or sets, without Ask or Auto. Phone access is
+ * one of the {@link CHANGES}.
+ */
+export const SETTINGS = [
+  'attention',
+  'debug',
+  'dock-label',
+  'dock-label-name',
+  'dock-label-colour',
+] as const
+
 /** What the assistant can change for the person as the window's own controls do it. */
 export const CONTROLS = [
   'model',
@@ -56,6 +68,7 @@ export const CONTROLS = [
   'take-back',
   'stop-background',
   ...FOR_EVERYONE,
+  'setting',
 ] as const
 
 export type AskedOfWindow =
@@ -117,6 +130,8 @@ export type AskedOfWindow =
   | { readonly kind: 'stop-background'; readonly target: string; readonly id: string }
   /** Every agent, so nothing is named. */
   | { readonly kind: (typeof FOR_EVERYONE)[number]; readonly target: '' }
+  /** On or off, or the name or colour itself; an empty name is the workspace's own. */
+  | { readonly kind: 'setting'; readonly target: (typeof SETTINGS)[number]; readonly to: string }
 
 export interface WindowDid {
   readonly done: boolean

@@ -17,6 +17,7 @@ import { readableError } from '../lib/session-record'
 import type { SessionStore } from '../lib/session-store'
 import { conversationCalled, did, not } from '../lib/window-did'
 import { usePause } from './usePause'
+import { useSettingsForPerson } from './useSettingsForPerson'
 
 type Control = Extract<AskedOfWindow, { kind: (typeof CONTROLS)[number] }>
 type Asked<Kind extends Control['kind']> = Extract<Control, { kind: Kind }>
@@ -66,6 +67,7 @@ export function useControlsForPerson({
 }: WindowControls & { resolveLink: ResolveMessageLink }): (asked: Control) => Promise<WindowDid> {
   const client = useClientApi()
   const everyone = usePause()
+  const set = useSettingsForPerson()
 
   /** The conversation this leads to, or why there is none. */
   async function conversation(target: string) {
@@ -180,6 +182,7 @@ export function useControlsForPerson({
     if (asked.kind === 'plan-first') return planFirst(asked)
     if (asked.kind === 'take-back') return takeBack(asked)
     if (asked.kind === 'stop-background') return stopInTheBackground(asked)
+    if (asked.kind === 'setting') return set(asked)
     return forEveryone(asked.kind)
   }
 

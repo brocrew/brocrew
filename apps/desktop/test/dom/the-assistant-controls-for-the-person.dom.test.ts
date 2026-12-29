@@ -1,9 +1,18 @@
 import { runtime, sessions } from './runtime-screen-fixture'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
+import type { AskedOfWindow } from '../../src/shared/asked-of-window'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
+import { dockLabelBridge } from '../../look/fixtures/dock-label'
+import { prepareGeneralSettings } from '../../look/fixtures/general-settings'
 import { askedScreen, control, withDoors } from './asked-screen.fixture'
 import { META, type Mounted } from './harness'
+
+const computer = vi.hoisted(() => ({ platform: 'Win32' }))
+vi.mock('../../src/renderer/src/lib/this-computer', async (actual) => ({
+  ...(await actual<typeof import('../../src/renderer/src/lib/this-computer')>()),
+  platformHere: () => computer.platform,
+}))
 
 const setSessionSetting = vi.fn()
 const cancelQueuedMessage = vi.fn()
@@ -30,6 +39,9 @@ beforeEach(() => {
     .mockResolvedValue({ settings: META.settings, thePick: { theLastPick: true } })
   cancelQueuedMessage.mockReset().mockResolvedValue(undefined)
   pause.mockReset().mockImplementation(async (act: string) => act !== 'resume' && act !== 'read')
+})
+afterEach(() => {
+  computer.platform = 'Win32'
 })
 
 async function screen(): Promise<Mounted> {
@@ -186,4 +198,46 @@ it('asks one thing in the background to stop, and never says that it has ended',
     done: false,
     says: expect.stringContaining('It was not stopped'),
   })
+})
+
+const set = (target: Extract<AskedOfWindow, { kind: 'setting' }>['target'], to: string) =>
+  control({ kind: 'setting', target, to })
+
+it('sets what the page General sets, and the open page shows it', async () => {
+  prepareGeneralSettings()
+  const kept = { debug: false, path: '/fictional/brocrew.log', servicePath: null }
+  const write = vi.fn(async (on: boolean) => on)
+  window.api = {
+    ...window.api,
+    logging: {
+      getLogging: async () => ({ ...kept }),
+      setLoggingDebug: async (debug: boolean) => ({ ...Object.assign(kept, { debug }) }),
+    },
+    attentionPreference: { read: async () => true, write },
+  } as unknown as Window['api']
+  const m = await screen()
+  await control({ kind: 'page', target: 'General' })
+  const isOn = (cy: string) => () => (m.all(cy)[0] as HTMLInputElement | undefined)?.checked
+
+  await expect(set('debug', 'on')).resolves.toEqual({ done: true, says: 'Debug mode is on.' })
+  await expect.poll(isOn('debug-mode-switch')).toBe(true)
+  await expect(set('attention', 'off')).resolves.toEqual({
+    done: true,
+    says: 'Show when something needs you is off.',
+  })
+  expect(write).toHaveBeenCalledWith(false)
+  await expect.poll(isOn('attention-signals-switch')).toBe(false)
+  await expect(set('dock-label', 'on')).resolves.toMatchObject({ done: false })
+  computer.platform = 'MacIntel'
+  dockLabelBridge()
+  for (const [target, to, says] of [
+    ['dock-label-name', 'home!', 'The Dock label says HOME, in '],
+    ['dock-label-colour', 'teal', 'The Dock label says HOME, in teal.'],
+    ['dock-label', 'off', 'The Dock label is off.'],
+  ] as const)
+    await expect(set(target, to)).resolves.toEqual({
+      done: true,
+      says: expect.stringContaining(says),
+    })
+  await expect(set('dock-label-name', '!!')).resolves.toMatchObject({ done: false })
 })

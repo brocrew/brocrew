@@ -294,9 +294,20 @@ it.each(['claude', 'codex'] as const)(
     await expect(
       control.call({ do: 'stop-background', conversation: 'W1.2', id: 'task_a' }),
     ).resolves.toMatchObject({ text: expect.stringContaining('Nothing with that id runs there') })
+    for (const [setting, to] of [
+      ['debug', 'on'],
+      ['dock-label-name', ''],
+      ['dock-label-colour', 'teal'],
+    ]) {
+      await control.call({ do: 'setting', setting, to })
+      expect(open).toHaveBeenLastCalledWith({ kind: 'setting', target: setting, to })
+    }
     await control.call({ do: 'stop-now' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'stop-now', target: '' })
     for (const unclear of [
+      { do: 'setting', setting: 'approval', to: 'auto' },
+      { do: 'setting', setting: 'debug', to: 'perhaps' },
+      { do: 'setting', setting: 'dock-label-colour', to: 'on' },
       { do: 'stop-now', conversation: 'W1.2' },
       { do: 'take-back', conversation: 'W1.2' },
       { do: 'model', conversation: 'W1.2' },
@@ -305,11 +316,11 @@ it.each(['claude', 'codex'] as const)(
       { do: 'start-the-plan', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(21)
+    expect(open).toHaveBeenCalledTimes(24)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(21)
+    expect(open).toHaveBeenCalledTimes(24)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )

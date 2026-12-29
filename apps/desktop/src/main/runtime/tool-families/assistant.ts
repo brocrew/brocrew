@@ -9,6 +9,7 @@ import {
   type AskedOfWindow,
   type AsksWindow,
 } from '../../../shared/asked-of-window'
+import { DOCK_LABEL_COLOURS, DOCK_LABEL_MAX } from '../../../shared/dock-label'
 import { WINDOW_PLACES } from '../../../shared/window-places'
 import type { WhatThePersonCanEnd } from '../agent-records'
 import { answer, refusalAnswer } from './answers'
@@ -19,6 +20,7 @@ import {
   OPENS_IN_WINDOW_INPUT,
   PRESSES_INPUT,
   PROVIDER_OF_INPUT,
+  SETTINGS_INPUT,
   SIDE_PANELS_INPUT,
 } from './catalog'
 import { refuseTool } from './refusals'
@@ -114,6 +116,7 @@ const toChange = z
     message: 'only servers, connections and set-agent-provider take one',
   })
 
+const COLOURS = DOCK_LABEL_COLOURS.map(({ id }) => id)
 const named = z.string().trim().default('')
 const toControl = z
   .discriminatedUnion('do', [
@@ -122,6 +125,23 @@ const toControl = z
     z.strictObject({ do: z.literal('take-back'), conversation: target, id: target }),
     z.strictObject({ do: z.literal('stop-background'), conversation: target, id: target }),
     z.strictObject({ do: z.enum(FOR_EVERYONE) }),
+    z.discriminatedUnion('setting', [
+      z.strictObject({
+        do: z.literal('setting'),
+        setting: z.enum(['attention', 'debug', 'dock-label']),
+        to: z.enum(['on', 'off']),
+      }),
+      z.strictObject({
+        do: z.literal('setting'),
+        setting: z.literal('dock-label-name'),
+        to: z.string().trim(),
+      }),
+      z.strictObject({
+        do: z.literal('setting'),
+        setting: z.literal('dock-label-colour'),
+        to: z.enum(COLOURS),
+      }),
+    ]),
   ])
   .refine((said) => said.do !== 'model' || said.model !== '' || said.effort !== '', {
     path: ['model'],
@@ -142,6 +162,8 @@ function theControl(said: z.output<typeof toControl>): AskedOfWindow {
     case 'take-back':
     case 'stop-background':
       return { kind: said.do, target: said.conversation, id: said.id }
+    case 'setting':
+      return { kind: said.do, target: said.setting, to: said.to }
     default:
       return { kind: said.do, target: '' }
   }
@@ -253,7 +275,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, or to pause or stop everyone, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, to pause or stop everyone, or to change something on the page General in Settings, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -354,6 +376,13 @@ export function createControlForPersonTool(
         .string()
         .optional()
         .describe('For take-back and stop-background only: the id from get_agent_status.'),
+      setting: documentedToolEnum(SETTINGS_INPUT, 'For setting only: which one.').optional(),
+      to: z
+        .string()
+        .optional()
+        .describe(
+          `For setting only: on or off. For dock-label-name, up to ${String(DOCK_LABEL_MAX)} letters and digits, or empty for the workspace’s own name. For dock-label-colour, one of: ${COLOURS.join(', ')}.`,
+        ),
     },
     call: (args) =>
       asksOf(

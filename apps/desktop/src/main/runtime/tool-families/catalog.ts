@@ -4,6 +4,7 @@ import {
   CONTROLS,
   OPENS_IN_WINDOW,
   PRESSES,
+  SETTINGS,
   SIDE_PANELS,
 } from '../../../shared/asked-of-window'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
@@ -251,6 +252,15 @@ export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
   'stop-now':
     "'stop-now' pauses and stops every agent, you too. Say first that you do it: your turn can end before you hear how it went.",
   'emergency-stop': "'emergency-stop' does the same and ends their programs and commands.",
+  setting: "'setting' sets one thing on the page General in Settings.",
+})
+
+export const SETTINGS_INPUT = toolInputVocabulary(SETTINGS, {
+  attention: "'attention' is Show when something needs you.",
+  debug: "'debug' is Debug mode.",
+  'dock-label': "'dock-label' is the label on the Dock icon, on a Mac.",
+  'dock-label-name': "'dock-label-name' is what that label says.",
+  'dock-label-colour': "'dock-label-colour' is its colour.",
 })
 
 /**
