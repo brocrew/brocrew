@@ -415,6 +415,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
       // underneath it, exactly as `354`'s own §3 does.
       const atTheCrash = mailboxOf(entries(pm))
       expect(atTheCrash.map((one) => one.ending)).toEqual([null, null])
+      clock += 8 * 24 * 3_600_000 // Sooner than a week, these would be sent.
       const next = buildHost(createSessionStore(db, tick))
       try {
         const box = mailboxOf(entries(pm))

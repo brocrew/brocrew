@@ -765,7 +765,7 @@ describe('D-016 · a take-back tells its owner, and a note names what it is abou
     expect(
       world.store.messagesWaitingIn(next).find((one) => one.text === 'noted for later'),
     ).toMatchObject({ about: piece })
-    await world.host.resumeSession(next, world.window)
+    // The app starts it for what it holds.
     const turn = await theTurnCarrying(next, 'noted for later')
     expect(turn).toContain(`about task ${label} · the piece`)
   })

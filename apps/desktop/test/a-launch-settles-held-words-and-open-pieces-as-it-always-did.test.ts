@@ -64,6 +64,30 @@ describe('a launch settles held words and open pieces', () => {
       ])
     })
 
+    it('where what waits still goes, only a message whose send had begun is ended', () => {
+      idleConversation(store, 'sess_a', [held('m1'), held('m2', { sendInProgress: true })], AT)
+      const sent = { type: 'message_unqueued', messageId: 'm3', reason: 'sent', text: 'words m3' }
+      idleConversation(store, 'sess_b', [held('m3'), sent as TranscriptEvent], AT)
+      const waits: string[] = []
+      const stillGoes = {
+        goesAfterACrash: (sessionId: string) => sessionId === 'sess_a',
+        aMessageWaitsIn: (sessionId: string) => void waits.push(sessionId),
+      }
+      const settled = store.settleStrandedMessages(
+        AT + 100,
+        NOTHING_RUNNING,
+        undefined,
+        undefined,
+        stillGoes,
+      )
+      expect(settled).toBe(1)
+      expect(waits).toEqual(['sess_a'])
+      expect(eventsOf('sess_a', 'message_unqueued')).toEqual([
+        { type: 'message_unqueued', messageId: 'm2', reason: 'handover', text: 'words m2' },
+      ])
+      expect(store.messagesWaitingIn('sess_a').map(({ messageId }) => messageId)).toEqual(['m1'])
+    })
+
     it('a conversation that is running keeps what it holds', () => {
       idleConversation(store, 'sess_a', [held('m1')], AT)
       expect(store.settleStrandedMessages(AT + 100, new Set(['sess_a']))).toBe(0)
