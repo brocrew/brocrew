@@ -274,6 +274,7 @@ import type {
   NotStartedBecause,
   ReprovisionOutcome,
   RuntimeEvent,
+  SessionAccount,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
 import { aServerNotReached, mayHaveArrived, ServerNotReached } from '@brobot2/runtime/remote'
@@ -809,8 +810,6 @@ export class RuntimeHost implements LiveHost {
   private readonly startComingAfterTheRestart = new Set<string>()
   /** Hold stalled notices until the renewed-login reopen is decided. */
   private readonly aReopenIsBeingDecidedFor = new Map<string, number>()
-  /** Those a person stopped meanwhile: once reopened, their cut turn doesn't go on. */
-  private readonly stoppedBeforeItsReopen = new Set<string>()
 
   /** Conversations whose reopen the person's Claude Code renewed the login for, until it launches. */
   private readonly renewedForItsReopen = new Set<string>()
@@ -5639,7 +5638,9 @@ export class RuntimeHost implements LiveHost {
   interrupt(sessionId: string, by: Caller): Promise<void> {
     // Until its cut turn goes on, or words start another, there is nothing else to stop.
     if (
-      this.aPersonStopsItsReopen(sessionId, by) &&
+      aPersonIsAsking(by) &&
+      (this.everythingPaused.aPersonStopped(sessionId) ||
+        this.aReopenIsBeingDecidedFor.has(sessionId)) &&
       !this.startsInFlight.has(sessionId) &&
       (this.slots.get(sessionId)?.session?.handle.status() ?? 'idle') === 'idle'
     )
@@ -6026,7 +6027,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   close(sessionId: string, by: Caller): Promise<void> {
-    this.aPersonStopsItsReopen(sessionId, by)
+    if (aPersonIsAsking(by)) this.everythingPaused.aPersonStopped(sessionId)
     return this.teardown.close(sessionId, by, this.settingAside.get(sessionId) === 'archive')
   }
 
@@ -7761,19 +7762,12 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  private aPersonStopsItsReopen(sessionId: string, by: Caller): boolean {
-    if (!aPersonIsAsking(by) || !this.aReopenIsBeingDecidedFor.has(sessionId)) return false
-    this.stoppedBeforeItsReopen.add(sessionId)
-    return true
-  }
-
   private aReopenIsDecided(sessionId: string): void {
     if (!this.aReopenIsBeingDecidedFor.has(sessionId)) return
     const deciding = (this.aReopenIsBeingDecidedFor.get(sessionId) ?? 1) - 1
     if (deciding > 0) this.aReopenIsBeingDecidedFor.set(sessionId, deciding)
     else {
       this.aReopenIsBeingDecidedFor.delete(sessionId)
-      this.stoppedBeforeItsReopen.delete(sessionId)
       const session = this.slots.get(sessionId)?.session
       if (session?.compactionWhenIdle !== undefined) {
         this.compactionRequests.compactBeforeTheNextInput(session)
@@ -7872,8 +7866,7 @@ export class RuntimeHost implements LiveHost {
       this.itNoLongerWaitsForResume(sessionId)
     }
     const stopped = (): boolean => {
-      const itsOwn = this.stoppedBeforeItsReopen.has(sessionId)
-      if (!itsOwn && !this.everythingPaused.stoppedAfter(refusedAt)) return false
+      if (!this.everythingPaused.stoppedAfter(sessionId, refusedAt)) return false
       ends()
       return true
     }
@@ -7886,7 +7879,7 @@ export class RuntimeHost implements LiveHost {
     )
       return
     if (stopped()) return
-    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
+    if (this.everythingPaused.keepsForResume(sessionId, ends, again)) return 'after-resume'
     const before = itMay()
     if (before === null) return
     try {
@@ -7897,7 +7890,7 @@ export class RuntimeHost implements LiveHost {
       return
     }
     if (stopped()) return
-    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
+    if (this.everythingPaused.keepsForResume(sessionId, ends, again)) return 'after-resume'
     const session = itMay()
     if (session !== before) return
     const turn: UserTurnEvent = {
@@ -7934,7 +7927,8 @@ export class RuntimeHost implements LiveHost {
 
   private readonly signInReopening = new SignInReopens(() => this.deps, {
     identityOf: (session) => this.identityOf(session),
-    accountNamedFor: (session): string | undefined => this.previousAccount.accountNamedFor(session),
+    accountNamedFor: (session): SessionAccount | undefined =>
+      this.previousAccount.accountNamedFor(session),
     slots: () => this.slots,
     launches: () => this.launches,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,

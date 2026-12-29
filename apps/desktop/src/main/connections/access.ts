@@ -1,4 +1,4 @@
-import type { AgentRuntime, AuthState, ReprovisionOutcome } from '@brobot2/runtime'
+import type { AgentRuntime, AuthState, ReprovisionOutcome, SessionAccount } from '@brobot2/runtime'
 import type { LoginRenewalOperations, ProviderSignIn } from '@brobot2/runtime/provider-module'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 
@@ -13,10 +13,10 @@ export interface HomeAuthOperations {
     connection: ProviderConnection,
   ): Promise<AuthState>
   /**
-   * A fingerprint of the account the program is signed in to, where its conversations can't say it.
+   * Fingerprints of the account the program is signed in to, where its conversations can't say it.
    * Null when it doesn't say, or when the connection isn't on that login.
    */
-  whoseLogin?(signal: AbortSignal, connection: ProviderConnection): Promise<string | null>
+  whoseLogin?(signal: AbortSignal, connection: ProviderConnection): Promise<SessionAccount | null>
   credentialHome(profileId: string): string
   check(
     profileId: string,

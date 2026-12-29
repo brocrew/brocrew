@@ -1,6 +1,11 @@
 import { providerAuthPolicies } from '../../providers/index'
 import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
-import { SUPPORTED_PROVIDERS, ResumeError, type SessionRef } from '@brobot2/runtime'
+import {
+  SUPPORTED_PROVIDERS,
+  ResumeError,
+  type SessionAccount,
+  type SessionRef,
+} from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Provider } from '@brobot2/shared'
 import { PROVIDER_NAME, theMessagesOf, type SignInWait } from '../../../shared/runtime-ipc'
@@ -18,7 +23,7 @@ export interface RefusedTurnContinuation {
   readonly ref: SessionRef
   readonly account?: string | null
   /** What the program called the account it was cut on: it doesn't go on where it names another. */
-  readonly namedAccount?: string | undefined
+  readonly namedAccount?: SessionAccount | undefined
 }
 
 const REOPEN_LOOP_GUARD_MS = 10 * 60_000

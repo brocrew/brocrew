@@ -31,7 +31,7 @@ const SIGNED_IN = {
 }
 
 it.skipIf(process.platform === 'win32')(
-  'answers a fingerprint of the account here, asked without a credential or route of this app',
+  'answers fingerprints of the account here, asked without a credential or route of this app',
   async () => {
     const at = program(JSON.stringify(SIGNED_IN))
     const env = {
@@ -41,7 +41,8 @@ it.skipIf(process.platform === 'win32')(
       ANTHROPIC_BASE_URL: 'http://127.0.0.1:1',
     }
     const said = await claudeLoginAccount({ findProgram: () => at, env })
-    expect(said).toMatch(/^[0-9a-f]{64}$/)
+    const fingerprint = expect.stringMatching(/^[0-9a-f]{64}$/)
+    expect(said).toEqual({ email: fingerprint, organization: fingerprint })
     expect(readFileSync(join(folder, 'started'), 'utf8')).toBe(
       '--setting-sources= auth status --json|||',
     )
@@ -54,12 +55,14 @@ it.skipIf(process.platform === 'win32')('tells accounts apart, and only accounts
     return claudeLoginAccount({ findProgram: () => at, env: {} })
   }
   const first = await of({})
-  expect(await of({ planTier: 'another', orgName: 'Renamed' })).toBe(first)
-  expect(await of({ email: 'someone-else@example.com' })).not.toBe(first)
-  expect(await of({ orgId: 'org-2' })).not.toBe(first)
-  const noOrganization = { orgId: undefined, email: 'someone-else@example.com' }
-  expect(await of(noOrganization)).toMatch(/^[0-9a-f]{64}$/)
-  expect(await of(noOrganization)).not.toBe(first)
+  expect(await of({ planTier: 'another', orgName: 'Renamed' })).toEqual(first)
+  const another = await of({ email: 'someone-else@example.com' })
+  expect(another?.organization).toBe(first?.organization)
+  expect(another?.email).not.toBe(first?.email)
+  const elsewhere = await of({ orgId: 'org-2' })
+  expect(elsewhere?.email).toBe(first?.email)
+  expect(elsewhere?.organization).not.toBe(first?.organization)
+  expect(await of({ orgId: undefined })).toEqual({ email: first?.email })
 })
 
 it.skipIf(process.platform === 'win32')('gives up on one that hangs', async () => {

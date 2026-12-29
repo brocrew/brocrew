@@ -22,7 +22,7 @@ import type { WhatAReopenWaitsFor, RefusedInputReference, RefusedTurnContinuatio
 import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import type { ReopenQueue } from '../reopen-queue'
-import { TurnInProgress } from '@brobot2/runtime'
+import { TurnInProgress, type SessionAccount } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
 import type { FactsAQueueCarries } from '../message-records'
 import type { MailboxKind, ReopenedEvent } from '../../../shared/conversation-events'
@@ -38,7 +38,7 @@ import { logInfo } from '../../logging/log'
 interface SignInReopensHost {
   identityOf(session: HostedSession): Promise<string | null>
   /** The account its program named for the login this life started on. */
-  accountNamedFor(session: HostedSession): string | undefined
+  accountNamedFor(session: HostedSession): SessionAccount | undefined
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
   aReopenIsBeingDecidedFor(): Map<string, number>
