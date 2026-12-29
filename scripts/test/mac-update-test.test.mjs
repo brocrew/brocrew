@@ -33,7 +33,6 @@ import {
   verifyCheckpoint,
   CHECKPOINT_LINE,
   READY_LINE,
-  STATE_FILES,
 } from '../lib/mac-update-test.mjs'
 import { rememberWorkspace, workspaceListFile } from '../../apps/desktop/src/main/workspaces.ts'
 import { ordinarySkillTree } from '../../apps/desktop/src/main/skills/ordinary-tree.ts'
@@ -263,12 +262,9 @@ test('Mac evidence and recovery verification use the recovery writer tree digest
     const state = stateBytes(root)
     const { manifest, files, expected } = checkpoint()
     // Obtain manifest values from the production reader, independently of the harness helper.
-    for (const name of ['skills', 'skills-off']) {
+    for (const [at, name] of ['skills', 'skills-off'].entries()) {
       const { bytes, sha256 } = await ordinarySkillTree(join(root, name))
-      Object.assign(
-        manifest.files.find((one) => one.name === name),
-        { present: true, bytes, sha256 },
-      )
+      manifest.files.splice(at, 0, { name, present: true, bytes, sha256 })
       assert.deepEqual(stateSummary(state)[name], { bytes, sha256 })
       files[name] = state[name]
       expected.state[name] = state[name]
@@ -370,9 +366,7 @@ function checkpoint() {
       reason: 'first-start-of-release',
       madeBy: { appVersion: '0.0.99', build: 'abc123' },
       database: { file: 'database.sqlite', ...entry(files['database.sqlite']), migrations },
-      files: STATE_FILES.map((name) =>
-        files[name] ? { name, present: true, ...entry(files[name]) } : { name, present: false },
-      ),
+      files: [{ name: 'drafts.json', present: true, ...entry(files['drafts.json']) }],
     },
   }
 }
@@ -381,8 +375,6 @@ test('verifies a present active theme and rejects missing or changed theme bytes
   const bytes = Buffer.from('{"theme":"classic"}')
   files['active-theme.json'] = bytes
   expected.state['active-theme.json'] = bytes
-  const theme = manifest.files.find((file) => file.name === 'active-theme.json')
-  Object.assign(theme, { present: true, bytes: bytes.length, sha256: hash(bytes) })
   assert.doesNotThrow(() => verifyCheckpoint(manifest, files, expected))
   assert.throws(() =>
     verifyCheckpoint(manifest, { ...files, 'active-theme.json': undefined }, expected),
