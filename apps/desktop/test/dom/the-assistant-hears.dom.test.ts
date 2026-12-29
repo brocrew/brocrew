@@ -4,7 +4,7 @@ import { computed, defineComponent, h, nextTick, provide, ref, type Component } 
 import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
-import type { DictationClient, DictationResult } from '../../src/shared/dictation'
+import type { DictationClient, DictationResult, DictationState } from '../../src/shared/dictation'
 import {
   VOICE_ERRORS,
   type VoiceBridge,
@@ -335,27 +335,47 @@ it('keeps what is being written down when it is closed, and sends it', async () 
 async function openWithAPlugin() {
   const audio = new AudioContext()
   onTestFinished(() => audio.close())
+  const tone = audio.createOscillator()
+  tone.start()
   // Each recording closes the microphone it was given.
-  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(
-    async () => audio.createMediaStreamDestination().stream,
-  )
+  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(async () => {
+    const out = audio.createMediaStreamDestination()
+    tone.connect(out)
+    return out.stream
+  })
   const chosen = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Goes nowhere.' }
   let answer!: (result: DictationResult) => void
   const transcribe = vi.fn<DictationClient['transcribe']>(
     () => new Promise((resolve) => (answer = resolve)),
   )
   const cancel = vi.fn(async () => {})
+  let state: DictationState = { chosen, plugins: [chosen] }
+  let changed = (): void => {}
   const f = floating({
-    read: async () => ({ chosen, plugins: [chosen] }),
-    choose: async () => ({ chosen, plugins: [chosen] }),
-    onChanged: () => () => {},
+    read: async () => state,
+    choose: async () => state,
+    onChanged: (listener) => {
+      changed = listener
+      return () => {}
+    },
     microphone: async () => true,
     transcribe,
     cancel,
   })
   await userEvent.click(f.button())
+  await audio.resume()
   await expect.poll(() => f.m.all('dictation-who').length).toBe(1)
-  return { f, transcribe, cancel, answer: (result: DictationResult) => answer(result) }
+  return {
+    f,
+    transcribe,
+    cancel,
+    answer: (result: DictationResult) => answer(result),
+    /** A whole list of the plugins came, and the chosen one is not among them. */
+    pluginIsGone: () => {
+      state = { chosen: null, plugins: [] }
+      changed()
+    },
+  }
 }
 
 async function speakingToAPlugin() {
@@ -450,6 +470,74 @@ it('keeps a recording that failed when it is held again, and sends it at Try aga
   await expect
     .poll(() => f.assistant.send.mock.calls)
     .toEqual([['What is on the menu?', undefined]])
+})
+
+it('has this Mac write down what its plugin could not, once the plugin turns out not to be installed', async () => {
+  const { f, transcribe, answer, pluginIsGone } = await spokenToAPlugin()
+  answer({ ok: false, error: null })
+  await expect.poll(() => f.m.host.textContent).toContain("Couldn't reach Fictional Speech.")
+  pluginIsGone()
+  await expect.poll(() => f.m.all('dictation-who').length).toBe(0)
+  expect(transcribe).toHaveBeenCalledOnce()
+
+  const again = [...f.m.host.querySelectorAll('button')].find(
+    (one) => one.textContent?.trim() === 'Try again',
+  )!
+  await userEvent.click(again)
+  await expect
+    .poll(() => transcribe.mock.calls.map((call) => call[1]))
+    .toEqual(['fictional-speech', null])
+  answer({ ok: true, text: 'What is on the menu?' })
+  await expect
+    .poll(() => f.assistant.send.mock.calls)
+    .toEqual([['What is on the menu?', undefined]])
+})
+
+it('keeps what its plugin never heard, although this Mac finds no speech in it', async () => {
+  const { f, transcribe, answer, pluginIsGone } = await spokenToAPlugin()
+  answer({ ok: false, error: null })
+  await expect.poll(() => f.m.host.textContent).toContain("Couldn't reach Fictional Speech.")
+  pluginIsGone()
+  await expect.poll(() => f.m.all('dictation-who').length).toBe(0)
+  const again = () =>
+    [...f.m.host.querySelectorAll('button')].find((one) => one.textContent?.trim() === 'Try again')
+  await userEvent.click(again()!)
+  await expect.poll(() => transcribe.mock.calls.length).toBe(2)
+  answer({ ok: false, error: VOICE_ERRORS.empty })
+  await expect.poll(() => f.m.host.textContent).toContain(VOICE_ERRORS.empty)
+  expect(again()).toBeDefined()
+  expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+it('has room for every button when macOS does not allow this Mac to write it down', async () => {
+  const { f, transcribe, answer, pluginIsGone } = await spokenToAPlugin()
+  answer({ ok: false, error: null })
+  await expect.poll(() => f.m.host.textContent).toContain("Couldn't reach Fictional Speech.")
+  pluginIsGone()
+  await expect.poll(() => f.m.all('dictation-who').length).toBe(0)
+  await userEvent.click(
+    f.m.all('notice-fix').find((one) => one.textContent?.trim() === 'Try again')!,
+  )
+  await expect.poll(() => transcribe.mock.calls.length).toBe(2)
+  answer({ ok: false, error: VOICE_ERRORS.speech })
+  await expect.poll(() => f.m.all('notice-fix').length).toBe(3)
+  const row = f.m.q('recording-kept')
+  for (const one of [row, row.querySelector<HTMLElement>('.notice-words')!])
+    expect(one.scrollWidth).toBeLessThanOrEqual(one.clientWidth)
+})
+
+it('lets go of a recording in which its plugin heard nothing at the second try', async () => {
+  const { f, transcribe, answer } = await spokenToAPlugin()
+  answer({ ok: false, error: null })
+  await expect.poll(() => f.m.host.textContent).toContain("Couldn't reach Fictional Speech.")
+  const again = () =>
+    [...f.m.host.querySelectorAll('button')].find((one) => one.textContent?.trim() === 'Try again')
+  await userEvent.click(again()!)
+  await expect.poll(() => transcribe.mock.calls.length).toBe(2)
+  answer({ ok: true, text: '' })
+  await expect.poll(again).toBeUndefined()
+  await expect.poll(() => f.m.host.textContent).not.toContain("Couldn't reach Fictional Speech.")
+  expect(f.assistant.send).not.toHaveBeenCalled()
 })
 
 it('tells its work by its colour also while it is closed', async () => {

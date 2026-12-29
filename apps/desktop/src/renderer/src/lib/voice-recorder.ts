@@ -1,5 +1,5 @@
 import type { VoiceBridge, VoiceError, VoiceResult, VoiceState } from '../../../shared/voice'
-import { PIECE_RATE, soundPieces } from './sound-pieces'
+import { PIECE_RATE, soundFile, soundPieces } from './sound-pieces'
 
 const SOUND = 'audio/webm;codecs=opus'
 
@@ -46,6 +46,13 @@ function loudness(samples: Float32Array): number {
   for (const sample of samples) sum += sample * sample
   const decibels = 10 * Math.log10(sum / samples.length || 1e-12)
   return Math.min(1, Math.max(0, (decibels + 60) / 60))
+}
+
+/** A recording of the window's own as a WAV file, for an engine that cannot read {@link SOUND}. */
+export async function asSoundFile(recording: Blob): Promise<ArrayBuffer> {
+  const whole = await recording.arrayBuffer()
+  const sound = await new OfflineAudioContext(1, 1, PIECE_RATE).decodeAudioData(whole)
+  return soundFile(sound.getChannelData(0))
 }
 
 /**

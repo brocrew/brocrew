@@ -13,11 +13,12 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
 import { registerDictationIpc } from '../src/main/dictation/ipc'
-import { DictationService } from '../src/main/dictation/service'
+import { DictationService, type OwnWay } from '../src/main/dictation/service'
 import { SpeechFiles } from '../src/main/speech/on-its-way'
 import type { Transcribed } from '../src/main/plugins/lifecycle/dictation'
 import type { SpeechPlugins } from '../src/main/plugins/lifecycle/speech'
 import { DICTATION_CHANNELS } from '../src/shared/dictation'
+import { VOICE_ERRORS } from '../src/shared/voice'
 
 const homes: string[] = []
 afterEach(() => {
@@ -32,6 +33,7 @@ function service(
     list?: () => Promise<Omit<SpeechPlugins, 'installed'> & Partial<SpeechPlugins>>
     transcribe?: (id: string, file: string, signal: AbortSignal) => Promise<Transcribed>
   } = {},
+  own?: OwnWay,
 ) {
   const home = mkdtempSync(join(tmpdir(), 'brocrew-dictation-'))
   homes.push(home)
@@ -50,6 +52,7 @@ function service(
       settings,
       { dictationPlugins: list, transcribe },
       changed,
+      own,
     )
   return { folder, settings, list, transcribe, changed, open, service: open() }
 }
@@ -294,6 +297,46 @@ it.each([
   warned.mockRestore()
 })
 
+it('turns a recording into text on this computer when nobody else is named, and asks no plugin', async () => {
+  const own = vi.fn<OwnWay>(async (file) => {
+    expect(file).toMatch(/\.wav$/)
+    writeFileSync(file + '.txt', readFileSync(file, 'utf8').toUpperCase())
+    return { language: 'en_US' }
+  })
+  const s = service({}, own)
+  expect(await s.service.transcribe(ONE, null, sound)).toEqual({
+    ok: true,
+    text: 'FICTIONAL SOUND',
+  })
+  expect(s.transcribe).not.toHaveBeenCalled()
+  expect(left(s.folder)).toEqual([])
+})
+
+it.each([
+  ['dictation', VOICE_ERRORS.dictation],
+  ['empty', VOICE_ERRORS.empty],
+  ['file', VOICE_ERRORS.recognition],
+])('says in words for a person why this computer has no text: %s', async (error, words) => {
+  const s = service({}, async () => ({ error }))
+  expect(await s.service.transcribe(ONE, null, sound)).toEqual({ ok: false, error: words })
+  expect(left(s.folder)).toEqual([])
+})
+
+it('ends this computer’s own way when the person cancels', async () => {
+  const own = vi.fn<OwnWay>(
+    (_file, _language, _asking, signal) =>
+      new Promise((resolve) =>
+        signal.addEventListener('abort', () => resolve({ error: 'protocol' })),
+      ),
+  )
+  const s = service({}, own)
+  const sent = s.service.transcribe(ONE, null, sound)
+  await vi.waitFor(() => expect(own).toHaveBeenCalled())
+  s.service.cancel(ONE)
+  expect(await sent).toMatchObject({ ok: false })
+  expect(left(s.folder)).toEqual([])
+})
+
 it('clears at the start what a crash left behind', () => {
   const s = service()
   const recording = join(s.folder, 'recording-fictional', 'recording.webm')
@@ -343,6 +386,16 @@ it('ends a recording’s way when the person cancels, and only for the app’s o
   }
   expect(s.changed).toHaveBeenCalled()
   expect(s.handlers.size).toBe(0)
+})
+
+it('takes a recording for this computer’s own way only when the window says so plainly', async () => {
+  const s = overTheBridge()
+  expect(() => s.ask(DICTATION_CHANNELS.transcribe, ONE, undefined, s.bytes)).toThrow()
+  expect(await s.ask(DICTATION_CHANNELS.transcribe, ONE, null, s.bytes)).toEqual({
+    ok: false,
+    error: null,
+  })
+  expect(s.transcribe).not.toHaveBeenCalled()
 })
 
 it('asks about the microphone unless the window says plainly not to', async () => {
