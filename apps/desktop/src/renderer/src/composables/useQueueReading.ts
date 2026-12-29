@@ -96,6 +96,7 @@ export function useQueueReading() {
     escalated,
     decided,
     lastLookAnswered,
+    lastRead,
     queueLooked,
     stalledWork,
     stoppedWork,

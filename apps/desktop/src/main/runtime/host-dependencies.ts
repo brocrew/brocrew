@@ -1,3 +1,4 @@
+import type { DesktopAttentionTarget } from '../../shared/desktop-attention'
 import type { WaitingByConversation } from '../../shared/attention-signals'
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
 import type {
@@ -315,6 +316,7 @@ export interface RuntimeHostDeps {
   /** Absent: kept nowhere, so what a delete leaves on an away server is not closed there. */
   leftOnServers?: LeftOnServersKept
   /** Tells the composition root how much waits on a person (count, unread). */
+  desktopRequestsRead?: (requests: readonly DesktopAttentionTarget[]) => void
   waitingCountMoved?: (
     count: number,
     unread: number,

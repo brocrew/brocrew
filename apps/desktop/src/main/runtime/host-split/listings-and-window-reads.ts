@@ -1,3 +1,4 @@
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { WorkspaceReads } from './workspace-reads'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -100,6 +101,7 @@ type ListingsAndWindowReadsDeps = Pick<
   | 'store'
   | 'teamProfileGraphRevision'
   | 'teamProfileGraphs'
+  | 'desktopRequestsRead'
   | 'waitingCountMoved'
   | 'windowReader'
 >
@@ -180,6 +182,7 @@ export class ListingsAndWindowReads {
     ({ count, unread, byConversation, asked }) =>
       this.deps.waitingCountMoved?.(count, unread, byConversation, asked),
     () => (this.deps.windowReader === undefined ? 0 : COUNTS_APART_MS),
+    (requests) => this.deps.desktopRequestsRead?.(requests),
   )
 
   constructor(
@@ -212,9 +215,10 @@ export class ListingsAndWindowReads {
       'waitingOnAPerson',
       () => {
         // The window's own reading of the same moment: one composition serves both.
-        const { needsYou: queue, waitingByConversation } = this.host
-          .workspaceReads()
-          .readWorkspace()
+        const {
+          reading: { needsYou: queue, waitingByConversation },
+          requests,
+        } = this.host.workspaceReads().readWorkspaceWithAttention()
         const incidents = this.readWorkIncidentsForAPerson()
         const stalled = this.stalledWorkForAPerson()
         const stopped = this.stoppedWorkForAPerson()
@@ -223,7 +227,8 @@ export class ListingsAndWindowReads {
           stalled,
           stopped,
         )
-        const unrouted = this.conversationsWithCardsNothingRouted()
+        const unroutedCards = this.cardsNothingRouted()
+        const unrouted = [...unroutedCards.keys()]
         const byConversation = new Map(Object.entries(waitingByConversation))
         for (const id of [
           ...incidents.rows.map((row) => row.holder),
@@ -253,6 +258,10 @@ export class ListingsAndWindowReads {
           unread,
           byConversation: Object.fromEntries(byConversation),
           asked: queued + unrouted.length,
+          requests:
+            queue.counted === 'in-full'
+              ? [...requests, ...[...unroutedCards.values()].flat()]
+              : undefined,
         }
       },
       // A short answer is composed again at the next ask.
@@ -263,12 +272,23 @@ export class ListingsAndWindowReads {
   }
 
   /** A conversation parked on a card its provider holds, with no open routed request behind it. */
-  private conversationsWithCardsNothingRouted(): string[] {
-    const parked: string[] = []
+  private cardsNothingRouted(): Map<string, DesktopAttentionTarget[]> {
+    const parked = new Map<string, DesktopAttentionTarget[]>()
     for (const [id, slot] of this.host.slots()) {
-      if (onItsWayOut(slot) || slot.session?.handle.status() !== 'waiting_permission') continue
-      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state]))
-        parked.push(id)
+      const session = slot.session
+      if (onItsWayOut(slot) || session?.handle.status() !== 'waiting_permission') continue
+      const routed = this.deps.store.routedRequestsOf(id)
+      if (routed.some((one) => REQUEST_IS_OPEN[one.state])) continue
+      const cards: DesktopAttentionTarget[] = []
+      for (const [requestId, { asked }] of session.openCards) {
+        if (routed.some((one) => one.requestId === requestId)) continue
+        cards.push({
+          kind: asked.type === 'permission_request' ? 'approval' : 'question',
+          conversation: id,
+          id: requestId,
+        })
+      }
+      parked.set(id, cards)
     }
     return parked
   }
