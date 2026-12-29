@@ -800,7 +800,12 @@ describe('§5 · the strip below the bar says usage; the settings are the Agent 
 
 describe('§6 · the small plate is drawn only where the panel’s card does not show the agent', () => {
   /** The pane with its panel in a given state, at a width that docks it or floats it. */
-  function withPanel(width: number, drawerOpen: boolean, drawerTab = 'open'): Mounted {
+  function withPanel(
+    width: number,
+    drawerOpen: boolean,
+    drawerTab = 'open',
+    meta: typeof META = RUNNING,
+  ): Mounted {
     ;(window as { api?: unknown }).api = {
       runtime: {
         listResumable: () => Promise.resolve([]),
@@ -809,12 +814,67 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
       },
     }
     const held = record([{ type: 'status', state: 'idle' } as never])
-    held.meta = RUNNING
+    held.meta = meta
     return mount(ConversationPane, paneProps({ record: held, drawerOpen, drawerTab }), {
       width,
       height: PANE_H,
     })
   }
+
+  it.each([796, 540])('keeps the panel toggle reachable at %i px', async (width) => {
+    await page.viewport(width, PANE_H)
+    const m = withPanel(width, true)
+    await nextTick()
+    await drawnReady()
+    const header = m.q('session-header').getBoundingClientRect()
+    const panel = m.q('session-drawer').getBoundingClientRect()
+    const reading = m.q('reading-surface').getBoundingClientRect()
+    const toggle = m.q('toggle-session-panel')
+    const button = toggle.getBoundingClientRect()
+    const target = document.elementFromPoint(
+      button.x + button.width / 2,
+      button.y + button.height / 2,
+    )
+    expect(toggle.contains(target)).toBe(true)
+    expect(reading.width).toBeCloseTo(width)
+    if (width === 796) {
+      expect(header.right).toBeCloseTo(panel.left)
+      expect(header.top).toBeCloseTo(panel.top)
+    } else {
+      expect(header.width).toBeCloseTo(width)
+      expect(panel.top).toBeCloseTo(reading.top)
+    }
+  })
+
+  it.each([796, 928])('keeps the reading height with pending settings at %i px', async (width) => {
+    await page.viewport(width, PANE_H)
+    const meta = {
+      ...LOUD_TAKEN,
+      pendingApprovalMode: 'ask' as const,
+      cwd: '/project/' + 'weekly-bakery-menu-and-delivery-plans'.repeat(4),
+      settings: {
+        ...RUNNING.settings,
+        pendingModel: { value: 'bakery-planning-model' },
+      },
+    }
+    const measure = async (open: boolean) => {
+      const m = withPanel(width, open, 'info', meta)
+      await nextTick()
+      await drawnReady()
+      const height = m.q('reading-surface').getBoundingClientRect().height
+      const title = m.q('conversation-title')
+      expect(title.scrollWidth).toBeGreaterThan(title.clientWidth)
+      expect(title.title).toContain(title.textContent!.trim())
+      const pending = m.q('live-settings-pending')
+      expect(pending.title).toContain(meta.settings.pendingModel.value)
+      assertDrawn(m.q('session-approval-indicator'), 'pending mode', m.q('session-header'))
+      if (open) expect(pending.scrollWidth).toBeGreaterThan(pending.clientWidth)
+      m.unmount()
+      return height
+    }
+    const closed = await measure(false)
+    expect(await measure(true)).toBeCloseTo(closed)
+  })
 
   /** The plates drawn inside the header, and inside the panel. */
   async function plates(m: Mounted): Promise<{ header: number; panel: number; fit: string }> {
@@ -872,7 +932,7 @@ describe('§6 · the small plate is drawn only where the panel’s card does not
         state,
         header: m.q('session-header').getBoundingClientRect().height,
         plate: drawn.header,
-        bodyAt: m.host.querySelector('.pane-body')!.getBoundingClientRect().top - top,
+        bodyAt: m.q('reading-surface').getBoundingClientRect().top - top,
       })
       m.unmount()
     }
