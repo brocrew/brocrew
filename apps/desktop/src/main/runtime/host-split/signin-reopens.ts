@@ -96,7 +96,6 @@ interface SignInReopensHost {
   carryOnAfterARepair(
     sessionId: string,
     decided: RefusedInputReference,
-    refusedAt: number,
     continuation?: RefusedTurnContinuation,
   ): Promise<'after-resume' | undefined>
   aReopenIsDecided(sessionId: string): void
@@ -283,7 +282,6 @@ export class SignInReopens {
             (await this.host.carryOnAfterARepair(
               session.id,
               carryOn,
-              wasFor?.at ?? this.host.now(),
               looksFirst && failedRef !== null && wasFor !== undefined
                 ? {
                     text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),

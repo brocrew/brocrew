@@ -15,7 +15,6 @@ interface EverythingPausedHost {
   slots(): ReadonlyMap<string, SessionSlot>
   /** Ends the wait of every conversation that would go on by itself after its program or a limit. */
   aPersonStoppedEveryTurn(): void
-  now(): number
   /** The conversations a server may still run since before a restart, which have no slot yet. */
   leftOnTheirServers(): readonly string[]
   /** Records a stop there that goes on to the server once it is met again. */
@@ -53,10 +52,6 @@ export class EverythingPaused {
   private current: PauseNow | undefined
   /** The carry-ons after a sign-in change that would start by themselves, kept for Resume. */
   private readonly forResume = new Map<string, KeptForResume>()
-  /** When a person last pressed Stop now or Emergency stop. */
-  private lastStop = Number.NEGATIVE_INFINITY
-  /** When a person last stopped or closed each conversation alone. */
-  private readonly lastStopOf = new Map<string, number>()
 
   constructor(
     private readonly kept: () => PauseKept,
@@ -86,17 +81,11 @@ export class EverythingPaused {
   }
 
   /** A person stopped this conversation alone: whether that ended what it kept for Resume. */
-  aPersonStopped(conversation: string): boolean {
-    this.lastStopOf.set(conversation, this.host.now())
+  endsWhatItKeeps(conversation: string): boolean {
     const kept = this.forResume.get(conversation)
     this.forResume.delete(conversation)
     kept?.ends()
     return kept !== undefined
-  }
-
-  /** Whether a person stopped it, alone or with every other, since `at`, also before a Resume. */
-  stoppedAfter(conversation: string, at: number): boolean {
-    return this.lastStop >= at || (this.lastStopOf.get(conversation) ?? -Infinity) >= at
   }
 
   private takeWhatIsKept(): KeptForResume[] {
@@ -112,7 +101,6 @@ export class EverythingPaused {
     if (act === 'stopTurns' || act === 'endProcesses') {
       if (act === 'endProcesses') this.host.endProviderReads()
       this.host.aPersonStoppedEveryTurn()
-      this.lastStop = this.host.now()
       for (const { ends } of this.takeWhatIsKept()) ends()
       const all = [...this.host.slots().values()]
       const left = this.host.leftOnTheirServers()
