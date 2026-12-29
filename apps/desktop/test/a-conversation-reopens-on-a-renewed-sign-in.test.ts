@@ -694,7 +694,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   describe.each([
     ['this app renews', heldRenewal],
     ['another program renewed', heldAnswer],
-  ])('while everything is paused, on a sign-in %s, the carry-on waits for Resume', (_, held) => {
+  ])('a pause or a stop meanwhile, on a sign-in %s', (_, held) => {
     /** The turn is refused and the renewal held: `whileRenewing` is pressed, then Resume if `early`. */
     async function pressed(whileRenewing: PauseAct, early = false, afterwards?: PauseAct) {
       const { entered, release, replace } = held()
@@ -710,7 +710,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     }
     const carriedOn = () => JSON.stringify(launches[1]!.fq.sent).includes('Your turn was cut off')
 
-    it('goes on at Resume when nobody stopped it', async () => {
+    it('waits while everything is paused, and goes on at Resume when nobody stopped it', async () => {
       const { host, window } = await pressed('pause')
       expect(carriedOn()).toBe(false)
       await host.pause('resume', window.sink)
@@ -728,6 +728,26 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         const { host, window, sessionId } = await pressed(whileRenewing, early, afterwards)
         await host.pause('resume', window.sink)
         await new Promise((resolve) => setTimeout(resolve, 100))
+        expect(carriedOn()).toBe(false)
+        expect(eventsOf(sessionId)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
+            expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
+          ]),
+        )
+      },
+    )
+
+    it.each(['interrupt', 'close'] as const)(
+      "a person's %s of that conversation alone, before it is started again, ends it too",
+      async (stop) => {
+        const { entered, release, replace } = held()
+        const { host, window, sessionId } = await killedMidTurn(replace)
+        await waitFor(entered, 'the pending renewal')
+        await host[stop](sessionId, window.sink)
+        release()
+        await waitFor(() => launches.length === 2, 'the reopen on the renewed sign-in')
+        await decided(host, sessionId)
         expect(carriedOn()).toBe(false)
         expect(eventsOf(sessionId)).toEqual(
           expect.arrayContaining([
