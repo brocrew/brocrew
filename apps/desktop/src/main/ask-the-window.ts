@@ -9,7 +9,7 @@ import {
 
 const ANSWERS_WITHIN_MS = 30_000
 /**
- * These start or end programs, wait for a download, a server, a model list or a message box, or go
+ * These start or end programs or turns, wait for a download, a server, a model list or a message box, or go
  * through a file.
  */
 const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set([
@@ -17,6 +17,8 @@ const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set([
   'start',
   'archive',
   'model',
+  'stop-now',
+  'emergency-stop',
   'open-workspace',
   'create-workspace',
   'check-updates',

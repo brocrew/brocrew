@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import {
   CHANGES,
-  CONTROLS,
+  FOR_EVERYONE,
   OPENS_IN_WINDOW,
   PRESSES,
   SIDE_PANELS,
@@ -120,6 +120,7 @@ const toControl = z
     z.strictObject({ do: z.literal('model'), conversation: target, model: named, effort: named }),
     z.strictObject({ do: z.literal('plan-first'), conversation: target }),
     z.strictObject({ do: z.literal('take-back'), conversation: target, id: target }),
+    z.strictObject({ do: z.enum(FOR_EVERYONE) }),
   ])
   .refine((said) => said.do !== 'model' || said.model !== '' || said.effort !== '', {
     path: ['model'],
@@ -139,6 +140,8 @@ function theControl(said: z.output<typeof toControl>): AskedOfWindow {
       return { kind: said.do, target: said.conversation }
     case 'take-back':
       return { kind: said.do, target: said.conversation, id: said.id }
+    default:
+      return { kind: said.do, target: '' }
   }
 }
 
@@ -248,7 +251,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, or to take back a message that still waits, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, or to pause or stop everyone, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -330,7 +333,9 @@ export function createControlForPersonTool(
       conversation: z
         .string()
         .optional()
-        .describe('Which conversation: its address (W1.2), id or link.'),
+        .describe(
+          'Which conversation: its address (W1.2), id or link. Leave it out for pause, resume and the stops, which are for everyone.',
+        ),
       model: z
         .string()
         .optional()

@@ -291,7 +291,10 @@ it.each(['claude', 'codex'] as const)(
     })
     await control.call({ do: 'plan-first', conversation: 'W1.2' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'plan-first', target: 'W1.2' })
+    await control.call({ do: 'stop-now' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'stop-now', target: '' })
     for (const unclear of [
+      { do: 'stop-now', conversation: 'W1.2' },
       { do: 'take-back', conversation: 'W1.2' },
       { do: 'model', conversation: 'W1.2' },
       { do: 'model', model: 'opus' },
@@ -299,11 +302,11 @@ it.each(['claude', 'codex'] as const)(
       { do: 'start-the-plan', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(20)
+    expect(open).toHaveBeenCalledTimes(21)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(20)
+    expect(open).toHaveBeenCalledTimes(21)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )

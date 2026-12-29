@@ -7,6 +7,7 @@ import { META, type Mounted } from './harness'
 
 const setSessionSetting = vi.fn()
 const cancelQueuedMessage = vi.fn()
+const pause = vi.fn()
 const levels = (...ids: string[]) => ids.map((id) => ({ id, label: id }))
 const LISTED = [
   { id: 'opus', label: 'Opus', efforts: levels('low', 'high'), defaultEffort: 'low' },
@@ -21,12 +22,13 @@ const modelList = vi.fn(async ({ provider }: { provider: string }) => ({
   standIn: null,
   notAsked: null,
 }))
-withDoors({ setSessionSetting, cancelQueuedMessage, modelList })
+withDoors({ setSessionSetting, cancelQueuedMessage, pause, modelList })
 beforeEach(() => {
   setSessionSetting
     .mockReset()
     .mockResolvedValue({ settings: META.settings, thePick: { theLastPick: true } })
   cancelQueuedMessage.mockReset().mockResolvedValue(undefined)
+  pause.mockReset().mockImplementation(async (act: string) => act !== 'resume' && act !== 'read')
 })
 
 async function screen(): Promise<Mounted> {
@@ -138,4 +140,33 @@ it('takes back a message that still waits, and says so only when it was', async 
   expect(cancelQueuedMessage.mock.calls).toEqual([[{ sessionId: HARBOUR, messageId: 'msg_a' }]])
   cancelQueuedMessage.mockRejectedValue(new Error('too late to cancel'))
   await expect(takeBack('msg_a')).resolves.toEqual({ done: false, says: 'too late to cancel' })
+})
+
+it('pauses, stops and lets everyone go on, as the buttons at the top do', async () => {
+  const m = await screen()
+  const button = () => m.q('pause').textContent?.trim()
+  pause.mockClear()
+  for (const [kind, act, says, shows] of [
+    ['pause', 'pause', 'Everyone is paused.', 'Paused'],
+    ['resume', 'resume', 'Everyone can go on.', 'Pause'],
+    ['stop-now', 'stopTurns', 'Every agent is stopped, and everyone is paused.', 'Paused'],
+    [
+      'emergency-stop',
+      'endProcesses',
+      'Every agent is stopped, their programs are ended, and everyone is paused.',
+      'Paused',
+    ],
+  ] as const) {
+    await expect(control({ kind, target: '' })).resolves.toEqual({ done: true, says })
+    expect(pause.mock.lastCall).toEqual([act])
+    await expect.poll(button).toBe(shows)
+  }
+  pause.mockImplementation(async (act: string) => {
+    if (act === 'stopTurns') throw new Error('Some turns did not stop.')
+    return true
+  })
+  await expect(control({ kind: 'stop-now', target: '' })).resolves.toEqual({
+    done: false,
+    says: 'Some turns did not stop. Try again. Everyone is paused.',
+  })
 })

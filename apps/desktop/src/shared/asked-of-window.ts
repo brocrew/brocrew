@@ -46,8 +46,11 @@ export const CHANGES = [
   'import-conversation',
 ] as const
 
+/** What the pause at the top of the window does with every agent at once. */
+export const FOR_EVERYONE = ['pause', 'resume', 'stop-now', 'emergency-stop'] as const
+
 /** What the assistant can change for the person as the window's own controls do it. */
-export const CONTROLS = ['model', 'plan-first', 'take-back'] as const
+export const CONTROLS = ['model', 'plan-first', 'take-back', ...FOR_EVERYONE] as const
 
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
@@ -104,6 +107,8 @@ export type AskedOfWindow =
   | { readonly kind: 'plan-first'; readonly target: string }
   /** One thing in a conversation, by its id: a message of the person's that still waits there. */
   | { readonly kind: 'take-back'; readonly target: string; readonly id: string }
+  /** Every agent, so nothing is named. */
+  | { readonly kind: (typeof FOR_EVERYONE)[number]; readonly target: '' }
 
 export interface WindowDid {
   readonly done: boolean

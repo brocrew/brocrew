@@ -1,4 +1,9 @@
-import { CONTROLS, type AskedOfWindow, type WindowDid } from '../../../shared/asked-of-window'
+import {
+  CONTROLS,
+  type AskedOfWindow,
+  type FOR_EVERYONE,
+  type WindowDid,
+} from '../../../shared/asked-of-window'
 import { theListedRow } from '../../../shared/model-choice'
 import { useClientApi } from '../client-provider/injection'
 import type { ResolveMessageLink } from '../lib/message-links'
@@ -11,12 +16,24 @@ import {
 import { readableError } from '../lib/session-record'
 import type { SessionStore } from '../lib/session-store'
 import { conversationCalled, did, not } from '../lib/window-did'
+import { usePause } from './usePause'
 
 type Control = Extract<AskedOfWindow, { kind: (typeof CONTROLS)[number] }>
 type Asked<Kind extends Control['kind']> = Extract<Control, { kind: Kind }>
 
 export const isAControl = (asked: AskedOfWindow): asked is Control =>
   CONTROLS.some((control) => control === asked.kind)
+
+/** What each does at the top of the window, and what it says once done. */
+const EVERYONE = {
+  pause: { act: 'pause', says: 'Everyone is paused.' },
+  resume: { act: 'resume', says: 'Everyone can go on.' },
+  'stop-now': { act: 'stopTurns', says: 'Every agent is stopped, and everyone is paused.' },
+  'emergency-stop': {
+    act: 'endProcesses',
+    says: 'Every agent is stopped, their programs are ended, and everyone is paused.',
+  },
+} as const satisfies Record<(typeof FOR_EVERYONE)[number], { act: string; says: string }>
 
 /** What the window's own controls work with. */
 export interface WindowControls {
@@ -48,6 +65,7 @@ export function useControlsForPerson({
   onScreen,
 }: WindowControls & { resolveLink: ResolveMessageLink }): (asked: Control) => Promise<WindowDid> {
   const client = useClientApi()
+  const everyone = usePause()
 
   /** The conversation this leads to, or why there is none. */
   async function conversation(target: string) {
@@ -140,10 +158,19 @@ export function useControlsForPerson({
     return did(`Taken back. It stands in ${name}, not sent.`)
   }
 
+  async function forEveryone(kind: (typeof FOR_EVERYONE)[number]): Promise<WindowDid> {
+    const { act, says } = EVERYONE[kind]
+    await everyone.act(act)
+    const why = everyone.failed.value
+    if (why === null) return did(says)
+    return not(everyone.paused.value ? `${why} Everyone is paused.` : why)
+  }
+
   function control(asked: Control): Promise<WindowDid> {
     if (asked.kind === 'model') return setModel(asked)
+    if (asked.kind === 'plan-first') return planFirst(asked)
     if (asked.kind === 'take-back') return takeBack(asked)
-    return planFirst(asked)
+    return forEveryone(asked.kind)
   }
 
   return async (asked) => {

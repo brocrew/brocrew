@@ -364,13 +364,13 @@ export function useAskedOfWindow({
 
   return async (asked) => {
     if (asked.kind === 'waiting') return whatWaits()
+    if (isAControl(asked)) return control(asked)
     const target = asked.target.trim()
     if (asked.kind === 'answer') return answer({ ...asked, target })
     if (asked.kind === 'to-do') return settle({ ...asked, target })
     if (asked.kind === 'write' || asked.kind === 'start') return write({ ...asked, target })
     if (isAPress(asked)) return press({ ...asked, target })
     if (isAChange(asked)) return change({ ...asked, target })
-    if (isAControl(asked)) return control({ ...asked, target })
     return open({ ...asked, target })
   }
 }
