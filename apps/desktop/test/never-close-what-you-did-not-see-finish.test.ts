@@ -20,6 +20,7 @@ import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { permissionCardOn } from './helpers/permission-card-on'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 describe('400 · never close what you did not see finish', () => {
   const world = aToolWatchingWorld({
@@ -470,6 +471,7 @@ describe('400 · never close what you did not see finish', () => {
       await world.host.close(other.worker, world.window)
       await waitFor(() => noticesTo(pm, other.label).length === 1, 'the control notice')
 
+      world.clock += MORE_THAN_A_WEEK
       const next = relaunchAfterACrash()
       try {
         await waitFor(() => stateOf(worker, waiting) === 'stalled', 'the held work to stall')
@@ -536,6 +538,7 @@ describe('400 · never close what you did not see finish', () => {
       const waiting = held.piece
       expect(stateOf(worker, waiting)).toBe('waiting')
 
+      world.clock += MORE_THAN_A_WEEK
       const next = relaunchAfterACrash()
       try {
         const pendingMessage = taskOf(worker, waiting)?.messageId
