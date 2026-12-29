@@ -13,7 +13,8 @@ interface ConversationStars {
   readonly recordRows: Readonly<Ref<ReadonlyMap<string, LibraryEntry> | undefined>>
   refresh(): Promise<void>
   isStarred(conversation: StarTarget): boolean | undefined
-  set(conversation: StarTarget, starred: boolean): Promise<void>
+  /** False where nothing was changed. */
+  set(conversation: StarTarget, starred: boolean): Promise<boolean>
 }
 
 const starsKey: InjectionKey<ConversationStars> = Symbol('conversation stars')
@@ -56,8 +57,8 @@ export function provideConversationStars(
     )
   }
 
-  async function set(conversation: StarTarget, starred: boolean): Promise<void> {
-    if (!api?.setStarredConversation) return
+  async function set(conversation: StarTarget, starred: boolean): Promise<boolean> {
+    if (!api?.setStarredConversation) return false
     const target =
       typeof conversation === 'string'
         ? { recordId: conversation }
@@ -66,11 +67,13 @@ export function provideConversationStars(
           : conversation.providerSessionId !== null
             ? { provider: conversation.provider, providerSessionId: conversation.providerSessionId }
             : null
-    if (target === null) return
+    if (target === null) return false
     try {
       await api.setStarredConversation({ target, starred })
+      return true
     } catch {
       writeFailed?.()
+      return false
     }
   }
 

@@ -72,13 +72,15 @@ import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentio
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { useAskedOfWindow } from '../composables/useAskedOfWindow'
 import { useFilesForPerson } from '../composables/useFilesForPerson'
+import { restoreConversation } from '../lib/archive-and-delete'
 import { theUntouchedForm } from '../lib/start-as-the-form-does'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
 const client = useClientApi()
-const { refresh: refreshConversationStars } = provideConversationStars(client.sessions, () =>
-  say('Could not update star.'),
+const { refresh: refreshConversationStars, set: star } = provideConversationStars(
+  client.sessions,
+  () => say('Could not update star.'),
 )
 const runtime = (): ClientScreenApi => client.screen
 const desktop = (): ClientDesktopApi => client.desktop
@@ -277,6 +279,7 @@ const {
   checkStatus,
   handBack,
   archivedHere,
+  archive,
   archiveOfActive,
   archivedFromTheSheet,
   deletedHere,
@@ -553,6 +556,15 @@ const doInWindow = useAskedOfWindow({
     return 'why' in form
       ? { is: 'not-started', why: form.why }
       : startForThePerson(form.starts, words)
+  },
+  conversations: {
+    archive,
+    restore: async (sessionId) => {
+      const outcome = await restoreConversation(client.sessions, sessionId)
+      if (outcome.done) library.value?.reread()
+      return outcome
+    },
+    star,
   },
 })
 

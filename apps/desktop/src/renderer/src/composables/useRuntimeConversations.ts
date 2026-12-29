@@ -34,6 +34,7 @@ import { LAUNCHER, type Surface } from './useSurface'
 import type { useRuntimeNavigation } from './useRuntimeNavigation'
 import type { useFirstConversationChoice } from './useFirstConversationChoice'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
+import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import type SessionLibrary from '../components/SessionLibrary.vue'
 import {
   archiveConversation,
@@ -389,18 +390,20 @@ export function useRuntimeConversations({
     theyLeft(conversations)
   }
 
-  /**
-   * Archive the conversation on screen: resolves to the refusal, or null once it and its
-   * helpers are archived and their views closed.
-   */
+  /** Archives this conversation and the helpers below it, and closes their views. */
+  async function archive(sessionId: string): Promise<ArchiveOutcome> {
+    const outcome = await archiveConversation(runtime(), sessionId)
+    if (outcome.done) archivedFromTheSheet(outcome.conversations)
+    return outcome
+  }
+
+  /** The Archive press on the conversation on screen: resolves to the refusal, or null. */
   const archiveOfActive = computed(() => {
     const sessionId = active.value?.sessionId
     if (sessionId === undefined) return undefined
     return async (): Promise<string | null> => {
-      const outcome = await archiveConversation(runtime(), sessionId)
-      if (!outcome.done) return outcome.refusal
-      archivedHere(outcome.conversations)
-      return null
+      const outcome = await archive(sessionId)
+      return outcome.done ? null : outcome.refusal
     }
   })
 
@@ -426,6 +429,7 @@ export function useRuntimeConversations({
     checkStatus,
     handBack,
     archivedHere,
+    archive,
     archiveOfActive,
     archivedFromTheSheet,
     deletedHere,

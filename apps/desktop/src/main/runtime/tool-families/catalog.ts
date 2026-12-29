@@ -174,6 +174,11 @@ export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {
   'cancel-scheduled':
     "'cancel-scheduled' cancels a coming reminder or scheduled work for good, whoever set it.",
   'dismiss-reminder': "'dismiss-reminder' clears one due time of a reminder.",
+  archive:
+    "'archive' stops a conversation and the helpers below it and takes them out of the lists.",
+  restore: "'restore' brings an archived one back, with those archived below it.",
+  star: "'star' marks a conversation as a favourite.",
+  unstar: "'unstar' takes that mark away.",
 })
 
 /**

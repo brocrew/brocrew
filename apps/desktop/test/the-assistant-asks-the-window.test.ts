@@ -155,6 +155,13 @@ it.each(['claude', 'codex'] as const)(
     await tool.call({ kind: 'anything', target: 'Files' })
     expect(open).toHaveBeenCalledTimes(2)
 
+    await tool.call({ kind: 'conversation', target: 'W1.2', panel: 'files' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'conversation', target: 'W1.2', panel: 'files' })
+    await tool.call({ kind: 'agent', target: 'Ada' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'agent', target: 'Ada' })
+    await tool.call({ kind: 'page', target: 'Files', panel: 'files' })
+    expect(open).toHaveBeenCalledTimes(4)
+
     const answers = tools.find(({ name }) => name === 'answer_for_person')!
     await answers.call({ question: 'req_a', answer: 'the canal one' })
     expect(open).toHaveBeenLastCalledWith({
@@ -172,7 +179,7 @@ it.each(['claude', 'codex'] as const)(
     await tools.find(({ name }) => name === 'waiting_for_person')!.call({})
     expect(open).toHaveBeenLastCalledWith({ kind: 'waiting' })
     await answers.call({ question: 'req_c' })
-    expect(open).toHaveBeenCalledTimes(5)
+    expect(open).toHaveBeenCalledTimes(7)
     const write = tools.find(({ name }) => name === 'write_for_person')!
     await write.call({ to: 'W1.2', message: 'yes, publish it' })
     expect(open).toHaveBeenLastCalledWith({
@@ -188,7 +195,7 @@ it.each(['claude', 'codex'] as const)(
       { to: 'W1.2', message: ' ' },
     ])
       expect((await write.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(7)
+    expect(open).toHaveBeenCalledTimes(9)
 
     const press = tools.find(({ name }) => name === 'press_for_person')!
     for (const reason of [undefined, 'the fair is off']) {
@@ -205,11 +212,11 @@ it.each(['claude', 'codex'] as const)(
       { press: 'cancel-scheduled' },
     ])
       expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(9)
+    expect(open).toHaveBeenCalledTimes(11)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(9)
+    expect(open).toHaveBeenCalledTimes(11)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
@@ -304,13 +311,17 @@ it('shows the assistant everything under Scheduled, and any other agent only its
   expect((await list.call({})).structured).toMatchObject({ schedules: [{ id: own }] })
 })
 
-it('waits longer for words to go out, which can start a program first', async () => {
+it('waits longer for words to go out and for an archive, which start or end a program first', async () => {
   const silent = new EventEmitter()
   const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: () => {} })
   const window = { isDestroyed: () => false, webContents: contents }
   const ask = asksTheWindow(() => window as unknown as BrowserWindow, silent as never, 5, 60_000)
   let wrote = false
-  const writing = ask({ kind: 'write', target: 'W1', words: 'hello' }).then(() => (wrote = true))
+  const writing = Promise.all(
+    (['write', 'archive'] as const).map((kind) =>
+      ask({ kind, target: 'W1', words: '' }).then(() => (wrote = true)),
+    ),
+  )
   await expect(ask(ASKED)).resolves.toMatchObject({ done: false })
   expect(wrote).toBe(false)
   contents.emit('destroyed')

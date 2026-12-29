@@ -11,14 +11,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { RuntimeEvent } from '@brobot2/runtime'
-import type { AskedOfWindow, AsksWindow } from '../../src/shared/asked-of-window'
+import type { AskedOfWindow, AsksWindow, OPENS_IN_WINDOW } from '../../src/shared/asked-of-window'
 import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import { launchFacts } from '../lib/provider-launch-fixture'
 import { waitingCardReaders } from './a-waiting-page-with-every-card'
+import { aDocument } from './person-documents.fixture'
 import { META, mount, permission, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
+import { emptyStorageOperations } from './storage-bridge-parts'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
@@ -123,7 +125,7 @@ async function screen(
   return m
 }
 
-const asks = (kind: 'conversation' | 'question' | 'page', target: string) => open!({ kind, target })
+const asks = (kind: (typeof OPENS_IN_WINDOW)[number], target: string) => open!({ kind, target })
 const answers = (asked: AskedOfWindow) => open!(asked)
 const linkTo = (sessionId: string, title: string) =>
   runtime.resolveLink.mockResolvedValue({
@@ -228,6 +230,105 @@ it('leaves an archived conversation by New conversation, also from that page', a
   expect(m.all('new-conversation-surface')).toHaveLength(1)
 })
 
+it('opens every part of Settings, an agent’s page and a part of the side panel', async () => {
+  window.api.storage = {
+    freeSpace: async () => 0,
+    nearlyFull: async () => false,
+    measure: async () => ({
+      totalBytes: 0,
+      freeBytes: 0,
+      measuredAt: 1,
+      partial: false,
+      parts: [],
+    }),
+    watchCacheClear: () => () => {},
+    ...emptyStorageOperations,
+    clearCache: async () => ({ ok: true, operation: { id: 1, status: 'complete' } }),
+  }
+  const m = await screen()
+  for (const part of ['Providers', 'Tools', 'Skills', 'Themes', 'General', 'Storage']) {
+    await expect(asks('page', part)).resolves.toEqual({ done: true, says: `${part} is open.` })
+    await expect
+      .poll(() => m.host.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim())
+      .toBe(part)
+  }
+  for (const called of ['editor', 'Editor']) {
+    await asks('page', 'Files')
+    await expect(asks('agent', called)).resolves.toEqual({
+      done: true,
+      says: 'Editor’s page is open.',
+    })
+    await expect.poll(() => m.all('team-open-editor').length).toBe(1)
+  }
+
+  linkTo(THERE, 'Harbour log')
+  for (const [panel, tab] of [
+    ['agent', 'open'],
+    ['work', 'work'],
+    ['files', 'changes'],
+    ['info', 'info'],
+  ] as const) {
+    await expect(open!({ kind: 'conversation', target: THERE, panel })).resolves.toEqual({
+      done: true,
+      says: 'Harbour log is open.',
+    })
+    await expect.poll(() => m.q(`drawer-tab-${tab}`).getAttribute('aria-selected')).toBe('true')
+  }
+})
+
+it('opens a file under Files by its path, and one kept with a task by its id', async () => {
+  const prices = aDocument({ id: 'doc_prices', title: 'Prices', path: '/fictional/prices.md' })
+  const folder = aDocument({
+    id: 'doc_photos',
+    title: 'Photos',
+    path: '/fictional/photos/',
+    form: 'folder',
+    opens: 'folder',
+  })
+  const revealResource = vi.fn().mockResolvedValue({ ok: true })
+  const readResource = vi.fn(async ({ resourceId }: { resourceId: string }) =>
+    ['doc_prices', 'res_menu'].includes(resourceId)
+      ? {
+          ok: true,
+          resourceId,
+          name: resourceId === 'res_menu' ? 'menu.md' : 'prices.md',
+          path: '/fictional/kept',
+          form: 'markdown',
+          text: 'Bread 4, tea 2',
+          bytes: 14,
+        }
+      : { ok: false, reason: 'no-such-resource' },
+  )
+  runtime.documents.mockResolvedValue([prices, folder])
+  const m = await screen()
+  Object.assign(window.api.runtime, { readResource, revealResource })
+
+  await expect(asks('file', '/fictional/nowhere.md')).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('There is no file /fictional/nowhere.md'),
+  })
+  expect(m.all('files-page')).toHaveLength(0)
+  expect(m.all('permission-card')).toHaveLength(1)
+
+  await expect(asks('file', 'res_menu')).resolves.toEqual({ done: true, says: 'menu.md is open.' })
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+  expect(m.all('files-page')).toHaveLength(0)
+
+  await expect(asks('file', prices.path)).resolves.toEqual({ done: true, says: 'Prices is open.' })
+  await expect.poll(() => m.q('canonical-document-title').textContent).toBe('Prices')
+  expect(m.all('files-page')).toHaveLength(1)
+
+  await expect(asks('file', folder.path)).resolves.toEqual({ done: true, says: 'Photos is open.' })
+  expect(revealResource.mock.calls).toEqual([[{ resourceId: folder.id }]])
+  await expect(asks('file', '/fictional/photos')).resolves.toMatchObject({ done: true })
+  revealResource.mockResolvedValue({ ok: false, reason: 'gone' })
+  await expect(asks('file', folder.path)).resolves.toEqual({
+    done: false,
+    says: 'File not found. Ask the agent.',
+  })
+  runtime.documents.mockReset().mockResolvedValue([])
+})
+
 it('answers nothing and sends nothing while it opens', async () => {
   const m = await screen()
   linkTo(THERE, 'Harbour log')
@@ -250,6 +351,10 @@ it('says what is not there, and stays where the person is', async () => {
     says: 'There is no page called Kitchen.',
   })
   await expect(asks('question', 'req_gone')).resolves.toMatchObject({ done: false })
+  await expect(asks('agent', 'Nobody')).resolves.toEqual({
+    done: false,
+    says: 'There is no agent called Nobody.',
+  })
   const gone = { kind: 'piece', title: null, status: null, opens: null } as const
   runtime.resolveLink.mockResolvedValue({ ...gone, state: 'none' })
   await expect(asks('conversation', 'W99')).resolves.toEqual({

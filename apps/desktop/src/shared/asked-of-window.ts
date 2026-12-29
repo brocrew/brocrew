@@ -7,7 +7,14 @@ export const OPENS_IN_WINDOW = ['conversation', 'question', 'page', 'agent', 'fi
 export const SIDE_PANELS = ['agent', 'work', 'files', 'info'] as const
 
 /** What the assistant can do for the person as their own press in the window does it. */
-export const PRESSES = ['cancel-scheduled', 'dismiss-reminder'] as const
+export const PRESSES = [
+  'cancel-scheduled',
+  'dismiss-reminder',
+  'archive',
+  'restore',
+  'star',
+  'unstar',
+] as const
 
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
@@ -40,7 +47,7 @@ export type AskedOfWindow =
   | { readonly kind: 'start'; readonly target: string; readonly words: string }
   | {
       readonly kind: (typeof PRESSES)[number]
-      /** The id of something scheduled, or of one due time of a reminder. */
+      /** The id of something scheduled or of one due time of a reminder, or a conversation. */
       readonly target: string
       /** Why something scheduled is cancelled, if the person said; otherwise empty. */
       readonly words: string
