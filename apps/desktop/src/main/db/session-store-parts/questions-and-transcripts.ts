@@ -306,10 +306,15 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       WHERE type = 'work_interrupted' AND session_id = ? AND generation = ? AND json_valid(payload)
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  // A Stop and send writes its own command on the row just before the stop's.
   const selectLastStopOfItAlone = db.prepare(
-    `SELECT payload, created_at, turn_id, type, ordinal FROM events
+    `SELECT payload, created_at, turn_id, type, ordinal FROM events e
       WHERE type = 'work_interrupted' AND session_id = ? AND generation = ?
         AND CASE WHEN json_valid(payload) THEN json_type(payload, '$.everyAgent') IS NULL ELSE 0 END
+        AND (SELECT CASE WHEN json_valid(c.payload) THEN json_extract(c.payload, '$.command') END
+               FROM events c
+              WHERE c.session_id = e.session_id AND c.generation = e.generation
+                AND c.ordinal = e.ordinal - 1 AND c.type = 'user_command') IS NOT 'interrupted_to_send'
       ORDER BY ordinal DESC LIMIT 1`,
   )
   // Only after the last stop: an older cancel can never be the last ask.

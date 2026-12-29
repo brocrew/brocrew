@@ -39,6 +39,8 @@ describe('the person’s pause holds every turn', () => {
   let startsWait: Promise<void> | null
   /** Offers the app a notice of its own, as the provider of the newest start does. */
   let offers: ProviderRuntimeContext['keepsNotice']
+  /** Every text a provider was given. */
+  let given: string[]
   let signInGate: { arrived: () => void; open: Promise<void> } | null
 
   const buildHost = (): RuntimeHost => {
@@ -56,6 +58,11 @@ describe('the person’s pause holds every turn', () => {
         const resume = runtime.resume.bind(runtime)
         const kept = (handle: FakeSessionHandle) => {
           handles.add(handle)
+          const send = handle.send.bind(handle)
+          handle.send = (...args) => {
+            given.push(args[0])
+            return send(...args)
+          }
           const compact = handle.compact
           handle.compact = (...args) => {
             compactions++
@@ -158,6 +165,7 @@ describe('the person’s pause holds every turn', () => {
     compactions = 0
     startsFail = 0
     startsWait = null
+    given = []
     signInGate = null
     window = new RecordingSink('webContents:1')
   })
@@ -703,6 +711,51 @@ describe('the person’s pause holds every turn', () => {
       host.noteUserCommand(id, 'interrupted', window)
       await host.interrupt(id, window)
       await host.pause(act, window)
+      await host.closeAll()
+      const after = buildHost()
+      await after.pause('resume', window)
+      await settle()
+      expect(waiting(id)).toEqual([FIRST])
+    })
+  })
+
+  describe('Stop and send while paused, then a quit', () => {
+    const FIRST = 'the first that waited'
+    const SENT = 'the words of Stop and send'
+    it.each([
+      ['alone', undefined],
+      ['and then Stop now', 'stopTurns'],
+      ['and then Emergency stop', 'endProcesses'],
+    ] as const)('its words go at Resume with what waited before: %s', async (_name, act) => {
+      const host = buildHost()
+      const id = await aRunningTurn(host)
+      await host.queueMessage(id, FIRST, window)
+      await host.pause('pause', window)
+      await host.sendInterrupting(id, SENT, window)
+      if (act !== undefined) await host.pause(act, window)
+      await settle()
+      expect(waiting(id)).toEqual([FIRST, SENT])
+      await host.closeAll()
+      const after = buildHost()
+      await settle()
+      expect(turnsOf(id)).toEqual(['the running turn'])
+      await after.pause('resume', window)
+      await waitFor(() => waiting(id).length === 0, 'what waited went')
+      await settle()
+      expect(
+        [FIRST, SENT].map((words) => given.filter((one) => one.includes(words)).length),
+      ).toEqual([1, 1])
+    })
+
+    it('stays where a plain Stop came after it', async () => {
+      const host = buildHost()
+      const id = await aRunningTurn(host)
+      await host.sendInterrupting(id, 'the next turn', window)
+      await waitFor(() => turnsOf(id).length === 2, 'the next turn runs')
+      await host.queueMessage(id, FIRST, window)
+      await host.pause('pause', window)
+      host.noteUserCommand(id, 'interrupted', window)
+      await host.interrupt(id, window)
       await host.closeAll()
       const after = buildHost()
       await after.pause('resume', window)
