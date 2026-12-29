@@ -355,6 +355,7 @@ const chord = chordSaid(platformHere(), 'J')
         hears-along
         :submit="sendTyped"
         @dictated="spoken"
+        @interrupt="answered(() => void assistant.stopTurn())"
       />
     </section>
   </Transition>
