@@ -553,6 +553,20 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     }
   }
 
+  /**
+   * A message and the row that marks it as the answer are one, read once: the marked text, where the
+   * message was first said.
+   */
+  function eachMessageOnce(rows: readonly ExchangeRow[]): ExchangeRow[] {
+    const stored = rows.map((row) => ({ row, said: aStoredObject(row.payload) }))
+    const marked = new Map<unknown, ExchangeRow>()
+    for (const { row, said } of stored) {
+      if (said?.['phase'] === 'final' && said['messageId'] !== undefined)
+        marked.set(said['messageId'], row)
+    }
+    return [...new Set(stored.map(({ row, said }) => marked.get(said?.['messageId']) ?? row))]
+  }
+
   function turnFrom(
     sessionId: string,
     generation: number,
@@ -561,7 +575,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   ): TranscriptTurn | null {
     const [first, ...rest] = rows
     if (first === undefined) return null
-    const said = rest.map((row) => wordsOf(sessionId, row))
+    const said = eachMessageOnce(rest).map((row) => wordsOf(sessionId, row))
     const texts = said.flatMap((one) => ('text' in one && one.text !== '' ? [one.text] : []))
     const words: Words | null =
       said.length === 0
