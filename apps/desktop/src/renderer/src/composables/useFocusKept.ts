@@ -41,3 +41,18 @@ export function useFocusKept(
     { flush: 'post' },
   )
 }
+
+/** A disappearing answer control leaves the keyboard on the result, never on a new decision. */
+export function useFocusAfterAnswer(
+  changes: () => boolean,
+  card: () => HTMLElement | null,
+  result: () => HTMLElement | null,
+): void {
+  watch(changes, async (changed) => {
+    if (!changed) return
+    const active = document.activeElement
+    if (!active?.matches(':focus-visible') || !card()?.contains(active)) return
+    await nextTick()
+    if (document.activeElement === document.body) result()?.focus({ preventScroll: true })
+  })
+}

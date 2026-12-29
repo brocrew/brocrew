@@ -200,6 +200,104 @@ describe('current provider stops and unchanged global holds', () => {
     },
   )
 
+  it('keeps the own stop until the limits are read again, and looks at it when its end has passed', () => {
+    const { facts, life } = stopped()
+    const says = (now: number) => facts.block('A', life, 'claude', false, false, now)
+    facts.toBeReadAgain()
+    expect(says(AT + 1)).toEqual({
+      status: 'current',
+      value: { provider: 'claude', resetsAt: null },
+    })
+
+    // The turn's ending names the limit without its end: what was said before of the end stands.
+    facts.observe(
+      'A',
+      life,
+      'claude',
+      {
+        type: 'error',
+        message: `claude is rate-limited (five_hour); resets ${new Date(AT + 50_000).toISOString()}`,
+        fatal: false,
+      },
+      AT + 1,
+    )
+    facts.observe(
+      'A',
+      life,
+      'claude',
+      { type: 'turn', state: 'failed', limit: { provider: 'claude', window: 'five_hour' } },
+      AT + 1,
+    )
+    expect(says(AT + 2)).toMatchObject({ value: { resetsAt: AT + 50_000 } })
+  })
+
+  it('keeps the end a reading knew, and does not doubt a stop named after a failed reading', () => {
+    const { facts, life } = stopped()
+    const says = (now: number) => facts.block('A', life, 'claude', false, false, now)
+    // The end that a reading knew stands too, and past it nobody knows until the next one.
+    facts.prepare(walk([wall(AT + 100)]), AT + 2)
+    facts.toBeReadAgain()
+    expect(says(AT + 3)).toMatchObject({ value: { resetsAt: AT + 100 } })
+    expect(facts.nextChange(AT + 3)).toBe(AT + 100)
+    expect(says(AT + 100)).toEqual(unavailable)
+
+    // A stop named after a failed reading is not doubted by it.
+    facts.invalidate()
+    expect(says(AT + 4)).toEqual(unavailable)
+    facts.observe(
+      'A',
+      life,
+      'claude',
+      { type: 'turn', state: 'failed', limit: { provider: 'claude', resetsAt: AT + 900 } },
+      AT + 5,
+    )
+    expect(says(AT + 6)).toMatchObject({ value: { resetsAt: AT + 900 } })
+  })
+
+  it.each([
+    ['its provider named', false],
+    ['a reading knew', true],
+  ])(
+    'takes a refusal after an end that %s for a new stop, with no end of its own',
+    (_which, read) => {
+      const facts = new CurrentProviderLimitFacts()
+      const life = {}
+      const says = (now: number) => facts.block('A', life, 'codex', false, false, now)
+      const refused = (at: number, resetsAt?: number) =>
+        facts.observe(
+          'A',
+          life,
+          'codex',
+          {
+            type: 'turn',
+            state: 'failed',
+            limit: {
+              provider: 'codex',
+              window: 'five_hour',
+              ...(resetsAt === undefined ? {} : { resetsAt }),
+            },
+          },
+          at,
+        )
+      facts.begin('A', life, 'codex', true)
+      refused(AT, read ? undefined : AT + 100)
+      if (read) {
+        facts.prepare(walk([{ ...wall(AT + 100), provider: 'codex' }]), AT + 1)
+        facts.toBeReadAgain()
+      }
+      // Refused again before the end: that end still stands.
+      refused(AT + 50)
+      expect(says(AT + 60)).toMatchObject({ value: { resetsAt: AT + 100 } })
+
+      refused(AT + 200)
+      const stopped = { status: 'current', value: { provider: 'codex', resetsAt: null } }
+      expect(says(AT + 201)).toEqual(stopped)
+      // A reading that never knew the new stop does not lift it either.
+      facts.prepare(walk([]), AT + 202)
+      expect(says(AT + 202)).toEqual(stopped)
+    },
+  )
+
   it('publishes unavailability after invalidation or failure without a false clear', () => {
     const { facts, life } = stopped()
     facts.invalidate()
@@ -280,7 +378,20 @@ describe('current provider stops and unchanged global holds', () => {
       AT,
     )
     facts.prepare(walk([]), AT + 1)
-    expect(facts.block('A', life, 'claude', false, false, AT + 1)).toEqual(unavailable)
+    const stoppedStill = { status: 'current', value: { provider: 'claude', resetsAt: null } }
+    expect(facts.block('A', life, 'claude', false, false, AT + 1)).toEqual(stoppedStill)
+
+    // Another account taking work says nothing of this one; this account taking work lifts it.
+    facts.bindAccount('A', life, 'fern-account')
+    for (const [other, account, says] of [
+      ['B', 'willow-account', stoppedStill],
+      ['C', 'fern-account', clear],
+    ] as const) {
+      const theirs = {}
+      facts.begin(other, theirs, 'claude', true, account)
+      facts.observe(other, theirs, 'claude', { type: 'turn', state: 'completed' }, AT + 2)
+      expect(facts.block('A', life, 'claude', false, false, AT + 2)).toEqual(says)
+    }
   })
 
   it('does not borrow a discarded older wall for a newer own stopped episode', () => {

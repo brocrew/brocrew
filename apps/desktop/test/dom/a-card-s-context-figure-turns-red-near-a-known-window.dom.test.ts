@@ -3,9 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import WorkingTogether from '../../src/renderer/src/components/WorkingTogether.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { agentPanel } from '../../src/renderer/src/lib/agent-panel'
 import { DRAWER_W_MAX } from '../lib/drawer-widths'
-import { createTranscript } from '../../src/renderer/src/lib/transcript-parts/lifecycle'
 import type { ContextReading } from '@brobot2/runtime'
 import type {
   LastReported,
@@ -83,26 +81,6 @@ const READ: WhoCalledWhom = {
 async function band(): Promise<HTMLElement> {
   screenFacts().update({ railSays: null })
   const cast = { conversation: META.sessionId, read: READ, answered: true, atWork: null }
-  const panel = agentPanel({
-    conversation: META.sessionId,
-    session: null,
-    state: createTranscript(),
-    who: 'worker',
-    profile: null,
-    facets: {},
-    agentState: null,
-    named: null,
-    cast,
-    identities: null,
-    forest: null,
-    railSays: null,
-    processMemory: new Map(),
-    memoryUnmeasured: null,
-    files: null,
-    fileFilter: '',
-    fileTiles: 0,
-    now: NOW,
-  })
   const m = mount(
     WorkingTogether,
     {
@@ -110,7 +88,6 @@ async function band(): Promise<HTMLElement> {
       conversation: META.sessionId,
       identities: null,
       canOpen: true,
-      telemetry: new Map(panel.subAgents.cards.map((card) => [card.conversation, card])),
     },
     { width: DRAWER_W_MAX, height: 900 },
   )

@@ -1,13 +1,14 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 
+import { standingAnswerOf } from '../src/shared/human-turn-answer'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import { panelWords } from '../src/renderer/src/lib/latest-words'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
 import {
   acceptEvent,
   createSessionRecord,
   openWindow,
+  prependOlder,
   reopenAtLatest,
 } from '../src/renderer/src/lib/session-record'
 
@@ -55,7 +56,7 @@ describe('human turns keep their own final answers', () => {
       final('Background answer'),
       ended,
     ])
-    expect(panelWords(state)?.text).toBe('**First answer**')
+    expect(state.humanAnswers.latest?.final?.text).toBe('**First answer**')
     expect(state.humanAnswers.latest?.prompt).toBe('First question')
     expect(
       state.items
@@ -79,10 +80,12 @@ describe('human turns keep their own final answers', () => {
       ended,
     ])
     expect(state.humanAnswers.latest).toMatchObject({ prompt: 'Q2', final: null })
-    expect(panelWords(state)?.text).toBe('Latest response')
+    expect(state.items).toContainEqual(
+      expect.objectContaining({ kind: 'assistant', text: 'Latest response' }),
+    )
     applyEvent(state, human('Q3'), 1010, 10)
     applyEvent(state, final('A3'), 1011, 11)
-    expect(panelWords(state)?.text).toBe('A3')
+    expect(state.humanAnswers.latest?.final?.text).toBe('A3')
     expect(state.humanAnswers.latest?.prompt).toBe('Q3')
     expect(
       state.items
@@ -108,7 +111,9 @@ describe('human turns keep their own final answers', () => {
       final('Late message'),
     ])
     expect(state.humanAnswers.latest).toMatchObject({ prompt: 'Current', final: null })
-    expect(panelWords(state)?.text).toBe('Late message')
+    expect(state.items).toContainEqual(
+      expect.objectContaining({ kind: 'assistant', text: 'Late message' }),
+    )
     expect(state.items.some((item) => item.kind === 'assistant' && item.humanFinal)).toBe(false)
   })
 
@@ -121,7 +126,9 @@ describe('human turns keep their own final answers', () => {
       final('Latest legacy response'),
     ])
     expect(state.humanAnswers.latest).toBeNull()
-    expect(panelWords(state)?.text).toBe('Latest legacy response')
+    expect(state.items).toContainEqual(
+      expect.objectContaining({ kind: 'assistant', text: 'Latest legacy response' }),
+    )
   })
 
   it('pairs only the human parts of a batched turn, retaining exact Markdown', () => {
@@ -167,7 +174,7 @@ describe('human turns keep their own final answers', () => {
         .filter((item) => item.humanFinal)
         .map((item) => item.text),
     ).toEqual(['Selected final'])
-    expect(panelWords(state)?.text).toBe('Selected final')
+    expect(state.humanAnswers.latest?.final?.text).toBe('Selected final')
   })
 
   it('reconciles an explicit provider-message final confirmation without duplicating its text blocks', () => {
@@ -197,7 +204,7 @@ describe('human turns keep their own final answers', () => {
       at: i + 2000,
     }))
     const carried = foldWindow(messages, null, carryForward(initial, messages))
-    expect(panelWords(carried)?.text).toBe('A outside page')
+    expect(carried.humanAnswers.latest?.final?.text).toBe('A outside page')
     const record = createSessionRecord('s')
     const page = {
       entries: messages,
@@ -208,10 +215,189 @@ describe('human turns keep their own final answers', () => {
     }
     openWindow(record, page)
     messages.forEach((message) => acceptEvent(record, message))
-    expect(panelWords(record.control)?.text).toBe('A outside page')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('A outside page')
     reopenAtLatest(record, page)
     expect(record.control.humanAnswers.latest?.prompt).toBe('Q outside page')
-    expect(panelWords(record.control)?.text).toBe('A outside page')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('A outside page')
+  })
+
+  it('keeps the last final answer while later questions wait for theirs', () => {
+    const answered = fold([human('Q1'), final('A1'), ended, human('Q2')])
+    expect(answered.humanAnswers.latest).toMatchObject({ prompt: 'Q2', final: null })
+    expect(answered.humanAnswers.lastFinal).toMatchObject({ prompt: 'Q1', final: { text: 'A1' } })
+    // A turn whose author isn't known takes no answer, and leaves the one there is.
+    applyEvent(answered, { type: 'user_turn', text: 'Who asks?' }, 2000, 4)
+    applyEvent(answered, final('Not for the person'), 2001, 5)
+    expect(answered.humanAnswers.latest).toBeNull()
+    expect(answered.humanAnswers.lastFinal).toMatchObject({ prompt: 'Q1', final: { text: 'A1' } })
+    applyEvent(answered, human('Q3'), 2002, 6)
+    applyEvent(answered, final('A3'), 2003, 7)
+    expect(answered.humanAnswers.lastFinal).toMatchObject({ prompt: 'Q3', final: { text: 'A3' } })
+  })
+
+  it('shows no older answer once the latest message got none, only while one may still come', () => {
+    const answered = [human('Q1'), final('A1'), ended, human('Q2')]
+    const shown = (...events: TranscriptEvent[]) =>
+      standingAnswerOf(fold([...answered, ...events]).humanAnswers)?.final?.text
+    expect(shown()).toBe('A1')
+    expect(shown(ended)).toBeUndefined()
+    expect(shown({ type: 'turn', state: 'interrupted' })).toBe('A1')
+    expect(shown({ type: 'turn', state: 'failed' })).toBe('A1')
+    expect(shown(final('A2'), ended)).toBe('A2')
+    expect(shown(ended, human('Q3'))).toBe('A1')
+    const compact = human('/compact Keep the menu.')
+    expect(shown(final('A2'), ended, compact, ended)).toBe('A2')
+    // Another's turn that ends says nothing about the person's message.
+    expect(shown({ type: 'turn', state: 'interrupted' }, app('Notice'), ended)).toBe('A1')
+  })
+
+  it('leaves the latest message alone when an older turn, begun before the window, ends in it', () => {
+    const rows = [ended, human('Q2'), { type: 'turn', state: 'interrupted' } as const]
+    const entries = rows.map((event, n) => ({
+      event,
+      ordinal: n + 5,
+      at: 2000 + n,
+      sessionId: 's',
+    }))
+    const older = { promptOrdinal: 0, prompt: 'Q1', final: { text: 'A1', ordinal: 1, at: 1001 } }
+    const waiting = { promptOrdinal: 6, prompt: 'Q2' }
+    const known = createTranscript()
+    known.humanAnswers = {
+      latest: { ...waiting, final: null },
+      active: waiting,
+      lastFinal: older,
+    }
+    const state = foldWindow(entries, null, carryForward(known, entries))
+    expect(standingAnswerOf(state.humanAnswers)?.final?.text).toBe('A1')
+  })
+
+  it('keeps an answer named at the end of its turn where it was said, once', () => {
+    const said = { type: 'assistant_message', text: 'Two are here.', messageId: 'm2' } as const
+    const state = fold([
+      human('Who is here?'),
+      { type: 'assistant_message', text: 'Looking.', messageId: 'm1' },
+      said,
+      { type: 'tool_call', id: 'tool', name: 'speak', summary: '' },
+      { type: 'tool_result', id: 'tool', ok: true, summary: '' },
+      { ...said, phase: 'final' },
+      ended,
+    ])
+    const words = state.items.filter((item) => item.kind === 'assistant')
+    expect(words.map((item) => [item.text, item.humanFinal === true])).toEqual([
+      ['Looking.', false],
+      ['Two are here.', true],
+    ])
+    expect(state.items.findIndex((item) => item.kind === 'tool')).toBeGreaterThan(
+      state.items.indexOf(words[1]!),
+    )
+    expect(standingAnswerOf(state.humanAnswers)?.final?.text).toBe('Two are here.')
+  })
+
+  it('keeps it when a page that says only the waiting question is read, not for another history', () => {
+    const entries = [human('Q1'), final('A1'), ended, human('Q2')].map((event, ordinal) => ({
+      event,
+      ordinal,
+      at: 2000 + ordinal,
+      sessionId: 's',
+    }))
+    const waiting = { promptOrdinal: 3, prompt: 'Q2' }
+    const humanAnswers = { latest: { ...waiting, final: null }, active: waiting }
+    const page = { from: 3, hasOlder: true, turnAligned: true, humanAnswers }
+    const record = createSessionRecord('s')
+    openWindow(record, { ...page, from: 0, entries })
+    entries.forEach((row) => acceptEvent(record, row))
+    expect(record.control.humanAnswers.lastFinal?.final?.text).toBe('A1')
+    reopenAtLatest(record, { ...page, entries: entries.slice(3) })
+    expect(record.control.humanAnswers.lastFinal?.final?.text).toBe('A1')
+    openWindow(record, { ...page, entries: entries.slice(3) })
+    expect(record.control.humanAnswers.lastFinal).toBeNull()
+
+    // A page may name the pair only at its row, and a reading that says there is none is believed.
+    const named = entries.map((row) =>
+      row.ordinal === 1 ? { ...row, humanFinal: { promptOrdinal: 0, prompt: 'Q1' } } : row,
+    )
+    reopenAtLatest(record, { ...page, from: 1, entries: named.slice(1) })
+    expect(record.control.humanAnswers.lastFinal).toMatchObject({
+      prompt: 'Q1',
+      final: { text: 'A1' },
+    })
+    const older = { promptOrdinal: -2, prompt: 'Q0', final: { ordinal: 0, text: 'A0', at: null } }
+    reopenAtLatest(record, {
+      ...page,
+      entries: entries.slice(3),
+      humanAnswers: { latest: older, active: null },
+    })
+    expect(record.control.humanAnswers.lastFinal?.final?.text).toBe('A1')
+  })
+
+  it('keeps an answer it heard but that was never saved, while the conversation is live', () => {
+    const entries = [human('Q1'), final('A1'), ended, human('Q2')].map((event, ordinal) => ({
+      event,
+      ordinal: ordinal + 5,
+      at: 2000 + ordinal,
+      sessionId: 's',
+    }))
+    const waiting = { promptOrdinal: 8, prompt: 'Q2' }
+    const older = { promptOrdinal: 0, prompt: 'Q0', final: { ordinal: 1, text: 'A0', at: null } }
+    const page = (lastFinal: typeof older | null, from = entries.slice(3)) => ({
+      entries: from,
+      from: from[0]!.ordinal,
+      hasOlder: true,
+      turnAligned: true,
+      humanAnswers: { latest: { ...waiting, final: null }, active: waiting, lastFinal },
+    })
+    const heard = () => {
+      const record = createSessionRecord('s')
+      openWindow(record, page(null, entries))
+      entries.forEach((row) => acceptEvent(record, row))
+      return record
+    }
+    // The history names none, where A1 was the first answer, or the one before it.
+    for (const saved of [null, older]) {
+      const live = heard()
+      reopenAtLatest(live, page(saved))
+      expect(live.control.humanAnswers.lastFinal).toMatchObject({
+        prompt: 'Q1',
+        final: { text: 'A1' },
+      })
+
+      const recorded = heard()
+      recorded.phase = 'recorded'
+      reopenAtLatest(recorded, page(saved))
+      expect(recorded.control.humanAnswers.lastFinal).toEqual(saved)
+
+      // Rows held from before the page was asked for are not news to a recorded conversation.
+      for (const event of [ended, final('A2')]) {
+        const held = heard()
+        held.window.atTail = false
+        acceptEvent(held, { ...entries[2]!, event, ordinal: 9 })
+        held.phase = 'recorded'
+        expect(held.tail?.entries).toHaveLength(1)
+        expect(held.control.humanAnswers.lastFinal).not.toEqual(saved)
+        reopenAtLatest(held, page(saved))
+        expect(held.control.humanAnswers.lastFinal).toEqual(saved)
+        // Nor do they come back as somebody reads further up.
+        prependOlder(held, { ...page(saved, entries.slice(2, 3)), hasOlder: false })
+        expect(held.window.entries.map((row) => row.ordinal)).toEqual([7, 8])
+        expect(held.control.humanAnswers.lastFinal).toEqual(saved)
+      }
+
+      // An answer that came while the page was on its way is.
+      const answered = heard()
+      const asked = answered.nextOrdinal
+      answered.window.atTail = false
+      acceptEvent(answered, { ...entries[1]!, event: final('A2'), ordinal: 9 })
+      answered.phase = 'recorded'
+      reopenAtLatest(answered, page(saved), asked)
+      const arrived = { prompt: 'Q2', final: { text: 'A2' } }
+      expect(answered.control.humanAnswers.lastFinal).toMatchObject(arrived)
+      prependOlder(answered, { ...page(saved, entries.slice(2, 3)), hasOlder: false })
+      expect(answered.control.humanAnswers.lastFinal).toMatchObject(arrived)
+
+      const opened = heard()
+      openWindow(opened, page(saved))
+      expect(opened.control.humanAnswers.lastFinal).toEqual(saved)
+    }
   })
 
   it('does not pair a page-leading old final with a later human prompt from the context', () => {

@@ -67,7 +67,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
     asking: string
     askId: string
   }> => {
-    await host.createAgent({ slug: 'worker', displayName: null, provider: null })
+    await host.createAgent({ slug: 'worker', provider: null })
     return anAskAboutTheWorker()
   }
 

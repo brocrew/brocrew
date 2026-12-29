@@ -121,7 +121,7 @@ describe('the turn after a model pick', () => {
 
   /** A worker on `fern-first`, running or stopped, and the agent that writes to it. */
   const aWorker = async (state: 'running' | 'stopped') => {
-    const agent = { slug: 'worker', displayName: null, provider: 'claude' as const }
+    const agent = { slug: 'worker', provider: 'claude' as const }
     expect(scratch.store.createAgentIdentity(agent, { by: 'a-person' })).not.toBeNull()
     const other = await start('brobot')
     const worker = await start('worker')
@@ -582,7 +582,7 @@ it('held words name a pick of another connection too, and a running turn before 
 it('a conversation waiting for a pick says so in its header, works on nothing, and takes a Send', () => {
   const state = { is: 'active', waitingForAPick: 'model' } as const
   const header = useHeaderStanding({ facets: facetsOfState(state), state } as never)
-  expect(header.statusLabel.value).toBe('Waiting for the model switch')
+  expect(header.said.value.text).toBe('Waiting for the model switch')
   expect(isWorking(state)).toBe(false)
   expect(isWorking({ is: 'active' })).toBe(true)
   expect(providerIsYetToStart('idle', state)).toBe(false)

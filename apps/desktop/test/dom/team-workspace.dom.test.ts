@@ -116,11 +116,9 @@ describe('Team workspace fold and door', () => {
     expect(name.value).toBe('Juniper')
   })
 
-  it('keeps both arrow axes, wrap and focus on the selected team tab', async () => {
+  it('moves along the team tabs with left, right, Home and End, and wraps', async () => {
     const view = mount(TeamWorkspace, { agents, store })
     for (const [key, destination] of [
-      ['ArrowDown', 'forest'],
-      ['ArrowUp', 'roster'],
       ['ArrowLeft', 'profile-graph'],
       ['ArrowRight', 'roster'],
       ['End', 'profile-graph'],
@@ -136,9 +134,11 @@ describe('Team workspace fold and door', () => {
       expect(document.activeElement).toBe(target)
       expect(view.host.querySelectorAll('[role="tab"][tabindex="0"]')).toHaveLength(1)
     }
-    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
-    view.q('team-tab-roster').dispatchEvent(event)
-    expect(event.defaultPrevented).toBe(false)
+    for (const key of ['ArrowUp', 'ArrowDown', 'Enter']) {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      view.q('team-tab-roster').dispatchEvent(event)
+      expect(event.defaultPrevented).toBe(false)
+    }
   })
   it('renders literal slug fallback, never-run history, provider absence, and orphan folders', () => {
     const mounted = mount(TeamWorkspace, { agents, store })
@@ -179,7 +179,7 @@ describe('Team workspace fold and door', () => {
     await nextTick()
     expect(mounted.q('team-removal-means').textContent).toBe(
       'Removing an agent removes it from the team and clears its server selections. ' +
-        'Its Claude, Codex, and OpenCode folders stay on disk, and creating the same name again picks them back up.',
+        'Its Claude, Codex, and OpenCode folders stay on disk, and creating the same role again picks them back up.',
     )
     mounted.q('team-remove-unnamed').click()
     await Promise.resolve()

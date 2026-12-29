@@ -43,10 +43,12 @@ export function pictureUrl(drawn: Drawn): KeptFileUrl {
 
 /**
  * 🔴 **The URL the one frame a PDF is drawn in loads** — a `blob:` typed `application/pdf`, which
- * Chromium hands to its own viewer, in processes of its own.
+ * Chromium hands to its own viewer, in processes of its own. The viewer opens without its column of
+ * small pages, which would take most of the room; its menu button shows it.
  */
 export function pdfFrameUrl(drawn: Drawn): KeptFileUrl {
-  return blobUrlOf(drawn.bytes, 'application/pdf')
+  const { url, release } = blobUrlOf(drawn.bytes, 'application/pdf')
+  return { url: `${url}#navpanes=0`, release }
 }
 
 function blobUrlOf(

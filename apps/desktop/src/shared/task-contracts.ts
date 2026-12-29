@@ -51,6 +51,8 @@ export interface WorkGivenOut {
    * yet hold a conversation created since it mounted. `null`: the conversation has no identity.
    */
   readonly givenToProfile: string | null
+  /** The conversation that holds the work ({@link PieceRow.owner}). */
+  readonly holder: string
   /** Epoch ms the piece was given. */
   readonly givenAt: number
   /** The folder the give named, and how. */

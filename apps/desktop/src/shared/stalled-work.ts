@@ -40,6 +40,7 @@ export const UNDRIVEN_SENTENCES: Readonly<Record<TaskStallCause, string>> = {
   turn_ended: 'its turn ended with this work still open.',
   turn_interrupted: 'it was stopped.',
   app_restarted: 'the app restarted while it was open.',
+  cut_off_in_a_row: 'it was cut off several times in a row, and a message lets it go on.',
   // True of everything that ends a brief unsent: an attachment that vanished, a restart, a link lost
   // on the way, after which nobody can say whether it arrived. The specific reason rides
   // {@link UnqueuedMessageEvent.detail}, where a person reads it on the row the message left behind.
@@ -85,6 +86,11 @@ export function undrivenSentence(cause: TaskStallCause): string {
   return UNDRIVEN_SENTENCES[cause].replace(/\.$/, '')
 }
 
+/** Whether the app's own end stalled it, whatever it says of going on. */
+export function aRestartStalledIt(cause: TaskStallCause | null): boolean {
+  return cause === 'app_restarted' || cause === 'cut_off_in_a_row'
+}
+
 /**
  * 🔴 **`720` · R72 — the stall causes an ASK to stop can ride beside**, as a closed record so a sixth
  * cause cannot be added without somebody deciding whether an ask reaches it.
@@ -104,6 +110,7 @@ export const AN_ASK_RIDES_ON: Readonly<Record<TaskStallCause, boolean>> = {
   turn_ended: true,
   turn_interrupted: true,
   app_restarted: false,
+  cut_off_in_a_row: false,
   message_never_sent: false,
   could_not_be_reopened: false,
   background_stopped: false,
@@ -145,6 +152,7 @@ export const ITS_OWNER_RUNNING_AGAIN_DRIVES_IT: Readonly<Record<TaskStallCause, 
   turn_ended: true,
   turn_interrupted: true,
   app_restarted: true,
+  cut_off_in_a_row: true,
   message_never_sent: false,
   // ⚑ **D-017 · R10** — nothing runs the old conversation again.
   could_not_be_reopened: false,
@@ -180,6 +188,7 @@ export const A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON: Readonly<Record<TaskStallCau
   background_stopped: false,
   // ⚑ And the causes no turn ends on.
   app_restarted: false,
+  cut_off_in_a_row: false,
   message_never_sent: false,
   could_not_be_reopened: false,
   server_removed: false,
@@ -194,6 +203,7 @@ export const A_WAIT_ON_PURPOSE_OUTLASTS: Readonly<Record<TaskStallCause, boolean
   turn_ended: true,
   turn_interrupted: true,
   app_restarted: true,
+  cut_off_in_a_row: true,
   background_stopped: true,
   message_never_sent: false,
   could_not_be_reopened: false,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tabDestination } from '../lib/tab-destination'
+import TabStrip from './TabStrip.vue'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
@@ -68,19 +68,6 @@ const emit = defineEmits<{ close: [] }>()
 const tab = ref(0)
 const id = useId()
 
-function onTabKey(event: KeyboardEvent): void {
-  const next = tabDestination(event.key, tab.value, labels.value.length)
-  if (next === null) return
-  event.preventDefault()
-  const strip = event.currentTarget as HTMLElement
-  tab.value = next
-  // After the tabs re-render, so the strip scrolls to the tab that is now selected and focused.
-  void nextTick(() => {
-    const chosen = strip.querySelector<HTMLElement>(`[data-cy="input-tab-${String(next)}"]`)
-    chosen?.focus()
-    chosen?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  })
-}
 const client = useClientApi()
 const given = ref<WhatThisAgentWasGiven | null>(null)
 const givenWhy = ref<string | null>('Reading…')
@@ -163,6 +150,9 @@ const copyNotice = computed(() =>
     : null,
 )
 const settings = computed(() => settingRows(given.value?.launchSettingDisplay))
+const readyTools = computed(
+  () => given.value?.tools.list.filter((tool) => tool.readyFromTheStart).length ?? 0,
+)
 const versionLine = computed(() =>
   versionLineWords(providerLabel(props.provider), given.value?.providerParts.version ?? null),
 )
@@ -196,30 +186,15 @@ const versionLine = computed(() =>
       </button>
     </template>
 
-    <div
-      class="bb-tabs popup-tabs"
-      role="tablist"
-      aria-label="What it receives, in the order it gets it"
-      @keydown="onTabKey"
-    >
-      <button
-        v-for="(label, index) in labels"
-        :key="label"
-        :id="`${id}-tab-${index}`"
-        class="bb-tab"
-        type="button"
-        role="tab"
-        :aria-selected="tab === index"
-        :aria-controls="`${id}-panel`"
-        :tabindex="tab === index ? 0 : -1"
-        :data-cy="`input-tab-${String(index)}`"
-        :data-position="tabs[index - 1]?.key"
-        @click="tab = index"
-      >
-        <span v-if="index > 0" class="tab-number">{{ index }}</span>
-        {{ label }}
-      </button>
-    </div>
+    <TabStrip
+      v-model="tab"
+      class="popup-tabs"
+      :tabs="labels.map((label, id) => ({ id, label: id > 0 ? `${id} ${label}` : label }))"
+      label="What it receives, in the order it gets it"
+      :tab-id="(one) => `${id}-tab-${one}`"
+      :panel-id="() => `${id}-panel`"
+      cy="input-tab-"
+    />
 
     <div
       :id="`${id}-panel`"
@@ -265,8 +240,10 @@ const versionLine = computed(() =>
               v-if="given.size.toolsInEveryRequest.tokens !== given.size.tools.tokens"
               class="bb-caption bb-muted"
               data-cy="input-total-tools-note"
-              >Tool names only. Full definitions: about
-              {{ groupTokens(given.size.tools.tokens) }} tokens.</span
+              >{{
+                readyTools ? `${readyTools} in full, the others by name.` : 'Tool names only.'
+              }}
+              Full definitions: about {{ groupTokens(given.size.tools.tokens) }} tokens.</span
             >
           </div>
           <div class="bb-card total" data-cy="input-total-other-tools">
@@ -505,8 +482,8 @@ const versionLine = computed(() =>
                     <pre class="reader">{{ piece.text }}</pre>
                   </div>
                   <template v-else-if="piece.kind === 'brobot-tools'">
-                    <p class="bb-caption bb-muted" data-cy="input-tools-deferral">
-                      {{ given.tools.deferral.says }}
+                    <p v-if="piece.says" class="bb-caption bb-muted" data-cy="input-tools-deferral">
+                      {{ piece.says }}
                     </p>
                     <p
                       v-if="given.tools.changedSinceLaunch"
@@ -516,7 +493,7 @@ const versionLine = computed(() =>
                       Tools changed since launch. Showing the current list.
                     </p>
                     <details
-                      v-for="one in given.tools.list"
+                      v-for="one in piece.tools"
                       :key="one.name"
                       class="bb-disclosure nested"
                       data-cy="input-tool"

@@ -4,7 +4,7 @@ import type { RuntimeChangeMessage, RuntimeChangeSubject } from '../../shared/ru
  * The windows' change notices, gathered for one turn of the loop: a burst of announcements moves
  * the same lists many times, and each notice makes every window read them again, so one notice per
  * subject is sent once the turn ends: the newest announced for it, with the stamp it carries.
- * What a notice carries is not replaced by the next one: its endings are all sent, in order.
+ * What a notice carries is not replaced by the next one: its endings and stops are all sent, in order.
  */
 export function changeNotices(
   send: (message: RuntimeChangeMessage) => void,
@@ -20,13 +20,16 @@ export function changeNotices(
   return {
     announce(message) {
       if (moved.size === 0) schedule(flush)
-      const before = moved.get(message.what)?.endings
-      moved.set(
-        message.what,
-        before === undefined
-          ? message
-          : { ...message, endings: [...before, ...(message.endings ?? [])] },
-      )
+      const before = moved.get(message.what)
+      moved.set(message.what, {
+        ...message,
+        ...(before?.endings === undefined
+          ? {}
+          : { endings: [...before.endings, ...(message.endings ?? [])] }),
+        ...(before?.stopped === undefined
+          ? {}
+          : { stopped: [...new Set([...before.stopped, ...(message.stopped ?? [])])] }),
+      })
     },
   }
 }

@@ -30,7 +30,12 @@ import {
   SAVED_DRAFTS_WITHIN_MS,
 } from '../src/renderer/src/lib/kept-drafts'
 
-import { conversationOfSlot, LAUNCHER_SLOT, type SavedDrafts } from '../src/shared/saved-drafts'
+import {
+  conversationOfSlot,
+  goalDraftSlot,
+  LAUNCHER_SLOT,
+  type SavedDrafts,
+} from '../src/shared/saved-drafts'
 import { draftsKeptBy } from './dom/draft-saves.fixture'
 import { createAppLifetime } from '../src/main/app-lifetime'
 
@@ -311,7 +316,9 @@ describe('§1 · the book goes to disk shortly after each change, and comes back
     expect(LAUNCHER_SLOT).toBe(NEW_CONVERSATION)
     expect(conversationOfSlot(NEW_CONVERSATION)).toBeNull()
     expect(conversationOfSlot(draftKey(A))).toBe(A)
+    expect(conversationOfSlot(goalDraftSlot(A))).toBe(A)
     expect(conversationOfSlot('session:')).toBeUndefined()
+    expect(conversationOfSlot('goal:')).toBeUndefined()
     expect(conversationOfSlot('thread-a')).toBeUndefined()
   })
 })

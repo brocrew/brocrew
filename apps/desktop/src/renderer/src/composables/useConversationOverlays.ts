@@ -179,6 +179,28 @@ export function useConversationOverlays(
     return result.ok
   }
 
+  function closeImage(): void {
+    viewing.value = null
+  }
+
+  function closeWorkflowOutput(): void {
+    readingOutput.value = null
+  }
+
+  function closeChildWork(): void {
+    readingChild.value = null
+  }
+
+  async function refreshChildWork(): Promise<void> {
+    const read = props.onReadChildWork
+    const open = readingChild.value
+    if (!read || !open || open.agentId === null) return
+    const result = await read({ part: 'transcript', agentId: open.agentId })
+    const still = readingChild.value
+    if (!still || still.sessionId !== open.sessionId || still.agentId !== open.agentId) return
+    readingChild.value = { ...still, result }
+  }
+
   function closePanelRun(): void {
     reading.value = null
   }
@@ -272,7 +294,7 @@ export function useConversationOverlays(
   }
 
   return {
-    viewing,
+    closeImage,
     openFor,
     inputsFor,
     inputsOpen,
@@ -280,9 +302,10 @@ export function useConversationOverlays(
     backgroundFor,
     planFor,
     toolFor,
-    readingOutput,
+    closeWorkflowOutput,
     outputFor,
-    readingChild,
+    closeChildWork,
+    refreshChildWork,
     childFor,
     closeToolAnswer,
     answerFor,

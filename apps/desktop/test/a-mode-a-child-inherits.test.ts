@@ -24,6 +24,8 @@ const CLAUDE_ADAPTER = [
   'claude/claude-session-settings.ts',
   'claude/claude-requests.ts',
   'claude/permission-offers.ts',
+  'claude/prompt-guard.ts',
+  'claude/handed-files.ts',
 ]
 
 const MODES: readonly ApprovalMode[] = ['ask', 'auto']

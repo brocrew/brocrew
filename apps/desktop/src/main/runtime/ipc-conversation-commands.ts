@@ -83,6 +83,8 @@ export const conversationCommands = [
     ultracode: z.boolean().optional(),
     /** What this window calls this launch, so it can cancel it before the id exists. */
     launchKey: launchKey.optional(),
+    /** Only the rule for the last pick reads it: the assistant's start is none. */
+    viaAssistant: z.literal(true).optional(),
     /**
      * `true` answers a launch refusal that has a reason as a `RefusedLaunch` instead of throwing.
      */
@@ -131,6 +133,8 @@ export const conversationCommands = [
     kind: z.literal('pause'),
     act: z.enum(['read', 'pause', 'resume', 'stopTurns', 'endProcesses']),
   }),
+  z.object({ kind: z.literal('assistantConversation') }),
+  z.object({ kind: z.literal('chooseAssistant'), sessionId: sessionId.nullable() }),
   // The provider's own id, bounded by `MAX_BACKGROUND_ID`, the bound the background-work events
   // that carry it use.
   z.object({
@@ -324,6 +328,9 @@ export const conversationCommands = [
     kind: z.literal('revealResource'),
     resourceId: z.string().min(1).max(200),
   }),
+  z.strictObject({ kind: z.literal('openDocument'), id: z.string().min(1).max(200) }),
+  z.strictObject({ kind: z.literal('documentNow'), id: z.string().min(1).max(200) }),
+  z.strictObject({ kind: z.literal('documents') }),
   // Paths as a message wrote them; main resolves each.
   z.strictObject({
     kind: z.literal('resolveMessagePaths'),
@@ -334,6 +341,7 @@ export const conversationCommands = [
     kind: z.literal('openMessagePath'),
     sessionId: sessionId.nullable(),
     text: z.string().min(1).max(MAX_MESSAGE_PATH_LENGTH),
+    panel: z.boolean().optional(),
   }),
   z.strictObject({
     kind: z.literal('revealMessagePath'),

@@ -954,7 +954,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
       host = buildHost(IDLE, { read, close: async () => {} }, publications)
       await opens('agent-a')
       await waitFor(
-        () => read.mock.calls.some(([query]) => query.kind === 'routes'),
+        () => read.mock.calls.some(([query]) => query.kind === 'link-state'),
         'publication to reach the window reader',
       )
       await settle()

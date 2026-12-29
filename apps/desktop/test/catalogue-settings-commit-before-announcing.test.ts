@@ -57,7 +57,7 @@ describe('catalogue settings publish the committed result (327)', () => {
     db = fixtureDatabase(root)
     store = createSessionStore(db, () => 100)
     store.createAgentIdentity(
-      { slug: profileId, displayName: null, provider: 'claude' },
+      { slug: profileId, provider: 'claude' },
       {
         by: 'a-person',
       },

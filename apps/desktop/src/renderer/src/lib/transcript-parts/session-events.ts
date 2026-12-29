@@ -1,3 +1,4 @@
+import { endAnswer } from './shown'
 import { nextStepAfter } from '../../../../shared/refusal-next-step'
 import { heldProviderName } from '../held-provider-names'
 import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
@@ -60,6 +61,18 @@ type SessionEvent = Extract<
       | 'replaces'
   }
 >
+
+/** The agent's own words after everything it did in the turn, if it ended with any. */
+function markLastWords(state: TranscriptState): void {
+  for (let at = state.items.length - 1; at >= 0; at--) {
+    const item = state.items[at]!
+    if (['tool', 'user', 'relayed', 'continuation', 'appNotice', 'workReport'].includes(item.kind))
+      return
+    if (item.kind !== 'assistant' || item.parentToolCallId || item.text.trim() === '') continue
+    item.endsTurn = true
+    return
+  }
+}
 
 export function foldEvent(
   state: TranscriptState,
@@ -147,9 +160,11 @@ export function foldEvent(
 
     case 'turn': {
       closeStreaming(state)
+      endAnswer(state)
       // The turn is over, so nothing is happening: the pill goes, and a reasoning block still
       // marked as growing is closed rather than left spinning forever.
       state.activity = null
+      markLastWords(state)
       closeThinking(state)
       // The checklist stays on screen — it is what the turn set out to do, and that remains true
       // after the turn ends. Forgetting WHICH item it was is what makes the next turn open its own
@@ -316,9 +331,13 @@ export function foldEvent(
           }
           return
         }
+        const signInRefused =
+          (event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true
         if (
           event.presentation?.repeat !== 'same-message-once' ||
-          state.lastError?.shown !== shown
+          state.lastError?.shown !== shown ||
+          // After other words it is why the turn stopped now, so it is said again below them.
+          (signInRefused && !(last?.kind === 'notice' && last.signInRefused === true))
         ) {
           const said = notice(
             state,
@@ -327,8 +346,7 @@ export function foldEvent(
             event.presentation?.providersWords === true,
             event.presentation?.details,
           )
-          if ((event.cause === 'auth' || event.cause === 'auth_stale') && event.onAKey !== true)
-            said.signInRefused = true
+          if (signInRefused) said.signInRefused = true
           if (event.programStopped?.startsAgain === true) said.startsAgain = true
         }
         state.lastError = {

@@ -31,6 +31,7 @@ import {
 } from './host-fixture'
 import { peopleOpener } from '../helpers/person-opens-session'
 import { closeAndRemove } from '../helpers/scratch-host'
+import { theFirstFreeName } from './the-first-free-name'
 
 /** The rig the tests of a giver and its piece's owner share: a real host and ledger on the Fake. */
 const here = dirname(fileURLToPath(import.meta.url))
@@ -81,7 +82,7 @@ export function useGiverRig(
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = startsAt
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     counted?.(counter)
     handles = []

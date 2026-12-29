@@ -2,6 +2,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { AppInfo } from '@brobot2/shared'
 import { useModalDepth } from '../components/OverlayHost.vue'
 import type VersionButton from '../components/VersionButton.vue'
+import { renamedTo } from '../lib/this-workspace'
 
 /** What the rail footer reads. */
 export interface RailFooterProps {
@@ -31,6 +32,8 @@ export function useRailFooter(props: RailFooterProps) {
   /** ⚑ Esc closes it from anywhere while it is open, wherever focus went after a press. */
   function escapeCloses(event: KeyboardEvent): void {
     if (event.key !== 'Escape' || modalDepth.value > 0) return
+    // The key has done its work here, so it does not also stop the agent in the conversation.
+    event.preventDefault()
     if (updatesOpen.value) closeUpdates()
     else if (workspacesOpen.value) {
       workspacesOpen.value = false
@@ -81,10 +84,9 @@ export function useRailFooter(props: RailFooterProps) {
   onBeforeUnmount(() => {
     document.removeEventListener('pointerdown', pressElsewhere)
     document.removeEventListener('keydown', escapeCloses)
+    renamedTo.value = null
   })
 
-  /** ⚑ A3 · a rename made from the menu, said at once; `AppInfo.workspace` is read at launch. */
-  const renamedTo = ref<string | null>(null)
   const workspaceName = computed(() => renamedTo.value ?? props.workspaceFolder?.name ?? null)
 
   /** ⚑ A0 · the workspace name's first letter, by code point, for the footer's avatar. */
@@ -103,7 +105,6 @@ export function useRailFooter(props: RailFooterProps) {
     toggleWorkspaces,
     toggleUpdates,
     closeUpdates,
-    renamedTo,
     workspaceName,
     workspaceInitial,
   }

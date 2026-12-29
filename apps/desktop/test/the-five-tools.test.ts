@@ -31,6 +31,7 @@ import {
   type ToolName,
 } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_LABEL } from '../src/shared/runtime-ipc'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -102,7 +103,7 @@ describe('347 · the five tools', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 2_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     starts = []
     resumes = []
     sessions = new FakeProviderSessions()
@@ -954,7 +955,7 @@ describe('347 · the five tools', () => {
       // inventory is exactly this list", which a tool called `assign_work`, `delegate`, `hand_off`
       // or `enqueue_task` would break just as loudly as one called `dispatch`.
       expect(offered).toEqual([...TOOL_NAMES])
-      expect(offered).toHaveLength(36)
+      expect(offered).toHaveLength(39)
     })
 
     it('⚠️ a tool that dispatches work names its recipient', async () => {
@@ -966,7 +967,7 @@ describe('347 · the five tools', () => {
       // correction: it said *"a ninth"* while ten were published, which reads as though something
       // checked it.
       const SUBJECT: Record<
-        ToolName,
+        (typeof TOOL_NAMES)[number],
         | 'the agent'
         | 'the conversation'
         // ⚑ **D-016 · `give_work` names its agent by PROFILE** — the one conversation per helper per
@@ -989,6 +990,7 @@ describe('347 · the five tools', () => {
         | 'nothing at all'
         | 'a theme'
         | 'a recipient and time'
+        | 'a file it saved'
         | 'a schedule it made'
         // A server to register: `request_mcp_server` names the server and who would get it, and
         // hands nobody work.
@@ -1048,8 +1050,7 @@ describe('347 · the five tools', () => {
         // ⛔ **It does not name an agent and it cannot**: the conversation it reaches is derived
         // from the task edge, and every spelling of an addressee is refused by the same list
         // `reply_to_parent` refuses. ⚑ That is what keeps it off this table's dispatch side — a tool
-        // that hands work to somebody not yet named is the shape this census is about, and naming
-        // the work you already hold is the opposite of it.
+        // that hands work to somebody not yet named is the shape this census is about.
         ask_question: 'a piece it was given',
         // 🔴 **488 · it was `'nothing at all'`, the strongest form of that word on this list**
         // (HO-020's `list_profiles`): it advertised NO argument. ⚑ **F009 · it names an agent, by its
@@ -1094,12 +1095,15 @@ describe('347 · the five tools', () => {
         schedule_work: 'a recipient and time',
         list_schedules: 'nothing at all',
         cancel_schedule: 'a schedule it made',
+        show_to_person: 'a file it saved',
+        find_shown: 'nothing at all',
+        transcribe_recording: 'nothing at all',
       }
       await personOpens(DEFAULT_PROFILE_ID)
       const offered = starts.at(-1)!.agentTools!
       for (const tool of offered.tools) {
         const shape = Object.keys(tool.input)
-        const names = SUBJECT[tool.name as ToolName]
+        const names = SUBJECT[tool.name as (typeof TOOL_NAMES)[number]]
         if (names === 'a theme') {
           expect(shape, tool.name).toContain(tool.name === 'save_theme' ? 'theme' : 'id')
           for (const aimed of REPLY_ADDRESSING_KEYS)
@@ -1116,6 +1120,7 @@ describe('347 · the five tools', () => {
             'every_hours',
           ])
         }
+        if (names === 'a file it saved') expect(shape, tool.name).toContain('target')
         if (names === 'a schedule it made') expect(shape, tool.name).toContain('id')
         if (names === 'the agent') expect(shape, tool.name).toContain('agent')
         if (names === 'the conversation') {

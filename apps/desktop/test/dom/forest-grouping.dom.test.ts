@@ -5,7 +5,7 @@ import { nextTick, ref, defineComponent, h } from 'vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
-import { conv, forestDrawn, task, viewOf } from './forest-fixture'
+import { conv, forestDrawn, task, viewOf, withFiles } from './forest-fixture'
 import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
@@ -90,20 +90,23 @@ describe('compact graph groups and navigation', () => {
     const m = mount(TeamForest, {
       view: viewOf([
         conv('aster', null),
-        conv('neri-old', 'aster', { identity: 'neri', updatedAt: 1 }),
+        conv('neri-old', 'aster', {
+          identity: 'neri',
+          updatedAt: 1,
+          rootFiles: { piece: 'root', label: 'W2', count: 4 },
+        }),
         ...[1, 2, 3, 4].map((n) =>
-          task('neri-old', `piece-${n}`, `W2.${n}`, `Check item ${n}`, 'aster'),
+          withFiles(
+            task('neri-old', `piece-${n}`, `W2.${n}`, `Check item ${n}`, 'aster'),
+            { 1: 2, 4: 3 }[n],
+          ),
         ),
         conv('neri-new', 'aster', { identity: 'neri', updatedAt: 2 }),
       ]),
       current: 'neri-old',
-      fileCounts: new Map([
-        ['piece-1', 2],
-        ['piece-4', 3],
-      ]),
-      rootFiles: { conversation: 'neri-old', piece: 'root', label: 'W2', count: 4 },
+      countsFiles: true,
       onPress: (row: { conversation: string }) => pressed.push(row.conversation),
-      onFiles: (piece: string) => files.push(piece),
+      onFiles: (on: { id: string }) => files.push(on.id),
     })
     await forestDrawn()
     await forestDrawn()

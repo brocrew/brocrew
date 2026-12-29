@@ -173,6 +173,140 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
     await expectGateReleased(home)
   })
 
+  describe('while a check is being answered, which may renew the sign-in', () => {
+    let answerTheFirst: (account: unknown) => void
+    let closeTheFirst: (error: Error) => void
+    let first: ReturnType<typeof probeCodexAuthInHome>
+    let stopping: AbortController
+    let home: string
+    const factory = ({ providerHome }: { providerHome: string }): CodexTransport => {
+      const answers = answering(providerHome)
+      if (spawned.length === 0)
+        answers['account/read'] = new Promise((resolve, reject) => {
+          answerTheFirst = resolve
+          closeTheFirst = reject
+        })
+      return transports(answers)({ providerHome })
+    }
+    const check = (signal?: AbortSignal) => probeCodexAuthInHome(factory, home, home, signal)
+    const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+    beforeEach(async () => {
+      home = join(root, 'codex')
+      stopping = new AbortController()
+      first = check(stopping.signal)
+      await vi.waitFor(() => expect(spawned[0]?.requests).toContain('account/read'))
+    })
+
+    it('everyone who asks meanwhile shares one check, which starts after it', async () => {
+      const others = [check(), check(), check()]
+      await aMoment()
+      expect(spawned, 'nobody asks beside the first').toHaveLength(1)
+
+      answerTheFirst(ACCOUNT_CHATGPT)
+      expect((await first).state).toBe('usable')
+      expect((await Promise.all(others)).map((other) => other.state)).toEqual(
+        others.map(() => 'usable'),
+      )
+      expect(spawned).toHaveLength(2)
+    })
+
+    it('one cut off keeps the next waiting until its app-server is gone', async () => {
+      let gone!: () => void
+      spawned[0]!.holdClose = new Promise((resolve) => {
+        gone = resolve
+      })
+      const second = check()
+      stopping.abort()
+      closeTheFirst(new Error('transport closed'))
+      await aMoment()
+      expect(spawned).toHaveLength(1)
+
+      gone()
+      expect((await first).state).toBe('unknown')
+      expect((await second).state).toBe('usable')
+    })
+
+    it('one cancelled while it waits answers at once and starts nothing', async () => {
+      const cancelled = new AbortController()
+      const second = check(cancelled.signal)
+      cancelled.abort()
+      expect((await second).state).toBe('unknown')
+      expect(spawned).toHaveLength(1)
+
+      answerTheFirst(ACCOUNT_CHATGPT)
+      expect((await first).state).toBe('usable')
+    })
+
+    it('a conversation can start in the same home', async () => {
+      await expectGateReleased(home)
+      answerTheFirst(ACCOUNT_CHATGPT)
+      await first
+    })
+  })
+
+  it('a second check gives up without starting while the first still closes', async () => {
+    const home = join(root, 'codex')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const factory = ({ providerHome }: { providerHome: string }): CodexTransport =>
+      transports(
+        spawned.length === 0
+          ? { ...answering(providerHome), 'account/read': new Promise(() => {}) }
+          : answering(providerHome),
+      )({ providerHome })
+    const first = probeCodexAuthInHome(factory, home, home)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(spawned[0]?.requests).toContain('account/read')
+    let gone!: () => void
+    spawned[0]!.holdClose = new Promise((resolve) => {
+      gone = resolve
+    })
+    const second = probeCodexAuthInHome(factory, home, home)
+    try {
+      await vi.advanceTimersByTimeAsync(CREDENTIAL_HANDSHAKE_TIMEOUT_MS + 1)
+      expect((await first).state).toBe('unknown')
+      expect(spawned[0]!.closes).toBe(1)
+      expect(spawned, 'no second process while the first can still renew').toHaveLength(1)
+      expect(await second).toMatchObject({ state: 'unknown', timedOut: true })
+      const otherHome = join(root, 'other-codex')
+      expect((await probeCodexAuthInHome(factory, otherHome, otherHome)).state).toBe('usable')
+    } finally {
+      gone()
+      await first
+      await second
+      vi.useRealTimers()
+    }
+    // Once the old process has gone, this same home can be checked again.
+    expect((await probeCodexAuthInHome(factory, home, home)).state).toBe('usable')
+    expect(spawned).toHaveLength(3)
+  })
+
+  it('keeps the home until process exit even when close has already answered', async () => {
+    const home = join(root, 'codex')
+    let gone!: () => void
+    const exited = new Promise<void>((resolve) => {
+      gone = resolve
+    })
+    const factory = ({ providerHome }: { providerHome: string }): CodexTransport => {
+      const first = spawned.length === 0
+      const transport = transports(answering(providerHome))({ providerHome })
+      if (first) Object.assign(transport, { exited })
+      return transport
+    }
+    // An answer is not held up by a late exit, but this home stays occupied.
+    expect((await probeCodexAuthInHome(factory, home, home)).state).toBe('usable')
+    expect(spawned[0]!.closes).toBe(1)
+    const second = probeCodexAuthInHome(factory, home, home)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(spawned).toHaveLength(1)
+    } finally {
+      gone()
+      expect((await second).state).toBe('usable')
+    }
+    expect(spawned).toHaveLength(2)
+  })
+
   it('⛔ B · a sign-in whose handshake never answers closes the child rather than stranding it', async () => {
     const home = join(root, 'codex')
 

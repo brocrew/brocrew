@@ -7,7 +7,7 @@ import {
   insertHeldMessage,
   type QueuedMessage,
 } from '../queued-message'
-import { sessionSignInKey, ItsSignInMovedOn } from './sign-ins'
+import { ItsSignInMovedOn } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type { HostedSession, ProviderHandover } from './hosted-session'
 import type {
@@ -34,7 +34,6 @@ import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { SessionSlot } from './session-slot'
 import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, whoseWordsTheseAre, grantOf } from './whose-words'
 import type { TurnOrigin } from '../turn-origin'
-import type { Provider } from '@brobot2/shared'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { SessionStore } from '../../db/session-store'
 import { AStartAfterItsWordsWereKept, ItStoppedUnderTheDelivery } from './deliveries'
@@ -62,6 +61,7 @@ export interface CaughtSendHold {
 
 /** Live state and operations borrowed from RuntimeHost for sends and their ledger rows. */
 interface SendBlockHost {
+  theScreenWasTold(sessionId: string, onScreen: string): void
   takesADeliveryNow(sessionId: string): boolean
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   sendAs: SendBlock['sendAs']
@@ -83,7 +83,6 @@ interface SendBlockHost {
   aPressReachedHandoff(conversation: string, pressed: PressStamp | undefined): void
   originOf(by: Caller): TurnOrigin | null
   itStoppedUnder(session: HostedSession): boolean
-  readonly homeCopies: ReadonlyMap<Provider, ReadonlyMap<string, { readonly state: string }>>
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean
   queueAs(
     sessionId: string,
@@ -294,10 +293,7 @@ export class SendBlock {
       }
       if (
         how.ifItLosesTheRace === 'hold-it' &&
-        (aPersonIsAsking(by) ||
-          error instanceof TurnInProgress ||
-          this.host.homeCopies.get(session.provider)?.get(sessionSignInKey(session))?.state ===
-            'pending') &&
+        (aPersonIsAsking(by) || error instanceof TurnInProgress) &&
         this.host.aReopenCarriesIt(error, by, session)
       ) {
         await this.host.queueAs(
@@ -718,6 +714,7 @@ export class SendBlock {
       session.itsTurnDrives =
         event.askedForTheStop === true && session.itsTurnDrives !== drives ? null : drives
       session.aPersonsWordsOpenedIt = theMessagesOf(event).some(aPersonsOwnWords)
+      session.passedOnBy = new Set(theMessagesOf(event).flatMap((one) => one.passedOnBy ?? []))
       if (session.aPersonsWordsOpenedIt) session.aPersonLastWroteAt = this.host.now()
     }
     if (event.type === 'user_turn') {
@@ -729,6 +726,8 @@ export class SendBlock {
         session.turnBlockSnapshot = session.pendingTurnBlock.next
         if (session.turnBlockSnapshot.promptUpdates !== undefined)
           event.promptUpdates = session.turnBlockSnapshot.promptUpdates
+        const { onScreen } = session.pendingTurnBlock
+        if (onScreen !== null) this.host.theScreenWasTold(session.id, onScreen)
         session.pendingTurnBlock = null
       }
       if (sent !== undefined && event.sent === undefined) {

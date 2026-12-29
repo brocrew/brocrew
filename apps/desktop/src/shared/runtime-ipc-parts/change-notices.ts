@@ -19,6 +19,7 @@ export const RUNTIME_CHANGE_SUBJECTS = [
   'files',
   /** What a Team graph reading reads: a conversation's status and last update, its turns, names. */
   'team-graph',
+  'documents',
 ] as const
 
 /** One of {@link RUNTIME_CHANGE_SUBJECTS}. */
@@ -35,6 +36,8 @@ export interface RuntimeChangeMessage {
   readonly what: RuntimeChangeSubject
   /** On a `persons` or `conversations` notice: the publication it was made at. */
   readonly published?: { readonly epoch: PublicationEpoch; readonly seq: number }
+  /** On a `conversations` notice: agents whose local process stopped or is on its way out. */
+  readonly stopped?: readonly string[]
   /** On a `turn-endings` notice: each turn that ended, oldest first. */
   readonly endings?: readonly ConversationTurnEnding[]
 }

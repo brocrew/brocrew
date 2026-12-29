@@ -54,14 +54,24 @@ const PERMISSION_ASKS = [
   'write-a-file',
   'change-files',
   'read-a-web-page',
+  'hand-over-files',
 ] as const
 export type PermissionAsks = (typeof PERMISSION_ASKS)[number]
 
 export const permissionRequestSchema = z.object({
   type: z.literal('permission_request'),
   id: z.string(),
+  /** The call that waits on this answer, where it is not {@link id} and the provider says it. */
+  toolCallId: z.string().optional(),
   kind: z.enum(['command', 'file']),
   asks: z.enum(PERMISSION_ASKS).optional(),
+  /**
+   * What the call does, in words of the plugin whose tool it is; they complete "BroBot wants to".
+   * The tool's own name stays in {@link action}.
+   */
+  wantsTo: z.string().optional(),
+  /** A server's tool as a person reads it, whether or not its plugin says what the call does. */
+  toolSaid: z.string().optional(),
   action: z.string(),
   detail: z.string(),
   /**

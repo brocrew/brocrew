@@ -44,7 +44,14 @@ const briefOf = (one: CastTask): string | null =>
 const briefOpen = ref(false)
 const briefCut = ref(false)
 let watching: ResizeObserver | undefined
+let watched: unknown
+/**
+ * Asked at every drawing. Watching the same brief anew while it is measured is told a frame late.
+ * New words are a new element, so they are measured even where the box stays as high.
+ */
 function watchBrief(el: unknown): void {
+  if (el === watched) return
+  watched = el
   watching?.disconnect()
   watching = undefined
   if (!(el instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return
@@ -140,7 +147,13 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
           <span class="tnum" :title="one.piece.reading.heading">{{
             one.piece.reading.heading
           }}</span>
-          <AgentState v-if="one.facets" size="dot" v-bind="one.facets" :label="one.toName" />
+          <AgentState
+            v-if="one.facets"
+            size="dot"
+            v-bind="one.facets"
+            :label="one.toName"
+            name-beside
+          />
           <span class="tto" data-cy="cast-work-to" :title="one.toName">{{ one.toName }}</span>
           <!-- ⚠️ **An icon with the word on its `title` and its label** — a status told by shape
              alone is a status for people who can separate shapes, and this app has a word for
@@ -178,6 +191,7 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
       />
       <template v-if="one === current && briefOf(one)">
         <div
+          :key="briefOf(one)!"
           :ref="watchBrief"
           class="tbrief"
           :class="{ open: briefOpen }"

@@ -14,6 +14,7 @@ import {
   ObservedProviderLaunches,
   RecordingSink,
 } from '../lib/host-fixture'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 /** The host dependencies two policy fixtures share: observed launches and homes under a scratch root. */
 function policyHostDeps(input: {
@@ -67,7 +68,7 @@ export function openPolicySessionFixture(
   const handed: AgentToolset[] = []
   const launches: (StartOptions | ResumeOptions)[] = []
   const tools = new Map<string, AgentToolset>()
-  const store = createSessionStore(db, now)
+  const store = createSessionStore(db, now, undefined, theFirstFreeName)
   const host = new RuntimeHost({
     store,
     ...policyHostDeps({

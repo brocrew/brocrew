@@ -193,6 +193,8 @@ interface HostedSession extends LiveHistoryState {
   /** The committed turn whose recorded parts contain the person's request. */
   personalWorkTurn: string | null
   aPersonsWordsOpenedIt: boolean
+  /** The assistants that passed on the words the running turn took. */
+  passedOnBy?: ReadonlySet<string>
   /** The exact committed pure person turn; absent during a provider handoff. */
   moveRequestTurn: { id: string } | null
   moveRequestRowPending: boolean
@@ -208,6 +210,7 @@ interface HostedSession extends LiveHistoryState {
   pendingTurnBlock: {
     readonly next: TurnBlockSnapshot
     readonly words: string
+    readonly onScreen: string | null
   } | null
   sentOrdinal: number | null
   /** Derives live / silent / ended / errored from this session's own stream. */
@@ -303,6 +306,8 @@ interface HostedSession extends LiveHistoryState {
   readonly whenATurnEnds: ((ended: readonly string[]) => void)[]
   itsWorkWasReadBeforeItsWords: boolean
   itsSignInMovedOn?: true
+  /** When the limit ends that held its automatic words at the last try to send them. */
+  itsLimitHoldsUntil?: number
   /** Its program ended by itself and the app does not start it again. */
   itsProgramStoppedForGood?: true
   itCarriedOnAfterARepair?: true

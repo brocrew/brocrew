@@ -27,6 +27,7 @@ import TranscriptView from './TranscriptView.vue'
 import RecordingBehind from './RecordingBehind.vue'
 import OverlayHost from './OverlayHost.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
+import { provideShownFiles } from '../composables/useShownFiles'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 
 /**
@@ -65,6 +66,7 @@ async function openWorkflowOutput(taskId: string, workflow: string): Promise<voi
 }
 
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
+provideShownFiles(props, documentOverlay)
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
@@ -145,13 +147,13 @@ const when = computed(() => fullTime(props.entry.updatedAt))
         ← Library
       </button>
       <div class="what">
-        <strong data-cy="reading-title">{{ title }}</strong>
+        <h1 data-cy="reading-title">{{ title }}</h1>
         <span class="meta mono"
           ><ProviderLabel :provider="props.entry.provider" /> · {{ props.entry.cwd }}</span
         >
       </div>
       <span class="when">{{ when }}</span>
-      <ConversationStarButton :target="props.entry" />
+      <ConversationStarButton :target="props.entry" :name="title" />
     </header>
 
     <!-- The claim this whole component exists to make, on its face and not in a tooltip. -->
@@ -258,8 +260,9 @@ const when = computed(() => fullTime(props.entry.updatedAt))
   gap: var(--space-1);
 }
 
-.what strong {
+.what h1 {
   overflow: hidden;
+  margin: 0;
   color: var(--text-soft);
   font-size: var(--type-body);
   font-weight: var(--fw-semibold);

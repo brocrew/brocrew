@@ -143,13 +143,15 @@ export function runLine(members: readonly RunMember[]): RunLine {
       memory,
     }
   }
+  const names = tally(
+    calls.filter((call) => call.undone === undefined).map(callWords),
+    NAMES_SPELLED,
+    timesOver,
+  )
   return {
     head: `${calls.length} tool calls`,
-    detail: tally(
-      calls.filter((call) => call.undone === undefined).map(callWords),
-      NAMES_SPELLED,
-      timesOver,
-    ).join(', '),
+    // "Speak, with ElevenLabs" has a comma of its own.
+    detail: names.join(names.some((name) => name.includes(',')) ? '; ' : ', '),
     thoughts: counted > 0 ? thoughts : '',
     amiss,
     undone: undoneSaid(calls),

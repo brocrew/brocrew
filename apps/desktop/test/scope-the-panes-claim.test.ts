@@ -10,12 +10,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import {
-  NOTHING_OPEN_HEAD,
-  PANEL_EMPTY_WORDS,
-  panelEmptyWords,
-  sessionPanel,
-} from '../src/renderer/src/lib/session-panel'
+import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { personsQueueView, type PersonsQueueWorld } from '../src/renderer/src/lib/persons-queue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
@@ -171,30 +166,12 @@ function paneOverAnAppQuestion(): ReturnType<typeof createTranscript> {
   return state
 }
 
-describe('§2 · the pane says what it walked', () => {
-  const DENIES_RAISING = 'have been raised here'
-
-  it('🔴 a question raised here, and the heading does not deny it', () => {
+describe('§2 · the pane counts the cards it holds', () => {
+  it('🔴 a question an agent raised has no card here, so it is not counted here', () => {
     const state = paneOverAnAppQuestion()
     const panel = sessionPanel(state)
     expect(JSON.stringify(state.items)).toContain('asked about W1.1')
     expect(panel.waiting).toBe(0)
-    expect(panel.empty).toBe(true)
-
-    const head = panelEmptyWords(panel).head
-    expect(head).not.toContain(DENIES_RAISING)
-    expect(`No permissions, questions or proposals ${DENIES_RAISING}`).toContain(DENIES_RAISING)
-  })
-
-  it('⚑ …on every arm, because the heading is shared', () => {
-    for (const arm of Object.values(PANEL_EMPTY_WORDS)) {
-      expect(arm.head).not.toContain(DENIES_RAISING)
-    }
-    expect(Object.values(PANEL_EMPTY_WORDS).length).toBeGreaterThan(4)
-  })
-
-  it('⚠️ the literal a person reads', () => {
-    expect(NOTHING_OPEN_HEAD).toBe('No permissions or questions are on a card here')
   })
 })
 

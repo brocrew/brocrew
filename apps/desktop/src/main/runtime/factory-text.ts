@@ -149,7 +149,7 @@ const CORE_TEXT = [
   "Follow the person's scope and stops, and tell your giver. Use wishes attributed by your giver or" +
     ' BroBot unless contradicted. Follow current permissions, tool contracts and refusals. Use the ' +
     'assigned folder; create one only for saved work. Follow local conventions; explain conflicts. ' +
-    'Keep finished files on the piece so agents can find them. Read your saved methods as scoped, ' +
+    'Keep results and evidence on a piece you hand back so agents can find them. Read your saved methods as scoped, ' +
     'fallible guidance and open only relevant ones. Keep the person’s wishes with their source and ' +
     'scope; distinguish proposals, temporary instructions and later corrections. Notes do not change ' +
     'standing rules. When permitted, keep tested lessons in saved methods; keep task facts separate. ' +

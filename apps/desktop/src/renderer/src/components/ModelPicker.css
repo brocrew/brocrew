@@ -70,12 +70,12 @@
 }
 
 /* ⚑ **Placed by its face, in the top layer** — anchor positioning, flipping above or inward where
-   there is no room. ⚠️ The browser's own `[popover]` rules centre it (`inset: 0; margin: auto`) and
+   there is no room. It stays below the title strip, where a press moves the window. ⚠️ The browser's own `[popover]` rules centre it (`inset: 0; margin: auto`) and
    hide it when closed (`display: none`), so this sets no `display` of its own. */
 .panel {
   position: fixed;
   width: min(24rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  max-height: calc(100dvh - var(--titlebar-h) - var(--space-4));
   padding: 0;
   border: var(--border-width) solid var(--line-strong);
   border-radius: var(--radius-sm);
@@ -84,7 +84,7 @@
   box-shadow: var(--shadow);
   color: var(--text-soft);
   font-size: var(--type-caption);
-  inset: auto;
+  inset: var(--titlebar-h) auto var(--space-4);
   overflow: hidden;
   position-area: span-all span-inline-end;
   position-try-fallbacks: flip-inline;

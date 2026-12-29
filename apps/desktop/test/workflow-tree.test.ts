@@ -10,10 +10,8 @@ import {
   type WorkflowRunCard,
 } from '../src/renderer/src/lib/transcript'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
-import { attentionTraces } from '../src/renderer/src/lib/drawer'
 import { workflowAgentFacets, workflowRunFacets } from '../src/renderer/src/lib/agent-state'
 import type { WorkflowAgent } from '../src/shared/runtime-ipc'
-import { tracesOutsideDrawer } from './lib/drawer-traces'
 
 /**
  * 108 · The workflow tree: what the fold does with twelve frames, and what the drawer does not do
@@ -238,23 +236,9 @@ describe('the drawer: one row, and never amber (108)', () => {
     expect(panel.agents).toHaveLength(0)
   })
 
-  it('a busy workflow raises NONE of 080s five attention traces', () => {
+  it('a busy workflow is not a wait, so it marks nothing', () => {
     const panel = sessionPanel(busy())
     expect(panel.waiting).toBe(0)
-    const traces = attentionTraces({
-      waiting: panel.waiting,
-      drawerOpen: true,
-      status: 'working',
-      tab: 'changes',
-    })
-    expect(traces).toEqual({
-      badge: false,
-      urgent: false,
-      statusPill: false,
-      tabDot: false,
-      crossTab: false,
-    })
-    expect(tracesOutsideDrawer(traces)).toBe(0)
   })
 
   it('…and the paired positive: a permission RAISED BY that run does count', () => {
@@ -282,21 +266,11 @@ describe('the drawer: one row, and never amber (108)', () => {
     expect(panel.waiting).toBe(1)
     // Still one workflow row — the permission did not turn into a second one.
     expect(panel.workflows).toHaveLength(1)
-    const traces = attentionTraces({
-      waiting: panel.waiting,
-      drawerOpen: true,
-      status: 'waiting_permission',
-      tab: 'changes',
-    })
-    expect(traces.badge).toBe(true)
-    expect(traces.tabDot).toBe(true)
-    expect(traces.crossTab).toBe(true)
-    expect(tracesOutsideDrawer(traces)).toBeGreaterThan(0)
   })
 
   it('a running workflow is not "nothing is happening", even though it needs nothing', () => {
     // The asymmetry stated: counted as HAPPENING, never as WAITING.
-    expect(sessionPanel(busy()).empty).toBe(false)
+    expect(sessionPanel(busy()).workflows.length).toBeGreaterThan(0)
     expect(sessionPanel(busy()).waiting).toBe(0)
   })
 

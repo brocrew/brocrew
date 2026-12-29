@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
 import { ClaudeRuntime, type ClaudeQuery } from '../src/claude/claude-runtime'
 import { AsyncQueue } from '../src/internal/async-queue'
+import { guardDecides } from './fake-claude-query'
 import { commandParams, has, inTurn } from './helpers/fake-codex-transport'
 
 /**
@@ -63,21 +64,8 @@ describe('no BroCrew tool asks first in Ask mode, and both providers agree', () 
       agentTools: toolset([]),
       approvalMode: 'ask',
     })
-    const guard = captured?.options.hooks?.PreToolUse?.[0]?.hooks?.[0]
-    if (guard === undefined) throw new Error('no PreToolUse hook')
-    const decide = async (tool: string, input: unknown): Promise<string> => {
-      const out = (await guard(
-        {
-          hook_event_name: 'PreToolUse',
-          tool_name: tool,
-          tool_input: input,
-          tool_use_id: 'tu',
-        } as never,
-        'tu',
-        { signal: new AbortController().signal },
-      )) as { hookSpecificOutput?: { permissionDecision?: string } }
-      return out.hookSpecificOutput?.permissionDecision ?? 'left to the CLI'
-    }
+    const decide = (tool: string, input: Record<string, unknown>) =>
+      guardDecides(captured!.options, tool, input)
     for (const [tool, input] of CALLS) {
       expect(await decide(`mcp__brobot__${tool}`, input), `${tool} ${JSON.stringify(input)}`).toBe(
         'allow',

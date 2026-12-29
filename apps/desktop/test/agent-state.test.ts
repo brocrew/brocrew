@@ -134,8 +134,8 @@ describe('the badges name five distinct glyphs', () => {
 })
 
 describe('the size scale and its floor (081 §4)', () => {
-  it('seven sizes, and exactly one of them is below the floor', () => {
-    expect(Object.keys(SIZES)).toHaveLength(7)
+  it('eight sizes, and exactly one of them is below the floor', () => {
+    expect(Object.keys(SIZES)).toHaveLength(8)
     const below = Object.entries(SIZES).filter(([, px]) => isDotOnly(px))
     expect(below.map(([name]) => name)).toEqual(['dot'])
     expect(SIZES.compact).toBe(PLATE_FLOOR)
@@ -578,6 +578,8 @@ describe('the activity line — one answer, two places it is drawn (089)', () =>
       if (streaming) return { word: 'replying', tone: 'live' }
       // …and with nothing streaming, the pill speaks only for a session the host calls running.
       if (status !== 'working' && status !== 'waiting_permission') return null
+      // What asked for a person's answer does not run until it has one.
+      if (status === 'waiting_permission') return { word: 'waiting for you', tone: 'waiting' }
       if (phase === 'thinking') return { word: 'thinking', tone: 'live' }
       if (phase === 'tool') return { word: 'running', tone: 'live' }
       if (phase === 'compacting') return { word: 'compacting context', tone: 'waiting' }

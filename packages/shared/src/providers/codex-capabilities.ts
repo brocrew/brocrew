@@ -25,6 +25,8 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
     // Worded around what the person does, not around a limit: a planning Codex turn can still run shell
     // commands, so no copy may suggest the agent was forbidden to act.
     note: 'The agent researches and proposes first. You give the go-ahead, and it gets to work in the same conversation.',
+    // A completed `plan` item, sent only once the whole plan is written.
+    recordsAFinishedPlan: true,
   },
   /**
    * A written summary, and only because the adapter asks for one: `summary: REASONING_SUMMARY` (`'detailed'`) in
@@ -136,7 +138,8 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   approvals: {
     state: 'available',
     worksInItsFoldersUnasked: ['mac', 'server'],
-    note: 'On Codex this mode takes the sandbox off: with approvals on it writes in your folder and the temporary folders without asking, and cannot write anywhere else or reach the network unless you approve it or the config.toml of this identity opens it; with them off it runs danger-full-access, which applies no sandbox at all. In Ask on Windows without Codex’s sandbox, commands and edits ask first. Neither mode limits what it can read.',
+    mayWorkUnaskedOnWindows: true,
+    note: 'On Codex this mode takes the sandbox off: with approvals on it edits files in your folder and the temporary folders without asking, and cannot write anywhere else or reach the network unless you approve it or the config.toml of this identity opens it; with them off it runs danger-full-access, which applies no sandbox at all. In Ask on Windows without Codex’s sandbox, commands and edits ask first. Neither mode limits what it can read.',
   },
   /**
    * A granted server is declared through `ThreadStartParams.config` (`codexExternalMcpConfig`) and its tools reach

@@ -382,7 +382,11 @@ class WindowReadCache {
       // any of it: a wait in the worker's queue behind others' writes is not overtaking it
       // (card 1378). Untracked writes make touchedOwners null, so the read stays overtaken.
       const deps =
-        result.kind === 'work-given' || result.kind === 'work-given-edges' ? result.deps : undefined
+        result.kind === 'work-given' ||
+        result.kind === 'work-given-edges' ||
+        result.kind === 'work-under'
+          ? result.deps
+          : undefined
       const touched =
         deps === undefined || after === null
           ? null
@@ -391,7 +395,12 @@ class WindowReadCache {
         (sameWindowWriter(origin, before) && sameWindowWriter(origin, after)) ||
         (deps !== undefined && touched != null && !touched.some((id) => deps.includes(id)))
       // An overtaken snapshot is kept under its origin stamp so the next read asks again.
-      if (rewritten) rewriteSeen = true
+      if (rewritten) {
+        // The first rewrite is always followed by a read without the kept folds, even as a third
+        // read, for the kinds that can do without them: it comes late rather than not at all.
+        if (!rewriteSeen && attempt === 1 && !keepsFoldsWithoutAToken(query.kind)) attempt -= 1
+        rewriteSeen = true
+      }
       // When only rows the queue skips landed meanwhile, the answer is current for these reads.
       // Keep the original stamp for readers that still compare the broader revision.
       const answers =
@@ -433,7 +442,12 @@ class WindowReadCache {
   private theFirstFoldsBeingRead(kind: WindowReadQuery['kind']) {
     if (this.windowFoldKept !== undefined) return undefined
     const pending = this.windowPending
-    if (kind !== 'publication' && kind !== 'work-given-edges' && kind !== 'pieces-given') {
+    if (
+      kind !== 'publication' &&
+      kind !== 'work-given-edges' &&
+      kind !== 'work-under' &&
+      kind !== 'pieces-given'
+    ) {
       // A read of its own kind is already out: it is shared, below.
       if (
         (kind !== 'routes' && kind !== 'listing' && kind !== 'incidents') ||

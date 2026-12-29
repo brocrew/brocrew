@@ -1,5 +1,4 @@
 import type { HostedSession } from './hosted-session'
-import { sessionSignInKey } from './sign-ins'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type SessionEnding, terminalFor } from '../session-disclosures'
 import { RecordWriteFailed } from '../record-write'
@@ -9,7 +8,7 @@ import { theProviderLostIt, SET_ASIDE_FOR, type BringingBack, type SetAsideFor }
 import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import { NEWER_WORDS_AFTER_THE_ARCHIVE } from './wakes-and-restarts'
 import type { ItsLedger } from '../work-records'
-import { onAServer, type Provider } from '@brobot2/shared'
+import { onAServer } from '@brobot2/shared'
 import type { ArchivedConversations } from '../../archived-file'
 import type { ReopenQueue } from '../reopen-queue'
 import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
@@ -29,6 +28,7 @@ interface FinalizeAndArchiveHost {
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   archived(): ArchivedConversations
+  areArchived(conversations: readonly string[]): void
   bringingBack(): Map<string, BringingBack>
   heldAtAStop(): Map<string, QueuedMessage[]>
   launches(): LaunchRegistry
@@ -54,7 +54,6 @@ interface FinalizeAndArchiveHost {
   close(sessionId: string, by: Caller): Promise<void>
   /** Whether its server gives no answer now, and closes it once it is back; `false` for one here. */
   closesOnceItsServerIsBack(sessionId: string): Promise<boolean> | false
-  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   forgetItsWakeUp(conversation: string): void
   handOnWhatItHeld(session: HostedSession): void
@@ -68,12 +67,12 @@ interface FinalizeAndArchiveHost {
   release(slot: SessionSlot): void
   recordCommand(session: HostedSession, command: () => Promise<void>, table?: string): Promise<void>
   sessionLives(): SessionLives
-  settleTheNoticesFor(session: HostedSession): void
+  settleTheNoticesFor(session: HostedSession): void | Promise<void>
   stateMayHaveMoved(conversation: string): void
   stopProvider(session: HostedSession): Promise<boolean>
   tellAskersTheirAnswererWasArchived(answerers: readonly string[]): void
   tellWhoeverGaveTheWork(holder: string): void
-  theWorldMoved(what: RuntimeChangeMessage['what']): void
+  theWorldMoved(what: RuntimeChangeMessage['what'], stopped?: string): void
   announceStarredRecordsChanged(ids: Iterable<string>): void
   stopTheTree(tree: readonly string[]): Promise<void>
   aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null
@@ -170,7 +169,7 @@ export class FinalizeAndArchive {
       if (!(error instanceof RecordWriteFailed)) throw error
     }
 
-    this.host.settleTheNoticesFor(session)
+    void this.host.settleTheNoticesFor(session)
 
     // Whatever ended the stream, stop watching for silence in it — and let go. These two are the
     // steps that MUST happen: a session left in the map is one `closeAll()` will wait on forever,
@@ -184,15 +183,11 @@ export class FinalizeAndArchive {
     // The reservation goes with the session: the id is free again only once nothing is left to own.
     this.host.slots().delete(session.id)
     if (session.itsWindowLeft !== true) this.host.keepLookingWhenItStops(session.id, session.sink)
-    void Promise.resolve(session.terminated).then(
-      () => this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session)),
-      () => undefined,
-    )
     this.host.waitAsLastRead().delete(session.id)
     this.host.workOutAsLastRead().delete(session.id)
     this.host.owedAsLastRead().delete(session.id)
     this.host.stateMayHaveMoved(session.id)
-    this.host.theWorldMoved('conversations')
+    this.host.theWorldMoved('conversations', session.id)
     this.host.announceTheWorkItHolds(session.id)
     this.host.launches().finish(session.launch, session.terminated ?? undefined)
     const startsForWhatItHeld = (): boolean =>
@@ -270,6 +265,7 @@ export class FinalizeAndArchive {
       return { done: false, refusal: 'This conversation is already being archived or deleted.' }
     }
     try {
+      this.host.areArchived(tree)
       this.host.archived().add(tree, this.host.now())
       this.host.moveTheListing()
       this.host.moveThePersons()

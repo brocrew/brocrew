@@ -259,6 +259,16 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       WHERE provider_session.id NOT IN (SELECT value FROM json_each(@hidden))
       ORDER BY asked.key`,
   )
+  // Starts at the asked conversations, so it reads their own work and files and no others.
+  const countFilesHeldBy = db.prepare(
+    `SELECT w.id AS piece, w.owner_session_id AS owner,
+            CASE WHEN w.parent_id IS NULL THEN w.number END AS root,
+            count(DISTINCT kept.sha256) AS files
+       FROM json_each(?) asked
+      CROSS JOIN work w INDEXED BY work_owner_idx ON w.owner_session_id = asked.value
+      CROSS JOIN work_resource kept INDEXED BY work_resource_work_idx ON kept.work_id = w.id
+      GROUP BY w.id`,
+  )
 
   /** Each placed conversation's node with the pieces it holds; parents and givers named against `drawn`. */
   function forestNodesAmong(
@@ -268,6 +278,18 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     const unread = rowsUnreadOnce()
     const waiting = oneWaitReadPerHolder(unread)
     const identityOfGiver = identitiesOnce()
+    const counted = countFilesHeldBy.all(JSON.stringify(placed.map((row) => row.id))) as {
+      piece: string
+      owner: string
+      root: number | null
+      files: number
+    }[]
+    const filesOf = new Map(counted.map((one) => [one.piece, one.files]))
+    const rootFilesOf = new Map(
+      counted.flatMap(({ piece, owner, root, files }) =>
+        root === null ? [] : [[owner, { piece, label: pieceCalled([root]), count: files }]],
+      ),
+    )
     return walkLedgers(
       'every-conversation-this-app-placed',
       placed,
@@ -282,6 +304,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
             status: row.status as SessionStatus,
             startedAt: row.created_at,
             updatedAt: row.updated_at,
+            rootFiles: rootFilesOf.get(row.id),
           },
           ...composeWhatEachPieceIsWaitingOn(piecesOfSession(sessionId, noteSkip), waiting).map(
             (piece) => ({
@@ -289,6 +312,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
               under: { is: 'a-conversation' as const, conversation: row.id },
               givenBy: underWhat(piece.giver, drawn),
               work: workEdge(piece, row.profile_slug, identityOfGiver(piece.giver)),
+              files: filesOf.get(piece.piece),
             }),
           ),
         ]

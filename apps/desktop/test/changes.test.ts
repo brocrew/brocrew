@@ -10,7 +10,7 @@ import {
   tabCount,
   totals,
 } from '../src/renderer/src/lib/changes'
-import { attentionTraces, DRAWER_TABS } from '../src/renderer/src/lib/drawer'
+import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import {
   MAX_CARRIED_CHANGE_REPORTS,
   MAX_HELD_DIFF_REPORTS,
@@ -23,7 +23,6 @@ import {
 } from '../src/renderer/src/lib/transcript'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
 import { runtimeEventSchema } from '@brobot2/runtime'
-import { tracesOutsideDrawer } from './lib/drawer-traces'
 
 /**
  * 096 · the Changes pane's fold — one row per file, and every blank kept distinct.
@@ -261,11 +260,7 @@ describe('the tab’s quiet count (092 §2)', () => {
 })
 
 describe('a file changing is not a question (092 §2, inheriting 086)', () => {
-  it('raises NONE of 080’s five traces, on any tab, with any number of files changed', () => {
-    // ⚠️ **Acceptance §6, and it is asserted against all five rather than against the one that would
-    // be tempting.** 063/080 built five traces for *"something is waiting on you"*. A diff is never
-    // that: the Changes tab may put a quiet count on its own icon and nothing else — no drawer-toggle
-    // badge, no amber pulse, no status pill, no dot on any tab, no cross-tab bar.
+  it('counts files on its own tab, and nothing as waiting, with any number of files changed', () => {
     for (const files of [0, 1, 40]) {
       const state = createTranscript()
       appendUserMessage(state, 'go')
@@ -276,30 +271,8 @@ describe('a file changing is not a question (092 §2, inheriting 086)', () => {
         )
       const set = changeSet(state)
       expect(tabCount(set), `${files} files`).toBe(files === 0 ? null : files)
-      for (const tab of DRAWER_TABS.map((entry) => entry.id)) {
-        for (const drawerOpen of [true, false]) {
-          const traces = attentionTraces({ waiting: 0, status: 'working', drawerOpen, tab })
-          expect(Object.values(traces), `${files} files · ${tab} · open=${drawerOpen}`).toEqual([
-            false,
-            false,
-            false,
-            false,
-            false,
-          ])
-          expect(tracesOutsideDrawer(traces)).toBe(0)
-        }
-      }
+      expect(sessionPanel(state).waiting, `${files} files`).toBe(0)
     }
-    // NON-VACUITY, the same shape 087's version uses: the SAME function raises traces when something
-    // really is waiting. Without it, an `attentionTraces` returning all-false would pass every case.
-    const waiting = attentionTraces({
-      waiting: 1,
-      status: 'waiting_permission',
-      drawerOpen: false,
-      tab: 'changes',
-    })
-    expect(waiting.badge).toBe(true)
-    expect(tracesOutsideDrawer(waiting)).toBeGreaterThanOrEqual(1)
   })
 })
 
@@ -745,6 +718,17 @@ const APP_EVENTS: Record<
     to: 'sess_2',
     title: 'the work',
     brief: 'do it',
+  },
+  document_shown: {
+    type: 'document_shown',
+    document: 'doc_1',
+    title: 'Website progress',
+    name: 'progress.md',
+    path: '/bakery/progress.md',
+    form: 'markdown',
+    opens: 'preview',
+    server: null,
+    isNew: true,
   },
   // 415 · the twelfth, and it arrived as a compile error like the eleven before it. ⚠️ It must not
   // open a turn for `work_replied`'s reason, one row further on: it is written from inside the very

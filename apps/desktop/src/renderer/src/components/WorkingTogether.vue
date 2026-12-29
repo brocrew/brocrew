@@ -4,19 +4,19 @@ import ContextFigure from './ContextFigure.vue'
 import ConversationRow from './ConversationRow.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import ModelPicker from './ModelPicker.vue'
-import { computed, reactive, shallowReactive } from 'vue'
+import { computed, reactive, ref, shallowReactive, watch } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import type { AgentIdentity, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { usePersistentChoice, usePersistentToggle } from '../composables/usePersistentToggle'
-import { onPurposeSaid, workerName, workerState } from '../lib/conversation-list'
-import { readsIdle } from '../lib/who-is-idle'
+import { waitOnPurposeOf, workerName, workerState } from '../lib/conversation-list'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useDrawnNearView } from '../composables/useDrawnNearView'
+import { useSteadyCards } from '../composables/useSteadyCards'
 import { useConversationIdentities } from '../composables/useConversationIdentities'
-import type { AgentPanelSubAgent } from '../lib/agent-panel'
+import { agentFigures, type AgentPanelSubAgent } from '../lib/agent-panel'
 import { standingOf, type AgentFacets } from '../lib/agent-state'
 import {
   inTheirPlace,
@@ -29,10 +29,7 @@ import { compactionFactsOfAListedConversation, type CompactionFacts } from '../l
 import type { PickedModel } from '../lib/model-lists'
 import CardCompactDoor from './CardCompactDoor.vue'
 import RunFigures from './RunFigures.vue'
-import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
-import LoadingCards from './LoadingCards.vue'
-import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 /**
  * The conversations this one started or gave work to, one card per conversation, and the
@@ -48,8 +45,6 @@ const props = defineProps<{
   identities: readonly AgentIdentity[] | null
   /** ⚑ `false` where no caller can act on a press, so none is drawn. */
   canOpen: boolean
-  /** Each card's model, effort, context and memory, by conversation; absent draws none. */
-  telemetry?: ReadonlyMap<string, AgentPanelSubAgent>
   /** What each provider can do, so a card's context figure can offer Compact now. */
   capabilities?: ProviderCapabilityMap | null
 }>()
@@ -98,6 +93,23 @@ const allAgents = computed(() =>
     : [],
 )
 
+const telemetry = computed(() =>
+  agentFigures(allAgents.value, {
+    cast: props.reading,
+    now: minute.value,
+    railSays: cast.railSays.value,
+    processMemory: cast.processMemory.value,
+    memoryUnmeasured: cast.memoryUnmeasured.value,
+  }),
+)
+
+/** Nothing at all while it is first read, and where the conversation started nobody. */
+const saysSomething = computed(() =>
+  view.value === null
+    ? cast.loadingFor.value !== props.conversation
+    : allAgents.value.length > 0 || view.value.childrenEmpty === null,
+)
+
 const latestFirst = usePersistentToggle('brobot2.subAgents.latestFirst', false)
 const idleChoices = [
   { value: 'false', label: 'Off', hours: 0 },
@@ -121,13 +133,12 @@ function listedCard(card: CastCard) {
 // Classify the same cards the panel names, without treating an unread state as idle.
 function hiddenWhenIdle(card: CastCard): boolean {
   const shown = asTheRailSays(card.conversation, card.facets)
-  const listed = listedCard(card)
   return (
     card.replacedBy === undefined &&
     standingOf(shown.facets) === 'idle' &&
     !shown.facets.needing &&
     (shown.word === undefined || shown.word === 'idle') &&
-    onPurposeSaid(listed !== undefined && readsIdle(listed), listed?.waitingOnPurpose) === null
+    waitOnPurposeOf(listedCard(card)) === null
   )
 }
 const idleAgents = computed(
@@ -139,13 +150,55 @@ function showsIdle(card: CastCard): boolean {
   const at = listedCard(card)?.updatedAt
   return at === undefined || at >= minute.value - idleHours.value * 60 * 60_000
 }
-const agents = computed(() => {
-  const rows = allAgents.value.filter(
-    (card) => !idleAgents.value.has(card.conversation) || showsIdle(card),
-  )
-  return latestFirst.value
-    ? rows.sort((a, b) => (listedCard(b)?.updatedAt ?? 0) - (listedCard(a)?.updatedAt ?? 0))
-    : rows
+/** More than this many are folded to those that matter now, until the person asks for all. */
+const FEW = 4
+const everyone = ref(false)
+const wanted = computed(() =>
+  allAgents.value.filter((card) => !idleAgents.value.has(card.conversation) || showsIdle(card)),
+)
+/** When this conversation last gave each of them work. */
+const lastGiven = computed(() => {
+  const at = new Map<string, number>()
+  for (const { to, givenAt } of props.reading?.read.workGivenOut.rows ?? [])
+    at.set(to, Math.max(at.get(to) ?? 0, givenAt))
+  return at
+})
+/** Those that need the person, those at work, the rest, then the idle; the last given work first. */
+const matterNow = computed(() => {
+  const rank = ({ conversation, facets: own }: CastCard): number => {
+    const is = listedById.value.get(conversation)?.state.is
+    if (is === 'needs-you' || asTheRailSays(conversation, own).facets.needing) return 0
+    if (is === 'active' || is === 'in-the-background') return 1
+    return idleAgents.value.has(conversation) ? 3 : 2
+  }
+  const given = (card: CastCard): number => lastGiven.value.get(card.conversation) ?? 0
+  return [...wanted.value].reverse().sort((a, b) => rank(a) - rank(b) || given(b) - given(a))
+})
+const inOrder = computed(() =>
+  latestFirst.value
+    ? [...wanted.value].sort(
+        (a, b) => (listedCard(b)?.updatedAt ?? 0) - (listedCard(a)?.updatedAt ?? 0),
+      )
+    : wanted.value,
+)
+
+watch(
+  () => props.conversation,
+  () => (everyone.value = false),
+)
+// Whoever chooses an order or how much idle to see wants the list, not its start.
+watch([latestFirst, idleRange], () => (everyone.value = true))
+const {
+  cards: agents,
+  folded,
+  hold,
+  focusLeaves,
+} = useSteadyCards({
+  few: FEW,
+  everyone,
+  all: () => inOrder.value,
+  first: () => (everyone.value ? inOrder.value : matterNow.value),
+  anew: () => [props.conversation, latestFirst.value, idleRange.value, everyone.value],
 })
 const hiddenIdleCount = computed(
   () =>
@@ -183,7 +236,8 @@ function taskLine(
 function underLine(card: CastCard): { text: string; hint: string; titled: boolean } | null {
   const identity = listedCard(card)?.called ?? ownTitles.value.get(card.conversation)
   const own = identity && !identity.profileFallback ? identity.title.trim() : ''
-  const work = taskLine(card)?.title ?? ''
+  const task = taskLine(card)
+  const work = task?.title ?? ''
   if (!own) return work ? { text: work, hint: work, titled: false } : null
   const hint = work && work !== own ? `${own}\n${work}` : own
   return { text: own, hint, titled: true }
@@ -218,7 +272,7 @@ function pickerOf(card: CastCard) {
   const listed = listedCard(card)
   if (!canPick.value || !listed) return null
   const provider = listed.provider as Provider
-  const facts = props.telemetry?.get(card.conversation)
+  const facts = telemetry.value.get(card.conversation)
   return {
     providers: [provider],
     profileId: listed.identity,
@@ -233,6 +287,10 @@ function pickerOf(card: CastCard) {
   }
 }
 const nearView = useDrawnNearView(agents, (id) => pickers.get(id)?.isOpen === true)
+function asks(conversation: string, open: boolean): void {
+  nearView.hold(conversation, open)
+  hold(conversation, open)
+}
 function openPicker(event: MouseEvent, conversation: string, at: 'model' | 'effort'): void {
   if (event.currentTarget instanceof HTMLElement)
     pickers.get(conversation)?.openedFrom(event.currentTarget, at)
@@ -296,7 +354,7 @@ function asTheRailSays(
 }
 
 /** A card's run facts; the window only draws a card's figures once it has them. */
-const facts = (card: CastCard): AgentPanelSubAgent => props.telemetry!.get(card.conversation)!
+const facts = (card: CastCard): AgentPanelSubAgent => telemetry.value.get(card.conversation)!
 
 /** A card's model, effort and memory figures, with its picker where the run can be changed. */
 function runOf(card: CastCard) {
@@ -339,7 +397,7 @@ const totals = computed(() => ({
 /** The status line of the piece a card's agent waits on purpose with, while its word says so. */
 function onPurposeLine(card: CastCard): string | null {
   const listed = listedCard(card)
-  const said = onPurposeSaid(listed !== undefined && readsIdle(listed), listed?.waitingOnPurpose)
+  const said = waitOnPurposeOf(listed)
   return said !== null && chipWord(card) === said.word
     ? (listed?.waitingOnPurpose?.status ?? null)
     : null
@@ -362,15 +420,10 @@ function chipWord(card: CastCard): string | undefined {
 </script>
 
 <template>
-  <section class="cast" data-cy="working-together">
+  <section v-if="saysSomething" class="cast" data-cy="working-together">
     <!-- Place children directly below the parent without a redundant heading: the containing panel already identifies this conversation. -->
 
-    <LoadingCards
-      v-if="!view && cast.loadingFor.value === conversation"
-      :count="1"
-      data-cy="cast-loading"
-    />
-    <p v-else-if="!view" class="quiet" data-cy="cast-not-read">Conversation details unavailable.</p>
+    <p v-if="!view" class="quiet" data-cy="cast-not-read">Conversation details unavailable.</p>
 
     <template v-else>
       <!-- Keep only child-list warnings here, without an extra no-parent sentence or coverage reassurance. -->
@@ -387,7 +440,7 @@ function chipWord(card: CastCard): string | undefined {
       >
         <template #title><span title="Started here">Started here</span></template>
         <!-- ⚑ **how many are at work** — v3's totals on the heading. -->
-        <template v-if="telemetry && allAgents.length && totals.known" #action>
+        <template v-if="allAgents.length && totals.known" #action>
           <span class="team-totals" data-cy="cast-sub-agents-totals">
             <span class="team-total is-active"
               ><span class="chip-dot" aria-hidden="true"></span
@@ -400,7 +453,7 @@ function chipWord(card: CastCard): string | undefined {
           </span>
         </template>
         <div
-          v-if="allAgents.length && (canOpen || hiddenIdleCount)"
+          v-if="!folded && allAgents.length && (canOpen || hiddenIdleCount)"
           class="cast-controls"
           data-cy="cast-controls"
         >
@@ -426,13 +479,21 @@ function chipWord(card: CastCard): string | undefined {
             v-if="canOpen && idleRange !== 'false' && idleAgents.size"
             class="quiet"
             data-cy="cast-idle-shown"
-            >{{ shownIdleCount }} shown</span
+            >{{ shownIdleCount }} idle shown</span
           >
           <span v-if="hiddenIdleCount" class="quiet" data-cy="cast-idle-hidden"
             >{{ hiddenIdleCount }} idle hidden</span
           >
         </div>
-        <ol v-if="agents.length" class="agent-chips" data-cy="cast-children-strip">
+        <ol
+          v-if="agents.length"
+          class="agent-chips"
+          data-cy="cast-children-strip"
+          @pointerenter="hold('pointer', true)"
+          @pointerleave="hold('pointer', false)"
+          @focusin="hold('focus', true)"
+          @focusout="focusLeaves"
+        >
           <li
             v-for="(card, index) in agents"
             :key="`chip-${card.conversation}`"
@@ -491,9 +552,11 @@ function chipWord(card: CastCard): string | undefined {
                         : []),
                     ],
                     status: {
-                      profile: asTheRailSays(card.conversation, card.facets).server
-                        ? null
-                        : card.identity,
+                      profile:
+                        card.identity === card.name ||
+                        asTheRailSays(card.conversation, card.facets).server
+                          ? null
+                          : card.identity,
                       server: asTheRailSays(card.conversation, card.facets).server,
                       word: chipWord(card) || null,
                       detail: asTheRailSays(card.conversation, card.facets).detail ?? undefined,
@@ -558,7 +621,7 @@ function chipWord(card: CastCard): string | undefined {
                 <MarkdownWords :text="saysLine(card)!.text" :session-id="card.conversation" />
               </div>
               <span
-                v-if="telemetry?.get(card.conversation)"
+                v-if="telemetry.get(card.conversation)"
                 class="chip-telemetry"
                 :data-cy="`cast-tile-telemetry-${card.conversation}`"
               >
@@ -570,7 +633,7 @@ function chipWord(card: CastCard): string | undefined {
                       :conversation="compactionOf(card)"
                       :hint="contextTitle(facts(card))"
                       @compact-now="compactCard(card.conversation)"
-                      @confirming="(open) => nearView.hold(card.conversation, open)"
+                      @confirming="(open) => asks(card.conversation, open)"
                     >
                       <ContextFigure
                         :figure="facts(card).context.value"
@@ -597,7 +660,7 @@ function chipWord(card: CastCard): string | undefined {
               </p>
             </div>
             <ModelPicker
-              v-if="pickerOf(card)"
+              v-if="nearView.drawn(card.conversation, index) && pickerOf(card)"
               :ref="
                 (picker) =>
                   picker
@@ -609,31 +672,21 @@ function chipWord(card: CastCard): string | undefined {
             />
           </li>
         </ol>
+        <button
+          v-if="wanted.length > FEW && (folded || everyone)"
+          type="button"
+          class="bb-link everyone"
+          :aria-expanded="!folded"
+          data-cy="cast-everyone"
+          @click="everyone = !everyone"
+        >
+          {{ folded ? `Show all ${wanted.length}` : 'Show less' }}
+        </button>
         <p v-if="!agents.length && hiddenIdleCount" class="quiet" data-cy="cast-idle-empty">
           All sub agents are idle.
         </p>
-        <CardEmpty
-          v-if="view.childrenEmpty && !allAgents.length"
-          icon="#i-users"
-          :says="view.childrenEmpty"
-          hint="Conversations this agent starts appear here."
-          data-cy="cast-children-empty"
-        />
       </CardSection>
-      <!-- Keep the panel focused on its own agent and Sub-agents strip. The main panel's Graph tab shows child plates, state words and their delegated work. -->
-      <!-- 🔴 **678 · F-R18a — the walk behind the work given out counted rows it could not read**,
-           and nothing drew them (`631` took the per-list hooks with the cards). ⚑ The one sentence
-           (`rows-unread.ts`), outside the list's `v-if`, so a list that lost every row still says so.
-           ⚠️ **The heading stays for this line alone**: it says *a piece of work may be missing
-           here*, and with no flat list left, *here* needs its name (`678`). -->
-      <p v-if="view.gaveOutShort" class="tgroup" data-cy="cast-tasks-heading">Assigned by it</p>
-      <p v-if="view.gaveOutShort" class="bb-note-box" data-cy="cast-given-short">
-        <strong>{{ ROWS_UNREAD_LEAD }}</strong>
-        {{ view.gaveOutShort }}
-      </p>
-      <!-- `SessionPanel` supplies the work given to this conversation separately from the child strip. -->
-
-      <!-- Keep children in the strip and task navigation in work rows rather than repeat full child cards here. Retain `cast-children-empty`, `-doubt` and `-short`: they disclose whether an empty or shortened read can be trusted. -->
+      <!-- Keep children in the strip and task navigation in work rows rather than repeat full child cards here. Retain `cast-children-doubt` and `-short`: they disclose whether a shortened read can be trusted. -->
       <p v-if="view.childList.doubt" class="bb-note-box" data-cy="cast-children-doubt">
         <strong>The list of spawned conversations may not be current</strong>
         {{ LIST_DOUBT_WORDS[view.childList.doubt] }}
@@ -643,7 +696,7 @@ function chipWord(card: CastCard): string | undefined {
         Couldn’t read {{ view.childList.short }} {{ view.childList.short === 1 ? 'row' : 'rows' }}.
         A conversation may be missing.
       </p>
-      <!-- Omit the general coverage reassurance but retain incomplete-read warnings: `cast-children-doubt` for unreadable sources, `cast-children-short` for dropped rows and `cast-children-empty` only for a real zero. -->
+      <!-- Omit the general coverage reassurance but retain incomplete-read warnings: `cast-children-doubt` for unreadable sources, and `cast-children-short` for dropped rows. -->
 
       <!-- Show one refusal for the whole round trip because `answered` describes one read. If it did not answer, the strip, lists and timestamp are the last successful reading and must be marked as possibly stale through `THE_READ_DID_NOT_ANSWER` (`working-together.ts`). -->
       <p v-if="view.refusal" class="bb-note-box" data-cy="cast-refusal">
@@ -662,23 +715,10 @@ function chipWord(card: CastCard): string | undefined {
 </template>
 
 <style scoped>
-/* ⚑ The register this band already used for a group label, kept so the two headings read as
-   siblings of everything else rather than as a new kind of thing. */
-.tgroup {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-/*
- * Use no top padding so children sit directly below the parent after the redundant heading is removed.
- */
 .cast {
   display: flex;
   flex-direction: column;
-  padding: 0 var(--space-6) var(--space-6);
+
   gap: var(--space-4);
 }
 
@@ -694,7 +734,7 @@ function chipWord(card: CastCard): string | undefined {
    for two to sit together, and under a third for three. ⚠️ A hand-tuned width per breakpoint is the
    thing this avoids. */
 .sub-agents {
-  margin: 0 0 var(--space-5);
+  margin: 0;
 }
 
 /*
@@ -913,6 +953,11 @@ function chipWord(card: CastCard): string | undefined {
 
 .team-total.is-active .chip-dot {
   background: var(--accent);
+}
+
+.everyone {
+  align-self: flex-start;
+  font-size: var(--type-small);
 }
 
 .cast-idle-choice {

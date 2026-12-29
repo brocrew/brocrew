@@ -1,3 +1,4 @@
+import type { ShownFile } from './shown-files'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { MemoryNoteSeen, TranscriptEvent } from '../../../shared/conversation-events'
 import type { AnsweredQuestion } from '../../../shared/human-answer-contracts'
@@ -232,6 +233,8 @@ export interface AssistantItem {
   /** A provider-marked final paired to an observed human turn. */
   humanFinal?: true
   humanFinalPromptOrdinal?: number
+  /** The words a turn ended with, whoever they are for. */
+  endsTurn?: true
   providerMessageId?: string
   kind: 'assistant'
   id: string
@@ -248,6 +251,8 @@ export interface AssistantItem {
    * message (asked-without-waiting.ts).
    */
   questions?: readonly { title: string; options?: readonly string[] }[]
+  /** The files shown in this answer, drawn under its newest words; `text` is empty while it has none. */
+  shown?: readonly ShownFile[]
 }
 
 /**

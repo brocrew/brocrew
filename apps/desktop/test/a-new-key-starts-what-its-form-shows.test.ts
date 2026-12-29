@@ -89,10 +89,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
     const saved = { model: 'on-the-plan', effort: 'low' }
     store.aPersonPicked('codex', saved, 1)
     await host.setApiKey('codex', 'fictional-key-not-real')
-    store.createAgentIdentity(
-      { slug: 'fern', displayName: null, provider: 'codex' },
-      { by: 'a-person' },
-    )
+    store.createAgentIdentity({ slug: 'fern', provider: 'codex' }, { by: 'a-person' })
     const parent = await host.createSession(
       {
         provider: 'claude',

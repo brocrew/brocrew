@@ -152,10 +152,7 @@ describe('the giver’s list_tasks row says what held words wait for', () => {
 
   /** A giver in a window, and a Claude helper it gave one piece to. */
   async function aGiverAndItsHelper(): Promise<{ giver: string; helper: string; label: string }> {
-    store.createAgentIdentity(
-      { slug: 'helper', displayName: null, provider: 'claude' },
-      { by: 'a-person' },
-    )
+    store.createAgentIdentity({ slug: 'helper', provider: 'claude' }, { by: 'a-person' })
     const giver = (await host.createSession({ provider: 'claude', approvalMode: 'auto' }, window))
       .sessionId
     const given = await tool(giver, 'give_work').call({

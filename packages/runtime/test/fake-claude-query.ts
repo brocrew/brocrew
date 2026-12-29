@@ -325,6 +325,20 @@ export function recordingClaudeRuntime() {
   return { fq, runtime, options: () => launched }
 }
 
+/** What BroCrew decides about a call before Claude Code does. */
+export async function guardDecides(
+  options: Options,
+  tool: string,
+  input: Record<string, unknown>,
+): Promise<string> {
+  const guard = options.hooks!.PreToolUse![0]!.hooks[0]!
+  const call = { hook_event_name: 'PreToolUse', tool_name: tool, tool_input: input } as never
+  const said = await guard(call, 'tu', { signal: new AbortController().signal })
+  return 'hookSpecificOutput' in said && said.hookSpecificOutput?.hookEventName === 'PreToolUse'
+    ? (said.hookSpecificOutput.permissionDecision ?? 'left to the CLI')
+    : 'left to the CLI'
+}
+
 /** Start a ClaudeRuntime backed by a FakeQuery. `start()` returns immediately;
  *  the session/init arrives when the test emits it (streaming reality). */
 export async function startFake(

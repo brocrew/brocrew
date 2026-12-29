@@ -109,7 +109,7 @@ describe('Archive on the conversation header', () => {
     expect((m.q('archive-conversation') as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('a second press while the first is out asks nothing more', async () => {
+  it('closes the menu at once, and a second press while the first is out asks nothing more', async () => {
     let answer: (outcome: ArchiveOutcome) => void = () => undefined
     asked = []
     stubbed().api = {
@@ -121,9 +121,13 @@ describe('Archive on the conversation header', () => {
       },
     }
     const { m } = bar()
-    m.q('archive-conversation').click()
-    await nextTick()
+    await openMore(m)
+    // A real press: a scripted click closes the menu even where a person's press does not.
+    m.q('archive-conversation').focus()
+    await userEvent.keyboard('{Enter}')
     expect((m.q('archive-conversation') as HTMLButtonElement).disabled).toBe(true)
+    // Closed while the answer is out, so it is not left over the conversation that comes next.
+    expect(m.q('conversation-more-menu').matches(':popover-open')).toBe(false)
     m.q('archive-conversation').click()
     await nextTick()
     expect(asked).toHaveLength(1)

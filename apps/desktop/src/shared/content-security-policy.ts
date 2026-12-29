@@ -1,3 +1,4 @@
+import { isPageUrl, PAGE_SCHEME } from './page-url'
 import { THEME_SCHEME } from './themes/css'
 
 /**
@@ -68,6 +69,9 @@ const ASSET_SCHEME = 'brobot-asset:'
  *    frames only a PDF. ⚠️ A `blob:` document inherits this policy, which runs no inline script, but
  *    `'self'` on a `file:` origin admits any local script file — measured, a page framed as a `blob:`
  *    by mistake ran one — so this line is not what keeps a page out of that frame.
+ *    `brocrew-page:` is a saved web page, whose own policy runs no script (`agent-page-policy.ts`).
+ *    `http:` and `https:` load in no frame of this window's: the guard hands them to the browser.
+ *    Without them here a link pressed in such a page is stopped before the guard, and empties it.
  *  - **`base-uri 'none'`** — a `<base>` element would re-point every relative URL in the document
  *    at once. Nothing here writes one.
  *  - **`form-action 'none'`** — a form POST is an egress channel that `connect-src` does not cover.
@@ -85,7 +89,7 @@ function directives(devOrigins: readonly string[]): [string, string[]][] {
     ['img-src', [`'self'`, ASSET_SCHEME, `${THEME_SCHEME}:`, 'data:', 'blob:']],
     ['font-src', [`'self'`, `${THEME_SCHEME}:`]],
     ['connect-src', [`'self'`, ...devOrigins]],
-    ['frame-src', ['blob:']],
+    ['frame-src', ['blob:', `${PAGE_SCHEME}:`, 'http:', 'https:']],
     ['object-src', [`'none'`]],
     ['base-uri', [`'none'`]],
     ['form-action', [`'none'`]],
@@ -193,7 +197,9 @@ export interface HeaderReceiver {
  */
 export function installCspHeaders(receiver: HeaderReceiver, policy: string): void {
   receiver.onHeadersReceived((details, callback) => {
-    if (details.url?.startsWith(`${PDF_VIEWER_ORIGIN}/`) === true) {
+    const url = details.url ?? ''
+    // Neither the viewer's pages nor a page an agent saved is this app's document.
+    if (url.startsWith(`${PDF_VIEWER_ORIGIN}/`) || isPageUrl(url)) {
       callback({})
       return
     }

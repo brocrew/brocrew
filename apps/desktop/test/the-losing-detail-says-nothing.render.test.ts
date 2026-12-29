@@ -1,12 +1,12 @@
 import type { AgentStateFacts } from '../src/shared/agent-state-contracts'
 import { describe, expect, it, vi } from 'vitest'
-import { createSSRApp, h } from 'vue'
+import { ssrApp } from './helpers/ssr-app.render.fixture'
+import { createdSession } from './lib/created-session'
 import { renderToString } from 'vue/server-renderer'
-import AgentCard from '../src/renderer/src/components/AgentCard.vue'
+import SessionHeader from '../src/renderer/src/components/SessionHeader.vue'
 import { plateWord, standingWord, type AgentFacets } from '../src/renderer/src/lib/agent-state'
 import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import { hostStateOf } from './lib/host-state'
-import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import {
   applyEvent,
   type BackgroundRegistry,
@@ -31,7 +31,7 @@ import { clockTime } from '../src/shared/clock'
  * at once, so nothing in that suite proves the losing detail is actually thrown away rather than
  * merely never asked for. This file is that case, plus three branches the existing fixtures never
  * happen to reach: cron's OR when BOTH day fields are restricted, a registry that is `dropped`-only
- * (something to report, nothing nameable), and `AgentCard`'s plate fed the host's one state of a
+ * (something to report, nothing nameable), and the header avatar fed the host's one state of a
  * REAL record rather than a hand-built state (⚑ D-017 · R11: the card no longer derives it; its
  * callers hand it the host's).
  *
@@ -40,7 +40,7 @@ import { clockTime } from '../src/shared/clock'
  * | 1 | cron's day rule — either field matching is enough, when both are restricted |
  * | 2 | a `dropped`-only registry: something to report, nothing nameable |
  * | 3 | background outranks a schedule, and the schedule's own detail is dropped whole |
- * | 4 | the agent card's plate, fed the host's state of a real record rather than a built one |
+ * | 4 | the header avatar, fed the host's state of a real record rather than a built one |
  */
 
 /** A fixed local moment: 28 Sept 2026, 04:40 — the same instant `one-state-everywhere.test.ts` uses. */
@@ -109,31 +109,28 @@ describe('§3 · background outranks a schedule, and the loser says nothing', ()
   })
 })
 
-describe('§4 · the agent card plate, wired to a real transcript', () => {
-  const cardHtml = (props: Record<string, unknown>): Promise<string> =>
-    renderToString(createSSRApp({ render: () => h(AgentCard as never, props) }))
-
-  /**
-   * ⚑ D-017 · R11 — what the card's callers hand it: the transcript, and the host's one state of
-   * the SAME record ({@link hostStateOf}): these facets carry no wait.
-   */
-  const cardOf = (facets: AgentFacets, ...events: Parameters<typeof applyEvent>[1][]) => {
+describe('the header avatar receives the host state of a real transcript', () => {
+  const headerOf = (facets: AgentFacets, ...events: Parameters<typeof applyEvent>[1][]) => {
     const record = createSessionRecord('sess_card')
     for (const event of events) applyEvent(record.control, event)
-    return cardHtml({
-      facets,
-      canOpen: false,
-      panel: sessionPanel(record.control),
-      state: record.control,
-
-      agentState: hostStateOf(record),
-    })
+    return renderToString(
+      ssrApp(SessionHeader, {
+        session: createdSession(),
+        status: 'idle',
+        facets,
+        state: hostStateOf(record),
+      }),
+    )
   }
 
-  // `SessionBot` draws the state word under the name beside the plate, rather than
-  // `AgentState` drawing it below the plate.
-  const subtitleOf = (html: string): string | null =>
-    /<span [^>]*data-cy="session-bot-word"[^>]*>([\s\S]*?)<\/span>/.exec(html)?.[1]?.trim() ?? null
+  function subtitleOf(html: string): string | null {
+    const tag = /<div [^>]*data-cy="session-status"[^>]*>/.exec(html)?.[0] ?? ''
+    return (
+      /aria-description="([^"]+)"/.exec(tag)?.[1] ??
+      /data-standing="([^"]+)"/.exec(tag)?.[1] ??
+      null
+    )
+  }
 
   it('🔴 a scheduled_work event reaches the plate as the wake-up time, not the bare word', async () => {
     vi.useFakeTimers()
@@ -141,7 +138,7 @@ describe('§4 · the agent card plate, wired to a real transcript', () => {
     try {
       // ⚑ A level this app wrote, which carries the job's next minute; a provider's own level
       // names none, and then the word is the bare one.
-      const html = await cardOf(
+      const html = await headerOf(
         { doing: 'idle', scheduled: true },
         {
           type: 'scheduled_work',
@@ -156,7 +153,7 @@ describe('§4 · the agent card plate, wired to a real transcript', () => {
       expect(subtitle).not.toBeNull()
       expect(subtitle).toBe(`scheduled · ${clockTime(local(9, 29, 3, 0))}`)
       const bare = subtitleOf(
-        await cardOf(
+        await headerOf(
           { doing: 'idle', scheduled: true },
           {
             type: 'scheduled_work',
@@ -172,7 +169,7 @@ describe('§4 · the agent card plate, wired to a real transcript', () => {
   })
 
   it('🔴 a background_work event reaches the plate as the command, not the bare word', async () => {
-    const html = await cardOf(
+    const html = await headerOf(
       { doing: 'idle', detached: true },
       {
         type: 'background_work',
@@ -186,7 +183,7 @@ describe('§4 · the agent card plate, wired to a real transcript', () => {
   })
 
   it('⚑ THE CONTROL — a real but unfed transcript never leaks a stray detail onto a plain idle plate', async () => {
-    const html = await cardOf({ doing: 'idle' })
+    const html = await headerOf({ doing: 'idle' })
     const subtitle = subtitleOf(html)
     expect(subtitle).not.toBeNull()
     expect(subtitle).toBe('idle')

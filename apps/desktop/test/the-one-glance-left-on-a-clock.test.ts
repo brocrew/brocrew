@@ -107,14 +107,16 @@ describe('§1 · no re-read of the work on a clock', () => {
       '!cast.reading.value.answered',
     )
 
-    const forest = linesWith(GLANCE, 'readWhoIsWorking()')
+    const forest = linesWith(GLANCE, 'readWhoIsWorking(true)')
     expect(forest).toHaveLength(1)
-    const forestAt = GLANCE.indexOf('void readWhoIsWorking()')
+    const forestAt = GLANCE.indexOf('void readWhoIsWorking(true)')
     const teamGuard = GLANCE.slice(GLANCE.lastIndexOf('if (', forestAt), forestAt)
     expect(teamGuard).toContain("surface.value === 'team'")
     expect(teamGuard).not.toContain('theForest.value === null')
-    expect(GLANCE.slice(forestAt)).toMatch(/void readWhoIsWorking\(\)\s+return/)
-    expect(SCREEN).toContain('const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce)')
+    expect(GLANCE.slice(forestAt)).toMatch(/void readWhoIsWorking\(true\)\s+return/)
+    expect(SCREEN).toContain(
+      'const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: GRAPH_SPACE_MS })',
+    )
   })
 
   it('⚑ what no push carries IS glanced at: what each agent is doing, and its memory', () => {
@@ -127,7 +129,7 @@ describe('§1 · no re-read of the work on a clock', () => {
     // Each is the one read of what each agent is doing, shared with the usage panel.
     expect(SCREEN).toContain('const atWorkNow = sharedAtWork(store, castFacts)')
     expect(SCREEN).not.toContain('store.whatIsBeingDone()')
-    expect(linesWith(GLANCE, 'readProcessMemory()')).toHaveLength(1)
+    expect(linesWith(GLANCE, "readProcessMemory('scheduled')")).toHaveLength(1)
   })
 })
 

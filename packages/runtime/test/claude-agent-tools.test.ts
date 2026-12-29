@@ -12,6 +12,7 @@ import {
   openClaudeAgentTools,
 } from '../src/claude/agent-tools'
 import { createAgentMcpServer } from '../src/agent-mcp-server'
+import { agentMcpCatalogue } from './helpers/agent-mcp-catalogue'
 import { openOwnTools } from '../src/remote/tools'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -363,4 +364,22 @@ describe('348 · what the child’s arguments look like by the time a tool sees 
 
 it('opens no endpoint of its own for a toolset its host gave no route', async () => {
   await expect(openClaudeAgentTools(oneTool)).rejects.toThrow('no route to brobot')
+})
+
+it('puts a tool in front of the model from the start only where it asks for that', async () => {
+  const tool = (name: string, more = {}) => ({
+    name,
+    description: name,
+    input: {},
+    call: async () => ({ text: 'done' }),
+    ...more,
+  })
+  const { tools } = await agentMcpCatalogue({
+    server: 'brobot',
+    tools: [tool('at_hand', { readyFromTheStart: true }), tool('looked_up')],
+  })
+  expect(tools.map(({ name, _meta }) => [name, _meta?.['anthropic/alwaysLoad']])).toEqual([
+    ['at_hand', true],
+    ['looked_up', undefined],
+  ])
 })

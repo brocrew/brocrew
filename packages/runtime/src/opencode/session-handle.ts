@@ -366,6 +366,11 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.machine.beginClose()
     this.checking?.abort()
     this.settleCards()
+    this.endTurnOutput()
+    if (this.machine.hasProviderWork) {
+      this.machine.requestInterrupt()
+      this.machine.forceEnd()
+    }
     await this.transport.close()
     await this.prepared.close()
     this.machine.closeSession(this.sessionRef)

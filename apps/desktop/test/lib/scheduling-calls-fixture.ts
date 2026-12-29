@@ -18,6 +18,7 @@ import {
   type ScheduleEvidenceLedger,
 } from '../../src/shared/schedule-receipts'
 import type { CalendarSource } from '../../src/shared/schedule-wake'
+import { theFirstFreeName } from './the-first-free-name'
 
 /** The evidence in `rows`, oldest first, placed on `calendar`. */
 export function scheduleEvidenceOf(
@@ -132,7 +133,7 @@ export function withAScheduleLedger(
   const db = openDatabase(':memory:')
   try {
     applyMigrations(db, migrations)
-    const store = createSessionStore(db, () => 1)
+    const store = createSessionStore(db, () => 1, undefined, theFirstFreeName)
     store.create({
       id: conversation,
       provider: 'claude',

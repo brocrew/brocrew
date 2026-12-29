@@ -14,18 +14,20 @@ export function whereAQuestionShows(box: HTMLElement, item: string): number {
   const card = box.querySelector(`.entry[data-item="${CSS.escape(item)}"]`)
   const answer = card?.querySelector('.permission-actions .btn')
   if (!card || !answer) return end
+  // What floats over the box's lower end hides that much of it.
+  const hidden = parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0
   const [whole, view] = [
     answer.closest('[data-cy="permission-card"]')!.getBoundingClientRect(),
     box.getBoundingClientRect(),
   ]
   const isLast = [...box.querySelectorAll('.entry')].at(-1) === card
-  if (!isLast && whole.top >= view.top && whole.bottom <= view.bottom) return box.scrollTop
+  if (!isLast && whole.top >= view.top && whole.bottom <= view.bottom - hidden) return box.scrollTop
   const zero = view.top - box.scrollTop
   const below = answer.getBoundingClientRect().bottom - zero
   const tops = ['permission-top', 'permission-one-file', 'permission-detail'].flatMap((part) => {
     const shown = card.querySelector(`[data-cy="${part}"]`)
     return shown === null ? [] : [shown.getBoundingClientRect().top - zero - GAP]
   })
-  const asked = tops.find((top) => below + GAP - top <= box.clientHeight)
+  const asked = tops.find((top) => below + GAP - top <= box.clientHeight - hidden)
   return Math.min(end, asked ?? answer.getBoundingClientRect().top - zero - LINE)
 }

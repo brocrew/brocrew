@@ -57,18 +57,25 @@ export const MOVES_ITS_NAME: ReadonlySet<TranscriptEvent['type']> = new Set<
   TranscriptEvent['type']
 >([...PIECE_EVENT_TYPES, 'replaced_by', 'titled'])
 
-export const MOVES_WHAT_A_PERSON_IS_ASKED: ReadonlySet<TranscriptEvent['type']> = new Set<
+/** What asks a person, or ends that, beside the rows an open question is worked out from. */
+export const ASKS_A_PERSON_ITSELF: ReadonlySet<TranscriptEvent['type']> = new Set<
   TranscriptEvent['type']
 >([
-  ...ROUTED_REQUEST_EVENT_TYPES,
-  ...PIECE_EVENT_TYPES,
-  ...MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE,
   'permission_request',
   'user_input_request',
   'instruction_proposed',
   'instruction_settled',
   'mcp_server_requested',
   'mcp_server_request_settled',
+])
+
+export const MOVES_WHAT_A_PERSON_IS_ASKED: ReadonlySet<TranscriptEvent['type']> = new Set<
+  TranscriptEvent['type']
+>([
+  ...ROUTED_REQUEST_EVENT_TYPES,
+  ...PIECE_EVENT_TYPES,
+  ...MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE,
+  ...ASKS_A_PERSON_ITSELF,
   'work_stall_told',
   'work_interrupted',
   'work_restarted',

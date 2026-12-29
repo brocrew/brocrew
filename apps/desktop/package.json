@@ -14,7 +14,7 @@
     "start": "electron-vite build && electron .",
     "smoke:theme-native": "electron-vite build --config theme-native.vite.config.ts && electron ./out/theme-native/native-pictures.smoke.js",
     "typecheck": "vue-tsc --noEmit -p tsconfig.web.json && pnpm run typecheck:node",
-    "typecheck:node": "node --max-old-space-size=3072 node_modules/typescript/bin/tsc --noEmit -p tsconfig.node.json",
+    "typecheck:node": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit -p tsconfig.node.json",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "db:generate:unstamped": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
@@ -24,7 +24,7 @@
     "prepare:plugin-node": "node ../../scripts/prepare-plugin-node.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.337",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
     "@brobot2/runtime": "workspace:*",
     "@brobot2/shared": "workspace:*",
     "@dagrejs/dagre": "3.1.1",

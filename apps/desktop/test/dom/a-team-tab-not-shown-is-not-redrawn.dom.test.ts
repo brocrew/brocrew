@@ -5,6 +5,7 @@ import {
   conversationList,
   type ListedConversation,
 } from '../../src/renderer/src/lib/conversation-list'
+import { conv, forestDrawn, viewOf } from './forest-fixture'
 import { mount, unmountAll } from './harness'
 import { identities, store, workerRows } from './parallel-workers-fixture'
 
@@ -66,4 +67,14 @@ it('the Directory does no work behind another tab, and comes back as it was, up 
   expect(search().value).toBe('mira')
   expect(view.q('team-more-recipe-worker').closest('details')!.open).toBe(true)
   expect(view.q('team-shelf-recipe-worker').scrollTop).toBe(60)
+})
+
+it('a graph read earlier is not drawn behind the Directory, and is there once its tab is shown', async () => {
+  const forest = viewOf([conv('sess_ada', null), conv('sess_ana', 'sess_ada')])
+  const view = mount(TeamWorkspace, { agents: identities(), store, forest })
+  await forestDrawn()
+  expect(view.host.querySelectorAll('.vue-flow__node')).toHaveLength(0)
+  view.q('team-tab-forest').click()
+  await forestDrawn()
+  expect(view.host.querySelectorAll('.vue-flow__node')).toHaveLength(2)
 })

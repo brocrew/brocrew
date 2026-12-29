@@ -29,6 +29,56 @@ const databaseTypeEntries = [
 ]
 const others = (providers, index) => providers.filter((_, at) => at !== index).join('|')
 
+const componentFiles = (names) =>
+  `^apps/desktop/src/renderer/src/components/(${names.join('|')})\\.vue$`
+const pages = componentFiles([
+  'ConversationPane',
+  'FilesPage',
+  'LinkedHistory',
+  'NewConversation',
+  'ReadingPane',
+  'RecentActivity',
+  'ScheduledPage',
+  'SessionLibrary',
+  'SettingsScreen',
+  'TeamWorkspace',
+  'WaitingOnYou',
+])
+const smallComponents = componentFiles([
+  'BackButton',
+  'CardEmpty',
+  'CardSection',
+  'CardTime',
+  'CheckAgainButton',
+  'CloseOverlayButton',
+  'ConfirmPress',
+  'CopyButton',
+  'DocumentBody',
+  'DocumentViewerFrame',
+  'ErrorDetails',
+  'FolderButton',
+  'IconSprite',
+  'ListDialogShell',
+  'ListFilters',
+  'LoadingCards',
+  'MarkdownWords',
+  'NoteBox',
+  'OverlayHost',
+  'PaperSheet',
+  'PathFailure',
+  'PathsInText',
+  'PrintedText',
+  'ProgressBar',
+  'SavedPage',
+  'SearchBox',
+  'SegmentedControl',
+  'SheetHistoryButton',
+  'SheetShell',
+  'SheetTab',
+  'TabStrip',
+  'TitledSheet',
+])
+
 module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
@@ -199,6 +249,19 @@ module.exports = {
     layer('main-not-to-renderer-or-preload', 'main', 'renderer|preload'),
     layer('preload-not-to-main-or-renderer', 'preload', 'main|renderer'),
     layer('renderer-not-to-main-or-preload', 'renderer', 'main|preload'),
+    {
+      name: 'renderer-page-not-to-page',
+      severity: 'error',
+      from: { path: pages },
+      to: { path: pages },
+    },
+    {
+      // The baseline keeps OverlayHost → PersonsQueue so every popup has the Waiting on you corner.
+      name: 'renderer-small-components-only-use-small-components',
+      severity: 'error',
+      from: { path: smallComponents },
+      to: { path: '^apps/desktop/src/renderer/src/.*\\.vue$', pathNot: smallComponents },
+    },
     layer('shared-not-to-app-layers', 'shared', 'main|preload|renderer'),
     // Both machines bind the same portable folder preparation and kept rules; no app lifecycle or
     // windows.
