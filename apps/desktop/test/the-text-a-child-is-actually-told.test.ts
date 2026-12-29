@@ -924,7 +924,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     for (const slug of [PROJECT_MANAGER_PROFILE_ID, 'reviewer']) {
       expect(
         store.createAgentIdentity(
-          { slug, displayName: null, provider: null },
+          { slug, provider: null },
           { by: 'an-agent', agent: DEFAULT_PROFILE_ID },
         ),
       ).not.toBeNull()

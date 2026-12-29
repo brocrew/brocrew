@@ -8,6 +8,7 @@ import { WindowReadUnavailable } from '../../src/main/database/window-reads'
 import { rowsUnreadOnce } from '../../src/shared/rows-unread'
 import { RuntimeHost } from './test-host'
 import { aLibraryHost } from './files-library-fixture'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 export function withoutBrief<T extends { brief: unknown }>({ brief: _brief, ...row }: T) {
   void _brief
@@ -171,7 +172,7 @@ export function windowIncidentCases(
       if (actual.kind !== 'incidents') throw new Error('wrong incident result')
       expect(actual.owners.map((one) => one.sessionId).sort()).toEqual(['alpha', 'beta'])
       for (const one of actual.owners) {
-        const fresh = createSessionStore(db)
+        const fresh = createSessionStore(db, Date.now, undefined, theFirstFreeName)
         const messages = rowsUnreadOnce()
         const stop = rowsUnreadOnce()
         const pieces = rowsUnreadOnce()

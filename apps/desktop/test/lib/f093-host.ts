@@ -20,6 +20,7 @@ import { CLAUDE_INSTRUCTIONS_FILE } from '../../src/main/providers/claude/layout
 import { brobotWorkspace, workspaceOwnFilesIn } from '../../src/main/runtime/workspace'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import { resourcesRoot } from '../../src/main/resources/resources'
+import { theFirstFreeName } from './the-first-free-name'
 
 /**
  * # F093 · one world for the gap tests: a real host on the fake runtime, on throwaway folders
@@ -119,7 +120,7 @@ export class F093World {
     mkdirSync(this.project, { recursive: true })
     this.db = openDatabase(join(this.userData, 'brobot2.sqlite'))
     applyMigrations(this.db, migrationsFolder)
-    this.store = createSessionStore(this.db)
+    this.store = createSessionStore(this.db, Date.now, undefined, theFirstFreeName)
   }
 
   /** The managed root: every home this app makes is under it. */

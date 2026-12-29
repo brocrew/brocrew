@@ -87,7 +87,7 @@ beforeEach(() => {
   services = []
   releases = []
   for (const slug of ['lark', 'wren']) {
-    store.createAgentIdentity({ slug, displayName: null, provider: 'codex' }, { by: 'a-person' })
+    store.createAgentIdentity({ slug, provider: 'codex' }, { by: 'a-person' })
     mkdirSync(dirname(entry(slug)), { recursive: true })
     writeFileSync(entry(slug), original, { mode: 0o640 })
   }

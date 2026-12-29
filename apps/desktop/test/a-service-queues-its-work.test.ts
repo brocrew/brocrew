@@ -547,7 +547,7 @@ describe('a service queues the work it is given', () => {
 
     it('asks for the first connection and model when the service has no saved provider', async () => {
       const svc = world.store.createAgentIdentity(
-        { slug: 'browser-driver', displayName: null, provider: null },
+        { slug: 'browser-driver', provider: null },
         { by: 'a-person' },
       )
       if (svc === null) throw new Error('exists')

@@ -27,6 +27,7 @@ import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage, SessionLivenessMessage } from '../../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './what-this-app-adds'
 import { pollUntil } from '../helpers/test-timing'
+import { theFirstFreeName } from './the-first-free-name'
 
 /**
  * ⚑ **709 · a real host over the REAL `CodexRuntime`, with an app-server scripted like one** —
@@ -300,7 +301,7 @@ export function aHostOverScriptedCodex(
 ): { host: RuntimeHost; db: AppDatabase; store: SessionStore; servers: ScriptedAppServer[] } {
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, migrationsFolder)
-  const store = createSessionStore(db)
+  const store = createSessionStore(db, Date.now, undefined, theFirstFreeName)
   const servers: ScriptedAppServer[] = []
   let counter = 0
   const createRuntime = (provider: Provider): AgentRuntime => {

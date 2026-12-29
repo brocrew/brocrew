@@ -49,17 +49,16 @@ export interface AgentIdentity {
   /**
    * A human name, or null — nobody has named this identity.
    *
-   * ⚠️ **It said *"shape only — nothing writes it yet (204 §3)"* until `423`**, and that stopped
-   * being true twice: `419` gave it two writers (`create_agent` and `createAgent`) and `423` put a
-   * person behind the second one, with the control carrying {@link AGENT_DISPLAY_NAME_CHARS}
-   * (221 §3).
+   * ⚠️ **It said *"shape only — nothing writes it yet (204 §3)"* until `423`**, and the writers
+   * since are this app, which draws a name when an identity is made, and a person's rename, with
+   * the control carrying {@link AGENT_DISPLAY_NAME_CHARS} (221 §3).
    *
-   * 🔴 **538 · there is a THIRD writer now and it is this app itself**, and **584 · it writes a
-   * GENERATED name rather than a table's** — see `human-names.ts`. ⛔ Every identity this app brings
+   * 🔴 **538 · this app writes it itself**, and **584 · it writes a GENERATED name rather than a
+   * table's** — see `human-names.ts`. ⛔ Every identity this app brings
    * into being is handed a first name, drawn at random, that nothing in the roster already answers to,
    * without anybody being asked what to call it (`HO-078` §5: *"The app assigns. No decision, no
-   * round trip."*). ⚠️ **An agent no longer supplies one at all** — `create_agent` advertises no
-   * such field — **and a person still may**, at `NewAgent`, where a typed name beats the generator.
+   * round trip."*). ⚠️ **Nobody supplies one when an agent is made**, a person in the window or an
+   * agent with `create_agent`: the app draws it. A person can rename the agent afterwards.
    *
    * ⛔ **Nothing draws `displayName ?? slug`**, and the line that said the rail did has been wrong
    * since `449`: every surface that names an identity asks {@link agentName}, which is
