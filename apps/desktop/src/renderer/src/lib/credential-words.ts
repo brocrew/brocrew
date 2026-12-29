@@ -46,12 +46,14 @@ export function checkRanOutOfTime(state: AuthState | null): boolean {
   return state?.state === 'unknown' && state.timedOut === true
 }
 
+export const COULD_NOT_CHECK = "Couldn't check the sign-in."
+
 /** A short problem from the supplied sign-in state; diagnostic text stays in Details. */
 export function signInProblem(state: AuthState | null): string {
   if (state === null || state.state === 'usable') return ''
   if (checkRanOutOfTime(state)) return 'The check timed out.'
   if (state.state === 'stale') return 'Sign-in no longer works.'
   if (state.state === 'absent' && state.why === 'expired') return 'Sign-in expired.'
-  if (state.state === 'unknown') return "Couldn't check the sign-in."
+  if (state.state === 'unknown') return COULD_NOT_CHECK
   return 'Not signed in.'
 }
