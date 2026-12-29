@@ -31,8 +31,6 @@ export interface Checkpoint {
   readonly manifest: CheckpointManifest
 }
 
-const REGISTRY: ReadonlySet<string> = new Set(APP_STATE_FILES.map((file) => file.name))
-
 const RESTORED_WITH_THE_DATABASE: ReadonlySet<string> = new Set(
   APP_STATE_FILES.filter((file) => file.restore === 'with-the-database').map((file) => file.name),
 )
@@ -182,11 +180,7 @@ export function couldBeOffered(
   checkpoint: Checkpoint,
   lineage: readonly BuildMigration[],
 ): boolean {
-  const { manifest } = checkpoint
-  return (
-    lineageFit(manifest.database.migrations, lineage) === 'fits' &&
-    manifest.files.every((file) => REGISTRY.has(file.name))
-  )
+  return lineageFit(checkpoint.manifest.database.migrations, lineage) === 'fits'
 }
 
 async function lstatOrNull(path: string, fs: RecoveryFs): Promise<RecoveryStats | null> {
