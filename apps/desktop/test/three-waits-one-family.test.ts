@@ -396,10 +396,10 @@ describe('609 · three waits, one family', () => {
       // it is waiting on a worker.
       expect(itsRow()?.state).toBe('stalled')
       expect(stateSeenBy(top, mine.piece)).toBe('waiting-on-a-worker')
-      // ⚑ **And the work tab, which is the store's own walk rather than the host's read** —
+      // ⚑ **And the graph, which is the store's own walk rather than the host's read** —
       // `HO-091` §1's *every surface reads that one composition*.
       expect(
-        world.store.workGivenOutBy(top).rows.find((one) => one.piece === mine.piece)?.state,
+        world.store.workThisOneGaveOut(top).rows.find((one) => one.piece === mine.piece)?.state,
       ).toBe('waiting-on-a-worker')
 
       // 🔴 **THE CONTROL THAT MAKES IT A MEASUREMENT: the work comes back, and the wait ENDS.**

@@ -9,7 +9,7 @@ import type { DocumentNow, DocumentOpened, PersonDocument } from '../shared/pers
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../shared/question-contracts'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../shared/task-contracts'
+import type { WhatEachConversationIsWaitingOn } from '../shared/task-contracts'
 import type {
   ConversationIdentityBatchInput,
   ConversationTitleHistoryInput,
@@ -302,11 +302,6 @@ const runtime: RuntimeBridge = Object.freeze({
       ...(restart === undefined ? {} : { restart }),
     }) as Promise<ListingPosting>,
   listRecentConversations: () => command({ kind: 'listRecentConversations' }),
-  workGivenBy: (input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>> =>
-    command({
-      kind: 'workGivenBy',
-      sessionId: input.sessionId,
-    }),
   whoCalledWhom: (input: { sessionId: string }): Promise<WhoCalledWhom> =>
     command({
       kind: 'whoCalledWhom',
