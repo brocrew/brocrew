@@ -203,15 +203,6 @@ function fakeBridge() {
         cost: { totalMs: 0 },
       }
     },
-    workGivenBy: async () => {
-      calls.push('workGivenBy')
-      return {
-        rows: [],
-        walk: 'every-conversation-this-one-gave-work-to' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
     whoCalledWhom: async () => {
       calls.push('whoCalledWhom')
       return {
