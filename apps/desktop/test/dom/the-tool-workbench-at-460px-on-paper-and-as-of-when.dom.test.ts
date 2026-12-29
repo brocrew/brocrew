@@ -31,6 +31,12 @@ afterEach(async () => {
 
 /* ──────────────────────────────────────────────── §7 · the narrow layout, and the way back ────── */
 
+/** The popup's Tools tab, whichever place in the row the provider's order gives it. */
+const toolsTab = (host: HTMLElement): HTMLElement | undefined =>
+  [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((tab) =>
+    /^\d Tools$/.test(tab.textContent?.trim() ?? ''),
+  )
+
 describe('§7 · at 460px it is a list OR a detail, with a Back (392 §5)', () => {
   it('⛔ one pane at a time, and Back returns to the list', async () => {
     const { m } = await open(CLAUDE, 460, 760)
@@ -159,9 +165,8 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     expect(m.all('session-tools')).toHaveLength(0)
 
     door.click()
-    const toolsTab = () => m.host.querySelector<HTMLElement>('[data-position="tools"]')
-    await expect.poll(toolsTab).not.toBeNull()
-    toolsTab()!.click()
+    await expect.poll(() => toolsTab(m.host)).toBeDefined()
+    toolsTab(m.host)!.click()
     await expect.poll(() => m.all('session-tools').length).toBe(1)
     expect(visible(m.q('session-tools'))).toBe(true)
     expect(m.q('tools-title').innerText).toBe('Tools')
@@ -181,7 +186,7 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
       m.q('card-open-inputs').click()
       await expect.poll(() => m.all('session-tools').length, { message: state }).toBe(1)
       expect(visible(m.q('session-tools')), state).toBe(true)
-      expect(m.host.querySelector('[data-position="tools"]'), state).toBeNull()
+      expect(toolsTab(m.host), state).toBeUndefined()
       if (state === 'failed')
         await expect.poll(() => m.q('input-popup-why').textContent).toContain('Try Read again.')
       unmountAll()
