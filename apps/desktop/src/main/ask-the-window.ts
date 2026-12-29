@@ -27,9 +27,11 @@ export function asksTheWindow(
 ): AsksWindow {
   const waiting = new Map<number, { window: WebContents; end: (said: WindowDid) => void }>()
   let asks = 0
-  ipc.on(WINDOW_DID_CHANNEL, (event, ask: number, { done, says }: WindowDid) => {
+  ipc.on(WINDOW_DID_CHANNEL, (event, ask: number, { done, known, says }: WindowDid) => {
     const one = waiting.get(ask)
-    if (one?.window === event.sender) one.end({ done: done === true, says: String(says) })
+    if (one?.window !== event.sender) return
+    const maybe = known === false ? { known } : {}
+    one.end({ done: done === true, ...maybe, says: String(says) })
   })
   return (asked) => {
     const itsWindow = appWindow()
