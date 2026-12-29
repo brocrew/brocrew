@@ -8,6 +8,7 @@ import { linkFailureReason, type ResolveMessageLink } from './message-links'
 /** How something the assistant asked of the window ended. */
 export const did = (says: string): WindowDid => ({ done: true, says })
 export const not = (says: string): WindowDid => ({ done: false, says })
+export const maybe = (says: string): WindowDid => ({ done: false, known: false, says })
 
 /**
  * The same links, with each conversation called by its title as the rail shows it. One without a
