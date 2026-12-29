@@ -126,6 +126,8 @@ export interface TurnFacts {
    */
   readonly appNotice?: AppNotice
   readonly answeredQuestion?: AnsweredQuestion
+  /** A person's words that their assistant passed on. */
+  readonly viaAssistant?: true
   readonly addressedAs?: string
   readonly messageAct?: string
 }

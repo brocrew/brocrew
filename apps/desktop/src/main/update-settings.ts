@@ -3,7 +3,7 @@ import { providerSchema } from '@brobot2/shared'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import type { DictationPlugin } from '../shared/dictation'
+import type { SpeechPlugin } from '../shared/speech-choice'
 import type { LeftOnServersKept } from './runtime/host-dependencies'
 
 /**
@@ -81,11 +81,16 @@ export function writeAttentionPreference(file: string, signals: boolean): void {
 }
 
 /** The plugin that turns speech into text on this computer; none is this computer's own way. */
-export function writeDictationChoice(file: string, plugin: DictationPlugin | null): void {
+export function writeDictationChoice(file: string, plugin: SpeechPlugin | null): void {
   const settings = settingsToKeep(file)
   if (plugin) settings.dictation = plugin
   else delete settings.dictation
   writeSettingsObject(file, settings)
+}
+
+/** Who speaks on this computer, as a person chose; null is this computer's own voice. */
+export function writeSpeakingChoice(file: string, speaking: SpeechPlugin | null): void {
+  writeSettingsObject(file, { ...settingsToKeep(file), speaking })
 }
 
 /** The person's pause, kept in this data folder so each workspace keeps its own. */
@@ -94,6 +99,21 @@ export function pauseKeptIn(userData: string): { read(): boolean; write(paused: 
   return {
     read: () => readSettingsObject(file).paused === true,
     write: (paused) => writeSettingsObject(file, { paused }),
+  }
+}
+
+/** The conversation the person chose as their assistant, one for each workspace. */
+export function assistantKeptIn(userData: string): {
+  read(): string | null
+  write(sessionId: string | null): void
+} {
+  const file = join(userData, 'assistant.json')
+  return {
+    read: () => {
+      const { sessionId } = readSettingsObject(file)
+      return typeof sessionId === 'string' ? sessionId : null
+    },
+    write: (sessionId) => writeSettingsObject(file, { sessionId }),
   }
 }
 

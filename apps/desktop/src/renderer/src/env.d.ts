@@ -9,6 +9,7 @@ import type { PluginsClient } from '../../shared/plugin-settings'
 import type { DockLabel, DockLabelChange } from '../../shared/dock-label'
 import type { PhoneAccessClient } from '../../shared/phone-access-setting'
 import type { AfterTheUpdate } from '../../shared/updates'
+import type { AsksWindow } from '../../shared/asked-of-window'
 /// <reference types="vite/client" />
 import type { AppInfo } from '@brobot2/shared'
 import type {
@@ -36,6 +37,7 @@ import type { ThemesBridge } from '../../shared/theme-library'
 import type { StorageBridge } from '../../shared/storage'
 import type { VoiceBridge } from '../../shared/voice'
 import type { DictationClient } from '../../shared/dictation'
+import type { SpeakingClient } from '../../shared/speaking'
 
 declare module '*.vue' {
   import type { DefineComponent } from 'vue'
@@ -53,6 +55,7 @@ declare global {
       storage: StorageBridge
       voice: VoiceBridge
       dictation: DictationClient
+      speaking: SpeakingClient
       plugins: PluginsClient
       /** The page's own freeze report, for the stall log beside main's stalls. */
       recordPagePerformance: (report: PagePerformanceReport) => Promise<PageReportAnswer>
@@ -121,6 +124,7 @@ declare global {
         listener: (targets: readonly DesktopAttentionTarget[]) => void,
       ) => () => void
       onNavigate: (listener: (direction: 'back' | 'forward') => void) => () => void
+      onAskedOfWindow?: (open: AsksWindow) => () => void
       /**
        * 🔴 **The app is closing** (271 §2) — subscribe, and unsubscribe with the returned function.
        *

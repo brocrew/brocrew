@@ -385,11 +385,11 @@ export function createPersonsQueue(): PersonsQueue {
     settle(row, decision) {
       doors?.settle(row, decision)
     },
-    async answer(row, response) {
+    async answer(row, response, onTaken) {
       const door = doors?.answer
       if (door === undefined || presses.get(row.key)?.is === 'sending') return
       presses.set(row.key, { is: 'sending' })
-      const said = await door(row, response)
+      const said = await door(row, response, onTaken)
       // Taken: it stays sending until a look drops the row. Not taken: the host's words, and the
       // card opens again.
       if (said !== null) presses.set(row.key, { is: 'refused', said })
@@ -452,13 +452,13 @@ export function createPersonsQueue(): PersonsQueue {
     todoCards,
     answerTodo(row, done, note) {
       const door = doors?.answerTodo
-      if (door === undefined || answeringTodo.has(row.key)) return
+      if (door === undefined || answeringTodo.has(row.key)) return Promise.resolve()
       const press = ++todoPresses
       const { stillMine, finish } = beginPress(answeringTodo, todoSaid, row.key, {
         row,
         press,
       })
-      void door(row.sessionId, row.key, done, note.trim())
+      return door(row.sessionId, row.key, done, note.trim())
         .then((answer) => {
           if (!stillMine()) return
           const refused = typeof answer === 'string' ? answer : null

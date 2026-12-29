@@ -200,7 +200,7 @@ describe('a normal worker birth', () => {
   it('keeps registration metadata out of the reading transcript without changing ordinary reply text', () => {
     const { worker } = prepared()
     const state = createTranscript()
-    applyEvent(state, { type: 'assistant_message', text: 'The draft is ready.' })
+    applyEvent(state, { type: 'assistant_message', text: 'The draft is ready.' }, 122, 0)
     const before = structuredClone(state)
     applyEvent(state, { type: 'worker_registered', ...worker }, 123, 0)
     expect(state).toEqual(before)

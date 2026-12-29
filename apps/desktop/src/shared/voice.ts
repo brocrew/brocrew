@@ -31,9 +31,18 @@ export type VoiceResult = { ok: true; text: string } | { ok: false; error: Voice
 export interface VoiceState {
   id: string
   phase: VoicePhase
+  /** While listening: how loud the voice is now, from 0 to 1, about ten times a second. */
+  level?: number
+  /** While listening: all the words so far, never the text itself. */
+  heard?: string
 }
 export interface VoiceBridge {
   readonly supported: boolean
+  /**
+   * Whether the microphone is allowed already, asking nobody. Left out where starting may ask, or
+   * costs more than a moment.
+   */
+  isAllowed?(): Promise<boolean>
   start(id: string): Promise<VoiceResult>
   stop(id: string): Promise<void>
   cancel(id: string): Promise<void>

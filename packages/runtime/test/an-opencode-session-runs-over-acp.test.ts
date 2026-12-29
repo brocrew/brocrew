@@ -614,7 +614,7 @@ describe('an OpenCode turn', () => {
 
     expect(await arrived('turn')).toMatchObject({ state: 'completed' })
     expect(accepted).toHaveBeenCalledOnce()
-    expect(seen('assistant_message').map((event) => event.text)).toEqual(['Looking'])
+    expect(seen('assistant_message')).toMatchObject([{ text: 'Looking' }, { phase: 'final' }])
     expect(seen('thinking').map((event) => event.phase)).toEqual(['delta', 'complete'])
     expect(seen('tool_call').map((event) => [event.name, event.summary])).toEqual([
       ['mcp__brobot__list_tasks', '{"state":"open"}'],

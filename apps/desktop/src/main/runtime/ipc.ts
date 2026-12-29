@@ -37,6 +37,9 @@ export { refusedDuringAQuit } from './ipc-doors'
 type Answer<K extends RuntimeCommandKind> =
   RuntimeCommandResult<K> | Promise<RuntimeCommandResult<K>>
 
+const passedOn = ({ viaAssistant }: { viaAssistant?: true | undefined }) =>
+  viaAssistant ? { viaAssistant } : {}
+
 /**
  * Validate one command and run it. Setting breadcrumbs follow the call, since the new
  * value holds only once it is accepted.
@@ -59,6 +62,8 @@ export async function executeRuntimeCommand(
       return host.listingRefused(refusedDuringAQuit(command.kind))
     throw new Error(refusedDuringAQuit(command.kind))
   }
+  if ('onScreen' in command && command.onScreen !== undefined)
+    host.assistantSees(command.sessionId, command.onScreen)
   switch (command.kind) {
     case 'createSession':
       try {
@@ -101,6 +106,7 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        passedOn(command),
       )) satisfies Answer<'send'>
     case 'sendInterrupting':
       // sendInterrupting notes the breadcrumb itself, once the words are held.
@@ -116,6 +122,8 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        'work',
+        passedOn(command),
       )) satisfies Answer<'queueMessage'>
     case 'cancelQueuedMessage':
       return (await host.cancelQueuedMessage(
@@ -164,6 +172,10 @@ export async function executeRuntimeCommand(
       return (await host.interrupt(command.sessionId, sink)) satisfies Answer<'interrupt'>
     case 'pause':
       return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
+    case 'assistantConversation':
+      return host.assistantConversation() satisfies Answer<'assistantConversation'>
+    case 'chooseAssistant':
+      return host.chooseAssistant(command.sessionId) satisfies Answer<'chooseAssistant'>
     case 'stopBackgroundWork':
       // No breadcrumb: the conversation is unchanged, and the stop arrives as its own event.
       return (await host.stopBackgroundWork(

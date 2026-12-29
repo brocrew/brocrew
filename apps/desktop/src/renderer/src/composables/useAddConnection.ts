@@ -2,7 +2,7 @@ import { computed, ref, shallowRef } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import type { ConnectionKindView } from '../../../shared/connection-views'
 import type { useClientProviders } from '../client-provider/injection'
-import { takesAKey, takesAKeyAlone } from '../lib/connection-kinds'
+import { freeName, takesAKey, takesAKeyAlone } from '../lib/connection-kinds'
 import { readableError } from '../lib/session-record'
 import type { KeyConnection } from './useKeyConnections'
 
@@ -41,14 +41,10 @@ export function useAddConnection(
   const checksAKey = computed(() => addingKind.value === undefined || takesAKey(addingKind.value))
 
   function openSheet(kind: ConnectionKindView | undefined): void {
-    // A suggestion only: saving checks the name against every record.
-    const taken = new Set(facts.listed().map((row) => row.name.toLowerCase()))
-    const label = kind?.label ?? 'API key'
-    let name = label
-    for (let number = 2; taken.has(name.toLowerCase()); number++) name = `${label} ${number}`
     addSaid.value = null
     addingKind.value = kind
-    addingAs.value = name
+    // A suggestion only: saving checks the name against every record.
+    addingAs.value = freeName(kind?.label ?? 'API key', facts.listed())
   }
 
   async function show(id: string): Promise<void> {

@@ -94,6 +94,8 @@ describe('the source census — a new durable write under userData must not slip
       }
     }
     expect([...found].sort()).toEqual([
+      // The conversation the person chose as their assistant (`WORKSPACE`): a fresh install has none.
+      "'assistant.json'",
       // Recordings on their way to a plugin that turns speech into text (`WORKSPACE`).
       "'dictation'",
       "'exports'",
@@ -105,6 +107,8 @@ describe('the source census — a new durable write under userData must not slip
       // The person's Pause over every conversation (`WORKSPACE`): a fresh install is not paused.
       "'pause.json'",
       "'provider-accounts.json'",
+      // What this workspace knows of its plugins that speak (`WORKSPACE`).
+      "'speaking.json'",
       // The program a test start puts ahead of macOS's own (`WORKSPACE`).
       "'test-start'",
       // The updater's settings in a hidden launch's data folder.
@@ -545,7 +549,11 @@ describe('the signs a nested userData is recognised by', () => {
       // Any program may keep a choice of its own in a file of this name, or a folder of logs.
       'logging.json',
       'pause.json',
+      // Any program may keep what it calls an assistant in a file of this name.
+      'assistant.json',
       'left-on-servers.json',
+      // Any program that speaks may keep what it knows of it in a file of this name.
+      'speaking.json',
       'logs',
       'resources',
       'drafts.json',

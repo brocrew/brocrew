@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
+import { useAssistantChoice } from '../composables/useAssistantConversation'
 import { handBackOffer } from '../lib/handing-it-back'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 
@@ -23,8 +24,23 @@ const handBack = computed(() =>
   props.desktopActions === false ? null : handBackOffer(props.session),
 )
 
+/** One conversation is the assistant that floats over every page; chosen and taken back here. */
+const assistant = useAssistantChoice()
+const isAssistant = computed(
+  () => props.session !== null && assistant?.sessionId.value === props.session?.sessionId,
+)
+async function chooseIt(): Promise<void> {
+  emit('archiveRefusal', null)
+  try {
+    await assistant!.choose(isAssistant.value ? null : props.session!.sessionId)
+  } catch {
+    emit('archiveRefusal', 'Could not change the assistant. Try again.')
+  }
+}
+
 const moreId = `conversation-more-${useId()}`
 
+const menu = ref<HTMLElement | null>(null)
 const archiving = ref(false)
 
 /** The menu closes on Delete, so the dialog is opened from the button that opened the menu. */
@@ -36,6 +52,8 @@ function askToDelete(): void {
 
 async function archiveIt(): Promise<void> {
   if (props.archive === undefined || archiving.value) return
+  // Closed here: the button is disabled from now on, and a disabled button closes no menu.
+  menu.value?.hidePopover()
   archiving.value = true
   emit('archiveRefusal', null)
   try {
@@ -65,6 +83,7 @@ async function archiveIt(): Promise<void> {
     </button>
     <div
       :id="moreId"
+      ref="menu"
       class="bb-menu more-menu"
       popover="auto"
       role="group"
@@ -85,10 +104,20 @@ async function archiveIt(): Promise<void> {
       </button>
       <template v-if="session && props.archive">
         <button
+          v-if="assistant && props.desktopActions !== false"
           class="bb-menu-item"
           type="button"
           :popovertarget="moreId"
           popovertargetaction="hide"
+          data-cy="make-assistant"
+          @click="chooseIt"
+        >
+          <svg class="icon"><use href="#i-mic" /></svg
+          >{{ isAssistant ? 'Stop using as my assistant' : 'Use as my assistant' }}
+        </button>
+        <button
+          class="bb-menu-item"
+          type="button"
           :disabled="archiving"
           title="Stop and archive; history stays in All conversations."
           data-cy="archive-conversation"

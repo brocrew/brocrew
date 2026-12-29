@@ -295,6 +295,7 @@ describe('the agent card uses the confirmed mode', () => {
           onServer: () => false,
           fixed: () => false,
           recorded: () => false,
+          planIsHere: () => true,
           setApprovalMode: () => {},
           setSessionSetting: () => {},
         }).approval.value!

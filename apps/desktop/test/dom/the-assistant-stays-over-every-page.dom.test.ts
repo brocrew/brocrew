@@ -1,0 +1,465 @@
+import {
+  anAssistant,
+  disposeRuntimeScreenFixture,
+  installRuntimeScreenFixture,
+  runtime,
+  sessions,
+} from './runtime-screen-fixture'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { messageBoxOnScreen } from '../../src/renderer/src/composables/useMessageBoxOnScreen'
+import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
+import type { ResumedSession } from '../../src/shared/runtime-ipc'
+import { META, mount, permission, visible, windowCleanup, type Mounted } from './harness'
+import { settleFrames as settle } from './settle-dom'
+import { inertVoice } from '../lib/inert-window-api'
+
+const { default: RuntimeScreen } =
+  await import('../../src/renderer/src/components/RuntimeScreen.vue')
+
+beforeEach(installRuntimeScreenFixture)
+const cleanUp = windowCleanup()
+afterEach(async () => {
+  disposeRuntimeScreenFixture()
+  await cleanUp()
+})
+
+const HERE = 'fictional-market'
+const DESK = 'fictional-desk'
+const YESTERDAY = [
+  { type: 'user_turn', text: 'Yesterday’s question' },
+  { type: 'assistant_message', text: 'Yesterday’s answer.' },
+] as const
+
+/** The window over a conversation with an approval, and the assistant's events. */
+async function screen(width = 1200, asks = true, starts = true) {
+  await page.viewport(width, 800)
+  runtime.attachOpen.mockResolvedValueOnce([
+    {
+      ...META,
+      sessionId: HERE,
+      handover: 'attached',
+      history: {
+        entries: [
+          ...Array.from({ length: 30 }, (_, at) => ({
+            ordinal: at,
+            at: at + 1,
+            event: { type: 'assistant_message', text: `Line ${at}` } as never,
+          })),
+          ...(asks
+            ? [
+                { ordinal: 30, at: 40, event: permission('req_here') as never },
+                {
+                  ordinal: 31,
+                  at: 41,
+                  event: { type: 'status', state: 'waiting_permission' } as never,
+                },
+              ]
+            : []),
+        ],
+        from: 0,
+        hasOlder: false,
+        turnAligned: true,
+      },
+    } as ResumedSession,
+  ])
+  const tells = anAssistant(DESK, YESTERDAY)
+  if (!starts) {
+    runtime.resume.mockReset().mockRejectedValueOnce(new Error('signed out'))
+    runtime.look.mockImplementationOnce(async ({ sessionId }) => ({
+      ...META,
+      sessionId,
+      handover: 'recorded',
+      history: {
+        entries: YESTERDAY.map((event, at) => ({ ordinal: at + 1, at: at + 1, event })),
+        from: 0,
+        hasOlder: false,
+        turnAligned: true,
+      },
+    }))
+  }
+  await sessions.attachOpen()
+  const m = mount(RuntimeScreen, {}, { width, height: 800 })
+  await expect.poll(() => m.all('assistant-button').length).toBe(1)
+  if (starts) await expect.poll(() => sessions.isLive(DESK)).toBe(true)
+  await settle()
+  return { m, tells }
+}
+
+const box = (m: Mounted) =>
+  m.q('assistant').querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
+const isOpen = (m: Mounted) => m.q('assistant-button').ariaExpanded === 'true'
+async function openIt(m: Mounted): Promise<void> {
+  await userEvent.click(m.q('assistant-button'))
+  await expect.poll(() => document.activeElement).toBe(box(m))
+  // It grows out of its button first.
+  await expect.poll(() => m.q('assistant').className).not.toContain('out-of-it')
+  await expect.poll(() => m.q('assistant').getAnimations()).toHaveLength(0)
+}
+async function ask(m: Mounted, words: string): Promise<void> {
+  await userEvent.fill(box(m), words)
+  await userEvent.click(m.q('assistant').querySelector('[data-cy="send-prompt"]')!)
+  await settle()
+}
+
+it('shows no button before the person has chosen an assistant, and starts nothing', async () => {
+  const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+  await expect.poll(() => runtime.assistantConversation.mock.calls.length).toBe(1)
+  await settle()
+  expect(m.all('assistant-button')).toHaveLength(0)
+  expect(runtime.resume).not.toHaveBeenCalled()
+})
+
+it('starts its program with the window, and leaves the page as it was', async () => {
+  const { m } = await screen()
+  expect(runtime.resume).toHaveBeenCalledOnce()
+  expect(runtime.resume.mock.lastCall![0]).toMatchObject({ sessionId: DESK })
+  expect(m.q('conversation-pane').dataset.sessionId).toBe(HERE)
+  expect(isOpen(m)).toBe(false)
+})
+
+it.each([1200, 820])('leaves an approval and the message box free at %i wide', async (width) => {
+  const { m } = await screen(width)
+  const over = m.q('assistant-button').getBoundingClientRect()
+  const card = m.q('permission-card').getBoundingClientRect()
+  expect(card.right <= over.left || card.bottom <= over.top).toBe(true)
+  const pageBox = m.q('transcript').parentElement!.querySelector('[data-cy="composer-band"]')!
+  expect(pageBox.getBoundingClientRect().top).toBeGreaterThanOrEqual(over.bottom)
+  await openIt(m)
+  const popup = m.q('assistant').getBoundingClientRect()
+  expect(popup.bottom).toBeLessThanOrEqual(over.top)
+  expect(popup.right).toBeCloseTo(over.right, 0)
+  expect(popup.top).toBeGreaterThanOrEqual(0)
+})
+
+it('sends every sentence as it is said, with what is on the screen beside it', async () => {
+  const { m } = await screen()
+  await openIt(m)
+  await ask(m, 'Stop everyone')
+  await expect.poll(() => runtime.send.mock.calls.length).toBe(1)
+  expect(runtime.interrupt).not.toHaveBeenCalled()
+  const [sent] = runtime.send.mock.lastCall as [{ onScreen: string }]
+  expect(sent).toMatchObject({ sessionId: DESK, text: 'Stop everyone' })
+  expect(sent.onScreen).toContain(`conversation ${HERE}`)
+  expect(sent.onScreen).toContain('(request req_here)')
+  expect(sent.onScreen, 'not its own window').not.toContain('Stop everyone')
+  expect(box(m).value).toBe('')
+  expect(document.activeElement, 'ready for the next sentence').toBe(box(m))
+})
+
+it('shows the words, the work and the answer, and nothing from before the window started', async () => {
+  const { m, tells } = await screen()
+  await openIt(m)
+  expect(m.all('assistant-answer')).toHaveLength(0)
+  expect(m.all('assistant-heard')).toHaveLength(0)
+  await ask(m, 'What is on the menu?')
+  expect(m.q('assistant-heard').textContent).toContain('What is on the menu?')
+  expect(m.all('assistant-answer')).toHaveLength(0)
+
+  tells({ type: 'user_turn', text: 'What is on the menu?' }, { type: 'status', state: 'working' })
+  await expect.poll(() => m.q('assistant-doing').textContent).toMatch(/…$/)
+  expect(m.q('assistant-button').dataset.look).toBe('working')
+
+  tells(
+    { type: 'assistant_message', text: 'Soup:\n\n1. Leek\n2. Onion' },
+    { type: 'status', state: 'idle' },
+  )
+  await expect.poll(() => m.all('assistant-answer').length).toBe(1)
+  expect(m.q('assistant-answer').querySelectorAll('ol > li')).toHaveLength(2)
+  expect(m.q('assistant-answer').clientWidth).toBeGreaterThan(300)
+  expect(m.q('assistant').querySelector('.msg-body')!.clientWidth, 'as wide as its window').toBe(
+    m.q('assistant-answer').clientWidth,
+  )
+  expect(m.q('assistant-doing').textContent).toBe('')
+  expect(m.q('assistant-button').dataset.look).toBe('rest')
+})
+
+it('keeps closed while it answers someone else, and shows what it wrote once it is opened', async () => {
+  const { m, tells } = await screen(1200, false)
+  await openIt(m)
+  await ask(m, 'What is on the menu?')
+  tells(
+    { type: 'user_turn', text: 'What is on the menu?' },
+    { type: 'assistant_message', text: 'Soup.' },
+  )
+  await expect.poll(() => m.all('assistant-answer').length).toBe(1)
+  expect(m.q('assistant-heard').textContent).toContain('What is on the menu?')
+  await userEvent.keyboard('{Escape}')
+  const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
+  pageBox.focus()
+
+  const from = { attribution: 'app_authored', relayedFrom: 'sess_ada' } as const
+  tells(
+    { type: 'user_turn', text: 'The oven is broken.', ...from },
+    { type: 'status', state: 'working' },
+  )
+  await expect.poll(() => m.q('assistant-button').dataset.look).toBe('working')
+  tells(
+    { type: 'assistant_message', text: 'Ada says the oven is broken.' },
+    { type: 'status', state: 'idle' },
+  )
+  await expect.poll(() => m.q('assistant-button').dataset.look).toBe('rest')
+  expect(isOpen(m)).toBe(false)
+  expect(document.activeElement).toBe(pageBox)
+
+  await openIt(m)
+  expect(m.q('assistant-answer').textContent).toContain('Ada says the oven is broken.')
+  expect(m.all('assistant-heard'), 'it does not answer the person’s words').toHaveLength(0)
+})
+
+it('says why a turn failed, in the words the conversation has for it', async () => {
+  const { m, tells } = await screen()
+  await openIt(m)
+  await ask(m, 'What is on the menu?')
+  tells(
+    { type: 'user_turn', text: 'What is on the menu?' },
+    { type: 'status', state: 'working' },
+    { type: 'turn', state: 'failed', nextStep: 'The kitchen is closed.' },
+    { type: 'status', state: 'idle' },
+  )
+  await expect
+    .poll(() => m.all('assistant-trouble')[0]?.textContent)
+    .toContain('The kitchen is closed.')
+})
+
+it('keeps the message box in sight under a long answer', async () => {
+  const { m, tells } = await screen()
+  await openIt(m)
+  await ask(m, 'Everything, please')
+  tells(
+    { type: 'user_turn', text: 'Everything, please' },
+    { type: 'assistant_message', text: 'A line of the answer.\n\n'.repeat(60) },
+  )
+  await expect.poll(() => m.all('assistant-answer').length).toBe(1)
+  const popup = m.q('assistant').getBoundingClientRect()
+  expect(popup.top).toBeGreaterThanOrEqual(m.q('app-titlebar').getBoundingClientRect().bottom)
+  expect(popup.bottom).toBeLessThan(m.q('assistant-button').getBoundingClientRect().top)
+  expect(box(m).getBoundingClientRect().bottom).toBeLessThan(popup.bottom)
+  expect(m.q('assistant-heard').getBoundingClientRect().top).toBeGreaterThan(popup.top)
+  const answer = m.q('assistant-answer')
+  expect(answer.scrollHeight).toBeGreaterThan(answer.clientHeight)
+  const fades = (): string => getComputedStyle(answer).getPropertyValue('--more')
+  await expect.poll(fades, { message: 'there is more below' }).toBe('40px')
+  answer.scrollTop = answer.scrollHeight
+  await expect.poll(fades).toBe('0px')
+})
+
+it('gives the words back when they did not go', async () => {
+  const { m } = await screen()
+  runtime.send.mockRejectedValueOnce(new Error('a fictional fault'))
+  await openIt(m)
+  await ask(m, 'What is on the menu?')
+  await expect.poll(() => box(m).value).toBe('What is on the menu?')
+  expect(m.all('assistant-trouble')).toHaveLength(1)
+})
+
+it('gives them back beside what was typed since', async () => {
+  const { m } = await screen()
+  let refuse!: (cause: Error) => void
+  runtime.send.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+  await openIt(m)
+  await ask(m, 'What is on the menu?')
+  await userEvent.fill(box(m), 'And for how many?')
+  refuse(new Error('a fictional fault'))
+  await expect.poll(() => box(m).value).toBe('And for how many?\n\nWhat is on the menu?')
+})
+
+it('shows nothing old when its program cannot start with the window', async () => {
+  const { m } = await screen(1200, true, false)
+  await expect.poll(() => sessions.get(DESK)?.meta ?? null).not.toBeNull()
+  await openIt(m)
+  await settle()
+  expect(m.all('assistant-answer')).toHaveLength(0)
+  expect(m.all('assistant-heard')).toHaveLength(0)
+})
+
+it('goes when its conversation is deleted', async () => {
+  const { m } = await screen()
+  runtime.look.mockClear()
+  runtime.assistantConversation.mockResolvedValue(null)
+  sessions.forget(DESK, 'archived-or-deleted')
+  await expect.poll(() => m.all('assistant-button').length).toBe(0)
+  expect(runtime.look).not.toHaveBeenCalled()
+})
+
+it('asks once for a conversation that cannot be read', async () => {
+  await screen()
+  runtime.look.mockClear()
+  runtime.look.mockRejectedValueOnce(new Error('a fictional fault'))
+  sessions.forget(DESK, 'archived-or-deleted')
+  await expect.poll(() => runtime.look.mock.calls.length).toBe(1)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  expect(runtime.look).toHaveBeenCalledOnce()
+})
+
+it('answers its own card there', async () => {
+  const { m, tells } = await screen()
+  const respondPermission = vi.fn(async () => {})
+  Object.assign(window.api.runtime, { respondPermission })
+  await openIt(m)
+  tells(permission('req_desk'), { type: 'status', state: 'waiting_permission' })
+  await expect
+    .poll(() => m.q('assistant').querySelectorAll('[data-cy="permission-card"]').length)
+    .toBe(1)
+  await userEvent.click(
+    m.q('assistant').querySelector<HTMLElement>('[data-permission-decision="allow"]')!,
+  )
+  await expect.poll(() => respondPermission.mock.calls.length).toBe(1)
+  expect(respondPermission.mock.lastCall).toMatchObject([
+    { sessionId: DESK, requestId: 'req_desk' },
+  ])
+  expect(document.activeElement, 'its button goes away with the card').toBe(box(m))
+})
+
+it('says that it stopped only when it was at work', async () => {
+  const start = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    return { ok: false, error: 'empty' } as const
+  }
+  const before = window.api
+  onTestFinished(() => void (window.api = before))
+  window.api = { ...before, voice: { ...inertVoice, supported: true, start } }
+  const { m, tells } = await screen(1200, false)
+  await openIt(m)
+  const speak = () => userEvent.click(m.q('assistant').querySelector('[data-cy="voice-mic"]')!)
+  const says = (words: string) => expect.poll(() => m.q('assistant-doing').textContent).toBe(words)
+  tells({ type: 'user_turn', text: 'What is on?' }, { type: 'status', state: 'working' })
+  await expect.poll(() => m.q('assistant-button').dataset.look).toBe('working')
+  await speak()
+  await expect.poll(() => runtime.interrupt.mock.calls.length).toBe(1)
+  tells({ type: 'status', state: 'idle' })
+  await says('Stopped. I heard nothing.')
+  await speak()
+  await says('I heard nothing.')
+  expect(runtime.interrupt).toHaveBeenCalledOnce()
+})
+
+it('stays open with its words while pages change', async () => {
+  const { m } = await screen(1200, false)
+  const pageBox = messageBoxOnScreen.value
+  expect(pageBox).not.toBeNull()
+  await openIt(m)
+  await userEvent.fill(box(m), 'half a thought')
+  expect(messageBoxOnScreen.value, 'the window still goes to the page’s own box').toBe(pageBox)
+  await userEvent.click(m.q('rail-files'))
+  await settle()
+  expect(isOpen(m)).toBe(true)
+  expect(box(m).value).toBe('half a thought')
+})
+
+it('keeps a notice in sight above it, also where it was moved by hand', async () => {
+  const { m } = await screen()
+  useOverlays().notify('Couldn’t reach that question.')
+  await settle()
+  const [over] = m.all('toast')
+  expect(over!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    m.q('assistant-button').getBoundingClientRect().top,
+  )
+  localStorage.setItem('brobot2.assistantPlace', '1 1')
+  m.unmount()
+  const { m: again } = await screen()
+  const toast = again.all('toast')[0]!.getBoundingClientRect()
+  const hit = document.elementFromPoint(toast.right - 20, toast.top + toast.height / 2)
+  expect(hit?.closest('[data-cy="toast"]')).not.toBeNull()
+})
+
+it('has a bright edge around the box while the keyboard is in it', async () => {
+  const { m } = await screen()
+  await openIt(m)
+  const edge = (): string => getComputedStyle(box(m)).borderColor
+  const bright = edge()
+  box(m).blur()
+  await expect.poll(edge).not.toBe(bright)
+  expect(getComputedStyle(box(m)).borderTopWidth, 'a quiet edge is still an edge').toBe('1px')
+})
+
+it('stays whole in the window from every corner', async () => {
+  for (const place of ['0 0', '1 0', '0 1', '1 1', '0 0.55', '0.5 0.5']) {
+    localStorage.setItem('brobot2.assistantPlace', place)
+    const { m } = await screen(820)
+    await openIt(m)
+    const { left, top, right, bottom, width } = m.q('assistant').getBoundingClientRect()
+    expect(width, place).toBeCloseTo(380, 0)
+    // Rounded, because a share of the room need not be a whole pixel.
+    expect(Math.round(Math.min(left, top)), place).toBeGreaterThanOrEqual(18)
+    expect(Math.round(right), place).toBeLessThanOrEqual(820 - 18)
+    expect(Math.round(bottom), place).toBeLessThanOrEqual(800 - 18)
+    m.unmount()
+  }
+})
+
+it('closes on Escape: the sheet under it stays, and so does an agent at work', async () => {
+  const { m } = await screen()
+  useOverlays().open({ kind: 'newAgent' })
+  await settle()
+  await openIt(m)
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => isOpen(m)).toBe(false)
+  expect(useOverlays().overlay.value).toMatchObject({ kind: 'newAgent' })
+  expect(runtime.interrupt).not.toHaveBeenCalled()
+})
+
+it('gives the keyboard back to the page, also after a look at another program', async () => {
+  const { m } = await screen(1200, false)
+  const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
+  pageBox.focus()
+  await openIt(m)
+  // Back from there, the browser puts the keyboard where it was, and it comes from nowhere.
+  box(m).dispatchEvent(new FocusEvent('focusin', { bubbles: true, relatedTarget: null }))
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => isOpen(m)).toBe(false)
+  expect(document.activeElement).toBe(pageBox)
+})
+
+it('takes the first Escape from the page, and leaves it the second', async () => {
+  // Wide enough that the agent's panel stands beside the conversation: over it, it goes first too.
+  const { m } = await screen(1800, false)
+  const listeners = runtime.onEvent.mock.calls as unknown as [(message: unknown) => void][]
+  for (const [hear] of listeners)
+    hear({ sessionId: HERE, ordinal: 30, at: 50, event: { type: 'status', state: 'working' } })
+  await expect.poll(() => sessions.get(HERE)?.control.status).toBe('working')
+  await openIt(m)
+  const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
+  await userEvent.click(pageBox)
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => isOpen(m)).toBe(false)
+  expect(runtime.interrupt).not.toHaveBeenCalled()
+  expect(document.activeElement).toBe(pageBox)
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => runtime.interrupt.mock.calls.length).toBe(1)
+})
+
+it.each(['a sheet', 'the workspaces', 'a menu'])(
+  'leaves Escape to %s that opened in front of it',
+  async (what) => {
+    const { m } = await screen()
+    await openIt(m)
+    const press = { 'the workspaces': 'rail-workspace', 'a menu': 'conversation-more' }[what]
+    const isInFront = (): boolean =>
+      what === 'a sheet'
+        ? useOverlays().overlay.value !== null
+        : m.all(what === 'a menu' ? 'conversation-more-menu' : 'workspace-menu').some(visible)
+    if (press) await userEvent.click(m.q(press))
+    else useOverlays().open({ kind: 'newAgent' })
+    await expect.poll(isInFront).toBe(true)
+    await settle()
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(isInFront).toBe(false)
+    expect(isOpen(m)).toBe(true)
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => isOpen(m)).toBe(false)
+  },
+)
+
+it('is chosen and given back in the conversation’s own menu', async () => {
+  const { m } = await screen()
+  await userEvent.click(m.q('conversation-more'))
+  expect(m.q('make-assistant').textContent).toContain('Use as my assistant')
+  await userEvent.click(m.q('make-assistant'))
+  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: HERE })
+  await expect.poll(() => m.q('make-assistant').textContent).toContain('Stop using')
+  await userEvent.click(m.q('conversation-more'))
+  await userEvent.click(m.q('make-assistant'))
+  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: null })
+  await expect.poll(() => m.all('assistant-button').length).toBe(0)
+})

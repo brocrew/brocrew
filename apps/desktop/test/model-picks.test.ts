@@ -170,6 +170,16 @@ describe('what a launch keeps as the last pick', () => {
     expect(whatALaunchKeeps(true, conversation(undefined))).toBeNull()
   })
 
+  it('keeps nothing of a conversation the person’s assistant started', () => {
+    const started = conversation('opus')
+    expect(
+      whatALaunchKeeps(true, {
+        ...started,
+        asked: { model: 'opus', viaAssistant: true },
+      } as ALaunch),
+    ).toBeNull()
+  })
+
   it('keeps only a service with its connection and model', () => {
     const agent = (asked: Extract<ALaunch, { kind: 'agent' }>['asked']): ALaunch => ({
       kind: 'agent',

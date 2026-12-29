@@ -268,11 +268,26 @@
   --brand-mark-bg: #ffffff;
   --brand-mark-border: rgba(233, 234, 255, 0.2);
   --accent-border-hover: rgba(255, 138, 92, 0.7);
+  /* The assistant's button, the same in every theme: blue is the assistant, red the open
+     microphone, grey its work. The first of each pair is the upper edge. */
+  --assistant-rest-high: #3b84f7;
+  --assistant-rest: #1b6ef3;
+  --assistant-live-high: #f0565b;
+  --assistant-live: #e5484d;
+  --assistant-busy-high: #7d8ca6;
+  --assistant-busy: #6b7a94;
+  --assistant-sign: #ffffff;
+  --assistant-button-shadow: 0 6px 18px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 33%);
+  --assistant-window-shadow: 0 18px 50px rgb(0 0 0 / 30%);
   --surface-edge: rgba(226, 231, 241, 0.5);
 }
 /* A dark theme's content draws its own controls and scrollbars dark; a white card stays light. */
 :root[data-content-scheme='dark'] [data-chat-theme='light']:not([data-on-white]) {
   color-scheme: dark;
+  /* Lifted off a dark page, where a shadow alone doesn't show. */
+  --assistant-window: color-mix(in oklab, var(--panel), var(--assistant-rest) 10%);
+  --assistant-field: color-mix(in oklab, var(--panel), var(--assistant-rest) 18%);
+  --assistant-number: var(--assistant-rest-high);
 }
 [data-chat-theme='light'],
 [data-on-white] {
@@ -283,6 +298,10 @@
   --panel-2: #f7f6f2;
   --panel-3: #eceae4;
   --panel: #ffffff;
+  --assistant-window: var(--panel);
+  --assistant-field: var(--panel-2);
+  --assistant-number: var(--assistant-rest);
+  --assistant-line: var(--line);
   --surface-header-bg: #ffffff;
   --composer-bg: #ffffff;
   --drawer-bg: #f3f2ee;

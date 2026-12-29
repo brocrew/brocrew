@@ -10,7 +10,11 @@ import {
   type WhatTheReadIsHanded,
 } from '../src/main/runtime/what-this-agent-was-given'
 import { requestTabs, TRUST, type ReaderRow } from '../src/renderer/src/lib/request-order'
-import { sizeOf, type WhatThisAgentWasGiven } from '../src/shared/what-this-agent-was-given'
+import {
+  sizeOf,
+  sizesAdded,
+  type WhatThisAgentWasGiven,
+} from '../src/shared/what-this-agent-was-given'
 import type { SnapshotPart } from '../src/shared/provider-snapshots'
 import { givenAnswer } from './dom/what-this-agent-was-given.fixture'
 
@@ -134,6 +138,38 @@ describe('provider declarations through the read model and request order', () =>
     expect(given.size.toolsInEveryRequest).toEqual(
       provider === 'codex' ? sizeOf('') : given.size.tools,
     )
+  })
+
+  it('tells the tools Claude has from the start from those it has by name', () => {
+    const [knead, bake] = toolset.tools
+    const both = ['mcp__bakery__knead', 'mcp__bakery__bake__bread']
+    const published = ['ToolSearch', ...both]
+    const input = {
+      ...read('claude', published),
+      toolset: { ...toolset, tools: [{ ...knead!, readyFromTheStart: true }, bake!] },
+    }
+    const given = whatItWasGiven(input)
+    const drawn = (key: string, of = given) =>
+      rows(of)
+        .find((row) => row.key === key)
+        ?.pieces.flatMap((piece) =>
+          piece.kind === 'brobot-tools' ? piece.tools.map((tool) => tool.name) : [],
+        )
+    expect(drawn('brobot-tools-ready')).toEqual(['knead'])
+    expect(drawn('brobot-tools')).toEqual(['bake__bread'])
+    expect(namesRow(given).pieces).toContainEqual({
+      kind: 'text',
+      text: 'mcp__bakery__bake__bread',
+    })
+    expect(given.size.toolsInEveryRequest).toEqual(
+      sizesAdded([sizeOf('mcp__bakery__bake__bread'), given.tools.list[0]!.size]),
+    )
+
+    // Without its tool search Claude has every one of them, so none is told apart.
+    const all = whatItWasGiven({ ...input, published: both })
+    expect(drawn('brobot-tools-ready', all)).toBeUndefined()
+    expect(drawn('brobot-tools', all)).toEqual(['knead', 'bake__bread'])
+    expect(all.size.toolsInEveryRequest).toEqual(all.size.tools)
   })
 
   it('keeps recorded legacy and MCP names verbatim beside current declarations', () => {

@@ -6,6 +6,7 @@ import { keepTheWallsReadAhead } from './provider-walls-ahead'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
 import { WorkspacePluginAttachments } from './plugins/attachments'
+import { withoutToolsOf } from './plugins/instructions'
 import { pluginWorkspaceIdentity } from './plugins/supervisor/client'
 import { productionPluginController } from './plugins/production'
 import { PluginSupervisorAttachment } from './plugins/supervisor/client'
@@ -21,7 +22,9 @@ import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell, type WebContents } from 'electron'
+import { ipcMain } from './app-ipc'
+import { asksTheWindow } from './ask-the-window'
 import { onAServer, providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
 import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
@@ -117,17 +120,20 @@ import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
 import { snapshotFor } from './provider-snapshots'
 import { ThemeStore } from './themes/store'
+import type { TextOfRecording } from './dictation/recordings'
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
 import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scratch-cwd'
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
-import { leftOnServersKeptIn, pauseKeptIn } from './update-settings'
+import { assistantKeptIn, leftOnServersKeptIn, pauseKeptIn } from './update-settings'
 import { askingAs } from './window-read-askers'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
   firstWindowLoad: Promise<void>
+  /** Whether it is the app's own window, and not one that recovers a workspace. */
+  isSetupWindow?: (contents: WebContents) => boolean
   /** What the app was doing over the last so many ms, for a slow read's line. */
   appOverTheLast?: Parameters<typeof startWindowReader>[1]
   firstListAccepted: Promise<void>
@@ -146,6 +152,9 @@ export interface RuntimeHostWiring {
   ) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
+  textOfRecording?: TextOfRecording
+  /** The plugins that speak while a person has someone else do it. */
+  silentPlugins?: () => readonly string[]
   soleAtThisLaunch: () => boolean
   databaseClosed: () => boolean
   assertStarting?: (database: AppDatabase) => void
@@ -182,6 +191,8 @@ export async function composeRuntimeHost(
     waitingCountMoved,
     migrationsAppliedOrNull,
     themes,
+    textOfRecording,
+    silentPlugins,
     soleAtThisLaunch,
     databaseClosed,
     keepDraftLookups,
@@ -420,12 +431,13 @@ export async function composeRuntimeHost(
   )
   const pastWorkSearchReader = startPastWorkSearch(database.name)
   const runtimeHost = new RuntimeHost({
-    plugins: pluginController,
+    plugins: silentPlugins ? withoutToolsOf(silentPlugins, pluginController) : pluginController,
     pluginAttachments: {
       agent: (occupied, caller) =>
         new WorkspacePluginAttachments(
           pluginSupervisor,
           pluginWorkspaceIdentity(app.getPath('userData')),
+          silentPlugins,
         ).agent(occupied, caller),
     },
     skillImports: (from, to) => sharedSkills.recentImports(from, to),
@@ -458,6 +470,7 @@ export async function composeRuntimeHost(
       () => windowChangeNotices.announce({ what: 'team-graph' }),
     ),
     themes: themes() ?? undefined,
+    textOfRecording,
     mainThreadWork,
     store,
     limitsWriterStamp: limitsWriterSampler(database, () => store.canReadFreshSnapshot?.() === true),
@@ -553,6 +566,11 @@ export async function composeRuntimeHost(
       )
       wiring.phoneNotices?.providersMoved(message)
     },
+    askWindow: asksTheWindow(
+      () => BrowserWindow.getAllWindows().find((one) => wiring.isSetupWindow?.(one.webContents)),
+      ipcMain,
+    ),
+    assistant: assistantKeptIn(userData),
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
     openPath: (path) => shell.openPath(path),

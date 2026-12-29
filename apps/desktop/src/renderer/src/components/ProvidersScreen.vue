@@ -32,6 +32,7 @@ import { readableError } from '../lib/session-record'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
 import { OPEN_AT_FIRST, PROVIDER_PARTS, partKey, type ProviderPart } from '../lib/provider-parts'
+import { keyFormAsked } from '../lib/key-form'
 import ProviderCard from './ProviderCard.vue'
 import ProviderTiles from './ProviderTiles.vue'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
@@ -159,6 +160,16 @@ watch(
     if (!provider) return
     pendingEntry = { provider, setup: true }
     signInAsked.value = props.setupForSignIn
+    fulfillPendingEntry()
+  },
+  { immediate: true },
+)
+
+watch(
+  keyFormAsked,
+  (asked) => {
+    if (asked === null) return
+    pendingEntry = { provider: asked.provider, setup: false }
     fulfillPendingEntry()
   },
   { immediate: true },

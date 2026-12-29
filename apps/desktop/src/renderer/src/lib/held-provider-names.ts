@@ -24,3 +24,9 @@ export function heldApproval(
 ): ProviderDescriptor['approval'] | undefined {
   return provider === null ? undefined : held.value.get(provider)?.approval
 }
+
+/** Whether a provider records a finished plan, or undefined before the catalogue has answered. */
+export function recordsAFinishedPlan(provider: Provider): boolean | undefined {
+  const declared = held.value.get(provider)
+  return declared && declared.capabilities.planMode.recordsAFinishedPlan === true
+}

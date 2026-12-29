@@ -139,7 +139,11 @@ describe('203 · the rail says how many are waiting, and what for (195 H3)', () 
       // go-ahead blocks nothing and can be pressed whenever. It is in this fixture so that a count
       // written over `facets.needing` rather than over the standing fails here rather than shipping
       // a number the rows under it disagree with.
-      conversation('sess_plan', [], true),
+      conversation(
+        'sess_plan',
+        [{ type: 'plan_update', steps: [], body: '# Sort the shelves' }],
+        true,
+      ),
       conversation('sess_quiet'),
     ])
 

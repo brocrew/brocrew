@@ -8,14 +8,14 @@ import {
 } from '../agent-directory'
 import { type AgentRecord } from '../host-split/host-command-contracts'
 import { oncePerAnswer } from '../../db/session-store'
-import { PROFILES_PER_PAGE, type ProfileReport } from '../agent-records'
+import { PROFILES_PER_PAGE, type ProfileReport, type WhatThePersonCanEnd } from '../agent-records'
 import {
   type AgentToolDefinition,
   agentToolHandlerInput,
   toolArgumentsAtHandler,
 } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
-import { readDirectoryCursor } from '../agent-directory'
+import { CONVERSATIONS_LISTED, readDirectoryCursor } from '../agent-directory'
 import { type Caller } from '../conversation-caller'
 import { EVERY_AGENT_THIS_APP_HOLDS } from '../../../shared/capabilities'
 import { isPathSegment } from '../../../shared/profile-name'
@@ -31,7 +31,7 @@ import { READ_ONE_WITH_READ_DOCUMENT } from '../reply-rails'
 import { type ToolName, agentToolInput } from './catalog'
 import { WHEN_THE_ASK_LANDED } from './delivery'
 import { sameModel } from '../../../shared/model-choice'
-import { agentStateWords } from '../../../shared/agent-state'
+import { agentStateWords, rowText } from '../../../shared/agent-state'
 import { providerFailureDiagnosis } from '../../../shared/work-reconciliation'
 import { answer, answerList, refusalAnswer } from './answers'
 import { clockTimeFrom } from '../../../shared/clock'
@@ -408,7 +408,10 @@ function agentRecordPayload(record: AgentRecord): Readonly<Record<string, unknow
 }
 
 export function createListAgentsTool(
-  host: Pick<AgentToolHost, 'agentsVisibleTo' | 'archivedVisibleTo' | 'nameByItsWork'>,
+  host: Pick<
+    AgentToolHost,
+    'agentsVisibleTo' | 'archivedVisibleTo' | 'nameByItsWork' | 'profilesCalled'
+  >,
   by: Caller,
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
@@ -420,7 +423,7 @@ export function createListAgentsTool(
     handlerOwnsMissingInput: true,
 
     description:
-      "List conversations, the most recently active first, a page at a time. Filter by profile and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened. A row marked newly active was active since the previous page and may repeat.",
+      "List conversations, the most recently active first, a page at a time. Filter by agent and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened. A row marked newly active was active since the previous page and may repeat.",
     input: agentToolInput(readerInputs.list_agents),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
@@ -429,11 +432,19 @@ export function createListAgentsTool(
         return (
           readerFieldRefusal('list_agents', args) ??
           readerFieldRefusal('list_agents', args, [
-            'use a profile slug, calendar dates in YYYY-MM-DD, and a cursor from list_agents',
+            `use an agent's name or profile slug, a limit from 1 to ${String(CONVERSATIONS_LISTED)}, calendar dates in YYYY-MM-DD, and a cursor from list_agents`,
           ])!
         )
       }
-      const filters = parsed.data
+      const asked = parsed.data
+      const profiles = asked.profile === undefined ? [] : host.profilesCalled(asked.profile)
+      if (profiles.length > 1) {
+        return readerFieldRefusal('list_agents', args, [
+          `profile: several agents go by that name; use one of ${profiles.join(', ')}`,
+        ])!
+      }
+      const [profile = asked.profile] = profiles
+      const filters = { ...asked, profile }
       const archivedOnly = filters.archived === true
       if (filters.from !== undefined && filters.to !== undefined && filters.from > filters.to) {
         return readerFieldRefusal('list_agents', args, ['from must be on or before to'])!
@@ -519,26 +530,45 @@ export function createListAgentsTool(
   }
 }
 
+const ENDS_FOR_THE_PERSON =
+  "It also lists the person's own messages that still wait there and what runs in the background, with the ids control_for_person takes."
+
+const WORDS_SHOWN = 200
+
+/** What the person can take back or stop there, a line each. */
+const theirsToEnd = ({ waiting, inTheBackground }: WhatThePersonCanEnd): string[] => [
+  ...waiting.map(
+    ({ id, text }) =>
+      `Their message still waits to go out: ${rowText(text, WORDS_SHOWN).text} (id ${id})`,
+  ),
+  ...inTheBackground.map(({ id, text }) => `Runs in the background: ${text} (id ${id})`),
+]
+
 export function createGetAgentStatusTool(
   host: Pick<
     AgentToolHost,
     | 'agentStatus'
+    | 'isTheAssistant'
     | 'nameByItsWork'
     | 'nameByItsWorkUnder'
     | 'theConversationAddressed'
     | 'whatOpenedItsLastTurn'
+    | 'whatThePersonCanEnd'
     | 'whenItWasArchived'
   >,
   by: Caller,
   me: string,
   readerInputs: ReturnType<typeof readerFields>['readerInputs'],
   readerFieldRefusal: ReturnType<typeof readerFields>['readerFieldRefusal'],
+  /** It is the person's assistant, which also reads what control_for_person can end there. */
+  forTheAssistant = false,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'get_agent_status',
     handlerOwnsMissingInput: true,
     description:
-      "One conversation's status, by any of its labels or its id: conversation <address> · <title>, its profile, whether it is working or idle (and what it is waiting on: the person, another conversation's answer, work it gave, a schedule, or something running in the background), whether it owes an answer, its provider, model and effort (and what the provider last reported, when that differs), its context size, the tasks it holds, and when it was last active. For a service, it also shows how many tasks are waiting, or says if its queue could not be read.",
+      "One conversation's status, by any of its labels or its id: conversation <address> · <title>, its profile, whether it is working or idle (and what it is waiting on: the person, another conversation's answer, work it gave, a schedule, or something running in the background), whether it owes an answer, its provider, model and effort (and what the provider last reported, when that differs), its context size, the tasks it holds, and when it was last active. For a service, it also shows how many tasks are waiting, or says if its queue could not be read." +
+      (forTheAssistant ? ` ${ENDS_FOR_THE_PERSON}` : ''),
     input: agentToolInput(readerInputs.get_agent_status),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
@@ -592,9 +622,14 @@ export function createGetAgentStatusTool(
             })
       const archivedAt = host.whenItWasArchived(card.agent)
       const archived = archivedAt === null ? '' : archivedSaid(archivedAt, last.readAt)
+      const theirs =
+        forTheAssistant && host.isTheAssistant(by)
+          ? theirsToEnd(host.whatThePersonCanEnd(card.agent))
+          : []
       const short = [
         shortCardText(card, conversation) + theStopOnAPerson(card.stoppedOnAPerson) + archived,
         ...(diagnosis === undefined ? [] : [diagnosis]),
+        ...theirs,
       ].join('\n\n')
       return answer(
         {
@@ -617,6 +652,7 @@ export function createGetAgentStatusTool(
           ...(questionFailure !== null && diagnosis !== undefined ? [diagnosis] : []),
           ...(unknownDiagnosis.length === 0 ? [] : [unknownDiagnosis.join(' ')]),
           ...theLastTurnSaid(card.lastEndedTurn, last, named, askedBy, card.lastAskToStop),
+          ...theirs,
         ].join('\n\n'),
         short,
       )

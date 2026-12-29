@@ -61,6 +61,7 @@ export interface CaughtSendHold {
 
 /** Live state and operations borrowed from RuntimeHost for sends and their ledger rows. */
 interface SendBlockHost {
+  theScreenWasTold(sessionId: string, onScreen: string): void
   takesADeliveryNow(sessionId: string): boolean
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   sendAs: SendBlock['sendAs']
@@ -713,6 +714,7 @@ export class SendBlock {
       session.itsTurnDrives =
         event.askedForTheStop === true && session.itsTurnDrives !== drives ? null : drives
       session.aPersonsWordsOpenedIt = theMessagesOf(event).some(aPersonsOwnWords)
+      session.passedOnWordsOpenedIt = theMessagesOf(event).some((one) => one.viaAssistant)
       if (session.aPersonsWordsOpenedIt) session.aPersonLastWroteAt = this.host.now()
     }
     if (event.type === 'user_turn') {
@@ -724,6 +726,8 @@ export class SendBlock {
         session.turnBlockSnapshot = session.pendingTurnBlock.next
         if (session.turnBlockSnapshot.promptUpdates !== undefined)
           event.promptUpdates = session.turnBlockSnapshot.promptUpdates
+        const { onScreen } = session.pendingTurnBlock
+        if (onScreen !== null) this.host.theScreenWasTold(session.id, onScreen)
         session.pendingTurnBlock = null
       }
       if (sent !== undefined && event.sent === undefined) {

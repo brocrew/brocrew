@@ -54,6 +54,12 @@ export function theCommandItNames(text: string): NamedCommand | null {
   return { name: mcp ? `${base} ${MCP_MARK}` : base, base, sub }
 }
 
+export const THE_COMPACTION = 'compact'
+
+/** Whether the words are a typed `/compact`, with or without instructions after it. */
+export const asksToCompact = (text: string): boolean =>
+  theCommandItNames(text)?.base === THE_COMPACTION
+
 /**
  * Whether a published list names the command, by name or alias, or through the CLI's plugin retry:
  * an unknown name with arguments is looked up as `name:first-argument` (`/myplugin review` runs

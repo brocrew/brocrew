@@ -10,7 +10,7 @@ import { NOTHING_TO_SEND, hasSomethingToSend } from '../../shared/something-to-s
 import { OWN_INSTRUCTIONS_CHARS } from '../../shared/own-instructions'
 import { ownNotesTextFits, OWN_NOTES_TEXT_PROBLEM } from '../../shared/own-notes'
 import { INSTRUCTION_FILE_CAP } from './instructions'
-import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../../shared/text-budgets'
+import { MAX_HANDED_PATHS, MAX_PATH_CHARS, ON_SCREEN_CHARS } from '../../shared/text-budgets'
 
 /** Ids are bounded so the renderer cannot make main work on an unbounded string. */
 const sessionId = z.string().min(1).max(200)
@@ -87,7 +87,14 @@ function sendShaped<K extends 'send' | 'sendInterrupting' | 'queueMessage' | 'st
   kind: K,
 ) {
   return z
-    .object({ kind: z.literal(kind), sessionId, text: z.string(), attachments })
+    .object({
+      kind: z.literal(kind),
+      sessionId,
+      text: z.string(),
+      attachments,
+      onScreen: z.string().max(ON_SCREEN_CHARS).optional(),
+      viaAssistant: z.literal(true).optional(),
+    })
     .refine((command) => hasSomethingToSend(command.text, command.attachments?.length ?? 0), {
       message: NOTHING_TO_SEND,
       path: ['text'],

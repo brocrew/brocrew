@@ -1,6 +1,7 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 
+import { standingAnswerOf } from '../src/shared/human-turn-answer'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
 import {
@@ -232,6 +233,64 @@ describe('human turns keep their own final answers', () => {
     applyEvent(answered, human('Q3'), 2002, 6)
     applyEvent(answered, final('A3'), 2003, 7)
     expect(answered.humanAnswers.lastFinal).toMatchObject({ prompt: 'Q3', final: { text: 'A3' } })
+  })
+
+  it('shows no older answer once the latest message got none, only while one may still come', () => {
+    const answered = [human('Q1'), final('A1'), ended, human('Q2')]
+    const shown = (...events: TranscriptEvent[]) =>
+      standingAnswerOf(fold([...answered, ...events]).humanAnswers)?.final?.text
+    expect(shown()).toBe('A1')
+    expect(shown(ended)).toBeUndefined()
+    expect(shown({ type: 'turn', state: 'interrupted' })).toBe('A1')
+    expect(shown({ type: 'turn', state: 'failed' })).toBe('A1')
+    expect(shown(final('A2'), ended)).toBe('A2')
+    expect(shown(ended, human('Q3'))).toBe('A1')
+    const compact = human('/compact Keep the menu.')
+    expect(shown(final('A2'), ended, compact, ended)).toBe('A2')
+    // Another's turn that ends says nothing about the person's message.
+    expect(shown({ type: 'turn', state: 'interrupted' }, app('Notice'), ended)).toBe('A1')
+  })
+
+  it('leaves the latest message alone when an older turn, begun before the window, ends in it', () => {
+    const rows = [ended, human('Q2'), { type: 'turn', state: 'interrupted' } as const]
+    const entries = rows.map((event, n) => ({
+      event,
+      ordinal: n + 5,
+      at: 2000 + n,
+      sessionId: 's',
+    }))
+    const older = { promptOrdinal: 0, prompt: 'Q1', final: { text: 'A1', ordinal: 1, at: 1001 } }
+    const waiting = { promptOrdinal: 6, prompt: 'Q2' }
+    const known = createTranscript()
+    known.humanAnswers = {
+      latest: { ...waiting, final: null },
+      active: waiting,
+      lastFinal: older,
+    }
+    const state = foldWindow(entries, null, carryForward(known, entries))
+    expect(standingAnswerOf(state.humanAnswers)?.final?.text).toBe('A1')
+  })
+
+  it('keeps an answer named at the end of its turn where it was said, once', () => {
+    const said = { type: 'assistant_message', text: 'Two are here.', messageId: 'm2' } as const
+    const state = fold([
+      human('Who is here?'),
+      { type: 'assistant_message', text: 'Looking.', messageId: 'm1' },
+      said,
+      { type: 'tool_call', id: 'tool', name: 'speak', summary: '' },
+      { type: 'tool_result', id: 'tool', ok: true, summary: '' },
+      { ...said, phase: 'final' },
+      ended,
+    ])
+    const words = state.items.filter((item) => item.kind === 'assistant')
+    expect(words.map((item) => [item.text, item.humanFinal === true])).toEqual([
+      ['Looking.', false],
+      ['Two are here.', true],
+    ])
+    expect(state.items.findIndex((item) => item.kind === 'tool')).toBeGreaterThan(
+      state.items.indexOf(words[1]!),
+    )
+    expect(standingAnswerOf(state.humanAnswers)?.final?.text).toBe('Two are here.')
   })
 
   it('keeps it when a page that says only the waiting question is read, not for another history', () => {

@@ -1,4 +1,12 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
+import {
+  CHANGES,
+  CONTROLS,
+  OPENS_IN_WINDOW,
+  PRESSES,
+  SETTINGS,
+  SIDE_PANELS,
+} from '../../../shared/asked-of-window'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
 import {
@@ -86,9 +94,19 @@ export const TOOL_NAMES = [
   'cancel_schedule',
   'show_to_person',
   'find_shown',
+  'transcribe_recording',
 ] as const
 
-export type ToolName = (typeof TOOL_NAMES)[number]
+/** Beside those offered to everyone, those only the person's assistant has. */
+export type ToolName =
+  | (typeof TOOL_NAMES)[number]
+  | 'waiting_for_person'
+  | 'open_in_window'
+  | 'answer_for_person'
+  | 'write_for_person'
+  | 'press_for_person'
+  | 'change_for_person'
+  | 'control_for_person'
 
 /**
  * The sentences record is keyed by the members, so a member without a sentence is a compile error.
@@ -108,6 +126,12 @@ const AGENT_KIND_INPUT = toolInputVocabulary(['normal', 'service'] as const, {
   service:
     "'service' has one top-level conversation shared by the whole workspace, recorded when the agent is created. Give it work by address or profile name. You can ask it by profile name. It takes one request at a time, in order.",
 })
+
+/** Whose agents a server or a connection is for, or what an agent runs on. */
+export const PROVIDER_OF_INPUT = toolInputVocabulary(
+  OFFERED_PROVIDERS as [Provider, ...Provider[]],
+  providerRecord((provider) => `'${provider}' is ${providerDescriptor(provider).displayName}.`),
+)
 
 const PROVIDER_INPUT = toolInputVocabulary(
   OFFERED_PROVIDERS as [Provider, ...Provider[]],
@@ -145,6 +169,99 @@ const TASK_OUTCOME_INPUT = toolInputVocabulary(TASK_OUTCOMES, {
   done: "'done' says the work was completed.",
   blocked: "'blocked' says the work is not complete and somebody else may be able to unblock it.",
   failed: "'failed' says the work is not complete and the agent has nothing further to try.",
+})
+
+export const OPENS_IN_WINDOW_INPUT = toolInputVocabulary(OPENS_IN_WINDOW, {
+  conversation: "'conversation' also opens an archived one, to read.",
+  question: "'question' is anything that still waits for the person's answer or approval.",
+  page: "'page' is one of the window's own pages, or a part of Settings.",
+  agent: "'agent' is an agent's own page.",
+  file: "'file' is a file or folder under Files, or a file kept with a task.",
+})
+
+export const SIDE_PANELS_INPUT = toolInputVocabulary(SIDE_PANELS, {
+  agent: "'agent' has the agent, its settings and its current work.",
+  work: "'work' has the work it gave to others.",
+  files: "'files' has the files and changes in it.",
+  info: "'info' has its folder, profile and memory.",
+})
+
+export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {
+  'cancel-scheduled':
+    "'cancel-scheduled' cancels a coming reminder or scheduled work for good, whoever set it.",
+  'dismiss-reminder': "'dismiss-reminder' clears one due time of a reminder.",
+  archive:
+    "'archive' stops a conversation and the helpers below it and takes them out of the lists.",
+  restore: "'restore' brings an archived one back, with those archived below it.",
+  star: "'star' marks a conversation as a favourite.",
+  unstar: "'unstar' takes that mark away.",
+})
+
+export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
+  'open-workspace': "'open-workspace' opens another workspace in a window of its own.",
+  'create-workspace': "'create-workspace' makes a new workspace and opens it.",
+  'rename-workspace': "'rename-workspace' renames the workspace this window is in, and no other.",
+  'check-updates':
+    "'check-updates' looks for a new version of BroCrew, and says where an update stands.",
+  'download-update':
+    "'download-update' downloads the version found and answers once all of it is there; asked again, it waits for a download under way.",
+  'update-when-quiet':
+    "'update-when-quiet' restarts into the downloaded version once nothing is running, your own turn included. Take this one unless they want it now.",
+  'update-now':
+    "'update-now' stops everyone at work in every open workspace, you included, and restarts at once; so say what you are doing first. Only a Mac has it.",
+  'cancel-update': "'cancel-update' takes back a restart that still waits.",
+  'add-server':
+    "'add-server' adds a Linux server for a provider's agents and sets it up, which can take minutes.",
+  'rename-connection': "'rename-connection' renames a server or another connection in Providers.",
+  'remove-server':
+    "'remove-server' removes a server; its conversations stop until its address is added again.",
+  'add-key-connection':
+    "'add-key-connection' opens the form where the person types a provider's API key; never ask for a key.",
+  'update-plugin':
+    "'update-plugin' updates a plugin at once if its publisher and what it may reach stay the same. Otherwise it only opens the update for the person to approve.",
+  'install-plugin':
+    "'install-plugin' gets a plugin ready and shows the person what it may reach. They press Install themselves.",
+  'set-up-plugin':
+    "'set-up-plugin' opens the plugin's own page, where the person types keys and signs in.",
+  'start-phone-access':
+    "'start-phone-access' lets the person's phone in and opens the page with the QR code they scan. You never see the code or its link.",
+  'stop-phone-access': "'stop-phone-access' turns that off again, so no phone gets in.",
+  'rename-agent':
+    "'rename-agent' changes the name an agent is shown with; without a new name it goes back to its profile's name.",
+  'set-agent-provider':
+    "'set-agent-provider' sets an agent's default provider; without a provider it takes that choice away.",
+  'turn-skill-on': "'turn-skill-on' turns a shared skill on for every agent.",
+  'turn-skill-off': "'turn-skill-off' turns it off for every agent.",
+  'export-conversation':
+    "'export-conversation' writes a conversation to a file that 'import-conversation' can bring back.",
+  'export-provider-file': "'export-provider-file' copies the provider's own file of it instead.",
+  'import-conversation':
+    "'import-conversation' brings back a conversation from an exported file, to read only.",
+})
+
+export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
+  model: "'model' sets the model or effort of a conversation from its next message.",
+  'plan-first':
+    "'plan-first' makes a conversation plan before it works, from its next message. Letting it begin the work stays with the person.",
+  'take-back':
+    "'take-back' cancels one of their own messages that still waits to go out. It stays in the conversation, where they can put it back in the message box.",
+  'stop-background':
+    "'stop-background' asks one helper or command to stop that runs in the background of a conversation.",
+  pause:
+    "'pause' lets no agent start anything new, you too. 'resume' still works for the rest of this turn. After it, only they can end the pause, by pressing Paused at the top of the window. Tell them.",
+  resume: "'resume' ends a pause while your turn still runs.",
+  'stop-now':
+    "'stop-now' pauses and stops every agent, you too. Say first that you do it: your turn can end before you hear how it went.",
+  'emergency-stop': "'emergency-stop' does the same and ends their programs and commands.",
+  setting: "'setting' sets one thing on the page General in Settings.",
+})
+
+export const SETTINGS_INPUT = toolInputVocabulary(SETTINGS, {
+  attention: "'attention' is Show when something needs you.",
+  debug: "'debug' is Debug mode.",
+  'dock-label': "'dock-label' is the label on the Dock icon, on a Mac.",
+  'dock-label-name': "'dock-label-name' is what that label says.",
+  'dock-label-colour': "'dock-label-colour' is its colour.",
 })
 
 /**

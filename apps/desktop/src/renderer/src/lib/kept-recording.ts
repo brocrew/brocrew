@@ -1,27 +1,60 @@
 import { shallowReactive } from 'vue'
-import type { DictationClient, DictationPlugin } from '../../../shared/dictation'
+import type { DictationClient } from '../../../shared/dictation'
+import type { SpeechPlugin } from '../../../shared/speech-choice'
 import { VOICE_ERRORS } from '../../../shared/voice'
 
 /** What was said into one draft and is not its text yet. */
 export interface KeptRecording {
-  /** On its way to the plugin. */
+  /** On its way to become text. */
   readonly sending: boolean
   /** Why it is not text, in words for the person, or null. */
   readonly failure: string | null
+  /** Who has it, or had it last: null for this computer's own way, and without a recording. */
+  readonly by: SpeechPlugin | null
   /** Has the plugin turn a recording into text, which then joins this draft. */
-  take(recording: Blob, plugin: DictationPlugin, client: DictationClient): void
-  again(): void
+  take(recording: Blob, plugin: SpeechPlugin, client: DictationClient): void
+  /**
+   * The person had it tried again, by whoever is chosen now: a plugin, or null for this computer's
+   * own way, which cannot read what the recorder writes and takes it `asSoundFile`. The one it was
+   * made for may be gone.
+   */
+  again(by: SpeechPlugin | null, asSoundFile: (recording: Blob) => Promise<ArrayBuffer>): void
   /** Forgets the recording, also one that is on its way. */
   discard(): void
 }
 
 interface Held {
   readonly recording: Blob
-  readonly plugin: DictationPlugin
+  /** Null for this computer's own way. */
+  readonly by: SpeechPlugin | null
   readonly client: DictationClient
   /** The try on its way, or null after one that failed. */
   readonly trying: string | null
   readonly failure: string | null
+}
+
+/**
+ * The words in a piece of a recording going on, '' for none: never its text. Null when it gave its
+ * place to a whole recording or was cancelled; it throws when the plugin could not hear it.
+ * `signal` cancels it.
+ */
+export async function wordsSoFar(
+  sound: ArrayBuffer,
+  plugin: SpeechPlugin,
+  client: DictationClient,
+  signal: AbortSignal,
+): Promise<string | null> {
+  if (signal.aborted) return null
+  const id = crypto.randomUUID()
+  const cancel = (): void => void client.cancel(id).catch(() => undefined)
+  signal.addEventListener('abort', cancel, { once: true })
+  try {
+    const result = await client.transcribe(id, plugin.id, sound, true)
+    if (!result.ok && result.error !== null) throw new Error(result.error)
+    return result.ok && !signal.aborted ? result.text.trim() : null
+  } finally {
+    signal.removeEventListener('abort', cancel)
+  }
 }
 
 /**
@@ -32,15 +65,19 @@ interface Held {
 export function createKeptRecordings(say: (key: string, text: string) => void) {
   const held = shallowReactive(new Map<string, Held>())
 
-  async function send(key: string, { recording, plugin, client }: Held): Promise<void> {
+  async function send(
+    key: string,
+    { recording, by, client }: Held,
+    fileOf = (whole: Blob): Promise<ArrayBuffer> => whole.arrayBuffer(),
+  ): Promise<void> {
     const trying = crypto.randomUUID()
-    held.set(key, { recording, plugin, client, trying, failure: null })
+    held.set(key, { recording, by, client, trying, failure: null })
     let failure: string | null = null
     try {
-      const sound = await recording.arrayBuffer()
+      const sound = await fileOf(recording)
       // Cancelled before main knew of it, so main could not cancel it.
       if (held.get(key)?.trying !== trying) return
-      const result = await client.transcribe(trying, plugin.id, sound)
+      const result = await client.transcribe(trying, by?.id ?? null, sound)
       if (held.get(key)?.trying !== trying) return
       if (result.ok && result.text) {
         held.delete(key)
@@ -52,8 +89,8 @@ export function createKeptRecordings(say: (key: string, text: string) => void) {
       console.warn('A recording was not turned into text.', error)
     }
     if (held.get(key)?.trying !== trying) return
-    failure ??= `Couldn't reach ${plugin.name}. Try again.`
-    held.set(key, { recording, plugin, client, trying: null, failure })
+    failure ??= by ? `Couldn't reach ${by.name}. Try again.` : VOICE_ERRORS.recognition
+    held.set(key, { recording, by, client, trying: null, failure })
   }
   function discard(key: string): void {
     const one = held.get(key)
@@ -68,11 +105,14 @@ export function createKeptRecordings(say: (key: string, text: string) => void) {
       get failure() {
         return held.get(key)?.failure ?? null
       },
+      get by() {
+        return held.get(key)?.by ?? null
+      },
       take: (recording, plugin, client) =>
-        void send(key, { recording, plugin, client, trying: null, failure: null }),
-      again: () => {
+        void send(key, { recording, by: plugin, client, trying: null, failure: null }),
+      again: (by, asSoundFile) => {
         const one = held.get(key)
-        if (one && one.trying === null) void send(key, one)
+        if (one && one.trying === null) void send(key, { ...one, by }, by ? undefined : asSoundFile)
       },
       discard: () => discard(key),
     }),

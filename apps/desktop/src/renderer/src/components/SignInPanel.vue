@@ -7,6 +7,7 @@ import type { AuthState, CapabilityStatus } from '../../../shared/runtime-ipc'
 import {
   checkRanOutOfTime,
   COPY_MACHINE_SIGN_IN,
+  COULD_NOT_CHECK,
   SIGN_IN_HERE,
   signInProblem,
 } from '../lib/credential-words'
@@ -60,6 +61,8 @@ const props = defineProps<{
   noticeSummary?: string | null
   /** ⚑ offer the Providers screen, where a key can be added — off where this IS that screen. */
   offerProviders?: boolean
+  /** The connection every agent shares, as on Providers, and not the sign-in one agent uses. */
+  shared?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -81,12 +84,14 @@ const visible = computed(() => props.state !== null && props.state.state !== 'us
 
 /** The heading, per state. Written for the person, not for the mechanism. */
 const heading = computed(() => {
+  const forWhom = props.shared ? '' : ' with this agent'
   switch (props.state?.state) {
     case 'stale':
-      return `Sign in again to use ${props.displayName ?? 'this provider'} with this agent`
+      return `Sign in again to use ${props.displayName ?? 'this provider'}${forWhom}`
     case 'absent':
-      return `Sign in to use ${props.displayName ?? 'this provider'} with this agent`
+      return `Sign in to use ${props.displayName ?? 'this provider'}${forWhom}`
     case 'unknown':
+      if (props.shared) return COULD_NOT_CHECK
       return props.displayName
         ? `Couldn't check this agent's ${props.displayName} sign-in`
         : "Couldn't check this agent's sign-in with this provider"
@@ -131,7 +136,7 @@ const idle = computed(() => props.busy === 'idle')
 <template>
   <section v-if="visible" class="sign-in-panel" data-cy="sign-in-panel" role="alert">
     <h3 class="sign-in-heading" data-cy="sign-in-heading">{{ heading }}</h3>
-    <p class="sign-in-reason" data-cy="sign-in-reason">{{ reason }}</p>
+    <p v-if="reason !== heading" class="sign-in-reason" data-cy="sign-in-reason">{{ reason }}</p>
 
     <div class="sign-in-actions">
       <!-- The default offer, and the order says so: it is FIRST and it is the primary button,

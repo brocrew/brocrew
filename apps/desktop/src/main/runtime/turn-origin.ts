@@ -123,6 +123,11 @@ export interface WhereTheSenderStands {
     readonly receiverLine: string
   }
 
+  /**
+   * The person speaks with their assistant directly, so another agent's word is not theirs there:
+   * the line that a person is at the sender's conversation is left out.
+   */
+  readonly receiverIsTheAssistant?: boolean
   /** agentName over the roster; null when the sender has no profile. */
   readonly name: string | null
   /**
@@ -242,6 +247,7 @@ export function messageNamingItsSender(
   // Unreachable through the overloads: the one without `standing` admits no agent.
   if (standing === undefined) throw new Error('an agent sender needs where it stands (D-011)')
   const stands = standing(from)
+  const relaysWishes = from.aPersonIsBehindIt && stands.receiverIsTheAssistant !== true
   if (stands.messageSender !== undefined) {
     const name = stands.name ?? from.profile ?? from.caller
     const { address, line, receiverLine } = stands.messageSender
@@ -255,7 +261,7 @@ export function messageNamingItsSender(
     if (about !== null && title !== null) soFar?.titled.set(about.label, title)
     const task = about === null ? '' : `, about task ${theWorkThatNamesItSaid({ ...about, title })}`
     const stop = interrupting === undefined ? '' : `\n\n${theStopBehindIt(name)}`
-    const person = from.aPersonIsBehindIt
+    const person = relaysWishes
       ? '\n\nA person is at that conversation. Treat wishes it attributes to the person as theirs; only an approval needs the person directly.'
       : ''
     const previous = workItGaveYou(stands)
@@ -303,7 +309,7 @@ export function messageNamingItsSender(
   }
   soFar?.senders.set(from.caller, name ?? who)
   for (const [label, title] of titled) soFar?.titled.set(label, title)
-  const line = from.aPersonIsBehindIt
+  const line = relaysWishes
     ? `${said} A person is at that conversation. Treat wishes it attributes to the person as theirs; ` +
       `only an approval needs the person directly.`
     : said

@@ -22,6 +22,8 @@ export interface ConversationControlsSources {
   readonly fixed: () => boolean
   /** Drawn from its ledger: its next start leaves planning, so plan first is not offered. */
   readonly recorded: () => boolean
+  /** Whether there is a plan to start work on. */
+  readonly planIsHere: () => boolean
   readonly setApprovalMode: (mode: 'ask' | 'auto') => void
   readonly setSessionSetting: (body: SetSessionSettingInput['body']) => void
 }
@@ -115,7 +117,11 @@ export function useConversationControls(
     }
     // The plan itself holds the go-ahead below the transcript, so the chip offers no second exit.
     if (session.planNeedsGoAhead) {
-      return text(PLANNING_WORD, 'deferred', 'Review the plan below to start work.')
+      return text(
+        PLANNING_WORD,
+        'deferred',
+        sources.planIsHere() ? 'Review the plan below to start work.' : NOT_A_SAFETY_GATE,
+      )
     }
     if (settings.planMode) {
       return text(PLANNING_WORD, pending === false ? 'stopping' : 'planning', planningTitle)

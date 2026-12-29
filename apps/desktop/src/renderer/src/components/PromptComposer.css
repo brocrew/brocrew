@@ -33,11 +33,13 @@
 }
 .notice-rows > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
 }
+/* Buttons that leave the words less room than this take a row below them. */
 .notice-words {
-  flex: 1;
+  flex: 1 1 6rem;
   min-width: 0;
 }
 .notice-fix {
@@ -485,4 +487,52 @@
   .compact:where(.touch) .composer textarea {
     max-height: calc(4 * var(--line) + 2 * var(--pad-block));
   }
+}
+
+/* The assistant's box: the page's own keeps the anchor. A round microphone, then the field; Send
+   comes once there is something to send. */
+.composer-wrap.aside {
+  anchor-name: none;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.composer-wrap.aside .composer {
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  gap: var(--space-4);
+}
+
+.composer-wrap.aside .composer.frozen:has(textarea:placeholder-shown) {
+  padding: 0;
+}
+
+.composer-wrap.aside .composer > textarea {
+  min-width: 0;
+  flex: 1 1 0;
+  padding: 0 var(--space-6);
+  border: var(--border-width) solid var(--assistant-line);
+  border-radius: var(--radius-card);
+  background: var(--assistant-field);
+  line-height: 38px;
+}
+
+.composer-wrap.aside .composer > textarea:focus {
+  border-color: var(--assistant-rest);
+}
+
+.composer-wrap.aside .composer > .actions {
+  display: contents;
+}
+
+.composer-wrap.aside .dictation {
+  order: -1;
+}
+
+.composer-wrap.aside .send-button:disabled {
+  display: none;
 }

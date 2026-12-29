@@ -20,9 +20,15 @@ export function dictationBridge(
         ipc.removeListener(DICTATION_CHANNELS.changed, receive)
       }
     },
-    microphone: () => ipc.invoke(DICTATION_CHANNELS.microphone) as Promise<boolean>,
-    transcribe: (id: string, plugin: string, recording: ArrayBuffer) =>
-      ipc.invoke(DICTATION_CHANNELS.transcribe, id, plugin, recording) as Promise<DictationResult>,
+    microphone: (ask = true) => ipc.invoke(DICTATION_CHANNELS.microphone, ask) as Promise<boolean>,
+    transcribe: (id: string, plugin: string | null, recording: ArrayBuffer, soFar = false) =>
+      ipc.invoke(
+        DICTATION_CHANNELS.transcribe,
+        id,
+        plugin,
+        recording,
+        soFar,
+      ) as Promise<DictationResult>,
     cancel: async (id: string) => {
       await ipc.invoke(DICTATION_CHANNELS.cancel, id)
     },

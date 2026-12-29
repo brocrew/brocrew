@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { readLocalTimeFrom } from '../src/shared/local-time'
 import {
   THE_BLOCK_BEGINS,
   whatThisAppAddsToATurn,
 } from '../src/main/runtime/what-this-app-adds-to-a-turn'
+import { PARIS } from './lib/paris-zone'
 
 describe('this app adds a block at the end of what a turn hands its agent', () => {
   describe('the words', () => {
@@ -62,6 +64,65 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(unknown.split('\n')).toHaveLength(3)
       expect(unknown.split('\n')[2]).toMatch(/^It is .*2026.*\.$/)
       expect(unknown).not.toMatch(/last wrote|wrote here/)
+    })
+  })
+
+  describe('the offset beside each time', () => {
+    const linesAt = (now: string, breadDue = now): string[] =>
+      whatThisAppAddsToATurn({
+        now: Date.parse(now),
+        aPersonStartedIt: true,
+        thePersonLastWroteAt: null,
+        questions: null,
+        waiting: null,
+        extra: {
+          scheduledWork: [
+            {
+              id: 's1',
+              kind: 'reminder',
+              from: { conversation: 'c1', title: 'Ada', named: 'W1 · Baking' },
+              to: { kind: 'person' },
+              title: 'Bread',
+              text: 'Bread',
+              nextDueAt: Date.parse(breadDue),
+              dailyAt: null,
+              everyHours: null,
+              reminderOccurrences: [],
+              held: null,
+              lastDelivery: null,
+            },
+          ],
+        },
+      }).split('\n')
+
+    afterEach(() => readLocalTimeFrom(() => null))
+
+    it('is the computer’s own, on both sides of a clock change', () => {
+      readLocalTimeFrom(() => PARIS)
+      expect(linesAt('2027-03-28T00:59:00Z')[2]).toMatch(/2027.*01:59.*\(UTC\+01:00\)\.$/)
+      expect(linesAt('2027-03-28T01:00:00Z')[2]).toMatch(/2027.*03:00.*\(UTC\+02:00\)\.$/)
+      // The hour that comes twice in autumn reads the same but for its offset.
+      expect(linesAt('2026-10-25T00:30:00Z')[2]).toMatch(/02:30.*\(UTC\+02:00\)\.$/)
+      expect(linesAt('2026-10-25T01:30:00Z')[2]).toMatch(/02:30.*\(UTC\+01:00\)\.$/)
+    })
+
+    it('follows the computer’s zone when its rule changed, not the zone data this app came with', () => {
+      const moved = Date.UTC(2026, 8, 20)
+      readLocalTimeFrom(() => ({
+        before: -12_600_000,
+        changes: [{ at: moved, offset: 20_700_000 }],
+        rule: { standard: 20_700_000, daylight: null },
+      }))
+      expect(linesAt('2026-09-19T12:00:00Z')[2]).toMatch(/08:30.*\(UTC-03:30\)\.$/)
+      expect(linesAt('2026-12-29T03:15:00Z')[2]).toMatch(/09:00.*\(UTC\+05:45\)\.$/)
+      expect(linesAt('2027-07-01T03:15:00Z')[2]).toMatch(/09:00.*\(UTC\+05:45\)\.$/)
+    })
+
+    it('is each scheduled time’s own, also when the clock changes before it', () => {
+      readLocalTimeFrom(() => PARIS)
+      const lines = linesAt('2026-10-24T07:00:00Z', '2026-10-26T08:00:00Z')
+      expect(lines[2]).toMatch(/09:00.*\(UTC\+02:00\)\.$/)
+      expect(lines.find((line) => line.includes('Bread'))).toMatch(/09:00.*\(UTC\+01:00\) · from/)
     })
   })
 })

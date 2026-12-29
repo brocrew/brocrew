@@ -24,13 +24,16 @@ import {
   PROFILES_PER_PAGE,
   type ProfileReport,
   type ConversationOnARecord,
+  type WhatThePersonCanEnd,
   type WhoStartedIt,
 } from '../agent-records'
-import type {
-  AgentIdentity,
-  ProviderUsageReading,
-  UsageWindowSeen,
+import {
+  type AgentIdentity,
+  agentsCalled,
+  type ProviderUsageReading,
+  type UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
+import { backgroundWhat } from '../../../shared/agent-state'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { CardReads } from './answer-reads'
@@ -176,6 +179,25 @@ export class AgentDirectoryReads {
     }
   }
 
+  /** What the person can take back or stop in it, as its own rows in the window offer it. */
+  whatThePersonCanEnd(id: string): WhatThePersonCanEnd {
+    const target = this.host.theOneInItsPlace(id)
+    const session = this.host.slots().get(target)?.session
+    return {
+      inTheBackground:
+        session?.handle.stopBackgroundWork === undefined
+          ? []
+          : session.background.running.map((row) => ({
+              id: row.id,
+              text: backgroundWhat(row).text,
+            })),
+      waiting: this.deps.store
+        .messagesWaitingIn(target)
+        .filter(({ authorship }) => authorship.attribution === undefined)
+        .map(({ messageId, text }) => ({ id: messageId, text })),
+    }
+  }
+
   /** What opened the last ended turn, if its ledger has one. */
   whatOpenedItsLastTurn(id: string): {
     readonly took: ReceivedInATurn | null
@@ -292,6 +314,10 @@ export class AgentDirectoryReads {
       (reach === 'messaging' && this.host.itGaveItToAService(row, by)) ||
       reach === 'reading'
     return admitted ? owner : address
+  }
+
+  profilesCalled(called: string): readonly string[] {
+    return agentsCalled(called, this.deps.store.agentIdentities()).map(({ slug }) => slug)
   }
 
   profilesVisibleTo(after = ''): ProfileReading {

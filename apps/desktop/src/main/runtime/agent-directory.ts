@@ -49,6 +49,8 @@ export interface DirectoryPageInput {
   readonly from?: string
   readonly to?: string
   readonly after?: DirectoryPoint
+  /** How many a page holds, at most and when left out CONVERSATIONS_LISTED. Not a filter: a cursor goes with any. */
+  readonly limit?: number
 }
 
 function directoryFilter(input: DirectoryPageInput, archived: boolean): string {
@@ -244,7 +246,7 @@ export function conversationDirectoryPage(
     newlyActive: true as const,
   }))
   const rest = listable(ordered).map((row) => ({ ...row, newlyActive: false as const }))
-  const page = [...listedAgain, ...rest].slice(0, CONVERSATIONS_LISTED)
+  const page = [...listedAgain, ...rest].slice(0, input.limit ?? CONVERSATIONS_LISTED)
   const rows = page.flatMap(({ id, archivedAt, newlyActive }) => {
     const card = reads.card(id)
     return card === null

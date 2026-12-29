@@ -85,7 +85,7 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
           '',
           '—',
           'This app adds what follows; the message above comes first.',
-          'It is Thursday, January 1, 1970 at 02:40 AM.',
+          'It is Thursday, January 1, 1970 at 02:40 AM (UTC+00:00).',
           'Waiting on you:',
           '- conversation W1 · Room planner gave you the current task and is waiting for it.',
           'Your current work: task W1.1 · Book the room, in conversation W1.1 · Book the room.',

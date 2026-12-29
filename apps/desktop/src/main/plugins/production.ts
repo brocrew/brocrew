@@ -421,7 +421,11 @@ export function productionPluginController() {
       return unavailable()
     }
   }
+  const installedListeners: (() => void)[] = []
   const facade: PluginSettingsController & PluginInstructionSource = {
+    onInstalled(listener) {
+      installedListeners.push(listener)
+    },
     onReviewInvalidated(listener) {
       reviewListeners.add(listener)
       return () => {
@@ -496,6 +500,7 @@ export function productionPluginController() {
       if (!connection.update || !catalogueEntries?.releases.some((release) => release.id === id))
         return fail()
       await (consent ? connection.update(id, consent) : connection.update(id))
+      installedListeners.forEach((told) => told())
     },
     async install(id, consent) {
       const connection = current()
@@ -504,6 +509,7 @@ export function productionPluginController() {
       } else if (consent) return fail()
       if (!catalogueEntries?.releases.some((release) => release.id === id)) return fail()
       await (consent ? connection.install(id, consent) : connection.install(id))
+      installedListeners.forEach((told) => told())
     },
     async uninstall(id) {
       return current().uninstall(id)
@@ -516,8 +522,27 @@ export function productionPluginController() {
       return connection.dictationPlugins ? connection.dictationPlugins() : fail()
     },
     async transcribe(id, file, signal) {
+      let connection: ReturnType<typeof current>
+      try {
+        connection = current()
+      } catch {
+        // Without a line to the plugins, none was given anything.
+        return { off: true }
+      }
+      return connection.transcribe ? connection.transcribe(id, file, signal) : { off: true }
+    },
+    async speakingPlugins(met) {
       const connection = current()
-      return connection.transcribe ? connection.transcribe(id, file, signal) : fail()
+      return connection.speakingPlugins ? connection.speakingPlugins(met) : fail()
+    },
+    async speak(...asked) {
+      let connection: ReturnType<typeof current>
+      try {
+        connection = current()
+      } catch {
+        return { off: true }
+      }
+      return connection.speak ? connection.speak(...asked) : { off: true }
     },
   }
   return Object.assign(facade, {

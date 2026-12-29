@@ -273,6 +273,8 @@ export interface GivenTool {
   /** The JSON Schema of its arguments. */
   readonly parameters: unknown
   readonly size: PartSize
+  /** The model has it in full from the start, though it gets the others by name until it loads one. */
+  readonly readyFromTheStart?: true
 }
 
 /** BroBot's agent tools. */
@@ -487,7 +489,8 @@ interface GivenTotals {
    * **BroBot's tools as {@link total} counts them**: the full definitions ({@link tools}) when the
    * provider hands them over in every request — Codex, Claude without its tool search, or Claude
    * before it has said how it hands them over — and their names alone when Claude loads each one
-   * only on request (`tools.deferral.kind` is `names-until-loaded`).
+   * only on request (`tools.deferral.kind` is `names-until-loaded`), but for those it has from the
+   * start ({@link GivenTool.readyFromTheStart}).
    */
   readonly toolsInEveryRequest: PartSize
   /**

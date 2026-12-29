@@ -36,6 +36,7 @@ import { onAServer, type Provider } from '@brobot2/shared'
 import type { QuestionDelivery } from './question-delivery'
 import type { StallNotices } from './stall-notices'
 import type { ServiceStarts } from './service-starts'
+import type { TheAssistant } from '../the-assistant'
 
 /** What EventDelivery reaches in RuntimeHost, each read only when called. */
 interface EventDeliveryHost {
@@ -120,6 +121,7 @@ interface EventDeliveryHost {
   theStateWasAskedFor(conversation: string): void
   wakeForOwedQuestions: QuestionDelivery['wakeForOwedQuestions']
   whatItsTurnWasFor(session: HostedSession): WhatAFailedTurnWasFor
+  whatWasPassedOnEnded: TheAssistant['whatWasPassedOnEnded']
 }
 
 type EventDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
@@ -588,8 +590,13 @@ export class EventDelivery {
     }
     for (const error of failures.splice(0)) this.host.showWriteFailure(session, error)
     if (event.type === 'turn') {
-      if (!endsOnlyProviderWork(event))
+      if (!endsOnlyProviderWork(event)) {
         keepGoing(() => this.host.settleUsageRefusableInput(session, event, at), undefined)
+        if (session.passedOnWordsOpenedIt) {
+          session.passedOnWordsOpenedIt = false
+          keepGoing(() => this.host.whatWasPassedOnEnded(session.id, wire), undefined)
+        }
+      }
       if (event.state === 'completed') delete session.refusedUnsent
       session.refusedOnItsServer = event.loginRefused === true && onAServer(session.connection)
       if (event.state === 'completed' || event.state === 'interrupted') {

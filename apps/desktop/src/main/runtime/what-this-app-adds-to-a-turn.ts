@@ -1,7 +1,7 @@
 import { scheduledRepeatWords } from '../../shared/scheduled-work-words'
 import { MAX_INSTANT, clockTimeFrom } from '../../shared/clock'
 import { type CurrentRules } from '../../shared/conversation-title'
-import { localFields, localFormat } from '../../shared/local-time'
+import { localFields, localFormat, localOffset } from '../../shared/local-time'
 import type { PieceRow } from '../../shared/task-contracts'
 import type { DueReminder, ScheduledWorkRow } from '../../shared/scheduled-work-contract'
 import { providerFailureDiagnosis } from '../../shared/work-reconciliation'
@@ -38,8 +38,6 @@ const TURN_LABEL_POINTS = 128
 
 export const TURN_BLOCK_WORDS = {
   nobody: 'Nothing of yours is waiting on the person.',
-  replyQuestion:
-    'Your last reply asked the person something, but nothing is under Waiting on you. Ask it with ask_question if it still matters.',
   currentNone: 'Your current work: none.',
   currentAmbiguous: (labels: readonly string[], more: number): string =>
     `You hold ${String(labels.length + more)} tasks: ${labels.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}. list_tasks shows them.`,
@@ -68,6 +66,7 @@ export const TURN_BLOCK_WORDS = {
     `Your current goal, set by ${by === 'person' ? 'the person' : 'you'} ${ago}:`,
   keepCurrentRules:
     'Keep this up to date with update_work current_goal, and clear it when it no longer applies.',
+  onScreen: "On the person's screen as they wrote:",
   shown: 'Shown to the person here, latest first:',
   changeTheShown:
     'If one of these needs a change, change it rather than making another. find_shown lists the rest.',
@@ -156,6 +155,8 @@ export interface ShownLately {
 }
 
 export interface ExtraTurnFacts {
+  /** For the person's assistant: what was on their screen as they wrote. */
+  readonly onScreen?: string | null
   readonly scheduledWork?: readonly ScheduledWorkRow[]
   /** Reminders for the person this conversation made that came due and are not dismissed, newest first. */
   readonly dueReminders?: readonly DueReminder[]
@@ -169,7 +170,6 @@ export interface ExtraTurnFacts {
   readonly currentContext?: number | null
   readonly contextOf?: (conversation: string) => number | null
   readonly nobodyWaiting?: boolean
-  readonly replyQuestion?: boolean
   /** The current work and its conversation, said when either changes and again after a while. */
   readonly currentWork?: CurrentWorkInTheTurn
   /** The conversation's current rules and who set them last, said on every turn they exist. */
@@ -339,7 +339,6 @@ function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean
     }
   }
   if (facts.nobodyWaiting === true) lines.push(TURN_BLOCK_WORDS.nobody)
-  if (facts.replyQuestion === true) lines.push(TURN_BLOCK_WORDS.replyQuestion)
   const current = facts.currentWork
   if (current !== undefined) {
     lines.push(currentWorkLine(current, facts.conversation))
@@ -384,7 +383,7 @@ export interface WhoWaitsOnIt {
   readonly askers: readonly AnAskerWaitingOnIt[]
 }
 
-const nowFormat = localFormat({
+const dayAndTime = localFormat({
   weekday: 'long',
   day: 'numeric',
   month: 'long',
@@ -392,6 +391,9 @@ const nowFormat = localFormat({
   hour: '2-digit',
   minute: '2-digit',
 })
+
+/** With its offset, which an agent needs to schedule at a time the person says. */
+const nowFormat = (at: number): string => `${dayAndTime(at)} (UTC${localOffset(at)})`
 
 /**
  * How long ago a moment was, in the largest whole unit: minutes, hours or days. `short` writes the
@@ -479,6 +481,9 @@ export function whatThisAppAddsToATurn(turn: {
     THE_BLOCK_BEGINS,
     THE_BLOCK_SAYS,
     `${itIs}${lastWrote}`,
+    ...(turn.aPersonStartedIt && turn.extra?.onScreen
+      ? [TURN_BLOCK_WORDS.onScreen, ...turn.extra.onScreen.split('\n').map((line) => `  ${line}`)]
+      : []),
     ...(turn.questions === null ? [] : itsOpenQuestions(turn.questions, now)),
     ...(turn.waiting === null
       ? []

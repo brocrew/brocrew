@@ -11,6 +11,8 @@ export interface HumanFinalContext {
 
 export interface HumanTurnAnswer extends HumanFinalContext {
   final: { ordinal: number; text: string; at: number | null } | null
+  /** Its turn ended normally and no answer to it is known, so none is on its way. */
+  unanswered?: true
 }
 
 export interface HumanAnswers {
@@ -55,6 +57,8 @@ export interface UserTurnEvent {
   askHandoffAttempt?: AskLedgerReference
   /** Positive observation at the window-caller boundary. Missing on legacy/imported rows. */
   humanInitiated?: boolean
+  /** Beside `humanInitiated`: the person's assistant passed these words on. They stay the person's. */
+  viaAssistant?: true
   /** The original person message forwarded by a Move press. */
   movedFrom?: MoveOrigin
   type: 'user_turn'
@@ -173,6 +177,7 @@ export interface LeadInFront {
 export type TurnAuthorship = Pick<
   UserTurnEvent,
   | 'humanInitiated'
+  | 'viaAssistant'
   | 'attribution'
   | 'work'
   | 'relayedFrom'

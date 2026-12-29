@@ -933,7 +933,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
     })
 
-    it('acknowledges a turn hint only after a matching actual host handover', async () => {
+    it('acknowledges what a turn was told only after a matching actual host handover', async () => {
       const pm = await personOpens('pm', 'claude', 'auto')
       type ControlledSession = {
         id: string
@@ -958,7 +958,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         questions: [],
         personWait: '[]',
         nobodyWaiting: true,
-        replyQuestionTurn: 'fictional-person-reply',
         current: { kind: 'none' as const },
       }
       const reader = host as unknown as {
@@ -993,7 +992,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         const words = session.pendingTurnBlock!.words
         expect(words).toMatch(/ · Lena(?: · context \d+%)?\n {2}- W1\.1 · /)
         expect(words).toContain(TURN_BLOCK_WORDS.nobody)
-        expect(words).toContain(TURN_BLOCK_WORDS.replyQuestion)
       }
       try {
         session.handle.send = () => Promise.reject(new Error('fictional refused handover'))
@@ -1026,7 +1024,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         })
         expect(session.turnBlockSnapshot).toBe(expected)
         expect(session.pendingTurnBlock).toBeNull()
-        expect(session.turnBlockSnapshot.hintedTurn).toBe(inputFacts.replyQuestionTurn)
         const next = send()
         release()
         await next
@@ -1034,7 +1031,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           / · Lena(?: · context \d+%)?\n {2}- W1\.1 · /,
         )
         expect(session.pendingTurnBlock!.words).not.toContain(TURN_BLOCK_WORDS.nobody)
-        expect(session.pendingTurnBlock!.words).not.toContain(TURN_BLOCK_WORDS.replyQuestion)
       } finally {
         session.handle.send = sendBefore
       }
@@ -1174,11 +1170,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       ).toBe(true)
       const reachBefore = host.withinMessagingReach
       const nameBefore = host.whatToCallTheConversation
-      const replyBefore = store.replyQuestionWithoutARequest
-      store.replyQuestionWithoutARequest = (id) => {
-        expect(id).toBe(pm)
-        return 'fictional-ended-person-question'
-      }
       const named: string[] = []
       host.withinMessagingReach = () => false
       host.whatToCallTheConversation = (id) => {
@@ -1192,11 +1183,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         expect(facts.helpers).toHaveLength(1)
         expect(facts.nobodyWaiting).toBe(true)
         expect(named).toContain(worker)
-        expect(facts.replyQuestionTurn).toBe('fictional-ended-person-question')
       } finally {
         host.withinMessagingReach = reachBefore
         host.whatToCallTheConversation = nameBefore
-        store.replyQuestionWithoutARequest = replyBefore
       }
     })
 
@@ -1247,65 +1236,6 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           reader.whenItsActivePieceStalled,
         ] = originals
       }
-    })
-
-    it('checks the complete main reply tail, not a preview or a child message', async () => {
-      const pm = await personOpens('pm')
-      await theBlockOfATurn(pm, 'answer me', window, window)
-      const closed = db
-        .prepare('SELECT id FROM turn WHERE session_id = ? ORDER BY ordinal DESC LIMIT 1')
-        .get(pm) as { id: string }
-      const append = (id: string, text: string, child = false): void => {
-        db.prepare(
-          'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at,turn_id) VALUES(?,?,0,?,?,?,?,?)',
-        ).run(
-          id,
-          pm,
-          store.nextOrdinal(pm),
-          'assistant_message',
-          JSON.stringify({
-            type: 'assistant_message',
-            text,
-            ...(child ? { parentToolCallId: 'child-tool' } : {}),
-          }),
-          tick(),
-          closed.id,
-        )
-      }
-      db.prepare(
-        "DELETE FROM events WHERE turn_id = ? AND type IN ('permission_request', 'request_routed')",
-      ).run(closed.id)
-      append('long-main', 'x'.repeat(12_000) + '?\n\t')
-      expect(store.replyQuestionWithoutARequest(pm)).toBe(closed.id)
-      append('child-message', 'Child declaration.', true)
-      expect(store.replyQuestionWithoutARequest(pm)).toBe(closed.id)
-      append('main-declaration', 'The reply is complete.')
-      expect(store.replyQuestionWithoutARequest(pm)).toBeNull()
-      append('final-question', 'Still needed?')
-      db.prepare("UPDATE turn SET end_reason = 'interrupted' WHERE id = ?").run(closed.id)
-      expect(store.replyQuestionWithoutARequest(pm)).toBeNull()
-    })
-
-    it('does not hint if that turn opened a person request even after it ended', async () => {
-      const pm = await personOpens('pm')
-      await theBlockOfATurn(pm, 'answer me', window, window)
-      const closed = db
-        .prepare('SELECT id FROM turn WHERE session_id = ? ORDER BY ordinal DESC LIMIT 1')
-        .get(pm) as { id: string }
-      db.prepare(
-        'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at,turn_id) VALUES(?,?,0,?,?,?,?,?)',
-      ).run(
-        'question-after-request',
-        pm,
-        store.nextOrdinal(pm),
-        'assistant_message',
-        JSON.stringify({ type: 'assistant_message', text: 'Need anything else?' }),
-        tick(),
-        closed.id,
-      )
-      // The fake provider opened a real permission on this turn, then this fixture answered it.
-      expect(ledger(pm).some((event) => event.type === 'permission_request')).toBe(true)
-      expect(store.replyQuestionWithoutARequest(pm)).toBeNull()
     })
   })
 

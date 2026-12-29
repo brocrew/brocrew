@@ -46,6 +46,9 @@ export class SessionMachine {
   /** The last `status` actually emitted — so a derivation that has not changed says nothing. */
   private published: SessionStatus | null = null
 
+  /** What the main agent said last, or that its answer is marked already. */
+  private lastWords: { readonly messageId: string; readonly text: string } | 'marked' | null = null
+
   /** True while this machine delivers its own event; see {@link say}. */
   private speaking = false
 
@@ -162,6 +165,8 @@ export class SessionMachine {
       endedCommands: joinedABurst ? this.burstEndedCommands.splice(0) : [],
     }
     this.foreignTerminal = false
+    // What was said before this message is no answer to it.
+    this.lastWords = null
     // A message that joins a burst joins its turn: the CLI folds it into the running loop, whose
     // `result` ends both. So the burst writes no ending; this turn's carries `startedBy`.
     this.endBurst()
@@ -272,6 +277,9 @@ export class SessionMachine {
     providerFailure?: ProviderTurnFailure,
   ): boolean {
     if (this.isTerminal) return false
+    // Whatever this ending belongs to, the words before it belong to that too.
+    const words = this.lastWords
+    this.lastWords = null
     if (whose === 'the-open-turn' && this.turn) this.turn.absorbsForeignTerminal = false
     if (whose === 'not-the-open-turn' && this.turn && !this.turn.absorbsForeignTerminal) {
       // A loop the provider ran for itself inside our turn; its ending is not this turn's.
@@ -303,6 +311,9 @@ export class SessionMachine {
       return false
     }
     const ended = this.takeTurn()
+    // An agent may answer, use a tool and add nothing: what it said last is then its answer.
+    if (providerOutcome === 'completed' && words !== null && words !== 'marked')
+      this.say({ type: 'assistant_message', phase: 'final', ...words })
     for (const event of providerTurnEnding(
       providerOutcome,
       errorMessage,
@@ -449,9 +460,28 @@ export class SessionMachine {
   noteDelivered(event: RuntimeEvent, watchdog: StallWatchdog): void {
     watchdog.progress(event, this.hasProviderWork)
     if (isProviderWork(event)) this.noteProviderWork(event.type)
+    if (event.type === 'assistant_message') this.noteWords(event)
     if (event.type === 'status') this.deliveredStatus = event.state
     if (event.type === 'session' && event.state !== 'ended') this.deliveredRef = event.ref
     if (event.type === 'conversation_reset') this.deliveredRef = event.ref
+  }
+
+  /**
+   * One message can arrive in parts under its id, and saying it again replaces them all, so the
+   * parts are kept together. Words without an id could only be repeated beside themselves.
+   */
+  private noteWords(said: Extract<RuntimeEvent, { type: 'assistant_message' }>): void {
+    if (said.parentToolCallId !== undefined || said.text.trim() === '') return
+    const { messageId, phase, text } = said
+    const before = this.lastWords
+    if (phase === 'final') this.lastWords = 'marked'
+    // A remark on the work takes no answer's place.
+    else if (phase === 'commentary' && before === 'marked') return
+    else if (messageId === undefined) this.lastWords = null
+    else {
+      const goesOn = before !== null && before !== 'marked' && before.messageId === messageId
+      this.lastWords = { messageId, text: goesOn ? before.text + text : text }
+    }
   }
 
   /** Take one counted wait and give its caller an idempotent release. */

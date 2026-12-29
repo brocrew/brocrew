@@ -4,13 +4,12 @@ import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useScheduledWork } from '../composables/useScheduledWork'
 import TabStrip from './TabStrip.vue'
+import { scheduledCaption, scheduledRowWords } from '../lib/scheduled-list'
 import {
-  scheduledCaption,
-  scheduledRowWords,
   scheduledSections,
   type ScheduledEntry,
   type ScheduledSection,
-} from '../lib/scheduled-list'
+} from '../../../shared/scheduled-sections'
 import CancelScheduleDialog from './CancelScheduleDialog.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import OverlayHost from './OverlayHost.vue'

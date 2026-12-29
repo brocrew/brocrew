@@ -9,8 +9,10 @@ import { keepDraftsOnDisk } from '../../src/renderer/src/lib/kept-drafts'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
 import type { SavedDrafts } from '../../src/shared/saved-drafts'
 import type { DictationClient, DictationResult, DictationState } from '../../src/shared/dictation'
+import { VOICE_ERRORS } from '../../src/shared/voice'
 import { desktopClient } from '../lib/desktop-client'
 import { inertVoice } from '../lib/inert-window-api'
+import { userEvent } from 'vitest/browser'
 import { mount, unmountAll } from './harness'
 
 const SPEECH = {
@@ -33,7 +35,7 @@ function microphone() {
   const asked = vi
     .spyOn(navigator.mediaDevices, 'getUserMedia')
     .mockImplementation(async () => out.stream.clone())
-  return { asked, stream: out.stream }
+  return { asked, stream: out.stream, audio }
 }
 
 function client(state: DictationState, supported = false) {
@@ -104,12 +106,17 @@ async function messageBox(
   own = false,
   room = 250,
   boxOf = (draft: string) => draft,
+  /** Without a draft book, as in the assistant's window: the box keeps its words itself. */
+  alone: false | { hearsAlong: boolean } = false,
 ) {
   const c = client(state, own)
   const openPlugins = vi.fn()
   const drafts = createDraftBook()
   drafts.write('first', 'Keep my draft')
   const on = ref<string | null>('first')
+  const words = ref('Keep my words')
+  const dictated: string[] = []
+  const box = ref<{ hearing: { level: number; heard: string; active: boolean } } | null>(null)
   const m = mount(
     defineComponent({
       setup() {
@@ -127,7 +134,19 @@ async function messageBox(
         return () =>
           h('div', { style: { paddingTop: `${room}px` } }, [
             on.value &&
+              alone &&
               h(PromptComposer as Component, {
+                ref: box,
+                hearsAlong: alone.hearsAlong,
+                state: 'idle',
+                draft: words.value,
+                'onUpdate:draft': (text: string) => (words.value = text),
+                onDictated: (said: string) => dictated.push(said),
+              }),
+            on.value &&
+              !alone &&
+              h(PromptComposer as Component, {
+                ref: box,
                 key: boxOf(on.value),
                 state: 'idle',
                 draft: drafts.read(on.value),
@@ -153,6 +172,9 @@ async function messageBox(
     openPlugins,
     drafts,
     on,
+    words,
+    dictated,
+    hearing: () => box.value!.hearing,
     mic,
     press,
     menuIsOpen: () => m.q('dictation-menu').matches(':popover-open'),
@@ -199,6 +221,28 @@ it('shows on a Mac only the microphone until there are two to choose from, then 
   await expect.poll(b.who).toEqual(['This Mac'])
   expect(b.dictation.choose).toHaveBeenLastCalledWith(null)
 })
+
+it.each([
+  { where: 'a message box', alone: false as const },
+  { where: "the assistant's box", alone: { hearsAlong: true } },
+])(
+  'shows in $where who was chosen in another BroCrew once a person turns back to it',
+  async ({ alone }) => {
+    const { asked } = microphone()
+    const nobody = { chosen: null, plugins: [SPEECH] }
+    const b = await messageBox(nobody, true, 250, undefined, alone)
+    const who = () => b.m.q('dictation-who').textContent?.trim()
+    await expect.poll(who).toBe('This Mac')
+    b.quietly({ chosen: SPEECH, plugins: [SPEECH] })
+    window.dispatchEvent(new Event('focus'))
+    await expect.poll(who).toBe(SPEECH.name)
+    expect(b.mic().title).toBe(SPEECH.note)
+    b.quietly(nobody)
+    window.dispatchEvent(new Event('focus'))
+    await expect.poll(who).toBe('This Mac')
+    expect(asked).not.toHaveBeenCalled()
+  },
+)
 
 it('opens the menu without recording on the first press where the computer has no way of its own', async () => {
   const { asked } = microphone()
@@ -342,7 +386,21 @@ it('offers every plugin of this kind by its own name and sentence', async () => 
   expect(b.marked()).toEqual([`dictation-choose-${other.id}`])
 })
 
-it('locks the choice while speaking and keeps a recording with the plugin it was made for', async () => {
+/** A WAV file: its head, and how many seconds of sound follow it. */
+const wave = (sound: ArrayBuffer) => {
+  const file = new DataView(sound)
+  const word = (at: number) => String.fromCharCode(...new Uint8Array(sound, at, 4))
+  expect([word(0), word(8), word(12), word(36)]).toEqual(['RIFF', 'WAVE', 'fmt ', 'data'])
+  expect([file.getUint16(22, true), file.getUint32(24, true), file.getUint16(34, true)]).toEqual([
+    1, 16_000, 16,
+  ])
+  expect(file.getUint32(40, true)).toBe(sound.byteLength - 44)
+  const samples = new Int16Array(sound.slice(44))
+  expect(samples.some((sample) => Math.abs(sample) > 10_000)).toBe(true)
+  return samples.length / 16_000
+}
+
+it('locks the choice from the press until the recording is text or was not heard', async () => {
   microphone()
   const other = { id: 'fictional-other', name: 'Fictional Other', note: 'It keeps recordings.' }
   const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH, other] })
@@ -355,33 +413,111 @@ it('locks the choice while speaking and keeps a recording with the plugin it was
   await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(1)
   expect(locked()).toBe(true)
   await b.answer({ ok: false, error: 'Fictional trouble.' })
-  expect(locked()).toBe(true)
-  // Another conversation or window can choose anew meanwhile.
-  await b.say({ chosen: other, plugins: [SPEECH, other] })
-  b.fix('Try again').click()
-  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(2)
-  expect(b.dictation.transcribe.mock.calls.map((call) => call[1])).toEqual([SPEECH.id, SPEECH.id])
-  await b.answer({ ok: true, text: 'Purple robot.' })
   expect(locked()).toBe(false)
 })
 
-it('lets go of a recording whose plugin was removed meanwhile, and of the choice with it', async () => {
+it('gives a kept recording to whoever is chosen now, and only when the person presses for it', async () => {
   microphone()
   const other = { id: 'fictional-other', name: 'Fictional Other', note: 'It keeps recordings.' }
-  const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH] }, true)
+  const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH, other] })
+  const asked = () => b.dictation.transcribe.mock.calls.map((call) => call[1])
   await b.speak()
-  await b.answer({ ok: false, error: 'Fictional trouble.' })
-  await b.say({ chosen: null, plugins: [other] })
+  await b.answer({ ok: false, error: null })
+  await b.press('dictation-who')
+  await b.press(`dictation-choose-${other.id}`)
+  await expect.poll(b.who).toEqual([other.name])
+  expect(asked()).toEqual([SPEECH.id])
+  b.fix('Try again').click()
+  await expect.poll(asked).toEqual([SPEECH.id, other.id])
+  const [first, second] = b.dictation.transcribe.mock.calls
+  expect(new Uint8Array(second![2])).toEqual(new Uint8Array(first![2]))
+  await b.answer({ ok: false, error: null })
+  expect(b.m.q('recording-kept').textContent).toContain(`Couldn't reach ${other.name}. Try again.`)
+  b.fix('Try again').click()
+  await expect.poll(asked).toEqual([SPEECH.id, other.id, other.id])
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
+})
+
+it('sends a kept recording to whom the person sees, not to one chosen meanwhile in another BroCrew', async () => {
+  microphone()
+  const other = { id: 'fictional-other', name: 'Fictional Other', note: 'It keeps recordings.' }
+  const b = await messageBox({ chosen: SPEECH, plugins: [SPEECH, other] })
+  const asked = () => b.dictation.transcribe.mock.calls.map((call) => call[1])
+  await b.speak()
+  await b.answer({ ok: false, error: null })
+  b.quietly({ chosen: other, plugins: [SPEECH, other] })
+  b.fix('Try again').click()
+  await expect.poll(asked).toEqual([SPEECH.id, SPEECH.id])
+  await expect.poll(b.who).toEqual([other.name])
+  await b.answer({ ok: false, error: null })
+  b.fix('Try again').click()
+  await expect.poll(asked).toEqual([SPEECH.id, SPEECH.id, other.id])
+})
+
+it('turns a kept recording into text on this Mac where its plugin turns out not to be installed', async () => {
+  const { audio } = microphone()
+  const b = await messageBox({ chosen: SPEECH, plugins: null }, true)
+  await userEvent.click(b.mic())
+  await audio.resume()
+  await expect.poll(() => b.mic().ariaLabel).toBe('Stop recording')
+  await new Promise((resolve) => setTimeout(resolve, 1_000))
+  await b.press('voice-mic')
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(1)
+  await b.answer({ ok: false, error: null })
+  await b.say({ chosen: null, plugins: [] })
+  expect(b.dictation.transcribe).toHaveBeenCalledOnce()
   b.fix('Try again').click()
   await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(2)
-  await b.answer({ ok: false, error: null })
-  expect(b.m.q('recording-kept').textContent).toContain(`Couldn't reach ${SPEECH.name}.`)
-  b.fix('Discard').click()
-  await nextTick()
+  const [, by, sound] = b.dictation.transcribe.mock.calls[1]!
+  expect(by).toBeNull()
+  expect(wave(sound)).toBeGreaterThan(0.8)
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
   expect(b.m.all('recording-kept')).toHaveLength(0)
   expect(b.mic().disabled).toBe(false)
-  expect(b.who()).toEqual(['This Mac'])
-  expect((b.m.q('dictation-who') as HTMLButtonElement).disabled).toBe(false)
+})
+
+it('leads to where macOS allows speech recognition, and keeps the recording meanwhile', async () => {
+  const { audio } = microphone()
+  const b = await messageBox({ chosen: SPEECH, plugins: null }, true)
+  await userEvent.click(b.mic())
+  await audio.resume()
+  await expect.poll(() => b.mic().ariaLabel).toBe('Stop recording')
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  await b.press('voice-mic')
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(1)
+  await b.answer({ ok: false, error: null })
+  const settings = () =>
+    b.m.all('notice-fix').find((one) => /^Open .* Settings$/.test(one.textContent!.trim()))
+  expect(settings()).toBeUndefined()
+  await b.say({ chosen: null, plugins: [] })
+  b.fix('Try again').click()
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(2)
+  await b.answer({ ok: false, error: VOICE_ERRORS.speech })
+  settings()!.click()
+  expect(b.voice.openSettings).toHaveBeenCalledExactlyOnceWith('speech')
+  b.fix('Try again').click()
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(3)
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
+})
+
+it('shows what there is to choose from when a kept recording has nobody to go to', async () => {
+  microphone()
+  const other = { id: 'fictional-other', name: 'Fictional Other', note: 'It keeps recordings.' }
+  const b = await messageBox({ chosen: SPEECH, plugins: null })
+  await b.speak()
+  await b.answer({ ok: false, error: null })
+  await b.say({ chosen: null, plugins: [other] })
+  await userEvent.click(b.fix('Try again'))
+  expect(b.menuIsOpen()).toBe(true)
+  await b.press(`dictation-choose-${other.id}`)
+  await expect.poll(() => b.mic().title).toBe(other.note)
+  expect(b.dictation.transcribe).toHaveBeenCalledOnce()
+  b.fix('Try again').click()
+  await expect.poll(() => b.dictation.transcribe.mock.calls.length).toBe(2)
+  expect(b.dictation.transcribe.mock.calls[1]![1]).toBe(other.id)
 })
 
 it('records, hands the sound to the plugin and puts its text into the draft', async () => {
@@ -399,6 +535,211 @@ it('records, hands the sound to the plugin and puts its text into the draft', as
   expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
   expect(b.m.all('voice-status')).toHaveLength(0)
   expect(b.mic().disabled).toBe(false)
+})
+
+it('puts the text into a message box that has no draft book, as spoken words', async () => {
+  microphone()
+  const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: false })
+  await b.speak()
+  await b.answer({ ok: true, text: ' Purple robot. ' })
+  expect(b.words.value).toBe('Keep my words Purple robot.')
+  expect(b.dictated).toEqual(['Purple robot.'])
+  expect(b.mic().disabled).toBe(false)
+})
+
+it('forgets its own recording when a box without a draft book goes away, also one on its way', async () => {
+  microphone()
+  const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: false })
+  await b.speak()
+  b.on.value = null
+  await nextTick()
+  expect(b.dictation.cancel).toHaveBeenCalledExactlyOnceWith(
+    b.dictation.transcribe.mock.calls[0]![0],
+  )
+  await b.answer({ ok: true, text: 'Purple robot.' })
+  expect(b.words.value).toBe('Keep my words')
+  expect(b.dictated).toEqual([])
+})
+
+describe('while one speaks', () => {
+  /** A piece of the recording going on is answered by `early`, a whole one as before. */
+  function triesSoFar(b: Awaited<ReturnType<typeof messageBox>>) {
+    const early: ((result: DictationResult) => void)[] = []
+    const whole = b.dictation.transcribe.getMockImplementation()!
+    b.dictation.transcribe.mockImplementation((id, plugin, sound, soFar) =>
+      soFar ? new Promise((resolve) => early.push(resolve)) : whole(id, plugin, sound),
+    )
+    const calls = () => b.dictation.transcribe.mock.calls.filter((call) => call[3] === true)
+    return { early, calls }
+  }
+  /** A press as a person's: then the page may play sound, and the made-up voice sounds. */
+  const speakInto = async (b: Awaited<ReturnType<typeof messageBox>>, audio: AudioContext) => {
+    await userEvent.click(b.mic())
+    await audio.resume()
+  }
+  const stopAndSend = async (b: Awaited<ReturnType<typeof messageBox>>) => {
+    await b.press('voice-mic')
+    await expect
+      .poll(() => b.dictation.transcribe.mock.calls.filter((call) => !call[3]).length)
+      .toBe(1)
+  }
+
+  it('tells how loud the voice is, also in an ordinary box, which sends nothing before Stop', async () => {
+    const { audio } = microphone()
+    const b = await messageBox()
+    await speakInto(b, audio)
+    await expect.poll(() => b.hearing().level).toBeGreaterThan(0.5)
+    await new Promise((resolve) => setTimeout(resolve, 2_500))
+    expect(b.dictation.transcribe).not.toHaveBeenCalled()
+    expect(b.hearing().heard).toBe('')
+    await stopAndSend(b)
+    expect(b.hearing().level).toBe(0)
+  })
+
+  it('records without the loudness and the words so far where the sound cannot be followed', async () => {
+    microphone()
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(window, 'AudioContext').mockImplementation(() => {
+      throw new DOMException('fictional', 'NotSupportedError')
+    })
+    const b = await messageBox()
+    await b.speak()
+    await b.answer({ ok: true, text: 'Purple robot.' })
+    expect(b.drafts.read('first')).toBe('Keep my draft Purple robot.')
+    expect(b.hearing().level).toBe(0)
+    expect(warned).toHaveBeenCalledWith(
+      'The sound of the voice cannot be followed.',
+      expect.anything(),
+    )
+  })
+
+  it('shows the first words so far after about a second where the box hears along, never as its text', async () => {
+    const { audio } = microphone()
+    const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: true })
+    const so = triesSoFar(b)
+    await speakInto(b, audio)
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(1)
+    const [, plugin, sound] = so.calls()[0]!
+    expect(plugin).toBe(SPEECH.id)
+    const first = wave(sound)
+    expect(first).toBeGreaterThan(0.5)
+    expect(first).toBeLessThan(2.5)
+    so.early.shift()!({ ok: true, text: ' Purple ' })
+    await expect.poll(() => b.hearing().heard).toBe('Purple')
+    // The next goes when this answer is back, a second after the one before at the soonest.
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(2)
+    expect(wave(so.calls()[1]![2])).toBeGreaterThan(first)
+    expect(b.words.value).toBe('Keep my words')
+    await stopAndSend(b)
+    expect(b.dictation.cancel).toHaveBeenCalledExactlyOnceWith(so.calls()[1]![0])
+    expect(b.hearing()).toMatchObject({ heard: 'Purple', active: true })
+    await b.answer({ ok: true, text: 'Purple robot.' })
+    expect(b.words.value).toBe('Keep my words Purple robot.')
+    expect(b.dictated).toEqual(['Purple robot.'])
+    expect(b.hearing()).toMatchObject({ heard: '', active: false })
+  })
+
+  it('shows the first words within about two seconds of the voice when the plugin takes most of a second', async () => {
+    const { audio } = microphone()
+    const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: true })
+    const whole = b.dictation.transcribe.getMockImplementation()!
+    b.dictation.transcribe.mockImplementation((id, plugin, sound, soFar) =>
+      soFar
+        ? new Promise((resolve) => setTimeout(() => resolve({ ok: true, text: 'Purple' }), 800))
+        : whole(id, plugin, sound),
+    )
+    await speakInto(b, audio)
+    const voice = performance.now()
+    await expect.poll(() => b.hearing().heard, { interval: 20, timeout: 4_000 }).toBe('Purple')
+    // 1.8 s on hosted machines; room for a busy one.
+    expect(performance.now() - voice).toBeLessThan(3_000)
+    await stopAndSend(b)
+  })
+
+  it('sends no more pieces to a plugin that cannot hear the first, and gives its words after Stop as before', async () => {
+    const { audio } = microphone()
+    const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: true })
+    const so = triesSoFar(b)
+    const disconnected = vi.spyOn(AudioNode.prototype, 'disconnect')
+    await speakInto(b, audio)
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(1)
+    so.early.shift()!({ ok: false, error: 'A fictional plugin reads no such file.' })
+    await new Promise((resolve) => setTimeout(resolve, 2_500))
+    expect(so.calls()).toHaveLength(1)
+    // Nobody takes the sound any more.
+    expect(disconnected.mock.contexts.some((node) => node instanceof ScriptProcessorNode)).toBe(
+      true,
+    )
+    expect(b.m.all('voice-error')).toHaveLength(0)
+    expect(b.hearing().heard).toBe('')
+    await stopAndSend(b)
+    expect(b.dictation.cancel).not.toHaveBeenCalled()
+    await b.answer({ ok: true, text: 'Purple robot.' })
+    expect(b.words.value).toBe('Keep my words Purple robot.')
+    expect(b.m.all('voice-error')).toHaveLength(0)
+  })
+
+  it('goes on after a failed piece once the plugin has answered one, also without words', async () => {
+    const { audio } = microphone()
+    const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: true })
+    const so = triesSoFar(b)
+    await speakInto(b, audio)
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(1)
+    so.early.shift()!({ ok: true, text: '  ' })
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(2)
+    so.early.shift()!({ ok: false, error: 'The fictional service is busy.' })
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(3)
+    expect(b.hearing().heard).toBe('')
+    so.early.shift()!({ ok: true, text: 'Purple' })
+    await expect.poll(() => b.hearing().heard).toBe('Purple')
+    await stopAndSend(b)
+  })
+
+  it('goes on after a failed piece once a piece has given words', async () => {
+    const { audio } = microphone()
+    const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: true })
+    const so = triesSoFar(b)
+    await speakInto(b, audio)
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(1)
+    so.early.shift()!({ ok: true, text: 'Purple' })
+    await expect.poll(() => b.hearing().heard).toBe('Purple')
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(2)
+    so.early.shift()!({ ok: false, error: 'The fictional service is busy.' })
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(3)
+    expect(b.hearing().heard).toBe('Purple')
+    expect(b.m.all('voice-error')).toHaveLength(0)
+    so.early.shift()!({ ok: true, text: 'Purple robot' })
+    await expect.poll(() => b.hearing().heard).toBe('Purple robot')
+    await stopAndSend(b)
+  })
+
+  it('lets a try that gives way or comes late change nothing, also in the next recording, and cancels it before the whole recording goes', async () => {
+    const { audio } = microphone()
+    const b = await messageBox(undefined, false, 250, undefined, { hearsAlong: true })
+    const so = triesSoFar(b)
+    await speakInto(b, audio)
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(1)
+    // It gave its place to a whole recording: the next piece goes all the same.
+    so.early.shift()!({ ok: false, error: null })
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(2)
+    expect(b.m.all('voice-error')).toHaveLength(0)
+    expect(b.m.all('recording-kept')).toHaveLength(0)
+    await stopAndSend(b)
+    const cancelled = b.dictation.cancel.mock.invocationCallOrder[0]!
+    const wholeSent = b.dictation.transcribe.mock.invocationCallOrder.at(-1)!
+    expect(b.dictation.cancel).toHaveBeenCalledExactlyOnceWith(so.calls()[1]![0])
+    expect(cancelled).toBeLessThan(wholeSent)
+    await b.answer({ ok: true, text: 'Purple robot.' })
+    expect(b.words.value).toBe('Keep my words Purple robot.')
+    await userEvent.click(b.mic())
+    await expect.poll(() => so.calls().length, { timeout: 3_000 }).toBe(3)
+    so.early.shift()!({ ok: true, text: 'Too late' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(b.hearing().heard).toBe('')
+    so.early.shift()!({ ok: true, text: 'Green' })
+    await expect.poll(() => b.hearing().heard).toBe('Green')
+    await b.press('voice-mic')
+  })
 })
 
 it('keeps the recording after a failure, through a trip elsewhere, until it is text', async () => {

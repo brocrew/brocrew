@@ -39,6 +39,7 @@ export interface FromThePane {
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import type { HumanTurnAnswer } from '../../../shared/human-answer-contracts'
 
+import { standingAnswerOf } from '../../../shared/human-turn-answer'
 import { everyResourceAReportNames } from '../lib/the-document-a-report-names'
 import { computed, ref, watch } from 'vue'
 
@@ -234,7 +235,7 @@ const checklist = computed(() =>
   ),
 )
 /** The latest answer to the person, which stays until the next one is there. */
-const humanAnswer = computed(() => props.state.humanAnswers.lastFinal ?? null)
+const humanAnswer = computed(() => standingAnswerOf(props.state.humanAnswers))
 const minute = useMinuteClock()
 const answeredAgo = computed(() => {
   const at = humanAnswer.value?.final?.at

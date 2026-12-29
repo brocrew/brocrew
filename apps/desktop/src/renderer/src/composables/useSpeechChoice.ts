@@ -1,0 +1,74 @@
+import { onMounted, ref, type Ref } from 'vue'
+import type { DictationState } from '../../../shared/dictation'
+import type { SpeakingState } from '../../../shared/speaking'
+import type { SpeechChoice } from '../../../shared/speech-choice'
+
+interface ChoiceClient<State> {
+  read(): Promise<State>
+  choose(plugin: string | null): Promise<State>
+  onChanged(listener: () => void): () => void
+}
+
+/**
+ * Who does it on this computer, as main last said, for every surface of this window. Main says when it
+ * changes, in any window, and is asked again each time a surface that shows it appears or the person
+ * turns to this window: a plugin can change without main knowing of it, and another BroCrew on this
+ * computer changes the choice without telling this one.
+ */
+function choiceOf<State extends SpeechChoice>(unknown: State) {
+  const state = ref(unknown) as Ref<State>
+  let asked = 0
+  let latest = Promise.resolve()
+  let heard: ChoiceClient<State> | undefined
+  /** The last answer asked for counts, whichever comes last; whoever asked before waits for it too. */
+  function answer(ask: () => Promise<State>): Promise<void> {
+    const mine = ++asked
+    latest = (async () => {
+      try {
+        const said = await ask()
+        if (mine === asked) state.value = said
+      } catch (error) {
+        console.warn('Who does it on this computer is not known.', error)
+      }
+      if (mine !== asked) await latest
+    })()
+    return latest
+  }
+  return (
+    client: ChoiceClient<State> | undefined,
+  ): {
+    readonly state: Ref<State>
+    read(): Promise<void>
+    choose(plugin: string | null): Promise<void>
+  } => {
+    const read = async (): Promise<void> => {
+      if (client) await answer(() => client.read())
+    }
+    onMounted(() => {
+      if (client !== heard) {
+        heard = client
+        client?.onChanged(() => void read())
+        window.addEventListener('focus', () => {
+          if (client === heard) void read()
+        })
+      }
+      void read()
+    })
+    return {
+      state,
+      read,
+      choose: async (plugin) => {
+        if (client) await answer(() => client.choose(plugin))
+      },
+    }
+  }
+}
+
+/** What turns speech into text. */
+export const useDictationChoice = choiceOf<DictationState>({ chosen: null, plugins: null })
+/** Who speaks. */
+export const useSpeakingChoice = choiceOf<SpeakingState>({
+  chosen: null,
+  plugins: null,
+  decided: false,
+})

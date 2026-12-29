@@ -22,13 +22,15 @@ export interface AgentToolDefinition {
   readonly input: ZodRawShape
   /** Missing declared fields reach this tool's own validator, with its typed schema still advertised. */
   readonly handlerOwnsMissingInput?: boolean
+  /** In front of the model from the start, where a provider otherwise has it look a tool up first. */
+  readonly readyFromTheStart?: boolean
   /** Must not throw; see AgentToolAnswer. */
   readonly call: (args: Record<string, unknown>) => Promise<AgentToolAnswer>
 }
 
 /** The argument fields a BroCrew tool names files in. */
 export const TOOL_PATH_LISTS = ['resources', 'resource_paths', 'inputs'] as const
-export const TOOL_PATH_FIELDS = ['result_document'] as const
+export const TOOL_PATH_FIELDS = ['result_document', 'recording'] as const
 
 /** The files a call to a BroCrew tool names, as it names them. */
 export function filesNamedIn(args: Readonly<Record<string, unknown>>): string[] {

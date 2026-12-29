@@ -217,12 +217,19 @@ export function localFields(at: number): LocalFields {
  * first midnight is the start; where one skips it, the day starts at the change.
  */
 export function localDayStartAt(year: number, month: number, date: number): number {
-  const wall = Date.UTC(year, month, date)
-  const midnights = [-DAY_MS, 0, DAY_MS]
+  return whenTheClockShows(Date.UTC(year, month, date))
+}
+
+/**
+ * The first instant the computer's clock shows `wall`, a wall time read as if it were UTC. Where a
+ * change skips that time, it is the instant of the change.
+ */
+export function whenTheClockShows(wall: number): number {
+  const shown = [-DAY_MS, 0, DAY_MS]
     .map((step) => wall - offsetAt(wall + step))
     .filter((at) => at + offsetAt(at) === wall)
-  if (midnights.length > 0) return Math.min(...midnights)
-  // Skipped: the first instant whose wall clock is at or past midnight. No offset is more than
+  if (shown.length > 0) return Math.min(...shown)
+  // Skipped: the first instant whose wall clock is at or past it. No offset is more than
   // 14 hours either way, so that instant lies between these two.
   let low = wall - 16 * 3_600_000
   let high = wall + 12 * 3_600_000
@@ -273,6 +280,11 @@ function offsetZone(minutes: number): string {
   return `${minutes < 0 ? '-' : '+'}${hours}:${String(whole % 60).padStart(2, '0')}`
 }
 
+/** The offset on the computer's clock at `at`, as `+01:00`. */
+export function localOffset(at: number): string {
+  return offsetZone(Math.round(offsetAt(at) / 60_000))
+}
+
 /** The saved reading's cutoff and calendar boundary, from the computer's clock. */
 export function localClockReading(readAt: number = Date.now()): {
   readAt: number
@@ -289,6 +301,6 @@ export function localClockReading(readAt: number = Date.now()): {
   return {
     readAt,
     todaySince: low,
-    timezone: offsetZone(Math.round(offsetAt(readAt) / 60_000)),
+    timezone: localOffset(readAt),
   }
 }

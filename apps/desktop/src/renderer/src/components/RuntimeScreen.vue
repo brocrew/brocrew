@@ -5,6 +5,7 @@ import type { AppInfo } from '@brobot2/shared'
 import type { Provider, ProviderCapabilityMap, ResourceReading } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
+import { useAssistantConversation } from '../composables/useAssistantConversation'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
@@ -31,12 +32,18 @@ import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
+import { waitingLines, type WaitingLine } from '../lib/waiting-lines'
+import { whatIsOnScreen } from '../lib/what-is-on-screen'
+import { conversationTitle } from '../lib/conversation-list'
+import { isWorking } from '../lib/who-is-idle'
+import { byTheirTitles } from '../lib/window-did'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
+import AssistantFloat from './AssistantFloat.vue'
 import PausedStrip from './PausedStrip.vue'
 import DiskStrip from './DiskStrip.vue'
 import ConversationPane from './ConversationPane.vue'
@@ -64,11 +71,17 @@ import { useWorkspaceLibraries } from '../composables/useWorkspaceLibraries'
 import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReadings'
 import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
+import { useAskedOfWindow } from '../composables/useAskedOfWindow'
+import { useFilesForPerson } from '../composables/useFilesForPerson'
+import { restoreConversation } from '../lib/archive-and-delete'
+import { theUntouchedForm } from '../lib/start-as-the-form-does'
+import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
 const client = useClientApi()
-const { refresh: refreshConversationStars } = provideConversationStars(client.sessions, () =>
-  say('Could not update star.'),
+const { refresh: refreshConversationStars, set: star } = provideConversationStars(
+  client.sessions,
+  () => say('Could not update star.'),
 )
 const runtime = (): ClientScreenApi => client.screen
 const desktop = (): ClientDesktopApi => client.desktop
@@ -100,6 +113,7 @@ const libraryReveal = ref<{ entryId: string; visit: number } | null>(null)
 let libraryVisit = 0
 function revealLibraryEntry(entryId: string): void {
   libraryReveal.value = { entryId, visit: ++libraryVisit }
+  linkedHistory.value = null
   place.value = 'sessions'
 }
 
@@ -114,7 +128,7 @@ const librarySearchCaller = ref<string | null>(null)
  */
 const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
 const screen = useSurface(store)
-const { place, activeId, active, surface, view, openLauncher, showConversation } = screen
+const { place, activeId, active, surface, view, showConversation } = screen
 const { conversationReads, decide, respond } = useConversationPaneActions(store, activeId)
 const settingsTab = ref<SettingsTab>('providers')
 const setup = shallowRef<{ provider: Provider; signIn: boolean } | null>(null)
@@ -124,7 +138,13 @@ function openProviderSettings(provider?: Provider, signIn = false): void {
   void nextTick(() => setup.value === asked && (setup.value = null))
 }
 
+// The place may stay the same here and below; an archived conversation read over it goes anyway.
+function openLauncher(): void {
+  linkedHistory.value = null
+  screen.openLauncher()
+}
 function openSettings(tab: SettingsTab = 'providers'): void {
+  linkedHistory.value = null
   settingsTab.value = tab
   place.value = 'settings'
 }
@@ -196,6 +216,7 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 
 let stopHearingNavigate: (() => void) | null = null
 let stopHearingPhoneAccess: (() => void) | undefined
+let stopHearingAsks: (() => void) | undefined
 
 function agentHeadingFor(profileSlug: string): string {
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
@@ -259,17 +280,20 @@ const {
   checkStatus,
   handBack,
   archivedHere,
+  archive,
   archiveOfActive,
   archivedFromTheSheet,
   deletedHere,
   deletedFromTheSheet,
   startFromFrontDoor,
   startFromSheet,
+  startForThePerson,
   send,
   sendAfterAttaching,
   reopenSignIn,
   compactNow,
   stopIt,
+  submitTo,
   cancelQueued,
   stopQueued,
   sendAnswer,
@@ -396,25 +420,27 @@ const {
   work,
   workRevision,
 } = readings
-const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQueueActions({
-  store,
-  attention,
-  castFacts: readings.castFacts,
-  persons,
-  agentStore,
-  agentHeadingFor,
-  rail,
-  pane,
-  todoDocument,
-  openConversation,
-  conversationOpenerFromHere,
-  onScreenNow,
-  stayAtThisNavigation,
-  runtime,
-  say,
-  moveRequest,
-  takeBackForAPerson,
-})
+const { decideFromOverview, openRequest, heldHere, goToCard, goToTheWork } = useRuntimeQueueActions(
+  {
+    store,
+    attention,
+    castFacts: readings.castFacts,
+    persons,
+    agentStore,
+    agentHeadingFor,
+    rail,
+    pane,
+    todoDocument,
+    openConversation,
+    conversationOpenerFromHere,
+    onScreenNow,
+    stayAtThisNavigation,
+    runtime,
+    say,
+    moveRequest,
+    takeBackForAPerson,
+  },
+)
 
 provide(WAITING_CORNER, {
   total: computed(() => homeNeedsYou.value.total),
@@ -431,6 +457,120 @@ const { nativeDestination, finishNativeDestination, nextNativeDestination } =
     place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
     if (target.kind !== 'reminder') return lookForWhatIsYours('action')
   })
+
+const waiting = computed(() =>
+  waitingLines(persons, agentStore.identities.value, waitingHere.value, agentHeadingFor),
+)
+
+/** The page the person sees, as a line for their assistant. */
+function pageSays(): string {
+  if (linkedHistory.value !== null) {
+    const { title, sessionId } = linkedHistory.value
+    return `the archived conversation “${title}” (conversation ${sessionId})`
+  }
+  const here = onScreenNow.value
+  if (here !== null) {
+    const row = listed().find((one) => one.sessionId === here)
+    const title = row ? conversationTitle(row.label, row.named) : 'a conversation'
+    return `the conversation “${title}” (conversation ${here})`
+  }
+  return place.value !== null && isWindowPlace(place.value)
+    ? WINDOW_PLACES[place.value].name
+    : 'a saved conversation'
+}
+const listed = () => useWhoCalledWhom().listedConversations.value ?? []
+
+const assistant = useAssistantConversation({
+  runtime,
+  store,
+  submitTo: (sessionId, text, intent, onScreen) =>
+    submitTo(sessionId, text, intent, [], undefined, onScreen),
+  stopIt,
+  onScreen: () =>
+    whatIsOnScreen(
+      pageSays(),
+      listed()
+        .filter((row) => isWorking(row.state))
+        .map((row) => ({
+          name: conversationTitle(row.label, row.named),
+          sessionId: row.sessionId,
+        })),
+    ),
+})
+const assistantName = computed(
+  () => listed().find((row) => row.sessionId === assistant.sessionId.value)?.label ?? 'Assistant',
+)
+
+async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
+  if ('settingsOf' in opens) {
+    openProfile(opens.settingsOf, 'settings')
+    return true
+  }
+  const { sessionId, requestId } = opens
+  if (requestId !== undefined) return goToCard(sessionId, { kind: 'question', requestId })
+  await goToTheWork(sessionId)
+  return onScreenNow.value === sessionId
+}
+
+function goToPage(page: PlaceWord): void {
+  // The archived conversation read over this same page goes too.
+  linkedHistory.value = null
+  if (page === 'new') return openLauncher()
+  linkedIdentity.value = null
+  libraryReveal.value = null
+  if (!openedFromMenu(page, settingsTab.value, openSettings)) place.value = page
+}
+
+const filesPage = ref<InstanceType<typeof FilesPage> | null>(null)
+
+/** Set, never toggled: a flip would shut a side panel that is already open. */
+function showPanel(tab: DrawerTab): boolean {
+  if (onScreenNow.value === null || linkedHistory.value !== null) return false
+  drawerOpen.value = true
+  drawerTab.value = tab
+  return true
+}
+
+const doInWindow = useAskedOfWindow({
+  persons,
+  waiting,
+  readWhole: () =>
+    persons.looked.value &&
+    !homeNeedsYou.value.unread &&
+    waiting.value.length >= homeNeedsYou.value.total,
+  openWaiting,
+  resolveLink: byTheirTitles(resolveMessageLink, readRailIdentities),
+  pressLink: pressMessageLink,
+  goToPage,
+  showPanel,
+  files: useFilesForPerson({
+    documents: personDocuments,
+    goToFiles: () => goToPage('files'),
+    filesPage,
+    keptFile: todoDocument,
+    read: readResourceForAnySurface,
+  }),
+  agents: () => agentStore.identities.value?.identities ?? null,
+  queueMessage: (input) => client.sessions.queueMessage(input),
+  startAs: async (profileId, words) => {
+    const form = await theUntouchedForm(modelLists, profileId, frontDoorApproval.value)
+    return 'why' in form
+      ? { is: 'not-started', why: form.why }
+      : startForThePerson(form.starts, words)
+  },
+  conversations: {
+    archive,
+    restore: async (sessionId) => {
+      const outcome = await restoreConversation(client.sessions, sessionId)
+      if (outcome.done) library.value?.reread()
+      return outcome
+    },
+    star,
+  },
+  rereadLibrary: async () => library.value?.reread(),
+  controls: { store, lists: modelLists, onScreen: () => onScreenNow.value },
+})
+
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
@@ -455,6 +595,7 @@ onMounted(async () => {
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
   stopHearingPhoneAccess = desktop().phoneAccess?.onShow(() => openSettings('general'))
+  stopHearingAsks = desktop().onAskedOfWindow?.(doInWindow)
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
   void agentStore.load()
@@ -485,6 +626,7 @@ onUnmounted(() => {
   window.removeEventListener('mousedown', onSideButton)
   stopHearingNavigate?.()
   stopHearingPhoneAccess?.()
+  stopHearingAsks?.()
 })
 </script>
 
@@ -539,14 +681,7 @@ onUnmounted(() => {
           @read-conversation="(id) => chosen(() => openFoundConversation(id))"
           @read-starred="(entry) => chosen(() => readFromTheLibrary(entry))"
           @reveal-library-entry="revealLibraryEntry"
-          @go="
-            (destination) =>
-              chosen(() => {
-                linkedIdentity = null
-                libraryReveal = null
-                if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
-              })
-          "
+          @go="(destination) => chosen(() => goToPage(destination))"
           :agents="agentStore.identities.value"
         />
 
@@ -584,7 +719,7 @@ onUnmounted(() => {
             @native-destination-opened="finishNativeDestination"
             @native-destination-missed="nextNativeDestination(true)"
           />
-          <FilesPage v-else-if="surface === 'files'" :store="store" />
+          <FilesPage v-else-if="surface === 'files'" ref="filesPage" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
           <RecentActivity
@@ -712,7 +847,7 @@ onUnmounted(() => {
             @move="moveFromConversation"
             @open-conversation="goToTheWork"
             @open-book="(profileSlug) => openProfile(profileSlug, 'rules')"
-            @interrupt="stopIt"
+            @interrupt="stopIt()"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
@@ -727,13 +862,7 @@ onUnmounted(() => {
             @end-plan-mode="(text) => activeId && store.endPlanMode(activeId, text)"
             @toggle-drawer="drawerOpen = !drawerOpen"
             @update:drawer-tab="(tab) => (drawerTab = tab)"
-            @show-instructions="
-              () => {
-                // Set, never toggled: a flip would shut a drawer that is already open.
-                drawerOpen = true
-                drawerTab = 'info'
-              }
-            "
+            @show-instructions="showPanel('info')"
           >
             <template #waiting>
               <WaitingOnYou
@@ -835,6 +964,22 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
+        <!-- Only once the person has chosen a conversation for it, in that conversation's ⋯. -->
+        <AssistantFloat
+          v-if="assistant.sessionId.value !== null"
+          :assistant="assistant"
+          :who="assistantName"
+          @decide="
+            (id, decision, ordinal) =>
+              store.respondPermission(assistant.sessionId.value!, id, decision, ordinal)
+          "
+          @respond="
+            (id, response, ordinal) =>
+              store.respondUserInput(assistant.sessionId.value!, id, response, ordinal)
+          "
+          @open-document="(resource) => persons.openFile(resource)"
+          @open-conversation="goToTheWork(assistant.sessionId.value!)"
+        />
       </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>

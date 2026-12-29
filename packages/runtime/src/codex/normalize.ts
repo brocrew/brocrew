@@ -68,7 +68,7 @@ export function normalizeNotification(
       return itemToEvents(readField(params, 'item'), 'started')
 
     case 'item/completed':
-      return itemToEvents(readField(params, 'item'), 'completed')
+      return itemToEvents(readField(params, 'item'), 'completed', readString(params, 'turnId'))
 
     case 'item/reasoning/summaryTextDelta': {
       const delta = readField(params, 'delta')
@@ -341,7 +341,7 @@ function codexMemoryRecall(citation: unknown): RuntimeEvent | null {
   }
 }
 
-function itemToEvents(item: unknown, phase: 'started' | 'completed'): RuntimeEvent[] {
+function itemToEvents(item: unknown, phase: 'started' | 'completed', turnId = ''): RuntimeEvent[] {
   if (!isRecord(item)) return [wrapUnknown('codex', item, 'unrecognized', 'malformed item')]
   const type = item['type']
   if (typeof type !== 'string')
@@ -359,6 +359,8 @@ function itemToEvents(item: unknown, phase: 'started' | 'completed'): RuntimeEve
     const recall = codexMemoryRecall(readField(item, 'memoryCitation'))
     // Nothing waits on these: Codex raised no request.
     const questions = asyncQuestionsOf(item)
+    // Not every model says which message is the answer; the id lets the turn's ending say it.
+    const id = item['phase'] === 'final_answer' ? '' : readString(item, 'id')
     const message: RuntimeEvent = {
       type: 'assistant_message',
       text,
@@ -367,6 +369,7 @@ function itemToEvents(item: unknown, phase: 'started' | 'completed'): RuntimeEve
         : item['phase'] === 'commentary'
           ? { phase: 'commentary' as const }
           : {}),
+      ...(turnId && id ? { messageId: `${turnId}/${id}` } : {}),
       ...(questions.length > 0 ? { questions } : {}),
     }
     return recall ? [message, recall] : [message]

@@ -52,7 +52,7 @@ export { MISSING_ON_RESTORE } from './AttachmentChips.vue'
 </script>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useMessageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
 import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } from '../lib/drafts'
 import ErrorDetails from './ErrorDetails.vue'
@@ -60,8 +60,10 @@ import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
 import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
-import { voiceRecorder } from '../lib/voice-recorder'
-import { useDictationChoice } from '../composables/useDictationChoice'
+import { asSoundFile, voiceRecorder } from '../lib/voice-recorder'
+import { wordsSoFar } from '../lib/kept-recording'
+import { appendDictation, VOICE_ERRORS } from '../../../shared/voice'
+import { useDictationChoice } from '../composables/useSpeechChoice'
 import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
 import type { SendBlock } from '../lib/composer-notice'
@@ -102,7 +104,7 @@ const props = withDefaults(
     /**
      * The draft's attachments and the work that adds to them, owned by the caller and kept per
      * conversation, so an answer that arrives after a switch still lands in its own draft. Mounts
-     * without a draft book get a private one.
+     * without a draft book keep them themselves, and a recording's words with them.
      */
     handing?: DraftHanding
     cwd?: string
@@ -112,6 +114,13 @@ const props = withDefaults(
     touch?: boolean
     /** The low box of an opened conversation: its buttons stand beside the text. */
     compact?: boolean
+    /** Another box than the page's own, in a narrow window over it: one line, and nothing around it. */
+    aside?: boolean
+    /**
+     * Whether a plugin also hears the words while one speaks: then the recording so far goes to it
+     * before Stop, as its sentence at the microphone says.
+     */
+    hearsAlong?: boolean
     sendLabel?: string
     reserveNotice?: boolean
     /** The drop look is shown elsewhere (over the conversation), so the box keeps its own plain. */
@@ -125,11 +134,12 @@ const props = withDefaults(
     hasQueued: false,
     stopUnanswered: null,
     blocked: () => [],
-    handing: () => createAttachmentBook().handing('composer'),
     cwd: '',
     canAttach: false,
     touch: false,
     compact: false,
+    aside: false,
+    hearsAlong: false,
     sendLabel: 'Send',
     reserveNotice: false,
   },
@@ -141,6 +151,8 @@ const emit = defineEmits<{
   /** Stops the turn when busy or frozen, the launch when starting. */
   interrupt: []
   'update:draft': [text: string]
+  /** Spoken words now stand in the draft. */
+  dictated: [words: string]
 }>()
 
 const text = computed({
@@ -149,52 +161,93 @@ const text = computed({
   get: () => props.draft ?? '',
   set: (value: string) => emit('update:draft', value),
 })
+/** The box's own, where its caller keeps no draft book: words that come later go into this box. */
+const ownHanding = createAttachmentBook((_, words) => {
+  text.value = appendDictation(text.value, words)
+  emit('dictated', words.trim())
+}).handing('composer')
+const handing = computed(() => props.handing ?? ownHanding)
+// A draft book outlives its box, and so does a recording kept in it; the box's own goes with it.
+onBeforeUnmount(() => ownHanding.recording.discard())
 const canType = computed(() => takesWriting(props.state))
 const composer = useClientApi().composer
 /** The plugin that turns speech into text here, or null for this computer's own way. */
 const dictation = useDictationChoice(composer.dictation)
 const speechPlugin = computed(() => dictation.state.value.chosen)
-const recording = computed(() => props.handing.recording)
+const recording = computed(() => handing.value.recording)
 const recorder = voiceRecorder(
   () => {
     const [kept, plugin, client] = [recording.value, speechPlugin.value, composer.dictation]
-    return (sound) => plugin && client && kept.take(sound, plugin, client)
+    return {
+      take: (sound) => plugin && client && kept.take(sound, plugin, client),
+      soFar:
+        props.hearsAlong && plugin && client
+          ? (sound, signal) => wordsSoFar(sound, plugin, client, signal)
+          : undefined,
+    }
   },
-  async () => (await composer.dictation?.microphone()) ?? false,
+  async (ask) => (await composer.dictation?.microphone(ask)) ?? false,
   (pane) => composer.voice.openSettings(pane),
 )
 const voice = useVoiceInput({
   bridge: () => (speechPlugin.value ? recorder : composer.voice),
   draft: text,
-  identity: () => props.handing,
+  identity: () => handing.value,
   allowed: () => canType.value,
+  heard: (words) => emit('dictated', words),
 })
+/** Counts the presses, so that one taken back while it still reads the choice starts nothing. */
+let presses = 0
 async function dictate(): Promise<void> {
-  const { handing } = props
+  const began = handing.value
+  const press = ++presses
   // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
   await dictation.read()
   // Meanwhile the person may have left this message box, or it holds another draft.
-  if (mounted && props.handing === handing) await voice.start()
+  if (mounted && press === presses && handing.value === began) await voice.start()
+}
+const control = ref<InstanceType<typeof DictationControl> | null>(null)
+/**
+ * The kept recording goes to whoever the person sees chosen as they press. What another BroCrew on
+ * this computer chose meanwhile is asked for only beside it, and counts for the next press.
+ */
+function tryAgain(): void {
+  if (!speechPlugin.value && !composer.voice.supported) return control.value?.openMenu()
+  recording.value.again(speechPlugin.value, asSoundFile)
+  void dictation.read()
 }
 const voiceActive = computed(() => voice.active.value || recording.value.sending)
 const voicePhase = computed(() => (recording.value.sending ? 'transcribing' : voice.phase.value))
 function cancelVoice(): void {
+  presses++
   if (recording.value.sending) recording.value.discard()
   else voice.cancel()
 }
 const voiceError = voice.error
+const heardNothing = computed(() => voiceError.value === VOICE_ERRORS.empty)
+// The window around a box aside says so itself, and a recording without a word isn't worth keeping.
+// Unless only this computer heard it: it may not know the language, and the plugin never had it.
+watch(
+  () =>
+    props.aside && recording.value.failure === VOICE_ERRORS.empty && recording.value.by !== null,
+  (isEmpty) => {
+    if (!isEmpty) return
+    recording.value.discard()
+    voice.heardNothing()
+  },
+)
 const voiceSettingsPane = voice.settingsPane
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
 
-const staged = computed<readonly HandedPath[]>(() => props.handing.staged)
+const staged = computed<readonly HandedPath[]>(() => handing.value.staged)
 
 /** Attachment work in flight (picker, drop or paste); a send waits for it. */
-const acquiringNow = computed(() => props.handing.acquiring)
+const acquiringNow = computed(() => handing.value.acquiring)
 
 async function acquire(
   work: () => Promise<readonly DraftAttachmentVerdict[] | null>,
 ): Promise<void> {
-  await props.handing.acquire(work)
+  await handing.value.acquire(work)
 }
 
 const canSendNow = computed(
@@ -239,7 +292,7 @@ const wideWindow =
 const desktopRoom = ref(wideWindow?.matches ?? false)
 const readDesktopRoom = (event: MediaQueryListEvent) => (desktopRoom.value = event.matches)
 wideWindow?.addEventListener('change', readDesktopRoom)
-const compact = computed(() => props.compact && (props.touch || desktopRoom.value))
+const compact = computed(() => props.aside || (props.compact && (props.touch || desktopRoom.value)))
 const phoneRow = computed(() => compact.value && props.touch)
 
 const queueHintInPlaceholder = computed(
@@ -345,7 +398,7 @@ function startSending(interrupting: boolean): Promise<void> {
 async function emitOnce(latch: SendLatch): Promise<void> {
   // Wait for pending attachments before checking content. An attachment-only send can be valid
   // once the file arrives.
-  if (acquiringNow.value && !(await attachedForSend(props.handing))) return
+  if (acquiringNow.value && !(await attachedForSend(handing.value))) return
   // Check again after waiting. A permission card, close or interrupt can land in the gap.
   // Leave the words and chips in the box if the send cannot go through.
   if (
@@ -375,7 +428,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   // A refusal from an earlier picker attempt does not describe the next message.
   attachRefusal.value = null
   // Clear the attachments with their message so they cannot ride along on the next one.
-  if (staged.value.length > 0) props.handing.stage([])
+  if (staged.value.length > 0) handing.value.stage([])
 }
 
 const {
@@ -391,7 +444,7 @@ const {
   detach,
 } = useComposerHanding({
   composer,
-  handing: () => props.handing,
+  handing: () => handing.value,
   canAttach: () => props.canAttach,
   canType,
   cwd: () => props.cwd,
@@ -420,8 +473,8 @@ const notices = computed<ComposerNotice[]>(() => [
     : [
         {
           key: 'attach-refused',
-          words: props.handing.refusalSummary ?? "Couldn't add the attachment.",
-          ...(props.handing.refusalSummary === attachRefusal.value
+          words: handing.value.refusalSummary ?? "Couldn't add the attachment.",
+          ...(handing.value.refusalSummary === attachRefusal.value
             ? {}
             : { detail: attachRefusal.value }),
           answer: true,
@@ -430,7 +483,8 @@ const notices = computed<ComposerNotice[]>(() => [
           },
         },
       ]),
-  ...(!voiceError.value
+  // The window around a box aside says itself that nothing was heard.
+  ...(!voiceError.value || (props.aside && heardNothing.value)
     ? []
     : [
         {
@@ -452,7 +506,15 @@ const notices = computed<ComposerNotice[]>(() => [
           words: recording.value.failure,
           answer: true,
           fixes: [
-            { label: 'Try again', press: () => recording.value.again() },
+            ...(recording.value.failure === VOICE_ERRORS.speech
+              ? [
+                  {
+                    label: openSettingsWords,
+                    press: () => void composer.voice.openSettings('speech').catch(() => undefined),
+                  },
+                ]
+              : []),
+            { label: 'Try again', press: tryAgain },
             { label: 'Discard', press: () => recording.value.discard() },
           ],
         },
@@ -475,7 +537,7 @@ const shownNotices = computed(() => (noticesOpen.value ? notices.value : notices
 
 const box = ref<HTMLTextAreaElement | null>(null)
 // While a card waits, the first Tab stop is the card's, not the box's.
-useMessageBoxOnScreen(box, () => takesAMessage(props.state))
+useMessageBoxOnScreen(box, () => takesAMessage(props.state) && !props.aside)
 
 function onEnter(event: KeyboardEvent): void {
   if (isSendShortcut(event)) {
@@ -486,11 +548,51 @@ function onEnter(event: KeyboardEvent): void {
   // Plain Enter falls through to the textarea's default: a newline, focus kept.
 }
 
+/** The recordings begun when the last early one was asked for. */
+let beforeEarly = 0
+
 /** Exposed rather than done on mount so the mounting view picks when the caret lands. */
 defineExpose({
   focus(): void {
     box.value?.focus()
   },
+  dictate,
+  /** Records before it is certain that the person wants to speak, where that asks them nothing. */
+  async dictateEarly(isStillWanted: () => boolean): Promise<void> {
+    const bridge = speechPlugin.value ? recorder : composer.voice
+    beforeEarly = voice.version.value
+    if (!voiceActive.value && (await bridge.isAllowed?.()) && isStillWanted()) await dictate()
+  },
+  /** Ends the recording and has it written down. */
+  stopDictating: () => voice.stop(),
+  /** Nobody wanted to speak: forgets the early recording, and that it failed if it did. */
+  cancelEarly(): void {
+    cancelVoice()
+    // Without a recording of its own, what the last one ended with still stands.
+    if (voice.version.value !== beforeEarly) voice.dismiss()
+  },
+  /** Ends it and forgets what was said. */
+  dropDictation(): void {
+    cancelVoice()
+    voice.dismiss()
+  },
+  /** What the microphone hears now, while a recording lasts and until its text is in. */
+  hearing: reactive({
+    level: voice.level,
+    heard: computed(() => (voiceActive.value ? voice.heard.value : '')),
+    active: voiceActive,
+    phase: voicePhase,
+    nothing: heardNothing,
+    /**
+     * Whether it can record: something is there to write it down, and no failed recording is kept,
+     * which a new one would replace.
+     */
+    ready: computed(
+      () =>
+        recording.value.failure === null &&
+        (composer.voice.supported || speechPlugin.value !== null),
+    ),
+  }),
   dropping,
   /** The conversation pane hands the drags that happen outside the box to the box's own gesture. */
   onDragEnter,
@@ -503,7 +605,7 @@ defineExpose({
 <template>
   <!-- The BAND the composer sits in. It and the header are the bottom and top edges of one reading
        surface, so both are painted on the same ground. -->
-  <div class="composer-wrap" :class="{ touch, compact }" data-cy="composer-band">
+  <div class="composer-wrap" :class="{ touch, compact, aside }" data-cy="composer-band">
     <!-- Call send() so Vue does not pass the SubmitEvent as a truthy interrupt request. -->
     <!-- The whole composer accepts drops when canStage, matching the paperclip's opt-in. -->
     <!-- The form's frozen colour follows the visible reason. -->
@@ -649,7 +751,7 @@ defineExpose({
           <svg class="icon"><use href="#i-paperclip" /></svg>
         </button>
         <button
-          v-if="voiceActive"
+          v-if="voiceActive && !aside"
           type="button"
           class="voice-cancel"
           title="Stop and discard what was heard"
@@ -660,13 +762,15 @@ defineExpose({
         </button>
         <DictationControl
           v-if="composer.voice.supported || composer.dictation"
+          ref="control"
           :state="dictation.state.value"
           :own="composer.voice.supported"
           :listening="voicePhase === 'listening'"
           :disabled="
             !canType || recording.failure !== null || (voiceActive && voicePhase !== 'listening')
           "
-          :locked="voiceActive || recording.failure !== null"
+          :locked="voiceActive"
+          :round="aside"
           @press="voicePhase === 'listening' ? voice.stop() : dictate()"
           @look="dictation.read()"
           @choose="(plugin) => dictation.choose(plugin)"
@@ -750,7 +854,7 @@ defineExpose({
     <div class="composer-foot">
       <!-- While listening the lit mic and its countdown say it; the words stay for a screen reader. -->
       <p
-        v-if="voiceActive"
+        v-if="voiceActive && !aside"
         class="voice-status"
         :class="{ 'bb-only-for-a-reader': voicePhase === 'listening' }"
         role="status"
@@ -767,7 +871,12 @@ defineExpose({
       <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
            and a frozen or ended conversation keeps its more actionable state. -->
       <p
-        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys && !queueHintInPlaceholder"
+        v-if="
+          (props.awaitingSend || blockedWords === null) &&
+          !aside &&
+          !onlyKeys &&
+          !queueHintInPlaceholder
+        "
         class="composer-hint"
         :class="{ frozen: frozenLook }"
         :role="props.awaitingSend ? 'status' : undefined"

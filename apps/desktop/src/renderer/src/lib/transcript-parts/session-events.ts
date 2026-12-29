@@ -62,6 +62,18 @@ type SessionEvent = Extract<
   }
 >
 
+/** The agent's own words after everything it did in the turn, if it ended with any. */
+function markLastWords(state: TranscriptState): void {
+  for (let at = state.items.length - 1; at >= 0; at--) {
+    const item = state.items[at]!
+    if (['tool', 'user', 'relayed', 'continuation', 'appNotice', 'workReport'].includes(item.kind))
+      return
+    if (item.kind !== 'assistant' || item.parentToolCallId || item.text.trim() === '') continue
+    item.endsTurn = true
+    return
+  }
+}
+
 export function foldEvent(
   state: TranscriptState,
   event: SessionEvent,
@@ -152,6 +164,7 @@ export function foldEvent(
       // The turn is over, so nothing is happening: the pill goes, and a reasoning block still
       // marked as growing is closed rather than left spinning forever.
       state.activity = null
+      markLastWords(state)
       closeThinking(state)
       // The checklist stays on screen — it is what the turn set out to do, and that remains true
       // after the turn ends. Forgetting WHICH item it was is what makes the next turn open its own
