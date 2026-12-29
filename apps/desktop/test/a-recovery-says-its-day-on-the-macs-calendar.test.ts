@@ -1,26 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { whenSaid } from '../src/renderer/src/lib/work-waits'
 import { clockTime } from '../src/shared/clock'
-import { readLocalTimeFrom, type LocalZone } from '../src/shared/local-time'
+import { readLocalTimeFrom } from '../src/shared/local-time'
+import { PARIS } from './lib/paris-zone'
 
 /**
  * A recovery's time says its day where it isn't today: "at 09:00", "tomorrow at 09:00", or the day.
  * "Tomorrow" is the next date on the Mac's calendar, so a day a clock change makes 23 or 25 hours
  * long still has a tomorrow.
  */
-
-const PARIS: LocalZone = {
-  before: 3_600_000,
-  changes: [],
-  rule: {
-    standard: 3_600_000,
-    daylight: {
-      offset: 7_200_000,
-      starts: { month: 3, week: 5, weekday: 0, time: 7_200_000 },
-      ends: { month: 10, week: 5, weekday: 0, time: 10_800_000 },
-    },
-  },
-}
 
 const at = (iso: string): number => Date.parse(iso)
 
