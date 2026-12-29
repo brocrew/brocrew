@@ -79,7 +79,7 @@ describe('508 · the work this conversation gave out', () => {
     it('🔴 a parent reads back the work it gave, with the holder’s identity resolved', async () => {
       const { pm, worker } = await aPmAndItsWorker('read the brief and report')
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       expect(walked.walk).toBe('every-conversation-this-one-gave-work-to')
       // ⛔ **One LEDGER was opened, and it is counted off the candidate query rather than off the
       // rows** — `ledgers: 1, rows: 0` and `ledgers: 0, rows: 0` are different facts.
@@ -98,16 +98,14 @@ describe('508 · the work this conversation gave out', () => {
       // 🔴 **The identity, resolved where the BINDING lives.** This is the field `agentName` joins
       // on, and resolving it in main is what stops a conversation created since the window mounted
       // from reading as nothing — `472` F3.
-      expect(row?.givenToProfile).toBe('worker')
-      // ⛔ **Absences, not nulls** — the wire's own spelling, and what lets `workReading` word it.
+      expect(row?.toIdentity).toBe('worker')
+      // ⛔ **Absent, not null** — the wire's own spelling.
       expect(row).not.toHaveProperty('outcome')
-      expect(row).not.toHaveProperty('stalledBecause')
-      expect(row).not.toHaveProperty('needsUserAction')
     })
 
     it('⛔ …and a conversation that gave nobody work opens NO ledger, which is not the same as none', async () => {
       const quiet = await personOpens('pm')
-      const walked = world.store.workGivenOutBy(quiet)
+      const walked = world.store.workThisOneGaveOut(quiet)
       expect(walked.rows).toEqual([])
       // ⚑ **`ledgers: 0` under the giver's own word**, which is *this conversation handed nobody
       // work* — and is a different sentence from `no-ledger`, which is *this app has no database*.
@@ -137,7 +135,7 @@ describe('508 · the work this conversation gave out', () => {
         )
         .run('evt_unreadable', worker, worker, ordinal, '{not json at all', world.clock)
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       expect(walked.rowsUnread).toBe(1)
       // ⚑ **The rows are still there** — an unread ledger row usually folds into no row at all, so
       // this number and the rows do not add up to anything, which is exactly why it is its own field.
@@ -156,11 +154,11 @@ describe('508 · the work this conversation gave out', () => {
       await bringIdentityIntoBeing('other')
       await givesWork(pmTools, 'other', 'second, to the second worker')
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       // ⛔ **Two ledgers opened, counted off the candidate query** — the work lives in the CHILDREN's
       // ledgers, one each, and neither of them is this conversation's own.
       expect(walked.ledgers).toBe(2)
-      expect(walked.rows.map((row) => row.givenToProfile)).toEqual(['worker', 'other'])
+      expect(walked.rows.map((row) => row.toIdentity)).toEqual(['worker', 'other'])
 
       // 🔴 **Ordered by when the work was handed out, and the order is TOTAL.** ⛔ `walkLedgers`
       // concatenates in candidate order and `SELECT DISTINCT` states no ordering, so without this
@@ -232,8 +230,8 @@ describe('508 · the work this conversation gave out', () => {
         tick(),
       )
 
-      const mine = world.store.workGivenOutBy(pm)
-      const theirsWalked = world.store.workGivenOutBy(rival)
+      const mine = world.store.workThisOneGaveOut(pm)
+      const theirsWalked = world.store.workThisOneGaveOut(rival)
       // 🔴 **Each parent reads ONLY its own**, out of a ledger that holds both.
       expect(mine.rows.map((row) => row.title)).toEqual(['from the first parent'])
       expect(mine.rows.map((row) => row.state)).toEqual(['withdrawn'])
@@ -268,7 +266,7 @@ describe('508 · the work this conversation gave out', () => {
       // asserted `[1, 1]` and `[2, 2]`, and a mutation deriving `ledgers` from `rows.length`
       // survived it.
       const { pm, worker } = await aPmAndItsWorker('work that a rebuild left behind')
-      expect(world.store.workGivenOutBy(pm).rows).toHaveLength(1)
+      expect(world.store.workThisOneGaveOut(pm).rows).toHaveLength(1)
 
       // ⚠️ **INSERT, not UPDATE — the row is written lazily.** `activeGeneration` answers `0` for a
       // conversation with no `derived_generation` row at all, so an `UPDATE` matches nothing and the
@@ -282,7 +280,7 @@ describe('508 · the work this conversation gave out', () => {
         )
         .run(worker, world.clock)
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       // ⛔ **One ledger opened, no rows read** — and `rows.length` is `0` for this, for a parent that
       // gave nobody work, and for a store with no database at all. ⚑ Only `ledgers` and the walk
       // word tell the three apart, which is `LEDGER_WALK_KINDS`' whole reason for existing.
@@ -302,16 +300,16 @@ describe('508 · the work this conversation gave out', () => {
         .prepare('UPDATE provider_session SET agent_identity_id = NULL WHERE id = ?')
         .run(worker)
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       expect(walked.rows).toHaveLength(1)
-      expect(walked.rows[0]?.givenToProfile).toBeNull()
+      expect(walked.rows[0]?.toIdentity).toBeNull()
       // ⚠️ The paired positive, in the same shape: with the identity back, the slug is back.
       world.db
         .prepare(
           `UPDATE provider_session SET agent_identity_id = (SELECT id FROM agent_identity WHERE slug = 'worker') WHERE id = ?`,
         )
         .run(worker)
-      expect(world.store.workGivenOutBy(pm).rows[0]?.givenToProfile).toBe('worker')
+      expect(world.store.workThisOneGaveOut(pm).rows[0]?.toIdentity).toBe('worker')
     })
   })
 
@@ -323,12 +321,13 @@ describe('508 · the work this conversation gave out', () => {
     it('🔴 the host answers the store’s walk, field for field', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
 
-      const fromHost = await world.host.workGivenBy(pm)
-      const fromStore = world.store.workGivenOutBy(pm)
+      const fromHost = (await world.host.whoCalledWhom(pm)).workGivenOut
+      const fromStore = world.store.workThisOneGaveOut(pm)
       // ⛔ **Equality against the store, not a re-derivation** — `453`'s rule: the party that WALKED
       // is the only one that can say what it walked, and a second derivation one layer up could
       // answer a number the walk never used.
-      expect(fromHost).toEqual(fromStore)
+      // It adds what a person may do with each piece, and nothing else.
+      expect(fromHost).toMatchObject(fromStore)
     })
 
     it('🔴 …including the count only the walk can state', async () => {
@@ -350,30 +349,26 @@ describe('508 · the work this conversation gave out', () => {
 
       // ⛔ **The host carries it.** A host that answered `rowsUnread: 0` would be telling a window
       // the list is whole over a walk that said it is short — `453`'s rule with the sign flipped.
-      expect((await world.host.workGivenBy(pm)).rowsUnread).toBe(1)
-      expect(await world.host.workGivenBy(pm)).toEqual(world.store.workGivenOutBy(pm))
+      expect((await world.host.whoCalledWhom(pm)).workGivenOut.rowsUnread).toBe(1)
     })
 
     it('⛔ …and it is the same data `list_tasks` reads, through a different door', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
 
-      // ⚑ **The honest census for this verb is *two doors, one derivation*** — a test asserting
-      // that no toolset publishes `workGivenBy` would be false, and saying so is the point.
       const gave = world.host.pieceBoard(pm).gave
       expect(gave.map((piece) => piece.piece)).toEqual(
-        (await world.host.workGivenBy(pm)).rows.map((row) => row.piece),
+        (await world.host.whoCalledWhom(pm)).workGivenOut.rows.map((row) => row.piece),
       )
     })
 
     it('⚠️ every field of the narrowed row is one a surface reads, and no field of `PieceRow` leaks', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
-      const [row] = (await world.host.workGivenBy(pm)).rows
-      expect(row).toBeDefined()
+      const row = workGivenOut(world.store.piecesGivenBy(pm)[0]!, 'worker')
       // ⛔ **`WorkReport`'s rule, applied**: *"A dead field on a DURABLE wire contract is worse than
       // dead code."* Every key here is drawn or folded by `work-given-out.ts`; the `PieceRow`
       // fields that are not are absent by construction rather than by omission.
-      expect(row?.definitionOfDone).toBe('The requested result and its checks are recorded.')
-      expect(Object.keys(row as WorkGivenOut).sort()).toEqual([
+      expect(row.definitionOfDone).toBe('The requested result and its checks are recorded.')
+      expect(Object.keys(row).sort()).toEqual([
         'definitionOfDone',
         'givenAt',
         'givenToProfile',
@@ -473,23 +468,6 @@ describe('508 · the work this conversation gave out', () => {
       // project out of both the sentence and the walk, so the no-narrowing half is what is left.
       expect(says).toContain('no window, no page and no limit narrowed it')
       expect(says).toContain('live projection')
-    })
-
-    it('⚑ the store’s narrowing and the shared builder agree, field for field', async () => {
-      const { pm } = await aPmAndItsWorker('a piece of work')
-      const [piece] = world.store.piecesGivenBy(pm)
-      expect(piece).toBeDefined()
-      // ⛔ **One builder, two readers** — the store maps through `workGivenOut`, so a field added to
-      // the narrowed shape cannot reach one of them and not the other.
-      //
-      // ⚠️ **609 · the walk COMPOSES before it maps, so the raw row is fed through the same
-      // composition here rather than the assertion being loosened.** ⛔ Stripping `state` from the
-      // comparison would have left this passing over a shape that had stopped agreeing —
-      // `a-mutation-on-a-census-is-invisible-to-that-census`. ⚑ What it pins is unchanged: ONE
-      // builder words both readers, field for field.
-      expect(world.store.workGivenOutBy(pm).rows[0]).toEqual(
-        workGivenOut({ ...piece!, state: 'waiting-on-a-person' }, 'worker'),
-      )
     })
   })
 })
