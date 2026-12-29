@@ -9,6 +9,8 @@ import {
 import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import { META, mount, paneProps, record, unmountAll, visible } from './harness'
 import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
+import { holdProviderNames } from '../../src/renderer/src/lib/held-provider-names'
+import { holdTheCatalogue } from '../lib/answered-catalogue'
 
 /**
  * 🔴 **What the go-ahead button actually EMITS, and what the conversation shows afterwards**
@@ -25,7 +27,10 @@ import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
  * it went unmeasured.
  */
 
-afterEach(unmountAll)
+afterEach(() => {
+  unmountAll()
+  holdProviderNames([])
+})
 
 /** A planning conversation, with the one turn a plan follows and nothing else. */
 function planning(events: TranscriptEvent[] = []): SessionRecord {
@@ -96,5 +101,28 @@ describe('pressing the go-ahead (278 §3)', () => {
     // ⚠️ And the words BroBot wrote are not inside the person's message — `214`'s defect, from the
     // other end: `user-message`'s text stays exactly what they typed.
     expect(bubbles[0]?.textContent).not.toContain(GO_AHEAD_MESSAGE)
+  })
+})
+
+describe('the go-ahead comes with the plan', () => {
+  it('offers only leaving before there is a plan, and starting work once it is there', async () => {
+    holdTheCatalogue()
+    const left: unknown[][] = []
+    const before = mount(
+      ConversationPane,
+      paneProps({ record: planning(), onEndPlanMode: (...args: unknown[]) => left.push(args) }),
+    )
+    expect(before.all('plan-go-ahead-button')).toEqual([])
+    expect(before.q('plan-go-ahead').textContent).toContain('Planning.')
+    expect(before.q('plan-go-ahead').textContent).not.toContain(GO_AHEAD_MESSAGE)
+    before.q('plan-leave-button').click()
+    expect(left).toEqual([[]])
+    before.unmount()
+
+    const plan: TranscriptEvent = { type: 'plan_update', steps: [], body: '# Sort the shelves' }
+    const after = mount(ConversationPane, paneProps({ record: planning([plan]) }))
+    expect(visible(after.q('plan-go-ahead-button'))).toBe(true)
+    expect(after.q('plan-go-ahead').textContent).toContain(GO_AHEAD_MESSAGE)
+    expect(visible(after.q('plan-leave-button'))).toBe(true)
   })
 })

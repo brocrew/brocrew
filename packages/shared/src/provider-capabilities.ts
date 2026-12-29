@@ -57,7 +57,10 @@ export interface ProviderCapabilities {
         readonly onDark: string
       }
   /** Whether plan mode is a safety gate differs per provider, so each adapter's `note` says so. */
-  readonly planMode: CapabilityStatus
+  readonly planMode: CapabilityStatus & {
+    /** A finished plan arrives as a record of its own, so its absence means there is none yet. */
+    readonly recordsAFinishedPlan?: true
+  }
   /** `text` absent with `redacted: true` means it thought and the text was withheld. */
   readonly thinking: CapabilityStatus
   readonly subAgents: CapabilityStatus
