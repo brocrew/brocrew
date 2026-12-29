@@ -77,6 +77,16 @@ export function copiesSince(before, after, version) {
   return { ...since, same: Object.values(since).every((folders) => folders.length === 0) }
 }
 
+/** The state files a restore puts back, which a copy's record names: a test holds this to the app. */
+export const RESTORED_STATE_FILES = [
+  ...SKILL_TREE_NAMES,
+  'skills-conversion.json',
+  'drafts.json',
+  'archived.json',
+  'assistant.json',
+  'profile-execution.json',
+]
+
 export function verifyCheckpoint(manifest, files, expected) {
   requireEvidence(
     manifest?.format === 'brobot-checkpoint' && manifest.version === 1 && UUID.test(manifest.id),
@@ -127,26 +137,38 @@ export function verifyCheckpoint(manifest, files, expected) {
     isDeepStrictEqual(manifest.database.migrations, expected.lineage),
     "The copy's migration lineage is not the beta's.",
   )
-  const listed = (manifest.files ?? []).map((one) => one.name)
+  // The copy holds every state file that was there. Its record names those a restore puts back;
+  // an earlier release's record also names the others.
+  const listed = new Map((manifest.files ?? []).map((one) => [one.name, one]))
+  requireEvidence(listed.size === (manifest.files ?? []).length, 'The copy lists a file twice.')
   requireEvidence(
-    isDeepStrictEqual([...listed].sort(), [...expected.stateFiles].sort()),
-    `The copy lists ${listed.join(', ')}; the candidate's registry is ${expected.stateFiles.join(', ')}.`,
+    [...listed.keys()].every((name) => expected.stateFiles.includes(name)),
+    `The copy lists ${[...listed.keys()].join(', ')}; the candidate's registry is ${expected.stateFiles.join(', ')}.`,
   )
-  for (const file of manifest.files) {
-    const baseline = expected.state[file.name]
-    requireEvidence(
-      (baseline !== undefined) === file.present,
-      `The copy says ${file.name} was ${file.present ? 'present' : 'absent'}; the beta left it ${baseline === undefined ? 'absent' : 'present'}.`,
-    )
-    if (file.present) {
-      bytesMatch(file.name, file)
+  for (const name of expected.stateFiles) {
+    const baseline = expected.state[name]
+    const file = listed.get(name)
+    const was = baseline !== undefined
+    if (file) {
       requireEvidence(
-        Buffer.from(baseline).equals(Buffer.from(files[file.name])),
-        `The copy changed ${file.name}.`,
+        file.present === was,
+        `The copy says ${name} was ${file.present ? 'present' : 'absent'}; the beta left it ${was ? 'present' : 'absent'}.`,
       )
     } else {
-      requireEvidence(files[file.name] === undefined, `The copy holds ${file.name}, listed absent.`)
+      requireEvidence(
+        !was || !RESTORED_STATE_FILES.includes(name),
+        `The copy does not list ${name}, which a restore puts back.`,
+      )
     }
+    if (!was) {
+      requireEvidence(files[name] === undefined, `The copy holds ${name}, which was not there.`)
+      continue
+    }
+    if (file) bytesMatch(name, file)
+    requireEvidence(
+      files[name] !== undefined && Buffer.from(baseline).equals(Buffer.from(files[name])),
+      `The copy changed ${name}.`,
+    )
   }
   return {
     id: manifest.id,
