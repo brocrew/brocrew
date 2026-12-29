@@ -1,6 +1,5 @@
 import { closeStartedHostAfterFailedStart } from './failed-start-cleanup'
 import { createMemoryJournalLifetime } from './memory-journal-lifetime'
-import { withWorkerMemory } from './worker-memory'
 import electronLog from 'electron-log/main'
 import { pluginStartupTrace } from './plugins/startup-failure'
 import { providerSetupServices } from './providers/index'
@@ -14,15 +13,10 @@ import { PluginSupervisorAttachment, pluginSupervisorRoot } from './plugins/supe
 import { sharedDataOwner } from './plugins/shared-data'
 import { installPluginUiRpc } from './plugins/ui/host'
 import { ipcMain } from './app-ipc'
-import startStorageWorker from './db/storage.worker?nodeWorker'
-import { StorageService } from './storage/service'
-import { storageRoots, storageScope } from './storage/host-roots'
-import { clearTempFilesDaily } from './temp-files/daily'
 import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
-import { clearHttpCache } from './storage/cache'
-import { registerStorageIpc } from './storage/ipc'
-import { ownFoldersOf } from './storage/own-folders-in-the-app'
+import { startStorageWorker, storageMaintenance } from './db/start-storage-worker'
+import { startStorage } from './storage/start'
 import { startSpeech, startVoice } from './voice/start'
 import { databaseFile } from './recovery/layout'
 import { aListingAsk, theListingAnswered } from './runtime/window-listing-postings'
@@ -60,7 +54,7 @@ import {
   session,
   shell,
 } from 'electron'
-import type { OpenDialogOptions } from 'electron'
+import type { IpcMainInvokeEvent, OpenDialogOptions } from 'electron'
 import { appInfoSchema, type AppInfo } from '@brobot2/shared'
 import { APP_CLOSING_CHANNEL, RUNTIME_CHANGED_CHANNEL } from '../shared/runtime-ipc'
 import { buildBranches, buildIdentity, shownVersion } from './build-identity'
@@ -182,13 +176,6 @@ const recoveryWindow = createRecoveryWindowLifetime({
 let saidItDidNotStart = false
 let saidOpenedForRecovery = false
 let stoppingTheStart: Promise<void> | null = null
-const storageMaintenance = (maintenance: object) =>
-  withWorkerMemory('storage', () =>
-    startStorageWorker({
-      workerData: { maintenance },
-      resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-    }),
-  )
 const startupRecovery = createWorkspaceStartupRecovery({
   storageMaintenance,
   withRecoveryCopies: <T>(work: () => Promise<T>): Promise<T> =>
@@ -402,56 +389,20 @@ function registerIpc(
     setDebug(debug)
     return loggingState()
   })
-  const storage = new StorageService(
-    storageRoots(
-      storageData,
-      storagePlugins,
-      presentation.hidden ? null : app.getPath('appData'),
-      session.defaultSession.storagePath,
-      app.getPath('home'),
-    ),
-    (roots, request) =>
-      withWorkerMemory('storage', () =>
-        startStorageWorker({
-          workerData: {
-            roots:
-              request.kind === 'reveal' && request.location?.part !== 'other-workspaces'
-                ? roots
-                : storageScope(
-                    roots,
-                    presentation.hidden ? null : app.getPath('appData'),
-                    app.getPath('home'),
-                  ),
-            request,
-          },
-          resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-        }),
-      ),
-  )
-  const tempFiles = clearTempFilesDaily(storageData, storageMaintenance)
-  const stopStorageCalls = registerStorageIpc(ipcMain, storage, {
-    keptTempFiles: tempFiles.kept,
-    reveal: (path) => shell.showItemInFolder(path),
-    clearCache: () => clearHttpCache(storage, () => session.defaultSession.clearCache()),
+  const isAppWindow = (event: IpcMainInvokeEvent) =>
+    appWindows.isStorageWindow(event.sender) &&
+    !event.sender.isDestroyed() &&
+    event.senderFrame === event.sender.mainFrame
+  stopStorageIpc = startStorage(ipcMain, {
+    startWorker: startStorageWorker,
+    hidden: presentation.hidden,
+    plugins: storagePlugins,
+    db: () => db,
+    host: runtimeHost,
     pruneBackups: recoveryCopies.pruneBackups,
-    ownFolders: ownFoldersOf(storageData, () => db, runtimeHost, shell),
-    isAppWindow: (event) =>
-      appWindows.isStorageWindow(event.sender) &&
-      !event.sender.isDestroyed() &&
-      event.senderFrame === event.sender.mainFrame,
+    isAppWindow,
   })
-  stopStorageIpc = () => {
-    tempFiles.stop()
-    stopStorageCalls()
-  }
-  stopVoiceIpc = startVoice(
-    ipcMain,
-    speech!,
-    (event) =>
-      appWindows.isStorageWindow(event.sender) &&
-      !event.sender.isDestroyed() &&
-      event.senderFrame === event.sender.mainFrame,
-  )
+  stopVoiceIpc = startVoice(ipcMain, speech!, isAppWindow)
   installPluginUiRpc(pluginIpcMain)
   registerPluginSettings(
     ipcMain,
