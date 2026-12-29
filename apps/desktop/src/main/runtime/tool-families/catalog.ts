@@ -1,5 +1,5 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
-import { OPENS_IN_WINDOW } from '../../../shared/asked-of-window'
+import { OPENS_IN_WINDOW, PRESSES } from '../../../shared/asked-of-window'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
 import {
@@ -96,6 +96,7 @@ export type ToolName =
   | 'open_in_window'
   | 'answer_for_person'
   | 'write_for_person'
+  | 'press_for_person'
 
 /**
  * The sentences record is keyed by the members, so a member without a sentence is a compile error.
@@ -158,6 +159,12 @@ export const OPENS_IN_WINDOW_INPUT = toolInputVocabulary(OPENS_IN_WINDOW, {
   conversation: "'conversation' also opens an archived one, to read.",
   question: "'question' is anything that still waits for the person's answer or approval.",
   page: "'page' is one of the window's own pages.",
+})
+
+export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {
+  'cancel-scheduled':
+    "'cancel-scheduled' cancels a coming reminder or scheduled work for good, whoever set it.",
+  'dismiss-reminder': "'dismiss-reminder' clears one due time of a reminder.",
 })
 
 /**

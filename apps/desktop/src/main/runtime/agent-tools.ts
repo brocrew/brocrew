@@ -33,6 +33,7 @@ import { createFindShownTool, createShowToPersonTool } from './tool-families/sho
 import {
   createAnswerForPersonTool,
   createOpenInWindowTool,
+  createPressForPersonTool,
   createWaitingForPersonTool,
   createWriteForPersonTool,
 } from './tool-families/assistant'
@@ -68,6 +69,7 @@ const NEVER_LOOKED_UP_FIRST: ReadonlySet<string> = new Set([
   'open_in_window',
   'answer_for_person',
   'write_for_person',
+  'press_for_person',
   'list_agents',
   'read_transcript',
 ])
@@ -246,6 +248,7 @@ export function agentToolsFor(
             createOpenInWindowTool(askWindow),
             createAnswerForPersonTool(askWindow),
             createWriteForPersonTool(askWindow),
+            createPressForPersonTool(askWindow),
           ]),
     ].map((definition) => {
       const tool = recordsWhatItRefused(

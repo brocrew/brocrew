@@ -155,7 +155,8 @@ export function createListSchedulesTool(
     name: 'list_schedules',
     description: forTheAssistant
       ? 'List everything the person you are talking with sees under Scheduled, whoever set it: what is due, what is coming and what was delivered, each with its id. ' +
-        'cancel_schedule cancels only what is marked as yours; to change that, cancel it, then schedule_work again.'
+        'cancel_schedule cancels only what is marked as yours; to change that, cancel it, then schedule_work again. ' +
+        'When they tell you to, press_for_person cancels or dismisses any of it.'
       : "List your upcoming schedules with their ids, and your reminders that have come due and that the person hasn't dismissed. " +
         'To change an upcoming one, cancel_schedule it, then schedule_work again.',
     input: {},
