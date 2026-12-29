@@ -34,6 +34,7 @@ import {
   StoppedBeforeSend,
 } from '@brobot2/runtime'
 import { messageNamingThePiece } from '../reply-rails'
+import { anAgents, type WordsPutTogether } from '../agents-words'
 import { messageWithHandedPaths } from '../handed-path'
 import type { MoveOrigin } from '../../../shared/move-contracts'
 import { pieceLine, type WorkThatNamesIt } from '../../../shared/piece-called'
@@ -79,6 +80,7 @@ interface TurnHandoverHost {
   theWorkFoldersFor(session: HostedSession, carrying: readonly ThePieceATurnCarries[]): string[]
   /** What the next turn says first about the last one, if that was cut off and nobody told it. */
   howItsTurnWasCut(session: HostedSession): string | null
+  asItReads: TurnWords['asItReads']
   whereTheSenderStands: TurnWords['whereTheSenderStands']
   withWhatThisLifeOwes: TurnWords['withWhatThisLifeOwes']
   workThatNames(conversation: string, unread?: RowsUnread): WorkThatNamesIt | null
@@ -201,7 +203,7 @@ export class TurnHandover {
      */
     authorship: Pick<
       UserTurnEvent,
-      'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says'
+      'attribution' | 'work' | 'relayedFrom' | 'appNotice' | 'movedFrom' | 'says' | 'agentsWords'
     >,
     /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
     interrupting?: AStopAskedFor,
@@ -269,6 +271,7 @@ export class TurnHandover {
       drives,
       about,
       says: authorship.says,
+      agentsWords: authorship.agentsWords,
       interrupting,
     })
     const input = this.theInputFor(session, framed, [authorship], turnBlock)
@@ -325,6 +328,7 @@ export class TurnHandover {
             drives: queued.drives ?? null,
             about: queued.about ?? null,
             says: queued.authorship.says,
+            agentsWords: queued.authorship.agentsWords,
             interrupting: queued.interrupting,
           },
           soFar,
@@ -368,14 +372,19 @@ export class TurnHandover {
       readonly drives: string | null
       readonly about: string | null
       readonly says: AgentMessageKind | undefined
+      readonly agentsWords: UserTurnEvent['agentsWords']
       readonly interrupting: AStopAskedFor | undefined
     },
     soFar?: WhatThisTurnHasSaid,
   ): string {
+    const { origin, words: text, agentsWords } = message
+    const byAnAgent = origin?.who === 'a-caller-with-an-id' && origin.caller !== session.id
+    const itReads = (words: WordsPutTogether) => this.host.asItReads(session.id, words)
+    const words = itReads({ text, agents: agentsWords ?? (byAnAgent ? anAgents(text).agents : []) })
     return messageNamingThePiece(
       messageNamingItsSender(
-        messageWithHandedPaths(message.words, this.asTheProviderReadsThem(session, message.paths)),
-        message.origin,
+        messageWithHandedPaths(words, this.asTheProviderReadsThem(session, message.paths)),
+        origin,
         (sender) =>
           this.host.whereTheSenderStands(
             sender,
@@ -389,6 +398,7 @@ export class TurnHandover {
         soFar,
       ),
       message.handing,
+      (condition) => (byAnAgent ? itReads(anAgents(condition)) : condition),
     )
   }
 

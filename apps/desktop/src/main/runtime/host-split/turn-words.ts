@@ -37,6 +37,7 @@ import {
   type describeConversationForRead,
 } from '../../../shared/conversation-address'
 import { explicitStopWords } from '../stop-turn'
+import { withAgentsLinesMarked, type WordsPutTogether } from '../agents-words'
 import {
   theStopEnded,
   theQuestionsAStopEnded,
@@ -377,6 +378,11 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     return framed.every((one, at) => one === words[at]) ? { sent } : {}
   }
 
+  /** Words as that conversation's model reads them: the assistant sees which lines are an agent's. */
+  asItReads(conversation: string, words: WordsPutTogether): string {
+    return this.host.isTheAssistant(conversation) ? withAgentsLinesMarked(words) : words.text
+  }
+
   private withWhatThisLifeStillOwes(
     session: HostedSession,
     said: string,
@@ -387,7 +393,12 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       session.askedAtTheCloseSaid = true
       words = `${NOBODY_ANSWERED[session.askedAtTheClose]}\n\n${words}`
     }
-    if (notices.length > 0) words = `${notices.map((one) => one.text).join('\n\n')}\n\n${words}`
+    if (notices.length > 0)
+      words = `${notices
+        .map(({ text, authorship: { agentsWords: agents = [] } }) =>
+          this.asItReads(session.id, { text, agents }),
+        )
+        .join('\n\n')}\n\n${words}`
     const stop = session.explicitStopNotice
     if (stop !== null) {
       session.explicitStopSaid = stop
@@ -397,7 +408,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
         this.host.itIsAService(stop.asker),
       )
       const actor = `${this.host.whatToCallTheConversation(stop.asker)}, ${line}`
-      words = `${explicitStopWords(stop, actor)}\n\n${words}`
+      words = `${this.asItReads(session.id, explicitStopWords(stop, actor))}\n\n${words}`
     }
     const lead = session.firstTurnLead
     if (lead === null) return words

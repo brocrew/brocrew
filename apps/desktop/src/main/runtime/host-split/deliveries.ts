@@ -1,3 +1,4 @@
+import { anAgents, type WordsPutTogether } from '../agents-words'
 import type { Told } from '../message-records'
 import type { SendRecipientState } from '../../../shared/tool-outcome'
 import type {
@@ -136,6 +137,12 @@ const NO_REASON_GIVEN = 'no reason given'
 function reasonSaid(reason: string | undefined): string {
   const given = aReasonGiven(reason)
   return given === null ? `Reason: ${NO_REASON_GIVEN}.` : `Reason: ${given}`
+}
+
+/** The same slot, as the words of the agent that gave the reason, if one did. */
+function reasonOf(agent: string | null, reason: string | undefined): string | WordsPutTogether {
+  const said = reasonSaid(reason)
+  return agent === null || aReasonGiven(reason) === null ? said : anAgents(said)
 }
 
 /** A reason as given, or `null` for none or only blanks. */
@@ -397,6 +404,7 @@ export {
   notTold,
   type OwedBy,
   type OwedQuestion,
+  reasonOf,
   reasonSaid,
   somethingRunnableIsHeld,
   type Startable,

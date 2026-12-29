@@ -5,6 +5,7 @@ import {
   compactConversation,
   type CompactionRequest,
 } from '../compact-conversation'
+import { anAgents, putTogether } from '../agents-words'
 import {
   countedUntilTaken,
   type HostedSession,
@@ -263,8 +264,9 @@ export class CompactionRequests {
   }
 
   tellItWhatCompactedIt(session: HostedSession, request: CompactionRequest): void {
-    const reason = aReasonGiven(request.reason) ?? NO_REASON_GIVEN
-    let text = `The person compacted this conversation: ${reason}.`
+    const given = aReasonGiven(request.reason)
+    const reason = given ?? NO_REASON_GIVEN
+    let words = putTogether([`The person compacted this conversation: ${reason}.`])
     if (request.agent !== A_PERSON_ASKED) {
       const actor = this.host.whatToCallTheConversation(request.agent)
       const { line: address } = describeConversation(
@@ -272,12 +274,16 @@ export class CompactionRequests {
         request.agent,
         this.host.itIsAService(request.agent),
       )
-      text = `${actor}, ${address}, compacted this conversation: ${reason}.`
+      words = putTogether([
+        `${actor}, ${address}, compacted this conversation: `,
+        given === null ? reason : anAgents(reason),
+        '.',
+      ])
     }
     const { held, row } = this.host.wordsThisAppHolds(
       session.id,
-      text,
-      { appNotice: 'a-conversation-was-compacted' },
+      words.text,
+      { appNotice: 'a-conversation-was-compacted', agentsWords: words.agents },
       'notice',
     )
     // Keep the caption and reason in the ledger without opening the runnable mailbox.

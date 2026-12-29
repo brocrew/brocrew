@@ -126,6 +126,8 @@ export interface UserTurnEvent {
   appNotice?: AppNotice
   /** The answer this delivery carries, without the surrounding question notice. */
   answeredQuestion?: AnsweredQuestion
+  /** Kept on what the person's assistant gets: the stretches of `text` another agent wrote. */
+  agentsWords?: readonly AgentsStretch[]
   /**
    * The messages one turn delivered together, oldest first, written only with two or more.
    * Then the top level carries only the joined text, so read through `theMessagesOf`,
@@ -183,8 +185,12 @@ export type TurnAuthorship = Pick<
   | 'appNotice'
   | 'says'
   | 'answeredQuestion'
+  | 'agentsWords'
   | 'movedFrom'
 >
+
+/** Where in a text the words begin, and where they end. */
+export type AgentsStretch = readonly [from: number, to: number]
 
 export interface AnsweredQuestion {
   readonly requestId: string

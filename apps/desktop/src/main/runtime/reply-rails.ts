@@ -1,6 +1,7 @@
 import type { SendReceipt } from '../../shared/tool-outcome'
 import { workStateWord } from '../../shared/work-state-words'
 import type { SendOverflow } from './send-overflow'
+import { anAgents, putTogether, type WordsPutTogether } from './agents-words'
 import type {
   PieceRow,
   StoppedOnALogin,
@@ -287,21 +288,21 @@ export function replyText(
   resources: readonly { readonly resource: string; readonly name: string }[],
   /** A newer brief from the giver had not reached the holder when it answered. */
   aNewBriefWaited: boolean,
-): string {
-  const lines = [
+): WordsPutTogether {
+  const lines: (string | WordsPutTogether)[] = [
     `${pieceLine(piece.label, piece.title)} was answered by ${holder}: ${reply.outcome}.`,
     ...(aNewBriefWaited
       ? [
           `This answers the brief before your new one, which had not reached ${holder} when it answered.`,
         ]
       : []),
-    reply.summary,
+    anAgents(reply.summary),
   ]
   if (resources.length > 0) lines.push(resourcesSaid('Its resources', resources))
   if (reply.needsUserAction) {
     lines.push(`That agent said ${A_PERSON_MUST_ACT_SENTENCE}.`)
   }
-  return lines.join('\n\n')
+  return putTogether(lines, '\n\n')
 }
 
 /**
@@ -661,6 +662,8 @@ export function messageNamingThePiece(
     readonly grant?: string
     readonly outputFolder?: string
   } | null,
+  /** The condition's line as the receiver reads it. */
+  conditionRead: (condition: string) => string = (condition) => condition,
 ): string {
   if (piece === null) return text
   const { label } = piece
@@ -679,6 +682,8 @@ export function messageNamingThePiece(
     `If you need a decision before you can finish it, call ask_question with piece ${label} and ` +
     `who_answers — that keeps the work yours, where reply_to_parent hands it back.`
   const condition =
-    piece.definitionOfDone === undefined ? '' : `Done when: ${piece.definitionOfDone}\n\n`
+    piece.definitionOfDone === undefined
+      ? ''
+      : `${conditionRead(`Done when: ${piece.definitionOfDone}`)}\n\n`
   return text.trim() === '' ? `${condition}${line}` : `${text}\n\n${condition}${line}`
 }

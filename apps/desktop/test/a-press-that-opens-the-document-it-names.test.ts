@@ -65,7 +65,7 @@ describe('a press that opens the document it names', () => {
           { outcome: 'done', summary: 'Done.', needsUserAction: false },
           resource === null ? [] : [{ resource, name: 'notes.md' }],
           false,
-        ),
+        ).text,
         work: workAnswered(
           piece,
           { outcome: 'done', needsUserAction: false },
@@ -133,7 +133,7 @@ describe('a press that opens the document it names', () => {
         { outcome: 'done', summary: 'Done.', needsUserAction: false },
         [{ resource: REAL, name: 'notes.md' }],
         false,
-      )
+      ).text
       expect(said).toContain(`Its resources: ${REAL} (notes.md). Read one with read_document.`)
       expect(said).not.toContain('`')
       expect(documentsNamedIn(asChat(said), [REAL])).toMatch(CONTROL)

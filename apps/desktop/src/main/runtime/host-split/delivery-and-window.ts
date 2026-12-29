@@ -36,6 +36,7 @@ import type { IntoItsLedger, Startable } from './deliveries'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { LaunchRegistry } from '../launch-registry'
 import type { questionText } from '../question-rails'
+import type { WordsPutTogether } from '../agents-words'
 import type { Provider } from '@brobot2/shared'
 import type { QueuedMessageEvent, ReopenedEvent } from '../../../shared/conversation-events'
 import type { AdmittedSpawn } from '../spawn-rails'
@@ -66,7 +67,7 @@ export interface DeliveryAndWindowHost {
     asker: string,
     receiver: string,
     request: Parameters<typeof questionText>[1] & { readonly piece?: string | null },
-  ): string
+  ): WordsPutTogether
   profiles(provider?: Provider): string[]
   publishOurs(session: HostedSession, event: QueuedMessageEvent): void
   publishStateIfChanged(session: HostedSession): void
@@ -520,12 +521,20 @@ export class DeliveryAndWindow {
         ...queued.authorship,
       })
       if (work || itsJobs) continue
+      const words = this.wordsMovedTo(queued, next.id)
+      const { agentsWords } = queued.authorship
       const held: QueuedMessage = {
         ...queued,
         // Failure receipts refer to the original queue ID across a historical move.
         id: queued.providerFailureHolder === undefined ? newQueuedMessageId() : queued.id,
         since: this.host.now(),
-        text: this.wordsMovedTo(queued, next.id),
+        ...(words !== null && {
+          text: words.text,
+          authorship: {
+            ...queued.authorship,
+            ...(agentsWords !== undefined && { agentsWords: words.agents }),
+          },
+        }),
       }
       delete held.interrupting
       next.mailbox.push(held)
@@ -555,22 +564,23 @@ export class DeliveryAndWindow {
     this.host.theWorldMoved('work')
   }
 
-  private wordsMovedTo(held: QueuedMessage, receiver: string): string {
+  /** A question names who it goes to, so it is put anew; null leaves the words as they are. */
+  private wordsMovedTo(held: QueuedMessage, receiver: string): WordsPutTogether | null {
     if (
       held.kind !== 'question' ||
       held.asks === undefined ||
       held.authorship.appNotice !== undefined
     ) {
-      return held.text
+      return null
     }
     const { asker, requestId } = held.asks
     try {
       const question = this.host.deps().store.questionsRaisedIn(asker).get(requestId)
-      if (question?.raisedBy !== 'this-app' || question.passedUpFrom != null) return held.text
+      if (question?.raisedBy !== 'this-app' || question.passedUpFrom != null) return null
       return this.host.outboundQuestionWords(asker, receiver, { ...question, id: requestId })
     } catch (error) {
       console.warn(`Could not read question ${requestId} while moving it: ${errorMessage(error)}`)
-      return held.text
+      return null
     }
   }
 

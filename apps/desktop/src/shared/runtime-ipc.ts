@@ -708,6 +708,7 @@ export const TURN_AUTHORSHIP_KEYS = [
   'appNotice',
   'says',
   'answeredQuestion',
+  'agentsWords',
   'movedFrom',
 ] as const satisfies readonly (keyof TurnAuthorship)[]
 

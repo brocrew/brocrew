@@ -10,6 +10,7 @@ import type {
   ScheduleWorkResult,
   ScheduledWorkRow,
 } from '../../../shared/scheduled-work-contract'
+import type { AppNotice } from '../../../shared/app-notice'
 import type { SessionStore, StoredScheduledWork } from '../../db/session-store'
 import {
   dueReminderId,
@@ -23,7 +24,8 @@ import type { FactsAQueueCarries, ThePieceWrittenDown } from '../message-records
 import { nextDailyTime, nextHourlyTime } from '../scheduled-work-time'
 import { unavailableOn } from '../session-unavailable'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
-import { reasonSaid } from './deliveries'
+import { reasonOf } from './deliveries'
+import { anAgents, putTogether } from '../agents-words'
 import type { GivenWork } from './given-work'
 import type { PieceEndings } from './piece-endings'
 import type { LedgerWrites } from './ledger-writes'
@@ -212,13 +214,17 @@ export class ScheduledWork {
     const often = repeats === undefined ? '' : ` (${repeats})`
     const given = reason?.trim()
     const tell = (conversation: string, words: string, atOnce: boolean): void => {
-      const said = `${who} cancelled ${words}${often}. ${reasonSaid(given)}`
+      const { text, agents } = putTogether([
+        `${who} cancelled ${words}${often}. `,
+        reasonOf(canceller, given),
+      ])
+      const as = <T extends AppNotice>(appNotice: T) => ({ appNotice, agentsWords: agents })
       const withItsNextInput = (): void =>
-        void this.host.tell(conversation, said, { appNotice: 'a-schedule-that-was-cancelled' })
+        void this.host.tell(conversation, text, as('a-schedule-that-was-cancelled'))
       // An archived conversation is not started for it: it reads it if it is ever restored.
       if (!atOnce || !given || this.host.isArchived(conversation)) return withItsNextInput()
       void this.host
-        .tellNow(conversation, said, { appNotice: 'a-schedule-cancelled-with-a-reason' })
+        .tellNow(conversation, text, as('a-schedule-cancelled-with-a-reason'))
         .catch((error: unknown) => {
           console.warn(`Could not tell why a schedule was cancelled: ${errorMessage(error)}`)
           withItsNextInput()
@@ -427,12 +433,17 @@ export class ScheduledWork {
     if (row.kind === 'reminder') {
       if (target === null) store.atomically(() => complete(null, null))
       else {
+        const itsOwn = this.host.currentConversation(row.sender) === target
+        const { text, agents } = putTogether(
+          [`From ${this.host.name(row.sender)}`, itsOwn ? words : anAgents(words)],
+          '\n\n',
+        )
         const reminder = this.host
           .ledger()
           .wordsThisAppHolds(
             target,
-            `From ${this.host.name(row.sender)}\n\n${words}`,
-            { appNotice: 'a-scheduled-reminder' },
+            text,
+            { appNotice: 'a-scheduled-reminder', agentsWords: agents },
             'notice',
           )
         this.write(target, [{ ...reminder.row, forItsNextStart: true }], () =>

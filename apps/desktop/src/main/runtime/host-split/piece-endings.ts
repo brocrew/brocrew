@@ -5,6 +5,7 @@ import { SendBlock } from './send-block'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { FactsAQueueCarries, TheStopItsWordsAsked, Told } from '../message-records'
 import { WorkReads } from '../work-reads'
+import { putTogether, type WordsPutTogether } from '../agents-words'
 import type { EndedPieceDetail } from '../work-records'
 import {
   mayCommand,
@@ -39,7 +40,7 @@ import type { WorkEdge } from '../../../shared/who-called-whom'
 import type { ActedBy } from '../../../shared/who-did-it'
 import type { QueuedMessage } from '../queued-message'
 import {
-  reasonSaid,
+  reasonOf,
   notTold,
   deliveryOf,
   type IntoItsLedger,
@@ -427,7 +428,10 @@ export class PieceEndings {
           ? 'A person'
           : didIt(actor)
         : this.host.whatToCallTheConversation(endedBy)
-    const text = `${who} ${act} ${pieceLine(piece.label, piece.title)}. It is no longer owed: do not wait for its answer. ${reasonSaid(reason)}`
+    const { text, agents } = putTogether([
+      `${who} ${act} ${pieceLine(piece.label, piece.title)}. It is no longer owed: do not wait for its answer. `,
+      reasonOf(endedBy, reason),
+    ])
     const notices =
       endedBy === null
         ? ({
@@ -438,6 +442,7 @@ export class PieceEndings {
     const facts = {
       appNotice: notices[act],
       aboutPiece: { piece: piece.piece, label: piece.label },
+      agentsWords: agents,
     } as const
     const told = await this.holdANoticeForItsNextInput(giver, text, facts)
     if (told.delivery === 'not-delivered') {
@@ -572,14 +577,14 @@ export class PieceEndings {
     actor?: ActedBy,
     reason?: string,
   ): Promise<Told> {
-    const text = [
+    const lines = [
       endedBy === null
         ? `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it; no reply is needed.`
         : `${this.host.whatToCallTheConversation(endedBy)} took back ${pieceLine(piece.label, piece.title)}. Stop working on it; no reply is needed.`,
-      reasonSaid(reason),
+      reasonOf(endedBy, reason),
       ...this.itsOpenPiecesAreStillYours(piece),
-    ].join(' ')
-    return this.tellItsOwnerHowItEnded(piece, text, 'taken back', endedBy, actor)
+    ]
+    return this.tellItsOwnerHowItEnded(piece, putTogether(lines, ' '), 'taken back', endedBy, actor)
   }
 
   async tellItsOwnerItWasClosed(
@@ -589,20 +594,25 @@ export class PieceEndings {
     reason?: string,
   ): Promise<Told> {
     const named = pieceLine(piece.label, piece.title)
-    const words =
-      endedBy === null
-        ? `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} closed ${named}: its reply is no longer owed. Stop working on it; no reply is needed.`
-        : `${this.host.whatToCallTheConversation(endedBy)}, ${this.host.nameByItsWork(endedBy)}, closed your task ${named}. ${reasonSaid(reason)} It keeps its outcome; stop work on it.`
-    const text = [
-      endedBy === null ? `${words} ${reasonSaid(reason)}` : words,
+    const lines = [
+      ...(endedBy === null
+        ? [
+            `${actor === undefined || actor.who === 'a-person' ? 'A person' : didIt(actor)} closed ${named}: its reply is no longer owed. Stop working on it; no reply is needed.`,
+            reasonOf(null, reason),
+          ]
+        : [
+            `${this.host.whatToCallTheConversation(endedBy)}, ${this.host.nameByItsWork(endedBy)}, closed your task ${named}.`,
+            reasonOf(endedBy, reason),
+            'It keeps its outcome; stop work on it.',
+          ]),
       ...this.itsOpenPiecesAreStillYours(piece),
-    ].join(' ')
-    return this.tellItsOwnerHowItEnded(piece, text, 'closed', endedBy, actor)
+    ]
+    return this.tellItsOwnerHowItEnded(piece, putTogether(lines, ' '), 'closed', endedBy, actor)
   }
 
   private async tellItsOwnerHowItEnded(
     piece: PieceRow,
-    text: string,
+    words: WordsPutTogether,
     ending: 'closed' | 'taken back',
     endedBy: string | null,
     actor?: ActedBy,
@@ -617,7 +627,7 @@ export class PieceEndings {
           ? 'a-piece-a-person-took-back'
           : 'a-piece-taken-back'
     try {
-      return await this.aNoticeForItsHolder(piece, text, notice)
+      return await this.aNoticeForItsHolder(piece, words, notice)
     } catch (error) {
       console.warn(
         `runtime host could not tell ${piece.owner} that ${piece.label} was ${ending}: ${errorMessage(error)}`,
@@ -629,13 +639,14 @@ export class PieceEndings {
   /** A notice about a piece for the conversation holding it, held for its next ordinary input. */
   aNoticeForItsHolder(
     piece: Pick<PieceRow, 'piece' | 'owner' | 'label'>,
-    text: string,
+    { text, agents }: WordsPutTogether,
     appNotice: AppNotice,
   ): Promise<Told> {
     if (this.host.theOneInItsPlace(piece.owner) !== piece.owner)
       return Promise.resolve(deliveryOf(null))
     return this.holdANoticeForItsNextInput(piece.owner, text, {
       appNotice,
+      agentsWords: agents,
       aboutPiece: { piece: piece.piece, label: piece.label },
     })
   }

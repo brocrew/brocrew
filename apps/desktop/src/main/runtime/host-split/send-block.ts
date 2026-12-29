@@ -98,6 +98,7 @@ interface SendBlockHost {
   ): Promise<QueueOutcome>
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   readonly profileOf: (conversation: string) => string | null
+  isTheAssistant(conversation: string): boolean
   originalAskPart({ asks }: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'>
   beginImmediateMoveHandoff(session: HostedSession, by: Caller, turn: UserTurnEvent): object
   forgetReplyHandoff(handoff: object): void
@@ -316,7 +317,13 @@ export class SendBlock {
     const declared = how.ifItLosesTheRace === 'pass-it-on' ? (how.says ?? undefined) : undefined
     const handing = this.thePieceItCarries(facts)
     const drives = this.host.thePieceTheseWordsDrive(sessionId, facts)
-    const authorship = whoseWordsTheseAre(by, this.host.profileOf, facts, declared)
+    const authorship = whoseWordsTheseAre(
+      by,
+      this.host.profileOf,
+      facts,
+      declared,
+      this.host.isTheAssistant(sessionId),
+    )
     const turn: UserTurnEvent = {
       type: 'user_turn',
       text,
