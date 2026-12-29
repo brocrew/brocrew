@@ -315,11 +315,11 @@ export function foldEvent(
           state.items = state.items.filter((one) => !superseded.has(one.id) || one === kept)
           kept.text = event.text
           kept.streaming = false
-          if (at !== undefined) kept.at = at
           if (ordinal !== undefined) kept.ordinal = ordinal
           if (matching.some((one) => one.id === state.streamingId)) state.streamingId = null
           if (matching.some((one) => one.id === state.provisionalId)) state.provisionalId = null
-          finishHumanAnswer(state, kept, event, ordinal, at, humanFinal)
+          // The mark can come long after the words, which keep the time they were written.
+          finishHumanAnswer(state, kept, event, ordinal, kept.at ?? at, humanFinal)
           return
         }
       }
@@ -328,6 +328,7 @@ export function foldEvent(
         // Authoritative: the deltas were progressive rendering, not the source of truth.
         open.text = event.text
         open.streaming = false
+        if (at !== undefined) open.at = at
         if (event.messageId !== undefined) open.providerMessageId = event.messageId
         if (event.questions !== undefined) open.questions = event.questions
         finishHumanAnswer(state, open, event, ordinal, at, humanFinal)
