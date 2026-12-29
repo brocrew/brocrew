@@ -221,7 +221,8 @@
       "approvals": {
         "state": "available",
         "worksInItsFoldersUnasked": ["mac", "server"],
-        "note": "On Codex this mode takes the sandbox off: with approvals on it writes in your folder and the temporary folders without asking, and cannot write anywhere else or reach the network unless you approve it or the config.toml of this identity opens it; with them off it runs danger-full-access, which applies no sandbox at all. In Ask on Windows without Codex’s sandbox, commands and edits ask first. Neither mode limits what it can read."
+        "mayWorkUnaskedOnWindows": true,
+        "note": "On Codex this mode takes the sandbox off: with approvals on it edits files in your folder and the temporary folders without asking, and cannot write anywhere else or reach the network unless you approve it or the config.toml of this identity opens it; with them off it runs danger-full-access, which applies no sandbox at all. In Ask on Windows without Codex’s sandbox, commands and edits ask first. Neither mode limits what it can read."
       },
       "externalMcpServers": {
         "state": "available",
@@ -242,7 +243,7 @@
     "modelListStartsProgram": true,
     "signIn": {
       "changeReaches": "lives-on-the-sign-in",
-      "changeWords": "the workspace’s Codex sign-in has moved to another account since",
+      "changeWords": "the workspace’s Codex sign-in has changed since",
       "manualProbe": false
     },
     "commandPrefix": "$",
@@ -280,7 +281,7 @@
       "loginRefusal": {
         "key": "its turn failed because the API key its Codex conversation was started with was refused, so a person needs to check or replace that key under “API key” on the Codex card in Providers",
         "signIn": "its turn failed because Codex refused its original sign-in, so a person needs to sign in to Codex again for this workspace",
-        "signInAfterReopen": "its turn failed because Codex refused its original sign-in after the workspace switched Codex accounts",
+        "signInAfterReopen": "its turn failed because Codex refused its original sign-in after the workspace’s Codex sign-in changed",
         "notReopened": ""
       },
       "providerChoice": "'codex' runs the conversation through Codex.",

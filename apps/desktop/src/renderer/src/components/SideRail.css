@@ -1,11 +1,6 @@
 @import './RailItem.css';
 @import './RailCount.css';
 
-.rail-find {
-  font: inherit;
-  grid-template-columns: var(--space-12) minmax(0, 1fr) auto;
-}
-
 .rail {
   position: relative;
   display: flex;
@@ -245,17 +240,6 @@
   z-index: 20;
   bottom: calc(100% + var(--space-2));
   left: 0;
-}
-
-.update-dot {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 8px;
-  height: 8px;
-  border: var(--border-width) solid var(--rail-bg);
-  border-radius: 50%;
-  background: var(--accent);
 }
 
 .avatar {

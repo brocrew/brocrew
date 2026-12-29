@@ -85,7 +85,7 @@ function theTools(
     listedBoard: async () => ({ board, endedNotListed: {} }),
     answersHeldFor: () => new Set(heldForMe),
     questionsListedFor: () => ({ questions, rowsUnread: 0 }),
-    agentCard: () => null,
+    agentCards: async (ids) => new Map(ids.map((id) => [id, null])),
     whyWhatIsHeldWaits: () => null,
     nameByItsWorkUnder: () => 'Ada',
     nameByItsWork: (id) => {

@@ -205,6 +205,11 @@
   font-weight: var(--fw-bold);
 }
 
+.pq-server {
+  margin-left: var(--space-2);
+  color: var(--muted);
+}
+
 .pq-hop + .pq-hop::before {
   margin-right: var(--space-2);
   color: var(--faint);

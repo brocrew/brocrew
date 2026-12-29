@@ -128,11 +128,13 @@ import type {
   TurnEndReason,
 } from './session-store-rows'
 
+import type { PersonDocumentStore } from '../../database/sqlite/workspace/person-documents'
 import type { ScheduledWorkStore } from '../../database/sqlite/workspace/scheduled-work'
 
 export interface SessionStore
   extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared, SessionModelsStore {
   scheduledWork(): ScheduledWorkStore
+  personDocuments(): PersonDocumentStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
   instructionAsksWaitingIn(
@@ -749,7 +751,13 @@ export interface SessionStore
    * row at or after `notBefore`.
    */
   whatTheCrashLeftOpen(notBefore: number, running: ReadonlySet<string>): readonly string[]
-  restartedWorkLate(conversation: string, pieces: readonly string[], at: number): void
+  /** `inARow`: its turn was cut off several times in a row, so nothing goes on with it by itself. */
+  restartedWorkLate(
+    conversation: string,
+    pieces: readonly string[],
+    at: number,
+    inARow?: true,
+  ): void
   backgroundTheRestartStopped(
     alsoTheseDied: readonly string[],
     before: number,

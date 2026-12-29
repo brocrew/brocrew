@@ -79,7 +79,7 @@ export type {
   KeptCuts,
   NotContinuedBecause,
 } from './sqlite/workspace/turns-the-app-cut'
-export { WindowReadUnavailable } from './window-reads'
+export { WindowReadUnavailable, windowReadWasBusy } from './window-reads'
 export { sameWindowContent, sameWindowWriter, sampleWindowContent } from './window-stamps'
 export type { WindowContentStamp } from './window-stamps'
 export type { AgentCreationBook, AgentNotes, AgentRulesBook } from './agents'

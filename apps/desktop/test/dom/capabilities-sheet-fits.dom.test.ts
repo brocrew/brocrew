@@ -120,8 +120,6 @@ function escapes(root: HTMLElement): string[] {
   for (const el of root.querySelectorAll('*')) {
     const box = clipper(el)
     if (box === null) continue
-    // The tab bar scrolls sideways on a narrow sheet: what sits in it is reached by scrolling.
-    if (el.closest('.profile-tabs') !== null) continue
     const mine = el.getBoundingClientRect()
     const theirs = box.getBoundingClientRect()
     if (mine.width === 0 && mine.height === 0) continue

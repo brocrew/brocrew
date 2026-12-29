@@ -12,6 +12,7 @@ const props = defineProps<{
   agents?: readonly RunningConversation[] | undefined
   connectionName: string
   providerName: string
+  onThePreviousAccount?: ReadonlySet<string> | undefined
 }>()
 
 const emit = defineEmits<{ drawer: [open: boolean] }>()
@@ -19,7 +20,7 @@ const beyond = useRowsThatFit(useTemplateRef<HTMLElement>('box'), 'button.row')
 const all = ref(false)
 useDrawerOpen(all, (open) => emit('drawer', open))
 const cast = useWhoCalledWhom()
-const open = (conversation: string): void => cast.goTo.value?.(conversation)
+const open = (conversation: string): void => void cast.goTo.value?.(conversation)
 </script>
 
 <template>
@@ -28,6 +29,7 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
     <AgentRows
       v-if="props.agents"
       :agents="props.agents"
+      :on-the-previous-account="props.onThePreviousAccount"
       heading="Agent"
       none="No agents running"
       @open="open"
@@ -51,7 +53,13 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
     :subtitle="`${props.providerName} · agents`"
     @close="all = false"
   >
-    <AgentRows :agents="props.agents" heading="Agent" none="No agents running" @open="open" />
+    <AgentRows
+      :agents="props.agents"
+      :on-the-previous-account="props.onThePreviousAccount"
+      heading="Agent"
+      none="No agents running"
+      @open="open"
+    />
   </TitledSheet>
 </template>
 
@@ -63,8 +71,10 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
   min-height: 0;
   font-size: var(--type-caption);
 }
+/* One column: each row makes its own below, and theirs would widen these to the longest row. */
 :deep(.working) {
   position: relative;
+  grid-template-columns: minmax(0, 1fr);
 }
 :deep(.row.beyond) {
   position: absolute;

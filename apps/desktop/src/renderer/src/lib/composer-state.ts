@@ -19,7 +19,15 @@ export function aTurnIsRunning(state: ComposerState): boolean {
   return state === 'busy' || state === 'frozen'
 }
 
-/** The box takes a message: now when idle, queued behind the turn when busy. */
+/**
+ * The box can be written in. Also while a card waits, so whoever is writing when it comes goes on;
+ * the words stay in the box until a message can go.
+ */
+export function takesWriting(state: ComposerState): boolean {
+  return state !== 'starting'
+}
+
+/** A message can go: now when idle, queued behind the turn when busy. */
 export function takesAMessage(state: ComposerState): boolean {
   return state === 'idle' || state === 'busy'
 }

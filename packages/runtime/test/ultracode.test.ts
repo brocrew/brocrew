@@ -432,6 +432,13 @@ describe('the guard for the axis that moved — Settings keys (106)', () => {
     .trim()
     .split(/\s+/)
 
+  // New settings in 0.3.358, for organizations' managed setups. None adds a BroCrew control.
+  const REVIEWED_AT_0_3_358 = `
+    customHeadersHelper inferenceIdpOidc lockedEffortLevel pluginRedirects
+  `
+    .trim()
+    .split(/\s+/)
+
   it('the ledger names every setting the pinned SDK declares, and no more', () => {
     const declared = declaredSettingsKeys(readFileSync(SDK_TYPES, 'utf8'))
 
@@ -449,6 +456,7 @@ describe('the guard for the axis that moved — Settings keys (106)', () => {
       ...REVIEWED_AT_0_3_287,
       ...REVIEWED_AT_0_3_322,
       ...REVIEWED_AT_0_3_337,
+      ...REVIEWED_AT_0_3_358,
     ]
     expect(new Set(reviewed).size, 'a key reviewed twice').toBe(reviewed.length)
     const added = declared.filter((key) => !reviewed.includes(key))

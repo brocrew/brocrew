@@ -94,7 +94,7 @@ export function registerQuestionScrollCases(frames: (count: number) => Promise<v
       // The reader scrolls up: the window still holds the tail, and the newest line is out of view.
       await scrollToTop(box)
       expect(s.jump(), 'a reader who scrolled up has no way back').not.toBeNull()
-      expect(s.jump()!.textContent?.trim()).toBe('Jump to latest')
+      expect(s.jump()!.getAttribute('aria-label')).toBe('Jump to latest')
 
       s.jump()!.click()
       await nextTick()
@@ -162,7 +162,7 @@ export function registerQuestionScrollCases(frames: (count: number) => Promise<v
         s.jump(),
         'lines arrived below a reader who is not following and no bar came',
       ).not.toBeNull()
-      expect(s.jump()!.textContent?.trim()).toBe('Jump to latest')
+      expect(s.jump()!.getAttribute('aria-label')).toBe('Jump to latest')
       unmountAll()
 
       // One fact over: a reader who is following has the same lines arrive and stays pinned at the end.

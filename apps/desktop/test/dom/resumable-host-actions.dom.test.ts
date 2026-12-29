@@ -151,6 +151,47 @@ describe('recorded conversations host actions', () => {
     expect(runtime.listLibrary).toHaveBeenCalledTimes(2)
   })
 
+  // 932 px is the page of a 1200 px window beside the wide menu; at 990 the list is just over 600.
+  it.each([1400, 1100, 990, 932, 780, 600, 460])(
+    'keeps a long folder clear of the row’s actions at %i px, in a narrow and a wide typeface',
+    async (width) => {
+      // As Windows writes one: no space, and a hyphen or two in all of it.
+      const folder =
+        'C:\\Users\\someone.with.a.long.name\\AppData\\Roaming\\BroCrew\\provider-homes\\default\\W1'
+      host([
+        { ...session(), cwd: folder },
+        { ...session('fictional-usual'), cwd: folder, adoptedAt: null, hasTranscript: true },
+      ])
+      const view = mount(SessionLibrary, {}, { width, height: 900 })
+      await expect.poll(() => view.all('import-messages-fictional-one').length).toBe(1)
+      for (const [id, room] of [
+        ['fictional-one', 120],
+        ['fictional-usual', 170],
+      ] as const) {
+        const row = view.q(`library-row-${id}`)
+        const written = row.querySelector<HTMLElement>('.rail-standing-tail > span')!
+        expect(written.textContent).toBe(folder)
+        for (const face of ['', 'monospace']) {
+          for (const line of row.querySelectorAll<HTMLElement>('small, strong, button'))
+            line.style.fontFamily = face
+          const at = `${id}, ${face || 'usual'} typeface`
+          const words = row.querySelector('.row-body')!.getBoundingClientRect()
+          const acts = row.querySelector('.row-act')!.getBoundingClientRect()
+          const edge = row.getBoundingClientRect().right
+          for (const box of [written.getBoundingClientRect(), words]) {
+            const apart = box.right <= acts.left + 0.5 || box.bottom <= acts.top + 0.5
+            expect(apart, `${at}: ${JSON.stringify([box, acts])}`).toBe(true)
+            expect(box.right, at).toBeLessThanOrEqual(edge)
+          }
+          expect(acts.right, at).toBeLessThanOrEqual(edge)
+          // What the folder itself has, without the time and the star beside it.
+          const own = row.querySelector('.rail-copy')!.getBoundingClientRect().width
+          expect(own, at).toBeGreaterThan(room)
+        }
+      }
+    },
+  )
+
   it('locks both export choices on the busy row while another row can still export', async () => {
     const runtime = host([session(), session('fictional-two')])
     const exporting = deferred<ExportedSession>()

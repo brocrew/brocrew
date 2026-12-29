@@ -405,6 +405,8 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :paths="props.paths"
           :can-read-answer-for="answerAvailable"
           :can-read-answer="props.canReadToolAnswers"
+          :can-open-document="props.canOpenDocument"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @open-answer="(callId, name) => $emit('openToolAnswer', callId, name)"
         />
       </div>
@@ -443,6 +445,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :limit-now="props.limitNow"
           :kept="kept"
           :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
           :taken-in="props.takenIn ?? null"
           :identities="props.identities ?? null"
           :own-agent="props.ownAgent ?? null"
@@ -456,6 +459,10 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
         <AppMessageEntry
           v-else-if="row.item.kind === 'appNotice' || row.item.kind === 'continuation'"
           :item="row.item"
+          :kept="kept"
+          :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
         />
         <!-- This report is about work the conversation gave out. It is app-authored, not sent on
              the reader's behalf. -->
@@ -479,6 +486,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :own-agent="props.ownAgent ?? null"
           :kept="kept"
           :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
           :taken-in="props.takenIn ?? null"
           :held="heldIds"
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
@@ -502,6 +510,10 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :held="heldIds"
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
           :can-stop="props.canStopTurn"
+          :kept="kept"
+          :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @cancel="(messageId) => $emit('cancelQueued', messageId)"
           @stop="(messageId) => $emit('stopQueued', messageId)"
           @restore="(text, handed) => $emit('restoreQueued', text, handed)"
@@ -555,6 +567,8 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :can-read-answer="answerAvailable(row.item.callId)"
           :can-open-child="props.canOpenChildWork"
           :can-open-output="props.canOpenWorkflowOutput"
+          :can-open-document="props.canOpenDocument"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @open-output="(taskId, workflow) => $emit('openWorkflowOutput', taskId, workflow)"
           @open-child="(what, label) => $emit('openChildWork', what, label)"
           @watch="(callId, on) => $emit('watchCommand', callId, on)"
@@ -704,10 +718,12 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
         type="button"
         class="jump-latest"
         data-cy="jump-to-latest"
+        aria-label="Jump to latest"
+        title="Jump to latest"
         :disabled="jumping"
         @click="jumpBack()"
       >
-        Jump to latest
+        <svg class="icon" aria-hidden="true"><use href="#i-up" /></svg>
       </button>
     </div>
 
@@ -721,14 +737,16 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
 .stream[data-touch] {
   --transcript-message-display: block;
   --transcript-avatar-display: none;
-  padding: var(--space-4);
+  --edge: var(--space-4);
+  padding: var(--edge);
 }
 
 /* Break long paths and identifiers inside the transcript, not the whole window. */
 .stream {
+  --edge: var(--space-12);
   min-height: 0;
   flex: 1;
-  padding: var(--space-12);
+  padding: var(--edge);
   overflow: auto;
   overflow-wrap: anywhere;
   scrollbar-color: var(--scrollbar-thumb) transparent;
@@ -821,13 +839,15 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
   font-size: var(--type-caption);
 }
 
+/* In the corner above the end of the scroll bar, out in the padding, where no text runs. */
 .behind {
   position: sticky;
   z-index: 1;
-  bottom: 0;
+  bottom: calc(var(--space-2) - var(--edge));
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-end;
+  margin-right: calc(-1 * var(--edge));
   padding-top: var(--space-4);
   gap: var(--space-2);
 }
@@ -845,20 +865,28 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
 }
 
 .jump-latest {
-  padding: var(--space-2) var(--space-5);
+  display: grid;
+  width: var(--space-12);
+  height: var(--space-12);
+  place-items: center;
+  padding: 0;
   border: var(--border-width) solid var(--line-strong);
   border-radius: var(--radius-pill);
   background: var(--panel-2);
   color: var(--text-soft);
   box-shadow: var(--shadow-float);
   cursor: pointer;
-  font-size: var(--type-caption);
+}
+
+.jump-latest .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  transform: rotate(180deg);
 }
 
 .stream[data-touch] .jump-latest {
-  min-height: 44px;
-  padding-inline: var(--space-7);
-  font-size: var(--type-small);
+  width: 44px;
+  height: 44px;
 }
 
 .jump-latest:hover {

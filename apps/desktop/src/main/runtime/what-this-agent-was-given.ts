@@ -575,6 +575,7 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
     providerKnowledge[provider].instructions.given,
     handed.standsNow,
     providerParts.snapshot === null ? undefined : SNAPSHOTS_ARE_CAPTURED_IN,
+    handed.askSays,
   )
 
   const skills = providerKnowledge[provider].skills.asGiven(

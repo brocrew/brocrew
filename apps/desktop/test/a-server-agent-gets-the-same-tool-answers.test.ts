@@ -134,7 +134,7 @@ it.each(HOSTS)(
           differing.push(`${listed.name}: ${JSON.stringify(args) ?? 'no arguments'}`)
       }
     }
-    expect(listedHere.tools).toHaveLength(36)
+    expect(listedHere.tools).toHaveLength(38)
     expect(listedThere.tools.map((one) => one.name)).toEqual(
       listedHere.tools.map((one) => one.name),
     )

@@ -1,3 +1,4 @@
+import type { DesktopAttentionTarget } from './desktop-attention'
 import type { WaitingCountBridge } from './attention-signals'
 import type { ClientComposerApi } from './client-composer-api'
 import type { ClientSessionApi } from './client-session-api'
@@ -17,7 +18,7 @@ import type { AppInfo } from '@brobot2/shared'
 import type { SavedDrafts } from './saved-drafts'
 import type { ClientScreenApi } from './client-screen-api'
 import type { PhoneAccessClient } from './phone-access-setting'
-import type { ScheduledWorkClient } from './scheduled-work-contract'
+import type { ScheduledOccurrence, ScheduledWorkClient } from './scheduled-work-contract'
 
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
@@ -26,6 +27,8 @@ export interface ClientDesktopApi {
   readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
+  claimDesktopReminderToast?(occurrence: ScheduledOccurrence): Promise<boolean>
+  onDesktopAttention?(listener: (targets: readonly DesktopAttentionTarget[]) => void): () => void
   readonly waitingCount: WaitingCountBridge
   readonly attentionPreference: {
     read(): Promise<boolean>

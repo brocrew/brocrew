@@ -89,7 +89,6 @@ describe('queued compaction uses the conversation history', () => {
     const host = rig.makeHost()
     await host.createAgent({
       slug: 'service',
-      displayName: null,
       provider: 'codex',
       asAService: true,
       connectionId: 'codex:sign-in',

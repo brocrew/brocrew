@@ -1,13 +1,6 @@
-import { agentStateWords } from '../../../shared/agent-state'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { HeldWork } from '../../../shared/task-contracts'
-import {
-  facetsForRecord,
-  facetsOfState,
-  standingOf,
-  standingWord,
-  type AgentFacets,
-} from './agent-state'
+import { facetsForRecord, facetsOfState, standingOf, type AgentFacets } from './agent-state'
 
 /**
  * # Who counts as idle, and who is working
@@ -38,20 +31,6 @@ export function facetsOfConversation(reading: ConversationReading): AgentFacets 
 /** Whether the conversation reads idle: the host says idle and it holds no stalled or answered work. */
 export function readsIdle(reading: ConversationReading): boolean {
   return standingOf(facetsOfConversation(reading)) === 'idle'
-}
-
-/**
- * The word a list says of the conversation: the host's, but held work is said where idle was.
- * A caller that already has the conversation's facets passes them, so they are made once.
- */
-export function wordOfConversation(
-  reading: ConversationReading,
-  facets: AgentFacets = facetsOfConversation(reading),
-): string {
-  const standing = standingOf(facets)
-  return standing === 'stalled' || standing === 'answered'
-    ? standingWord(facets, reading.state)
-    : agentStateWords(reading.state)
 }
 
 /** How many are running a turn, in the words every count of them says. */

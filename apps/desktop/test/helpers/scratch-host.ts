@@ -12,6 +12,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
 } from '../lib/host-fixture'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 export function scratchHostState(prefix: string, now: () => number) {
   const userData = fixtureFolder(prefix + '-')
@@ -21,7 +22,7 @@ export function scratchHostState(prefix: string, now: () => number) {
     userData,
     root,
     db,
-    store: createSessionStore(db, now),
+    store: createSessionStore(db, now, undefined, theFirstFreeName),
     issued: new FakeProviderSessions(),
     window: new RecordingSink('webContents:1'),
   }
@@ -56,7 +57,7 @@ export function scratchStore(prefix: string, now?: () => number) {
   return {
     folder,
     db,
-    store: createSessionStore(db, now),
+    store: createSessionStore(db, now, undefined, theFirstFreeName),
     close: (): void => {
       db.close()
       rmSync(folder, { recursive: true, force: true })

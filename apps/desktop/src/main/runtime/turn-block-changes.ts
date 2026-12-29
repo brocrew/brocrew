@@ -1,11 +1,14 @@
 import type { PromptUpdateBaseline } from '../../shared/human-answer-contracts'
+import type { DueReminder } from '../../shared/scheduled-work-contract'
 import { sha256Hex } from '../resources/resources'
 import {
   WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
   currentWorkLine,
+  shownLines,
   type AHelperInTheTurn,
   type CurrentWorkInTheTurn,
   type ExtraTurnFacts,
+  type ShownLately,
 } from './what-this-app-adds-to-a-turn'
 
 export { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from '../../shared/turn-helper-bounds'
@@ -63,12 +66,15 @@ export interface TurnBlockSnapshot {
   readonly personWait: { readonly signature: string; readonly at: number } | null
   readonly hintedTurn: string | null
   readonly currentWork: { readonly signature: string; readonly at: number } | null
+  readonly shown: { readonly signature: string; readonly at: number } | null
+  readonly dueReminders?: { readonly signature: string; readonly at: number } | null
 }
 
 export const EMPTY_TURN_BLOCK: TurnBlockSnapshot = {
   personWait: null,
   hintedTurn: null,
   currentWork: null,
+  shown: null,
 }
 
 export function turnBlockChanges(
@@ -86,6 +92,9 @@ export function turnBlockChanges(
     readonly replyQuestionTurn: string | null
     readonly current: CurrentWorkInTheTurn
     readonly conversation: string
+    /** What the conversation showed last; undefined when that could not be read. */
+    readonly shown?: readonly ShownLately[]
+    readonly dueReminders?: readonly DueReminder[]
   },
   before: TurnBlockSnapshot,
 ): { readonly extra: ExtraTurnFacts; readonly next: TurnBlockSnapshot } {
@@ -96,6 +105,8 @@ export function turnBlockChanges(
     replyQuestion?: boolean
     currentWork?: CurrentWorkInTheTurn
     conversation?: string
+    shown?: readonly ShownLately[]
+    dueReminders?: readonly DueReminder[]
   } = {}
   const promptUpdates = { ...before.promptUpdates }
   let baselineChanged = false
@@ -266,9 +277,29 @@ export function turnBlockChanges(
     extra.currentWork = input.current
     extra.conversation = input.conversation
   }
+  const shown = input.shown === undefined ? null : shownLines(input.shown).join('\n')
+  const shownDue =
+    shown !== null &&
+    (shown !== (before.shown?.signature ?? '') ||
+      (shown !== '' && input.now - before.shown!.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS))
+  if (shownDue && shown !== '') extra.shown = input.shown
+  // Reminders the person has not dismissed are said when that set changes, and again once they
+  // have gone unsaid for a while: one nobody dismisses is not repeated in every turn.
+  const standing = (input.dueReminders ?? []).map((one) => one.id).join('|')
+  const standingDue =
+    standing !== '' &&
+    (!before.dueReminders ||
+      standing !== before.dueReminders.signature ||
+      input.now - before.dueReminders.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS)
+  if (standingDue) extra.dueReminders = input.dueReminders
   return {
     extra,
     next: {
+      dueReminders: standingDue
+        ? { signature: standing, at: input.now }
+        : standing === ''
+          ? null
+          : before.dueReminders,
       promptUpdates: baselineChanged ? promptUpdates : before.promptUpdates,
       personWait:
         input.personWait === null
@@ -278,6 +309,7 @@ export function turnBlockChanges(
             : before.personWait,
       hintedTurn: hint ? input.replyQuestionTurn : before.hintedTurn,
       currentWork: currentDue ? { signature: currentWork, at: input.now } : before.currentWork,
+      shown: shownDue ? { signature: shown, at: input.now } : before.shown,
     },
   }
 }

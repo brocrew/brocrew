@@ -126,7 +126,6 @@ it('a give to a service records the service’s conversation', async () => {
 it('a person makes a service on its named connection', async () => {
   await aHost().createAgent({
     slug: 'browser-driver',
-    displayName: null,
     provider: 'claude',
     asAService: true,
     ...KEY_PICK,

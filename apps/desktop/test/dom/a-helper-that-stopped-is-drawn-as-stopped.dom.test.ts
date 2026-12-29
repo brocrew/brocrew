@@ -10,6 +10,8 @@ import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PersonsQueue from '../../src/renderer/src/components/PersonsQueue.vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
+// The piece's label is a link, which has its look from the window around the conversation.
+import '../../src/renderer/src/components/MessageLinks.vue'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { clockTime } from '../../src/shared/clock'
 import type { StoppedPiece } from '../../src/shared/agent-state-contracts'
@@ -57,15 +59,14 @@ describe('the giver of a piece whose helper stopped', () => {
 
   it('says the piece, its holder and when it stopped, drawn whole', async () => {
     const m = await giver([{ label: 'W6.4.1', holder: 'Quinn', at: AT }])
-    // The agent panel's plate, which says the giver's state in its words.
-    const word = m.q('session-bot-word')
+    const word = m.q('session-status')
     expect(read(word)).toBe(STOPPED_SAYS)
     assertDrawn(word, 'the stopped helper on its giver')
     unmountAll()
 
     // One fact over: the same giver, its helper still at work.
     const working = await giver([], ['Quinn'])
-    expect(read(working.q('session-bot-word'))).toBe('waiting on Quinn')
+    expect(read(working.q('session-status'))).toBe('Waiting on Quinn')
   })
 })
 

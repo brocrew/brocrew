@@ -72,10 +72,10 @@ export function modelListSays(input: {
   }
 }
 
-/** The connection's last pick, using the catalogue's model spelling. */
-export function newConversationModelWords(list: ModelList): string {
+/** The connection's last pick, using the catalogue's model spelling; `null` before there is one. */
+export function lastPickWords(list: ModelList): string | null {
   const pair = list.lastPicked
-  if (pair === null) return 'Choose a connection and model to start.'
+  if (pair === null) return null
   const model = inTheListsSpelling(list, pair.model)
   const shown = pair.effort === null ? model : `${model} · ${pair.effort}`
   return `Last pick · ${shown}`

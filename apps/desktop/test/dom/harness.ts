@@ -10,6 +10,8 @@ import { expect } from 'vitest'
 import { page } from 'vitest/browser'
 import type ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
+import type { WorkThatNamesIt } from '../../src/shared/piece-called'
+import type { TranscriptState } from '../../src/renderer/src/lib/transcript'
 import { createSessionRecord, type SessionRecord } from '../../src/renderer/src/lib/session-record'
 import { applyEvent, createTranscript } from '../lib/core-transcript'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
@@ -27,6 +29,7 @@ import type { DrawerFit, DrawerTab } from '../../src/renderer/src/lib/drawer'
 import '../../src/renderer/src/assets/base.css'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { theList } from '../../src/shared/model-choice'
+import { taskSource } from './task-source'
 
 /* ------------------------------------------------------------------ mounting */
 
@@ -60,6 +63,11 @@ function offerConnectionReads(): void {
   } catch {
     // A test that traps the desktop globals is left to its own injected client.
   }
+}
+
+/** A click of the mouse. `element.click()` counts as one by the keyboard or a screen reader. */
+export function mousePress(element: HTMLElement): void {
+  element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
 }
 
 /**
@@ -462,6 +470,13 @@ export function permissionButtons(row: Element): HTMLElement[] {
   return [...row.querySelectorAll<HTMLElement>('[data-permission-decision]')]
 }
 
+/** A question about a server's tool without the facts that say so: a plain command's. */
+export function asAPlainCommand(request: PermissionRequestEvent): PermissionRequestEvent {
+  const { mcpToolCall: _dropped, toolSaid: _words, ...rest } = request
+  void [_dropped, _words]
+  return rest
+}
+
 export const META: CreatedSessionWithItsTexts = createdSession({
   cwd: '/work/checkout',
   profileId: DEFAULT_PROFILE_ID,
@@ -539,6 +554,10 @@ export const paneProps = (
   // staged paths and the operations that produce them became one object. A fresh book per fixture:
   // each mount is its own app run.
   handing: createAttachmentBook().handing(draftKey('sess_1')),
+  taskPageSource: taskSource({
+    named: over.named as WorkThatNamesIt | null | undefined,
+    state: (over.record as SessionRecord | undefined)?.transcript,
+  }),
   ...over,
 })
 
@@ -582,12 +601,10 @@ export function mountPickablePane(component: Component): Mounted {
 export const drawerProps = (over: Record<string, unknown> = {}): Record<string, unknown> =>
   withPaneFacts({
     shown: createTranscript(),
-    canOpenInputs: true,
     session: META,
     state: createTranscript(),
 
     sessionRef: META.ref,
-    status: 'idle',
     // ⚑ **D-017b** — a conversation this window runs: what is set here reaches it, and it is not drawn
     // from its ledger.
     fixed: false,
@@ -615,6 +632,10 @@ export const drawerProps = (over: Record<string, unknown> = {}): Record<string, 
     work: null,
     /** ⚑ `null` until the identities read lands — a cold window names every row by its slug. */
     identities: null,
+    taskPageSource: taskSource({
+      named: over.named as WorkThatNamesIt | null | undefined,
+      state: over.state as TranscriptState | undefined,
+    }),
     ...over,
   })
 
@@ -625,7 +646,9 @@ export const drawerProps = (over: Record<string, unknown> = {}): Record<string, 
 export async function allTasks(m: Mounted): Promise<Mounted> {
   m.host.querySelector<HTMLElement>('[data-cy="card-tasks-all"]')?.click()
   await nextTick()
-  return within(m, 'all-tasks-dialog')
+  const popup = within(m, 'all-tasks-dialog')
+  await expect.poll(() => popup.all('loading-cards').length).toBe(0)
+  return popup
 }
 
 /** ⚑ A {@link Mounted} scoped to one element under it, found by `data-cy`. */

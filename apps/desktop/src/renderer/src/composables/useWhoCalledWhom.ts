@@ -1,4 +1,5 @@
 import { ref, shallowRef, type Ref } from 'vue'
+import type { MainTab } from './useMainTab'
 import type { TheWholeForest } from '../../../shared/the-whole-forest'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { HeldMessages } from '../lib/held-messages'
@@ -30,8 +31,12 @@ interface CastState {
   readonly reading: CastReading | null
   /** Set while a read is in flight for a conversation with no answered reading. */
   readonly loadingFor: string | null
-  /** Opens a conversation through the screen's goToTheWork; null where no screen supplies it. */
-  readonly goTo: ((conversation: string) => void) | null
+  /**
+   * Opens a conversation, on `tab` where one is named and else on the tab already chosen; null where
+   * no screen supplies it.
+   */
+  /** Settles once the conversation is on screen, or could not be opened. */
+  readonly goTo: ((conversation: string, tab?: MainTab) => unknown) | null
   /** Resolves to the host's refusal, or null; null where no screen supplies it. */
   readonly compact: ((conversation: string) => Promise<string | null>) | null
   /** Change one of these conversations' model and effort; the host's refusal, or null. */
@@ -50,6 +55,8 @@ interface CastState {
    * conversation with no figure is not said to be stopped.
    */
   readonly memoryUnmeasured: string | null
+  /** Ask when a desktop drawer comes into view. */
+  readonly readProcessMemory: (() => void) | null
   /**
    * Files kept in the tree of the conversation on screen; null holds nothing, not an empty list.
    */
@@ -100,7 +107,7 @@ function refs(): CastRefs {
     runningConversations: shallowRef<readonly RunningConversation[] | null>(null),
     reading: ref<CastReading | null>(null),
     loadingFor: ref<string | null>(null),
-    goTo: ref<((conversation: string) => void) | null>(null),
+    goTo: ref<CastState['goTo']>(null),
     compact: ref<((conversation: string) => Promise<string | null>) | null>(null),
     pickModel: ref<((conversation: string, pick: PickedModel) => Promise<string | null>) | null>(
       null,
@@ -109,6 +116,7 @@ function refs(): CastRefs {
     railSays: shallowRef<ReadonlyMap<string, RailSays> | null>(null),
     processMemory: ref<ReadonlyMap<string, number>>(new Map()),
     memoryUnmeasured: ref<string | null>(null),
+    readProcessMemory: ref<(() => void) | null>(null),
     treeFiles: ref<FilesRead | null>(null),
     cardFiles: ref<FilesRead | null>(null),
     shownConversation: ref<string | null>(null),
@@ -154,6 +162,7 @@ export function screenFacts(): ScreenFacts {
         railSays: null,
         processMemory: new Map(),
         memoryUnmeasured: null,
+        readProcessMemory: null,
         treeFiles: null,
         cardFiles: null,
         shownConversation: null,

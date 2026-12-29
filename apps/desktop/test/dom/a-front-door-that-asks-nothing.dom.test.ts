@@ -104,8 +104,9 @@ const VOCABULARY = {
     'model-picker-panel',
     'first-approval-choice',
     'choose-ask',
+    'choose-ask-says',
     'choose-auto',
-    'first-approval-description',
+    'choose-auto-says',
   ],
   asking: [
     'attach-path',
@@ -119,8 +120,9 @@ const VOCABULARY = {
     'model-picker-panel',
     'first-approval-choice',
     'choose-ask',
+    'choose-ask-says',
     'choose-auto',
-    'first-approval-description',
+    'choose-auto-says',
   ],
 } as const
 
@@ -248,13 +250,13 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
       why: 'an unread default blocks sending and shows the choice',
       over: { defaultApprovalMode: null },
       adds: ['composer-notice', 'send-blocked'],
-      drops: ['first-approval-description', 'composer-hint'],
+      drops: ['composer-hint'],
     },
     {
       why: 'a never-chosen default has no preselection',
       over: { approvalDefaultChosen: false },
       adds: ['composer-notice', 'send-blocked'],
-      drops: ['first-approval-description', 'composer-hint'],
+      drops: ['composer-hint'],
     },
     {
       why: 'a refused launch keeps its error',

@@ -15,7 +15,7 @@ import {
 // asleep ruling, since this app starts a stopped conversation in time for its jobs.
 import { SCHEDULED, scheduleHeld, somethingRunning } from '../src/shared/agent-state'
 import { scheduleHead } from '../src/renderer/src/lib/scheduled-work'
-import { panelEmptyWords, sessionPanel } from '../src/renderer/src/lib/session-panel'
+import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import {
   applyEvent,
@@ -95,16 +95,14 @@ function liveSession(...events: [TranscriptEvent, number?][]): SessionRecord {
  *
  * Each line is the committed call the component makes, not a restatement of it — `SessionHeader`
  * renders `STANDING_LABEL[standingOf(facets)]`, `SideRail` renders `{{provider}} · {{word}}` from
- * `standingWord`, `SessionPanel` renders `panelEmptyWords`. If a component stops calling one of
- * these, its own render test fails; if one of these stops agreeing, this file does.
+ * `standingWord`. If a component stops calling one of these, its own render test fails; if one of
+ * these stops agreeing, this file does.
  */
 function surfaces(record: SessionRecord): {
   standing: string
   pill: string
   pillTone: string
   railWord: string
-  panelHead: string
-  panelBody: string
   registryRows: number
   /**
    * 🔴 **The DRAWER's bot — the fifth word surface, and the one that went stale twice** (258).
@@ -119,15 +117,11 @@ function surfaces(record: SessionRecord): {
   scheduleHeading: string
 } {
   const facets = recordFacets(record)
-  const panel = sessionPanel(record.control)
-  const words = panelEmptyWords(panel)
   return {
     standing: standingOf(facets),
     pill: STANDING_LABEL[standingOf(facets)],
     pillTone: STANDING_TONE[standingOf(facets)],
     railWord: `${record.meta?.provider} · ${standingWord(facets)}`,
-    panelHead: words.head,
-    panelBody: words.body,
     registryRows: record.control.background.running.length,
     botWord: plateWord(facets),
     scheduleRows: record.control.schedule.jobs.length,
@@ -164,20 +158,11 @@ describe('250 §2 · the state the person watched, and every surface that descri
     expect(said.standing).toBe('background')
     expect(said.pill).toBe('Still running')
     expect(said.railWord).toBe('claude · running in the background')
-    // ⛔ The HEADING is constant in all five forms (see `PANEL_EMPTY_WORDS`) — the BODY is what
-    // this dispatch changed, and it is what a test must discriminate on.
-    // ⚑ **577 re-worded it and did not un-share it**: the heading names what the column COUNTED,
-    // and detached work was never in that count (`229`). The literal is typed out here on `169`
-    // §2's rule — this file holds the surface to the exact words a person reads; the DERIVED
-    // comparison against what the fold counts lives in `the-heading-and-what-it-counts.test.ts`.
-    expect(said.panelHead).toBe('No permissions or questions are on a card here')
-    expect(said.panelBody).toContain('still running')
     // …and the tone the pill wears, which is what stops it reading like the blank `idle` one.
     expect(said.pillTone).toBe('live')
     // ⚑ **The pairing that makes all of the above mean something**: `248`'s registry — the surface
     // that was already RIGHT — is holding exactly the row the words are now describing.
     expect(said.registryRows).toBe(1)
-    expect(said.panelBody).toContain('above the composer')
     // ⛔ **And the fifth surface**, which `250` found in review and fixed in the component. Asserted
     // here since `258` moved the rule to `plateWord` — the two must not drift apart again.
     // ⚑ F023 · the plate says the rail's word (its stem here — see `expectedWords`).
@@ -190,7 +175,6 @@ describe('250 §2 · the state the person watched, and every surface that descri
     expect(quiet.standing).toBe('idle')
     expect(quiet.pill).toBe('Idle')
     expect(quiet.railWord).toBe('claude · idle')
-    expect(quiet.panelBody).toContain('Running sub-agents, workflows and checklists')
     expect(quiet.registryRows).toBe(0)
   })
 
@@ -357,8 +341,8 @@ describe('250 §2 · one derivation, three projections — they cannot disagree'
    * ⛔ **What the four surfaces SHOULD say, derived from the fold's own fields rather than from the
    * functions under test.**
    *
-   * ⚠️ Nothing here calls `standingOf`, `standingWord`, `STANDING_LABEL` or `panelEmptyWords`. It is
-   * the rule restated in a second voice — 099's `status-agreement.dom.test.ts` calls this *"the
+   * ⚠️ Nothing here calls `standingOf`, `standingWord` or `STANDING_LABEL`. It is the
+   * rule restated in a second voice — 099's `status-agreement.dom.test.ts` calls this *"the
    * user-visible contradiction itself, written out independently"*, and it is what makes the
    * equalities above capable of failing.
    */
@@ -366,8 +350,6 @@ describe('250 §2 · one derivation, three projections — they cannot disagree'
     standing: string
     pill: string
     railWord: string
-    panelHead: string
-    panelBody: string
   } {
     const state = record.control
     const running = state.background.running.length > 0 || state.background.dropped > 0
@@ -403,10 +385,6 @@ describe('250 §2 · one derivation, three projections — they cannot disagree'
       standing,
       pill,
       railWord: `claude · ${word}`,
-      panelHead: 'No permissions or questions are on a card here',
-      panelBody: running
-        ? 'Work still running is listed above the composer.'
-        : 'Running sub-agents, workflows and checklists also show here.',
     }
   }
 
@@ -420,7 +398,7 @@ describe('250 §2 · one derivation, three projections — they cannot disagree'
     )
   }
 
-  it('🔴 over every ordering, the pill, the rail row and the panel answer the same question', () => {
+  it('🔴 over every ordering, the pill and the rail row answer the same question', () => {
     const orders = permutations(PIECES)
     expect(orders).toHaveLength(24)
     let sawRunning = 0
@@ -454,11 +432,6 @@ describe('250 §2 · one derivation, three projections — they cannot disagree'
         expect(said.standing, names).toBe(expected.standing)
         expect(said.pill, names).toBe(expected.pill)
         expect(said.railWord, names).toBe(expected.railWord)
-        expect(said.panelHead, names).toBe(expected.panelHead)
-        expect(said.panelBody, names).toBe(expected.panelBody)
-        // …and the panel's sentence tracks the registry rather than the standing, which is the one
-        // place the two surfaces are allowed to be computed from different things.
-        expect(said.panelBody.includes('still running'), names).toBe(running)
         // The one thing every ordering must agree on: the word says `background` exactly when work is
         // in the set AND the host has stopped driving a turn.
         const idleHost = record.control.status === 'idle' || record.control.status === null
@@ -501,66 +474,16 @@ describe('250 · the predicate every surface asks (223)', () => {
     // absent bar do not contradict each other; an absent bar is not a claim.
     expect(record.control.background.running).toEqual([])
     expect(record.control.background.dropped).toBe(1)
-    // ⛔ …and the panel does NOT send the reader to a bar that will not render.
-    const panel = sessionPanel(record.control)
-    expect(panel.stillRunning).toBe(true)
-    expect(panel.runningNamed).toBe(false)
-    expect(panelEmptyWords(panel).body).toContain('No details.')
-  })
-
-  // ⚠️ **FOUR of five, and the fifth is elsewhere on purpose**: `508`'s `gaveWork` arm needs the
-  // second parameter, and `the-work-this-conversation-gave-out.test.ts` is where that one is held.
-  it('the panel’s four sentences each name their own state, and none names a list that is absent', () => {
-    const quiet = { stillRunning: false, runningNamed: false, scheduled: false }
-    const named = { stillRunning: true, runningNamed: true, scheduled: false }
-    // ⛔ The level said something is running and named nothing — `BackgroundBar`'s `v-if` is
-    // `running.length > 0`, so there is no list above the composer to send anyone to.
-    const unnamed = { stillRunning: true, runningNamed: false, scheduled: false }
-    // 258: nothing is running and something will wake it later. Its own sentence since this dispatch.
-    const later = { stillRunning: false, runningNamed: false, scheduled: true }
-
-    // ⛔ ONE heading in all four, still: *"Nothing is waiting on you"* collided with
-    // `NEEDING_WORD.plan` and it is also Home's own heading over a different count.
-    // 🔴 **577 changed the WORDS and kept the sharing.** The arms differ in what else is going on —
-    // detached work, a schedule, work handed out — never in what is OPEN, which is all the heading
-    // claims. ⚑ Typed out rather than imported on purpose: `169` §2 wants the exact words a person
-    // reads pinned here, and an equality against `NOTHING_OPEN_HEAD` would be the constant agreeing
-    // with itself. The derived comparison is `the-heading-and-what-it-counts.test.ts`.
-    expect(panelEmptyWords(quiet).head).toBe('No permissions or questions are on a card here')
-    expect(panelEmptyWords(named).head).toBe('No permissions or questions are on a card here')
-    expect(panelEmptyWords(unnamed).head).toBe('No permissions or questions are on a card here')
-    expect(panelEmptyWords(later).head).toBe('No permissions or questions are on a card here')
-    // …so the BODY is what has to tell the four apart, and it does.
-    expect(new Set([quiet, named, unnamed, later].map((p) => panelEmptyWords(p).body)).size).toBe(4)
-    // ⛔ **Running outranks scheduled**, and a conversation that is both gets the running sentence —
-    // the one with a Stop button behind it. The schedule is still on screen in its own bar.
-    expect(panelEmptyWords({ ...named, scheduled: true }).body).toBe(panelEmptyWords(named).body)
-    // `239`: the sentence that raises the alarm also says where to look — WHEN there is somewhere.
-    expect(panelEmptyWords(named).body).toContain('above the composer')
-    expect(panelEmptyWords(unnamed).body).not.toContain('above the composer')
-    // …and the paired positive, so the negative above is not passing over an empty string.
-    expect(panelEmptyWords(unnamed).body).toContain('No details.')
-    // ⚑ **577 · the quiet body names what the HEADING does not** — the bands that are happening
-    // rather than blocked on you. Three nouns moved up into the heading and `workflows` joined.
-    expect(panelEmptyWords(quiet).body).toContain('Running sub-agents, workflows and checklists')
-    // 258: the scheduled sentence DOES point, because `ScheduleBar`'s condition counts `dropped` and
-    // its heading counts every row the provider sent — so there is always a bar to look at.
-    expect(panelEmptyWords(later).body).toContain('above the composer')
-    expect(panelEmptyWords(later).body).toContain('has work scheduled')
   })
 
   it('⛔ background work is counted as HAPPENING and never as WAITING (229/108)', () => {
     const panel = sessionPanel(liveSession(...TURN_OVER).control)
-    expect(panel.stillRunning).toBe(true)
     // The queue that freezes the composer, badges the drawer and raises 205's bar must not move.
     expect(panel.waiting).toBe(0)
     // …and it adds no ROW here: the bar above the composer is the one place it is listed, and the
     // only place it can be stopped (035).
     expect(panel.agents).toEqual([])
     expect(panel.workflows).toEqual([])
-    // `empty` still gates the paragraph — folding this in would delete the sentence in the one
-    // state that most needs one, which is 067's blank column arriving by a new route.
-    expect(panel.empty).toBe(true)
   })
 })
 
@@ -622,9 +545,6 @@ describe('258 §3 · the schedule the person could not see, and every surface th
     expect(said.standing).toBe('scheduled')
     expect(said.pill).toBe('Scheduled')
     expect(said.railWord).toBe(`claude · ${SCHEDULED}`)
-    expect(said.panelHead).toBe('No permissions or questions are on a card here')
-    expect(said.panelBody).toContain('has work scheduled')
-    expect(said.panelBody).toContain('above the composer')
     // ⛔ **Blank, and deliberately** — nothing is in progress, so the pill does not wear `live`. See
     // `STANDING_TONE`. The WORD is the fix; a hue that claimed a running machine would be a new one.
     expect(said.pillTone).toBe('')
@@ -648,7 +568,6 @@ describe('258 §3 · the schedule the person could not see, and every surface th
     expect(quiet.standing).toBe('idle')
     expect(quiet.pill).toBe('Idle')
     expect(quiet.railWord).toBe('claude · idle')
-    expect(quiet.panelBody).toContain('Running sub-agents, workflows and checklists')
     expect(quiet.scheduleRows).toBe(0)
     // …and the bot goes back to the plain DOING word, which is what keeps `plateWord` scoped.
     expect(quiet.botWord).toBe('idle')
@@ -682,10 +601,8 @@ describe('258 §3 · the schedule the person could not see, and every surface th
     expect(said.standing).toBe('scheduled')
     expect(said.scheduleRows).toBe(0)
     // ⛔ **And unlike `248`'s bar, this one still DRAWS** — its heading counts every row the provider
-    // sent rather than the rows it can list, so it never opens with "0". That is the defect `250`
-    // had to route around in `PANEL_EMPTY_WORDS.unnamed`, not inherited here.
+    // sent rather than the rows it can list, so it never opens with "0".
     expect(said.scheduleHeading).toBe('1 job is scheduled')
-    expect(said.panelBody).toContain('above the composer')
   })
 
   it('🔴 §2 · a conversation that CLOSES keeps its schedule untouched, and still says it is scheduled', () => {
@@ -846,13 +763,11 @@ describe('258 §3 · the schedule the person could not see, and every surface th
 
   it('⛔ a schedule is counted as HAPPENING LATER and never as WAITING (229)', () => {
     const panel = sessionPanel(liveSession(...TURN_SCHEDULED).control)
-    expect(panel.scheduled).toBe(true)
     // The queue that freezes the composer, badges the drawer and raises 205's bar must not move: a
     // cron asks nothing of anybody, and it is not even happening yet.
     expect(panel.waiting).toBe(0)
     // …and it adds no ROW here either (035): the bar above the composer is where it is listed.
     expect(panel.agents).toEqual([])
     expect(panel.workflows).toEqual([])
-    expect(panel.empty).toBe(true)
   })
 })

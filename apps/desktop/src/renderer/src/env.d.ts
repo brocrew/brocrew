@@ -1,3 +1,5 @@
+import type { ScheduledOccurrence } from '../../shared/scheduled-work-contract'
+import type { DesktopAttentionTarget } from '../../shared/desktop-attention'
 import type { WaitingCountBridge } from '../../shared/attention-signals'
 import type { LoggingClient } from '../../shared/logging'
 import type { HandedPath, SentFile } from '../../shared/attachment-contracts'
@@ -33,6 +35,7 @@ import type { RecoveryBridge } from '../../shared/recovery'
 import type { ThemesBridge } from '../../shared/theme-library'
 import type { StorageBridge } from '../../shared/storage'
 import type { VoiceBridge } from '../../shared/voice'
+import type { DictationClient } from '../../shared/dictation'
 
 declare module '*.vue' {
   import type { DefineComponent } from 'vue'
@@ -49,6 +52,7 @@ declare global {
       providerSetup: ProviderSetupBridge
       storage: StorageBridge
       voice: VoiceBridge
+      dictation: DictationClient
       plugins: PluginsClient
       /** The page's own freeze report, for the stall log beside main's stalls. */
       recordPagePerformance: (report: PagePerformanceReport) => Promise<PageReportAnswer>
@@ -112,6 +116,10 @@ declare global {
        * `{ handed } | { refusal }` a drop gets.
        */
       pasteImage: (input?: { cwd?: string }) => Promise<DroppedPathVerdict>
+      claimDesktopReminderToast: (occurrence: ScheduledOccurrence) => Promise<boolean>
+      onDesktopAttention: (
+        listener: (targets: readonly DesktopAttentionTarget[]) => void,
+      ) => () => void
       onNavigate: (listener: (direction: 'back' | 'forward') => void) => () => void
       /**
        * 🔴 **The app is closing** (271 §2) — subscribe, and unsubscribe with the returned function.

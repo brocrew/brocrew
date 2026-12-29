@@ -94,6 +94,8 @@ describe('the source census — a new durable write under userData must not slip
       }
     }
     expect([...found].sort()).toEqual([
+      // Recordings on their way to a plugin that turns speech into text (`WORKSPACE`).
+      "'dictation'",
       "'exports'",
       // What deletes left on servers that were away (`WORKSPACE`).
       "'left-on-servers.json'",
@@ -538,6 +540,8 @@ describe('the signs a nested userData is recognised by', () => {
       'test-start',
       // Any program keeps a folder of this name for throwaway files.
       'tmp',
+      // Any program that listens may keep its recordings in a folder of this name.
+      'dictation',
       // Any program may keep a choice of its own in a file of this name, or a folder of logs.
       'logging.json',
       'pause.json',

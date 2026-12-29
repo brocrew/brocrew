@@ -13,7 +13,7 @@ import type { SessionEnding } from '../session-disclosures'
 import type { StartAttemptOutcome, StartAttemptLine } from '../../start-attempt-line'
 import { randomUUID } from 'node:crypto'
 import { THE_APP_ITSELF, type Caller } from '../conversation-caller'
-import type { LaunchRegistry, Launch } from '../launch-registry'
+import type { LaunchRegistry } from '../launch-registry'
 import type { HostedSession } from './hosted-session'
 import type { OwedQuestion } from './deliveries'
 import type { ItsLedger } from '../work-records'
@@ -22,7 +22,6 @@ import type { SessionStore } from '../../db/session-store'
 
 /** What Launching reaches in RuntimeHost, each read only when called. */
 interface LaunchingHost {
-  homeLaunches(): Map<Launch, { key: string; uncertain?: boolean }>
   launches(): LaunchRegistry
   slots(): Map<string, SessionSlot>
   owedAsLastRead(): Map<string, readonly OwedQuestion[]>
@@ -37,16 +36,15 @@ interface LaunchingHost {
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   monotonicNow(): number
   now(): number
-  rejectedConnectionTermination(error: unknown, launch: Launch): Promise<void> | undefined
+  rejectedConnectionTermination(error: unknown): Promise<void> | undefined
   keyChange(): number
-  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   /** A start failed, whoever asked for it. */
   aStartFailed(sessionId: string, error: unknown): void
   aProgramDidNotStart(provider: Provider, connectionId: string, printed: string | undefined): void
   /** A reopen's launch failed, perhaps after this app stopped waiting for it. */
   aReopenFailed(sessionId: string): void
   stateMayHaveMoved(conversation: string): void
-  terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void>
+  terminationOf(handle: SessionHandle, teardown: Promise<void>): Promise<void>
   settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean>
   workRunningElsewhere(): ReadonlySet<string>
   readItsEvidenceOffMain(conversation: string): void
@@ -165,8 +163,6 @@ export class Launching {
       settle,
     }
     this.host.slots().set(id, slot)
-    if (slot.provider !== null && profileId !== null)
-      this.host.rememberHomeLaunch(slot.provider, profileId, slot.launch)
     this.host.stateMayHaveMoved(id)
     return slot
   }
@@ -213,13 +209,11 @@ export class Launching {
     // Abandon by identity so a reused id cannot unregister another session.
     this.abandon(slot)
     const closing = (async () => handle.close())().catch((error: unknown) => {
-      const home = this.host.homeLaunches().get(slot.launch)
-      if (home !== undefined) home.uncertain = true
       console.warn(
         `runtime session ${slot.id} failed to close while starting: ${errorMessage(error)}`,
       )
     })
-    this.host.launches().finish(slot.launch, this.host.terminationOf(handle, closing, slot.launch))
+    this.host.launches().finish(slot.launch, this.host.terminationOf(handle, closing))
     if (!(await this.host.settledWithin(closing, this.host.closeDrainTimeoutMs()))) {
       console.warn(
         `runtime session ${slot.id}: the provider arrived after the session was closed and did not ` +
@@ -324,7 +318,7 @@ export class Launching {
       timing.end('ready')
       return handle
     } catch (error) {
-      const terminated = this.host.rejectedConnectionTermination(error, slot.launch)
+      const terminated = this.host.rejectedConnectionTermination(error)
       if (terminated !== undefined) this.host.launches().finish(slot.launch, terminated)
       timing.end(slot.launch.signal.aborted ? 'cancelled' : 'failed')
       if (!slot.launch.signal.aborted) throw error
@@ -405,15 +399,13 @@ export class Launching {
               'stopping it rather than registering it',
           )
           const closing = (async () => handle.close())().catch((error: unknown) => {
-            const home = this.host.homeLaunches().get(slot.launch)
-            if (home !== undefined) home.uncertain = true
             console.warn(
               `runtime session ${slot.id} failed to close after being given up on: ${errorMessage(error)}`,
             )
           })
-          await this.host.terminationOf(handle, closing, slot.launch)
+          await this.host.terminationOf(handle, closing)
         },
-        (error: unknown) => this.host.rejectedConnectionTermination(error, slot.launch),
+        (error: unknown) => this.host.rejectedConnectionTermination(error),
       ),
     )
   }

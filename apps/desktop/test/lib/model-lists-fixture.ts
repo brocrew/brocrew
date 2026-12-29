@@ -6,5 +6,10 @@ const spelled = (provider: string, connectionId: string): boolean =>
 
 /** The window's model lists over a made-up bridge, with the built-in connections spelled by default. */
 export function createModelLists(bridge: Parameters<typeof holdModelLists>[0]) {
-  return holdModelLists(bridge, spelled)
+  return holdModelLists(
+    bridge,
+    spelled,
+    undefined,
+    (provider, connectionId) => connectionId === `${provider}:sign-in`,
+  )
 }

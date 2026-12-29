@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import CanonicalDocumentOverlay from '../../src/renderer/src/components/CanonicalDocumentOverlay.vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
 import KeptFileDrawing from '../../src/renderer/src/components/KeptFileDrawing.vue'
@@ -126,22 +126,18 @@ function watchUrls(): {
   }
 }
 
-/** The overlay under a parent that can move its `scope`, as `ConversationPane` does. */
 function overlay(doors: {
   read?: ResourceReader
   draw?: ResourceDrawer
   reveal?: ResourceRevealer
 }) {
-  const scope = shallowRef<string | undefined>('sess_1')
   const child = ref<{ open: (resourceId: string) => Promise<void> } | null>(null)
   const Wrapper = defineComponent({
-    setup: () => () =>
-      h(CanonicalDocumentOverlay as never, { ...doors, scope: scope.value, ref: child }),
+    setup: () => () => h(CanonicalDocumentOverlay as never, { ...doors, ref: child }),
   })
   const m = mount(Wrapper, {}, { width: 1200, height: 800 })
   return {
     m,
-    scope,
     open: async (id: string): Promise<void> => {
       await child.value!.open(id)
       await nextTick()
@@ -171,7 +167,7 @@ describe('D-032 · a URL is let go when the file shown changes and when the pane
     await open('res_pdf')
     const [pdfUrl] = urls.made()
     expect(pdfUrl).toMatch(/^blob:/)
-    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(pdfUrl)
+    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(`${pdfUrl}#navpanes=0`)
     // ⚑ The positive half: while it is shown, nothing is let go.
     expect(urls.revoked()).toEqual([])
 
@@ -202,7 +198,7 @@ describe('D-032 · a URL is let go when the file shown changes and when the pane
     expect(urls.revoked()).toEqual([first])
     // ⚑ One frame, the second file's.
     expect(m.all('kept-file-pdf')).toHaveLength(1)
-    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(second)
+    expect(m.q('kept-file-pdf').getAttribute('src')).toBe(`${second}#navpanes=0`)
     expect(m.q('kept-file-pdf').getAttribute('title')).toBe('appendix.pdf')
   })
 
@@ -228,16 +224,14 @@ describe('D-032 · a URL is let go when the file shown changes and when the pane
     }
   })
 
-  it('⚑ a conversation switch takes the panel, and its URL, with it', async () => {
+  it('⚑ leaving the page takes the viewer, and its URL, with it', async () => {
     const urls = watchUrls()
-    const { m, scope, open } = overlay({ read: readDoor, draw: drawDoor })
+    const { m, open } = overlay({ read: readDoor, draw: drawDoor })
     await open('res_pdf')
     const [url] = urls.made()
     expect(m.all('kept-file-pdf')).toHaveLength(1)
     expect(urls.revoked()).toEqual([])
-    scope.value = 'sess_2'
-    await nextTick()
-    expect(m.all('canonical-document-viewer')).toHaveLength(0)
+    m.unmount()
     expect(urls.revoked()).toEqual([url])
   })
 
@@ -356,7 +350,7 @@ describe('D-032 · the PDF frame is exactly what it was written as', () => {
     expect(frame.getAttribute('class')).toBe('pdf-frame')
     expect(frame.getAttribute('data-cy')).toBe('kept-file-pdf')
     expect(frame.getAttribute('title')).toBe('brief.pdf')
-    expect(frame.getAttribute('src')).toBe(urls.made()[0])
+    expect(frame.getAttribute('src')).toBe(`${urls.made()[0]}#navpanes=0`)
     expect(frame.getAttribute('src')).toMatch(/^blob:/)
     expect(urls.types()).toEqual(['application/pdf'])
     for (const absent of [
@@ -544,10 +538,7 @@ describe('D-032 · what Show in Finder says', () => {
     const m = viewer({ result: RESULT, drawing: DRAWS.res_png, reveal })
     const button = m.q('canonical-document-finder')
     expect(read(button)).toBe('Show in Explorer')
-    for (const said of [
-      'The file is no longer where this app kept it.',
-      'This app is not keeping a file with that id.',
-    ]) {
+    for (const said of ['File not found.', 'This app is not keeping a file with that id.']) {
       const before = asked
       button.click()
       await vi.waitFor(() => expect(asked).toBe(before + 1))
@@ -595,9 +586,7 @@ describe('D-032 · what Show in Finder says', () => {
     expect(m.all('canonical-document-revealed')).toHaveLength(0)
 
     await press()
-    expect(read(m.q('canonical-document-revealed'))).toBe(
-      'The file is no longer where this app kept it.',
-    )
+    expect(read(m.q('canonical-document-revealed'))).toBe('File not found.')
     await press()
     expect(read(m.q('canonical-document-revealed'))).toBe('No saved-file store available.')
     expect(asked).toEqual(['res_png', 'res_png', 'res_png'])

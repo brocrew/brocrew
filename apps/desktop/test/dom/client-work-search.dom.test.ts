@@ -42,7 +42,7 @@ function screen(initial?: Partial<ClientSessionApi>) {
       CLIENT_PROVIDERS,
       capability,
       () => () =>
-        h(SessionWork, { conversation: conversation.value, reading: null, identities: null }),
+        h(SessionWork, { conversation: conversation.value, view: null, identities: null }),
     ),
     {},
     { width: 700, height: 700 },

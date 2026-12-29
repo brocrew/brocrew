@@ -107,6 +107,7 @@ describe('the collapsed menu', () => {
       ['rail-away', 'Recent activity'],
       ['rail-sessions', 'All conversations'],
       ['rail-team', 'Team'],
+      ['rail-plugins', 'Plugins'],
       ['rail-settings', 'Settings'],
       ['new-conversation', 'New conversation'],
     ] as const) {

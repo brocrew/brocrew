@@ -30,9 +30,13 @@ function read(file: Record<string, unknown>): Theme {
 }
 
 /** The whole window, mounted at the app's floor width. */
-async function dressed(file: Record<string, unknown> | null): Promise<Mounted> {
+async function dressed(file: Record<string, unknown> | null, drawerTab = 'open'): Promise<Mounted> {
   applyTheme(file ? read(file) : null)
-  const m = mount(windowStage({ titleBar: true }), {}, { width: 1180, height: 800 })
+  const m = mount(
+    windowStage({ titleBar: true, pane: { drawerTab } }),
+    {},
+    { width: 1180, height: 800 },
+  )
   await settle()
   return m
 }
@@ -234,12 +238,10 @@ describe('the typing field and the right-hand panel wear their theme', () => {
     expect(own.length).toBeGreaterThan(1)
     for (const el of own) expect(getComputedStyle(el).color).toBe('rgb(43, 33, 24)')
     // What the card holds is in its ink too: every text inside it that reads the zone's text,
-    // like what a person types to filter its files.
+    // like a task's number.
     const card0 = m.host.querySelector('.card-section')!
     expect(getComputedStyle(card0).getPropertyValue('--text').trim()).toBe('#2b2118')
-    const held = m.host.querySelectorAll(
-      '.card-section .tile-name, .card-section .files-filter input',
-    )
+    const held = m.host.querySelectorAll('.card-section .tile-name, .card-section .tnum')
     expect(held.length).toBeGreaterThan(0)
     for (const el of held) expect(getComputedStyle(el).color).toBe('rgb(43, 33, 24)')
   })

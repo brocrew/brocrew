@@ -58,7 +58,7 @@ const AS_BEFORE = {
       ],
     ],
     launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 15_000 },
-    auth: ['check', 'credentialHome', 'probe', 'reprovision', 'signIn', 'signInHeld'],
+    auth: ['check', 'credentialHome', 'probe', 'reprovision', 'signIn', 'signInHeld', 'whoseLogin'],
   },
   codex: {
     authPolicy: codexAuthPolicy,

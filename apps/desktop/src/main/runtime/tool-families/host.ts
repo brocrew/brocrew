@@ -82,6 +82,7 @@ import type { ReplyOutcome } from '../reply-rails'
 import type { ResourceRefusal } from '../../resources/resources'
 import type { ProviderFailureEvidence, ResourceRow } from '../../db/session-store'
 import type { ToolName } from './catalog'
+import type { PersonDocuments } from '../person-documents'
 import type { AgentSchedules } from '../../../shared/scheduled-work-contract'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { ThemeStore } from '../../themes/store'
@@ -103,6 +104,7 @@ export interface AgentToolHost {
   ): ReturnType<typeof import('../send-receipt').sendReceipt>
   giveWork(input: unknown, by: Caller): Promise<GiveOutcome>
   schedulesOf(by: Caller): AgentSchedules | null
+  readonly personDocuments: Pick<PersonDocuments, 'show' | 'find'>
   takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome>
   updateWork(input: UpdateWorkInput, by: Caller): Promise<UpdateWorkOutcome>
   setCurrentRules(text: string, by: Caller): Promise<void>
@@ -162,6 +164,7 @@ export interface AgentToolHost {
   ): Promise<ArchivedListed>
   whenItWasArchived(id: string): number | null
   agentCard(id: string, by: Caller, me: string | null): AgentCard | null
+  agentCards(ids: readonly string[]): Promise<ReadonlyMap<string, AgentCard | null>>
   agentStatus(id: string, by: Caller, me: string): Promise<AgentStatusRead | null>
   servicePieceForStatus(owner: string): string | null | undefined
   whatOpenedItsLastTurn(id: string): {
@@ -201,6 +204,11 @@ export interface AgentToolHost {
   ): Promise<{ board: PieceBoard; endedNotListed: Readonly<Record<string, number>> }>
   answersHeldFor(sessionId: string): ReadonlySet<string>
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord
+  pieceRecordForRead(
+    sessionId: string,
+    spelled: string,
+    selection?: TaskRecordSelection,
+  ): Promise<PieceRecord>
   pieceIdForAddress(spelled: string): string | null
   listConversationTasks(input: ConversationTasksInput): ConversationTasksResult
   madeByItsProfile(sessionId: string): MadeByItsProfile

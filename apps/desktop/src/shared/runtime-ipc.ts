@@ -12,6 +12,7 @@ export type {
   KeptRules,
   KeptRuleNamed,
   KeptRuleRemoved,
+  KeptOnThePreviousAccount,
   ProviderUsageReading,
   UsageWindowSeen,
   ProviderResources,
@@ -20,7 +21,6 @@ export type {
   ProviderConfigInfo,
   ProviderCapabilityMap,
   CheckProviderAuthInput,
-  ProviderHomesReprovision,
   ProviderProfileInput,
   ProviderProgramNow,
   ProgramToTry,
@@ -41,6 +41,7 @@ export type {
   RevealResult,
   MessagePathAsk,
   MessagePath,
+  MessagePathPress,
   MessagePathTarget,
   OpenMessagePathResult,
   ConfigFileResult,
@@ -74,6 +75,7 @@ export type {
 } from './runtime-ipc-parts/library'
 export type {
   ProviderLimitHoldReason,
+  SignInWait,
   AgentStateMoved,
   RuntimeStatesMessage,
   ProcessMemory,

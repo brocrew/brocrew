@@ -12,6 +12,7 @@ import { createSessionStore, type SessionStore } from '../../src/main/db/session
 import { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import { withADoor, type DoorPieces } from '../helpers/a-door'
 import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './host-fixture'
+import { theFirstFreeName } from './the-first-free-name'
 
 const here = dirname(fileURLToPath(import.meta.url))
 
@@ -23,14 +24,14 @@ export function openAScratchStore(prefix: string) {
   const userData = mkdtempSync(join(tmpdir(), prefix))
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
   applyMigrations(db, join(here, '../../src/main/db/migrations'))
-  return { userData, db, store: createSessionStore(db) }
+  return { userData, db, store: createSessionStore(db, Date.now, undefined, theFirstFreeName) }
 }
 
 /** The database a scratch store holds, opened again as after a quit and a start. */
 export function reopenAScratchStore(userData: string, closed: AppDatabase) {
   closed.close()
   const db = openDatabase(join(userData, 'brobot2.sqlite'))
-  return { db, store: createSessionStore(db) }
+  return { db, store: createSessionStore(db, Date.now, undefined, theFirstFreeName) }
 }
 
 export function removeAScratchStore(userData: string, db: AppDatabase): void {

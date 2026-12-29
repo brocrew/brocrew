@@ -60,6 +60,8 @@ export const toolCallSchema = z.object({
   name: z.string(),
   /** Display only; when absent, `name` is the label. */
   displayName: z.string().optional(),
+  /** A server's tool as a person reads it: "Speak, with ElevenLabs". This app puts it there. */
+  toolSaid: z.string().optional(),
   summary: z.string(),
   /** The dispatching tool-use id for a sub-agent's call; absent for the main agent. */
   parentToolCallId: z.string().optional(),

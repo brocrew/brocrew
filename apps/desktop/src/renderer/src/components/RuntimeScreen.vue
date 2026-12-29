@@ -2,26 +2,10 @@
 import { moveRequestFromWindow } from '../lib/move-request'
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef } from 'vue'
 import type { AppInfo } from '@brobot2/shared'
-import type {
-  ChildWorkInput,
-  ChildSendResult,
-  ChildStateResult,
-  ChildWorkResult,
-  CommandTail,
-  ToolAnswer,
-  PermissionDecision,
-  Provider,
-  ProviderCapabilityMap,
-  UserInputResponse,
-  ResourceReading,
-  WorkflowOutputResult,
-  InstructionSourceResult,
-  RevealResult,
-  ConfigFileResult,
-  SessionPathTarget,
-} from '../../../shared/runtime-ipc'
+import type { Provider, ProviderCapabilityMap, ResourceReading } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
 import { useFrontDoorResolve } from '../composables/useFrontDoorResolve'
@@ -37,10 +21,11 @@ import {
   usePersistentToggle,
 } from '../composables/usePersistentToggle'
 import { DEFAULT_TAB, isDrawerTab, type DrawerTab } from '../lib/drawer'
-import { draftSlot } from '../lib/drafts'
+import { draftSlot, goalDraft } from '../lib/drafts'
 import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
+import FilesPage from './FilesPage.vue'
 import RecentActivity from './RecentActivity.vue'
 import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
@@ -48,14 +33,12 @@ import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
-import { createFilesLibrary, provideFilesLibrary } from '../composables/useFilesLibrary'
-import { createTeamProfileGraph, provideTeamProfileGraph } from '../composables/useTeamProfileGraph'
-import FilesLibraryPreview from './FilesLibraryPreview.vue'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
 import PausedStrip from './PausedStrip.vue'
+import DiskStrip from './DiskStrip.vue'
 import ConversationPane from './ConversationPane.vue'
 import MessageLinks from './MessageLinks.vue'
 import LinkedHistory from './LinkedHistory.vue'
@@ -72,11 +55,14 @@ import SideRail from './SideRail.vue'
 import { useRailFold } from '../composables/useRailFold'
 import TeamWorkspace from './TeamWorkspace.vue'
 import ToastStack from './ToastStack.vue'
-import SettingsScreen, { type SettingsTab } from './SettingsScreen.vue'
+import SettingsScreen, { openedFromMenu, type SettingsTab } from './SettingsScreen.vue'
 import ProviderSetupAtLaunch from './ProviderSetupAtLaunch.vue'
 import { useRuntimeNavigation } from '../composables/useRuntimeNavigation'
 import { useRuntimeAttention } from '../composables/useRuntimeAttention'
+import { useConversationPaneActions } from '../composables/useConversationPaneActions'
+import { useWorkspaceLibraries } from '../composables/useWorkspaceLibraries'
 import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReadings'
+import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { provideConversationStars } from '../composables/useConversationStars'
 
@@ -129,6 +115,7 @@ const librarySearchCaller = ref<string | null>(null)
 const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
 const screen = useSurface(store)
 const { place, activeId, active, surface, view, openLauncher, showConversation } = screen
+const { conversationReads, decide, respond } = useConversationPaneActions(store, activeId)
 const settingsTab = ref<SettingsTab>('providers')
 const setup = shallowRef<{ provider: Provider; signIn: boolean } | null>(null)
 function openProviderSettings(provider?: Provider, signIn = false): void {
@@ -147,29 +134,6 @@ async function takeBackForAPerson(piece: string): Promise<string> {
   return said
 }
 
-async function loadOlderForActive(): Promise<void> {
-  const id = activeId.value
-  if (id) await store.loadOlder(id)
-}
-
-async function readInstructionForActive(index: number): Promise<InstructionSourceResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-source' }
-  return store.readInstructionSource(id, index)
-}
-
-async function revealPathForActive(target: SessionPathTarget): Promise<RevealResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-path' }
-  return store.revealPath(id, target)
-}
-
-async function readConfigFileForActive(name: string): Promise<ConfigFileResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-path' }
-  return store.readConfigFile(id, name)
-}
-
 const overlayLayer = ref<HTMLElement | null>(null)
 provideOverlayLayer(overlayLayer)
 const sheetsOpen = useModalDepth()
@@ -180,67 +144,14 @@ async function readResourceForAnySurface(resourceId: string): Promise<ResourceRe
   return store.readResource(resourceId)
 }
 
-async function readWorkflowOutputForActive(taskId: string): Promise<WorkflowOutputResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'no-output' }
-  return store.readWorkflowOutput(id, taskId)
-}
-
-async function readChildWorkForActive(what: ChildWorkInput): Promise<ChildWorkResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'unknown-agent' }
-  return store.readChildWork(id, what)
-}
-
-/**
- * With no conversation on screen, answer not-live rather than unknown-agent: the missing id
- * is about this window, not a lost child.
- */
-async function readChildStateForActive(agentId: string): Promise<ChildStateResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'not-live' }
-  return store.readChildState(id, agentId)
-}
-
-async function sendToChildForActive(agentId: string, text: string): Promise<ChildSendResult> {
-  const id = activeId.value
-  if (!id) return { ok: false, reason: 'not-live' }
-  return store.sendToChild(id, agentId, text)
-}
-
-/** Resolves false when the stop did not land, so callers clear their Stopping state. */
-async function stopBackgroundWork(id: string): Promise<boolean> {
-  const sessionId = activeId.value
-  if (!sessionId) return false
-  return store.stopBackgroundWork(sessionId, id)
-}
-
-async function readCommandOutput(toolCallId: string): Promise<CommandTail | null> {
-  const sessionId = activeId.value
-  if (!sessionId) return null
-  return store.readCommandOutput(sessionId, toolCallId)
-}
-
-/**
- * The pane checks the session it asked for before drawing the answer, so a late answer
- * after a switch is not drawn.
- */
-async function readToolAnswer(toolCallId: string): Promise<ToolAnswer | null> {
-  const sessionId = activeId.value
-  if (!sessionId) return null
-  return store.readToolAnswer(sessionId, toolCallId)
-}
-
-async function jumpToLatestForActive(): Promise<void> {
-  const id = activeId.value
-  if (id) await store.jumpToLatest(id)
-}
-
 const onScreenNow = computed(() => (place.value === null ? activeId.value : null))
+const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
 const {
   appElement,
   archiveKey,
+  chosen,
   closeReading,
+  agentIn,
   conversationName,
   conversationOpenerFromHere,
   go,
@@ -267,6 +178,7 @@ const {
   view,
   showConversation,
   settingsTab,
+  drawerTab,
   openSettings,
   onScreenNow,
   runtime,
@@ -293,18 +205,15 @@ const notice = ref<string | null>(null)
 
 const info = ref<AppInfo | null>(null)
 const infoError = ref<string | null>(null)
-const filesLibrary = createFilesLibrary({
-  read: (request) => runtime().filesLibrary(request),
+const { filesLibrary, personDocuments, teamProfileGraph } = useWorkspaceLibraries({
+  runtime,
+  sessions: client.sessions,
   workspace: () => info.value?.workspace.path ?? null,
   selected: () => activeId.value,
   conversationName,
+  agentIn,
+  listed: () => useWhoCalledWhom().listedConversations.value,
 })
-provideFilesLibrary(filesLibrary)
-const teamProfileGraph = createTeamProfileGraph({
-  read: (request) => runtime().teamProfileGraph(request),
-  workspace: () => info.value?.workspace.path ?? null,
-})
-provideTeamProfileGraph(teamProfileGraph)
 
 /**
  * What each provider's adapter declares it can do. Read once at mount, since it describes
@@ -340,7 +249,6 @@ const firstChoice = useFirstConversationChoice(active, modelLists)
 /** A retired key that nothing reads. */
 forgetPersistentPreference('brobot2.chatLightTheme')
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
-const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
 
 const {
   drafts,
@@ -374,6 +282,7 @@ const {
   persons,
   desktop,
   launchChoices,
+  modelLists,
   firstChoice,
   refreshProfiles,
   say,
@@ -389,10 +298,6 @@ function say(message: string): void {
 
 function select(sessionId: string): void {
   void openConversation(sessionId)
-}
-
-function decide(requestId: string, decision: PermissionDecision, cardOrdinal?: number): void {
-  if (activeId.value) void store.respondPermission(activeId.value, requestId, decision, cardOrdinal)
 }
 
 async function moveRequest(
@@ -411,10 +316,6 @@ async function moveRequest(
 }
 function moveFromConversation(requestId: string, decision: 'move' | 'here'): void {
   if (activeId.value !== null) void moveRequest(activeId.value, requestId, decision)
-}
-
-function respond(requestId: string, response: UserInputResponse, cardOrdinal?: number): void {
-  if (activeId.value) void store.respondUserInput(activeId.value, requestId, response, cardOrdinal)
 }
 
 const attention = useRuntimeAttention({
@@ -447,6 +348,7 @@ const readings = useRuntimeScreenReadings({
   info,
   teamProfileGraph,
   filesLibrary,
+  personDocuments,
   screen,
   onScreenNow,
   mainTab,
@@ -463,7 +365,7 @@ const readings = useRuntimeScreenReadings({
   deletedHere,
   draftedConversations,
   resolveMessageLink,
-  goToTheWork: (sessionId) => goToTheWork(sessionId),
+  openConversation,
 })
 const {
   activityRead,
@@ -482,7 +384,6 @@ const {
   readAllTasks,
   setRules,
   ownGraph,
-  readOwnForest,
   readTaskPage,
   readTheCast,
   readTitleHistory,
@@ -524,7 +425,12 @@ provide(WAITING_CORNER, {
   openRequest,
   openAgent: (slug) => openProfile(slug, 'settings'),
 })
-
+const { nativeDestination, finishNativeDestination, nextNativeDestination } =
+  useDesktopAttentionNavigation(desktop, (target) => {
+    linkedHistory.value = null
+    place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
+    if (target.kind !== 'reminder') return lookForWhatIsYours('action')
+  })
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
@@ -545,12 +451,9 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('mouseup', onSideButton)
   window.addEventListener('mousedown', onSideButton)
-  // Trackpad swipes and Back/Forward app commands, forwarded by main; a mouse side
-  // button can arrive here too, and counts once.
   stopHearingNavigate = desktop().onNavigate((direction) =>
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
-  // View, Phone access: the QR shows on Settings, General.
   stopHearingPhoneAccess = desktop().phoneAccess?.onShow(() => openSettings('general'))
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
@@ -595,61 +498,29 @@ onUnmounted(() => {
       <!-- Every icon the product draws, mounted once so any surface can reach it. -->
       <IconSprite />
 
-      <!-- 🔴 **The one announcement channel, and it carries a summons and nothing else** (401).
-
-           ⛔ **`role="status"`, whose implicit `aria-live` is `polite`** — this is the shell's only
-           ALWAYS-MOUNTED region. ⚠️ **Not the app's only one, and that sentence stood here until it
-           was counted**: there are nineteen others — `role="alert"` on every form refusal,
-           `role="status"` on the launch read and two more — each of which exists only while it has
-           something to say. ⚑ The one that is unconditional beside it is `ClosingShade`'s
-           `assertive`, which is right there because the process is going away and would be wrong
-           here: a question is waiting on a person who is not going anywhere, and it can wait for the
-           sentence they are currently hearing.
-
-           ⚠️ **612 · it said *"a question has already waited thirty seconds"*** (HO-088 §3.1): a
-           question reached this queue one escalation window after it was asked. ⛔ **It reaches it
-           immediately now**, so the argument for `polite` cannot rest on a wait that has already
-           happened — it rests on the person being here, which is the half that was always true.
-
-           ⛔ **The closed set, honoured on this channel too.** Two things may summon attention — a
-           question and a permission — and what is announced here is the first of them, arriving
-           from a conversation no surface in this window can otherwise show. ⚠️ **Nothing else may
-           ever be routed through it**: not a completion, not a failure, not a count of anything
-           else. An unconditional live region carrying ordinary activity is the defect the design's
-           own attention-policy correction removed, and this is the one shape it kept.
-
-           ⚑ **Mounted once, in the shell, and never inside the queue component** — which is drawn
-           twice, and would announce everything twice. ⚠️ Empty while nothing is waiting, so it says
-           nothing rather than reading out an all-clear. -->
+      <!-- Mount this polite announcement once in the shell, even when the queue is drawn twice.
+           Only waiting questions and permissions are announced here, and only when no other
+           surface in this window shows their conversation. -->
       <div class="bb-only-for-a-reader" role="status" data-cy="persons-queue-announcement">
         {{ persons.view.value?.announcement ?? '' }}
       </div>
 
       <AppTitleBar :info="info" :error="infoError" />
-      <PausedStrip />
+      <div class="window-notices">
+        <PausedStrip />
+        <DiskStrip @open="openSettings('storage')" />
+      </div>
 
       <div class="shell" :data-rail="railFold.collapsed.value ? 'collapsed' : 'open'">
-        <!-- ⛔ **`:agents` SURVIVES the AGENTS section that is gone** (570). `449` folds this roster
-             into the conversation rows' own names — this rail's `who()` is
-             `agentName(profileId, props.agents?.identities)` — and the command palette
-             reads it too, so a tidy-up that
-             removed the prop with the block would put `brobot-workspace` back on every conversation
-             row. The removed section also owned these two listeners:
-             `@new-agent` and `@open-agent-capabilities` were raised by that section and by nothing
-             else in the renderer, and both gestures are on `TeamWorkspace` below.
-
-             🔴 **`:limits` is 617** — `HO-080` §4: *"a wall is the one condition where the answer
-             changes from yes to no and nothing else on screen says so."* ⛔ **It is `persons.limits`
-             and not a second fold of `walled`**: the queue's band already derives it from the same
-             `supply` call above, so the rail and the band cannot disagree about which provider has
-             stopped. Limits keep their own last reading between the less frequent limit looks. -->
+        <!-- The rail and command palette share the roster for conversation names.
+             Use the queue's provider limits so both surfaces report the same blocks. -->
         <SideRail
           ref="rail"
           :open="store.live.value"
           :provider-blocks="store.providerBlocks"
           :active-id="activeId"
           :on-screen="active"
-          :place="place"
+          :place="place === 'settings' && settingsTab === 'plugins' ? 'plugins' : place"
           :needs-you="waitingCount ?? 0"
           :needs-you-partial="persons.looked.value && homeNeedsYou.unread"
           :queue-looked="persons.looked.value"
@@ -659,23 +530,22 @@ onUnmounted(() => {
           :waiting="conversationWaits"
           :collapsed="railFold.collapsed.value"
           @fold="railFold.toggle()"
-          @new-conversation="openLauncher"
-          @select="select"
+          @new-conversation="chosen(openLauncher)"
+          @select="(id) => chosen(() => openConversation(id))"
           :read-identities="readRailIdentities"
           :identity-revision="titleRevision"
           :search-conversations="searchConversations"
           :library-search-caller="librarySearchCaller"
-          @read-conversation="openFoundConversation"
-          @read-starred="readFromTheLibrary"
+          @read-conversation="(id) => chosen(() => openFoundConversation(id))"
+          @read-starred="(entry) => chosen(() => readFromTheLibrary(entry))"
           @reveal-library-entry="revealLibraryEntry"
           @go="
-            (destination) => {
-              linkedIdentity = null
-              libraryReveal = null
-              if (destination === 'tools' || destination === 'providers') openSettings(destination)
-              else if (destination === 'settings') openSettings(settingsTab)
-              else place = destination
-            }
+            (destination) =>
+              chosen(() => {
+                linkedIdentity = null
+                libraryReveal = null
+                if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
+              })
           "
           :agents="agentStore.identities.value"
         />
@@ -690,14 +560,12 @@ onUnmounted(() => {
             :load-older="olderLinkedHistory"
             :open-move-source="openFoundConversation"
           />
-          <!-- 🔴 **606 · `EXT-008` §3's first destination** — *Waiting on you*: what a person OWES,
-               ⛔ **complete regardless of age** (`HO-025` §2). ⚑ **D-017 · R19 — from the host's
-               reads over every conversation**, with only the cards no host read lists taken from this
-               window ({@link waitingHere}) — the rail's badge counts the same.
-               ⚠️ **It is `v-if` and the rest are `v-else-if`**, which is only ordering: the surfaces
-               are mutually exclusive by construction. -->
           <WaitingOnYou
             v-else-if="surface === 'waiting'"
+            :native-queue="attention.lastRead.value"
+            :native-destination="nativeDestination"
+            @native-destination-opened="finishNativeDestination"
+            @native-destination-missed="nextNativeDestination(false)"
             :needs-you="waitingHere"
             :attention="homeNeedsYou"
             :waiting-count="waitingCount"
@@ -710,7 +578,13 @@ onUnmounted(() => {
             @see-recent-activity="place = 'away'"
           />
 
-          <ScheduledPage v-else-if="surface === 'scheduled'" />
+          <ScheduledPage
+            v-else-if="surface === 'scheduled'"
+            :native-destination="nativeDestination"
+            @native-destination-opened="finishNativeDestination"
+            @native-destination-missed="nextNativeDestination(true)"
+          />
+          <FilesPage v-else-if="surface === 'files'" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
           <RecentActivity
@@ -790,10 +664,10 @@ onUnmounted(() => {
             v-else-if="surface === 'conversation' && active?.meta"
             ref="pane"
             :record="active"
-            v-bind="ownGraph"
+            v-bind="{ ...ownGraph, ...conversationReads }"
             :waiting-count="waitingInActive"
             @forest-window="chooseOwnForestWindow"
-            @refresh-forest="readOwnForest"
+            @refresh-forest="chooseOwnForestWindow(ownGraph.forestWindow)"
             :drawer-open="drawerOpen"
             :drawer-tab="drawerTab"
             :pick-model="pickModelForActive"
@@ -811,6 +685,7 @@ onUnmounted(() => {
               read: readTaskPage,
               readAll: readAllTasks,
               setRules,
+              goalDraft: (id) => goalDraft(drafts, id),
               revision: workRevision,
             }"
             :rename="renameConversation"
@@ -823,19 +698,10 @@ onUnmounted(() => {
             :cwd="active?.meta?.cwd ?? ''"
             :held="heldHere"
             :launching="store.isLaunching(active.sessionId)"
-            :on-load-older="loadOlderForActive"
             :on-take-back="takeBackForAPerson"
-            :on-jump-to-latest="jumpToLatestForActive"
-            :on-read-workflow-output="readWorkflowOutputForActive"
             :on-read-resource="readResourceForAnySurface"
             :on-draw-resource="store.drawResource"
             :on-reveal-resource="store.revealResource"
-            :on-read-instruction="readInstructionForActive"
-            :on-reveal-path="revealPathForActive"
-            :on-read-config-file="readConfigFileForActive"
-            :on-read-child-work="readChildWorkForActive"
-            :on-read-child-state="readChildStateForActive"
-            :on-send-to-child="sendToChildForActive"
             :submit="send"
             :send-away="sendAfterAttaching"
             @send="sendAnswer"
@@ -847,9 +713,6 @@ onUnmounted(() => {
             @open-conversation="goToTheWork"
             @open-book="(profileSlug) => openProfile(profileSlug, 'rules')"
             @interrupt="stopIt"
-            :on-stop-background-work="stopBackgroundWork"
-            :on-read-command-output="readCommandOutput"
-            :on-read-tool-answer="readToolAnswer"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
@@ -946,13 +809,6 @@ onUnmounted(() => {
       <!-- A file an agent handed with a to-do, opened from Waiting on you or its corner. -->
       <CanonicalDocumentOverlay
         ref="todoDocument"
-        :read="readResourceForAnySurface"
-        :draw="store.drawResource"
-        :reveal="store.revealResource"
-      />
-      <FilesLibraryPreview
-        :library="filesLibrary"
-        :workspace="info?.workspace.path ?? 'unread-workspace'"
         :read="readResourceForAnySurface"
         :draw="store.drawResource"
         :reveal="store.revealResource"

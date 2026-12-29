@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
+import { desktopRequestIsCurrent } from '../../../shared/desktop-attention-queue'
+import type { PersonsQueue } from '../../../shared/persons-published'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WaitingList } from '../lib/lists-behind'
@@ -14,6 +17,7 @@ import { usePersonsQueue } from '../lib/persons-queue'
 import { bandSays, usageTitle } from '../lib/usage-limit'
 import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
 import { moveHorizontalTab } from '../lib/tab-stops'
+import { useFocusThatStays } from '../composables/useFocusThatStays'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
 import LoadingCards from './LoadingCards.vue'
@@ -31,6 +35,8 @@ const props = withDefaults(
   defineProps<{
     /** The cards on this window's conversations that no host read lists, built by `RuntimeScreen`. */
     needsYou?: AttentionRequest[]
+    nativeDestination?: readonly DesktopAttentionTarget[]
+    nativeQueue?: PersonsQueue | null
     /** The queue summary shared with the rail when mounted in the runtime screen. */
     attention?: HomeAttention
     /** The clock the ages are measured against; it ticks only while something is waiting. */
@@ -64,6 +70,8 @@ const emit = defineEmits<{
   /** Open an agent's sheet, where its provider is chosen. */
   openAgent: [profileSlug: string]
   seeRecentActivity: []
+  nativeDestinationOpened: []
+  nativeDestinationMissed: []
 }>()
 
 const persons = usePersonsQueue()
@@ -246,6 +254,71 @@ function pick(pill: Pill): void {
   look()
   list.value?.scrollTo({ top: 0 })
 }
+function matchesDestination(one: WaitingCardEntry, target: DesktopAttentionTarget): boolean {
+  const key = `${target.conversation}:${target.id}`
+  if (one.from === 'live') {
+    return one.request.sessionId === target.conversation && one.request.requestId === target.id
+  }
+  if (one.from === 'server') {
+    return (
+      one.key === target.id &&
+      persons.serverRequests.value?.rows.some(
+        ({ requestId, sessionId }) => requestId === target.id && sessionId === target.conversation,
+      ) === true
+    )
+  }
+  if (one.from === 'todo') {
+    return (
+      (one.key === key || one.key === target.id) &&
+      persons.todoCards.value.some(
+        ({ row, listed, taken, ended }) =>
+          row.key === one.key &&
+          row.sessionId === target.conversation &&
+          listed &&
+          !taken &&
+          !ended,
+      )
+    )
+  }
+  if (one.from === 'ask') return one.key === target.id
+  return one.from === 'persons' && one.key === key && !persons.endedQuestions.value.has(key)
+}
+watch(
+  [() => props.nativeDestination, () => props.nativeQueue, aged],
+  async ([targets, queue, cards]) => {
+    const requests = targets?.filter((target) => target.kind !== 'reminder') ?? []
+    if (requests.length === 0) return
+    if (queue === undefined) return
+    const choice = requests
+      .filter((target) => queue !== null && desktopRequestIsCurrent(queue, target))
+      .flatMap((target) =>
+        PILLS.filter(({ id }) => cards[id].some((one) => matchesDestination(one, target))).map(
+          ({ id }) => ({ target, pill: id }),
+        ),
+      )[0]
+    if (choice === undefined) {
+      emit('nativeDestinationMissed')
+      return
+    }
+    const { target, pill } = choice
+    pick(pill)
+    await nextTick()
+    if (props.nativeDestination !== targets || props.nativeQueue !== queue) return
+    const index = drawn.value[pill].findIndex((one) => matchesDestination(one, target))
+    const drawnCard = list.value?.querySelector(`[data-cy="waiting-list-${pill}"]`)?.children[index]
+    // The wrapper uses display: contents. Give focus to the visible request inside it.
+    const card = drawnCard?.querySelector<HTMLElement>('li')
+    if (card !== undefined && card !== null) {
+      card.tabIndex = -1
+      card.focus()
+    }
+    if (card && document.activeElement === card) {
+      emit('nativeDestinationOpened')
+    }
+  },
+  { immediate: true },
+)
+
 async function showNew(): Promise<void> {
   const pill = shown.value
   const previous = order.value ?? undefined
@@ -311,11 +384,16 @@ const noticed = computed(
   () =>
     !!(props.sinceLastHere || limitsDisplay.value || walls.value.length > 0 || wallsUnread.value),
 )
+
+const page = ref<HTMLElement | null>(null)
+useFocusThatStays(() => page.value, '.one-card')
 </script>
 
 <template>
   <section
+    ref="page"
     class="waiting-surface bb-conversation-ground"
+    :class="{ 'in-a-tab': props.within }"
     data-wired="true"
     data-cy="waiting-on-you"
     data-chat-theme="light"
@@ -470,6 +548,7 @@ const noticed = computed(
             v-for="one in drawn[pill.id]"
             :key="`${one.from}:${one.key}`"
             class="one-card"
+            tabindex="-1"
             :data-at="one.at ?? ''"
           >
             <WaitingCard
@@ -489,6 +568,13 @@ const noticed = computed(
 </template>
 
 <style scoped>
+/* The keyboard is left on the card itself when what it was on has gone. */
+.one-card:focus-visible,
+.one-card :deep(li[tabindex='-1']:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
 .page-head {
   flex: 0 0 auto;
   padding: var(--space-9) var(--space-12) var(--space-8);
@@ -652,6 +738,11 @@ const noticed = computed(
   padding-inline: var(--space-3);
 }
 
+/* In a conversation's tab it has the room the tabs beside it have. */
+.in-a-tab > .attention-list {
+  padding: var(--space-6) var(--space-11) 0;
+}
+
 .attention-list > * {
   max-width: 940px;
 }
@@ -740,8 +831,14 @@ const noticed = computed(
   gap: var(--space-6);
 }
 
+/* The row itself takes focus when its answer controls disappear. */
+.one-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
 .one-list,
-.one-card,
 .attention-list :deep(.persons-queue),
 .attention-list :deep(.pq-body),
 .attention-list :deep(.pq-rows),
