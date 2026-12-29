@@ -1,6 +1,7 @@
-import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { RuntimeEvent } from '@brobot2/runtime'
+import { clip, errorMessage } from '@brobot2/runtime/wire-values'
 import type { TranscriptEvent } from '../../shared/conversation-events'
-import type { AsksWindow } from '../../shared/asked-of-window'
+import type { AskedOfWindow, AsksWindow } from '../../shared/asked-of-window'
 import type { Exchange } from '../../shared/last-exchange'
 import { wordsBlock } from './tool-families/documents'
 
@@ -16,10 +17,33 @@ interface TheAssistantHost {
   tellNow(conversation: string, words: string): Promise<void>
 }
 
+type PassesOn = Extract<AskedOfWindow, { readonly words: string }>
+
+/** Something it does for the person through the window, until it has heard how that ended. */
+interface PassedOn {
+  readonly conversation: string
+  readonly asked: PassesOn
+  /** What the window said of it, once it has. */
+  says: string | null
+  /** Its turn may have ended early, so what its call answered may never have reached it. */
+  cut: boolean
+  /** The words last handed over say how it ended. */
+  told: boolean
+}
+
+const PASSES_ON: Readonly<Record<PassesOn['kind'], string>> = {
+  answer: 'Answer to',
+  'to-do': 'To-do',
+  write: 'Message to',
+  start: 'New conversation with',
+}
+
 /** Which conversation the person chose as their assistant. It alone may ask things of the window. */
 export class TheAssistant {
   /** What was on the person's screen as they last wrote to it. */
   private screen: string | null = null
+  private passedOn: readonly PassedOn[] = []
+  private readonly lastTurnCut = new Set<string>()
 
   constructor(private readonly host: TheAssistantHost) {}
 
@@ -48,10 +72,49 @@ export class TheAssistant {
 
   /** Asks the window while it is the one chosen, also from a turn that began before the choice moved. */
   asking(conversation: string, askWindow: AsksWindow): AsksWindow {
-    return async (asked) =>
-      this.isIt(conversation)
-        ? askWindow(asked)
-        : { done: false, says: 'This conversation is no longer the person’s assistant.' }
+    return async (asked) => {
+      if (!this.isIt(conversation))
+        return { done: false, says: 'This conversation is no longer the person’s assistant.' }
+      if (!('words' in asked)) return askWindow(asked)
+      // A call can come in just after the stop that ended its turn, with the next turn begun.
+      const cut = this.lastTurnCut.has(conversation)
+      const one: PassedOn = { conversation, asked, says: null, cut, told: false }
+      this.passedOn = [...this.passedOn, one]
+      const did = await askWindow(asked)
+      one.says = did.says
+      return did
+    }
+  }
+
+  /** A stop ends its turn, not what the window is doing for it: its next input says how that ended. */
+  whatACutTurnPassedOn(conversation: string): string | null {
+    const lines = this.passedOn.flatMap((one) => {
+      if (one.conversation !== conversation) return []
+      one.told = one.says !== null
+      const { kind, target, words } = one.asked
+      const quoted = words === '' ? '' : `, “${clip(words.replace(/\s+/g, ' '), 80)}”`
+      const ended = one.says ?? 'Still being done. Your next input says how it ended.'
+      return [`- ${PASSES_ON[kind]} ${target}${quoted}: ${ended}`]
+    })
+    if (lines.length === 0) return null
+    return `A turn that is cut short does not stop what you pass on for the person. This is what became of it, whatever the calls themselves say:\n${lines.join('\n')}`
+  }
+
+  itsTurnEnded(
+    conversation: string,
+    { state, wordOf }: Extract<RuntimeEvent, { type: 'turn' }>,
+  ): void {
+    if (state === 'completed') this.lastTurnCut.delete(conversation)
+    else this.lastTurnCut.add(conversation)
+    // This app's own word for a failure: its provider may not have been handed the words.
+    const reached = state !== 'failed' || wordOf !== 'this-app'
+    this.passedOn = this.passedOn.filter((one) => {
+      if (one.conversation !== conversation) return true
+      const heard = one.told ? reached : state === 'completed' && one.says !== null && !one.cut
+      one.told = false
+      one.cut = true
+      return !heard
+    })
   }
 
   /** The turn that took what the assistant passed on has ended: the assistant hears how, once. */
