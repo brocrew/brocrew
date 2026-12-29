@@ -452,6 +452,10 @@ const waiting = computed(() =>
 
 /** The page the person sees, as a line for their assistant. */
 function pageSays(): string {
+  if (linkedHistory.value !== null) {
+    const { title, sessionId } = linkedHistory.value
+    return `the archived conversation “${title}” (conversation ${sessionId})`
+  }
   const here = onScreenNow.value
   if (here !== null) {
     const row = listed().find((one) => one.sessionId === here)
@@ -497,6 +501,8 @@ async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
 }
 
 function goToPage(page: PlaceWord): void {
+  // The archived conversation read over this same page goes too.
+  linkedHistory.value = null
   if (page === 'new') return openLauncher()
   linkedIdentity.value = null
   libraryReveal.value = null

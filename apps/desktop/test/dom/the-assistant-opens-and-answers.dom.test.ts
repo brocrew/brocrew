@@ -153,6 +153,70 @@ it('opens a page, a conversation and a question, and says so', async () => {
   expect(runtime.look.mock.lastCall![0]).toMatchObject({ sessionId: THERE })
 })
 
+/** An archived conversation, read over what was on the screen. */
+async function archivedInFront(m: Mounted): Promise<void> {
+  runtime.resolveLink.mockResolvedValue({
+    state: 'archived',
+    kind: 'conversation',
+    title: 'Harbour log',
+    status: 'Archived',
+    opens: { sessionId: THERE },
+  })
+  runtime.latestHistory.mockResolvedValue({
+    entries: [],
+    from: 0,
+    hasOlder: false,
+    turnAligned: true,
+  })
+  await expect(asks('conversation', 'W3')).resolves.toMatchObject({ done: true })
+  await expect.poll(() => m.all('linked-history').length).toBe(1)
+}
+
+it.each([
+  { behind: 'a conversation', row: `open-session-${HERE}`, shows: 'permission-card' },
+  { behind: 'All conversations', row: 'rail-sessions', shows: 'session-library' },
+])(
+  'an archived conversation over $behind is what the assistant is told of, until a press on $row',
+  async ({ row, shows }) => {
+    anAssistant('fictional-desk')
+    runtime.send.mockReset().mockResolvedValue(undefined)
+    const m = await screen()
+    if (row === 'rail-sessions') await userEvent.click(m.q(row))
+    await expect.poll(() => m.all(shows).length).toBe(1)
+    await archivedInFront(m)
+    expect(m.all(shows)).toHaveLength(0)
+
+    await userEvent.click(m.q('assistant-button'))
+    const itsBox = m.q('assistant').querySelector<HTMLTextAreaElement>('textarea')!
+    await expect.poll(() => document.activeElement).toBe(itsBox)
+    await expect.poll(() => m.q('assistant').className).not.toContain('out-of-it')
+    await expect.poll(() => m.q('assistant').getAnimations()).toHaveLength(0)
+    await userEvent.fill(itsBox, 'archive this one')
+    await userEvent.click(m.q('assistant').querySelector('[data-cy="send-prompt"]')!)
+    await expect.poll(() => runtime.send.mock.calls.length).toBe(1)
+    const [page] = runtime.send.mock.lastCall![0].onScreen!.split('\n')
+    expect(page).toBe(`Page: the archived conversation “Harbour log” (conversation ${THERE})`)
+
+    await userEvent.click(m.q(row))
+    await expect.poll(() => m.all('linked-history').length).toBe(0)
+    await expect.poll(() => m.all(shows).length).toBe(1)
+  },
+)
+
+it('opens the page behind an archived conversation, and does not only say so', async () => {
+  const m = await screen()
+  for (const [called, shows] of [
+    ['All conversations', 'session-library'],
+    ['Files', 'files-page'],
+  ] as const) {
+    await asks('page', called)
+    await archivedInFront(m)
+    await expect(asks('page', called)).resolves.toEqual({ done: true, says: `${called} is open.` })
+    await expect.poll(() => m.all('linked-history').length).toBe(0)
+    expect(m.all(shows)).toHaveLength(1)
+  }
+})
+
 it('answers nothing and sends nothing while it opens', async () => {
   const m = await screen()
   linkTo(THERE, 'Harbour log')

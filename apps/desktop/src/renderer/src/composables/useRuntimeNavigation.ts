@@ -109,7 +109,7 @@ export function useRuntimeNavigation({
     }
     showConversation(opened, from)
     const showing = place.value === null && activeId.value === opened
-    if (showing && onlyLatest) linkedHistory.value = null
+    if (showing) linkedHistory.value = null
     return showing
   }
 
