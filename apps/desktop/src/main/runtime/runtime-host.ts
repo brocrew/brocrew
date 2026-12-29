@@ -4458,6 +4458,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly turnWords: TurnWords = new TurnWords(() => this.deps, {
     onScreenFor: (conversation) => this.assistant.onScreenFor(conversation),
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
     archived: () => this.archived,
     replacedBy: () => this.replacedBy,
     slots: () => this.slots,
