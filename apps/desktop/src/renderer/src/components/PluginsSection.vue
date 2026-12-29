@@ -153,7 +153,14 @@ const shown = computed(() => found.value.filter(ofJob))
       </div>
     </div>
     <div v-else class="plugin-cards">
-      <p v-if="whoDoesIt" class="plugin-trust" data-cy="plugins-who-does-it">{{ whoDoesIt }}</p>
+      <p v-if="whoDoesIt" class="plugin-trust" data-cy="plugins-who-does-it">
+        <template v-if="whoDoesIt.inUse"
+          >In use: <strong>{{ whoDoesIt.inUse }}</strong
+          >.</template
+        >
+        <template v-else>Nothing chosen yet.</template>
+        {{ whoDoesIt.more }}
+      </p>
       <p
         v-if="query.trim() && cards.length && !shown.length"
         role="status"

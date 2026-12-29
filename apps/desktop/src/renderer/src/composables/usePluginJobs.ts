@@ -2,9 +2,8 @@ import { computed, type Ref } from 'vue'
 import { HEARS, READS_ALOUD, type PluginCard } from '../../../shared/plugin-settings'
 import type { SpeechChoice } from '../../../shared/speech-choice'
 import { useClientApi } from '../client-provider/injection'
-import { thisComputer } from '../lib/this-computer'
 import { ALL_PLUGINS } from './usePlugins'
-import { useDictationChoice, useSpeakingChoice, whoHears } from './useSpeechChoice'
+import { useDictationChoice, useSpeakingChoice, whoHears, whoReads } from './useSpeechChoice'
 
 /** The jobs plugins offer here: a filter over their cards, and who does the one shown. */
 export function usePluginJobs(cards: Ref<readonly PluginCard[]>, job: Ref<string>) {
@@ -38,16 +37,14 @@ export function usePluginJobs(cards: Ref<readonly PluginCard[]>, job: Ref<string
       return said(inUse?.name, choices.length, 'in a conversation, at the microphone')
     }
     if (job.value !== READS_ALOUD) return null
-    const { chosen, plugins, decided } = speaking.value
-    const offered = plugins?.length ?? (chosen ? 1 : 0)
-    // Until a person chooses, agents may speak through every plugin that can.
-    const own = decided || offered === 0 ? thisComputer() : undefined
-    return said(chosen?.name ?? own, 1 + offered, 'in Settings, under General')
+    const { inUse, choices } = whoReads(speaking.value)
+    return said(inUse?.name, choices.length, 'in a conversation, beside Read aloud')
   })
   return { jobs, ofJob, whoDoesIt }
 }
 
-function said(inUse: string | undefined, choices: number, where: string): string {
-  if (inUse === undefined) return `Nothing chosen yet.${choices ? ` Choose ${where}.` : ''}`
-  return `In use: ${inUse}.${choices > 1 ? ` Change it ${where}.` : ''}`
+function said(inUse: string | undefined, choices: number, where: string) {
+  const more =
+    inUse === undefined ? choices > 0 && `Choose ${where}.` : choices > 1 && `Change it ${where}.`
+  return { inUse, more: more || '' }
 }

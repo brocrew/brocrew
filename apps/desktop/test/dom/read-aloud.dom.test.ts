@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import AssistantMessage from '../../src/renderer/src/components/AssistantMessage.vue'
-import SpeakingSection from '../../src/renderer/src/components/SpeakingSection.vue'
+import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { provideReadAloud } from '../../src/renderer/src/composables/useReadAloud'
 import type { AssistantItem } from '../../src/renderer/src/lib/transcript'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
@@ -15,7 +15,7 @@ import {
 } from '../../src/shared/speaking'
 import { useVoiceInput } from '../../src/renderer/src/lib/voice-input'
 import type { VoiceBridge, VoiceResult, VoiceState } from '../../src/shared/voice'
-import { mount, unmountAll } from './harness'
+import { mount, paneProps, record, unmountAll } from './harness'
 
 const VOICE = { id: 'fictional-voice', name: 'Fictional Voice', note: 'Text goes to a service.' }
 const nobody: SpeakingState = { chosen: null, plugins: [], decided: false }
@@ -433,47 +433,128 @@ it.each(['the computer’s own voice', 'a plugin'])(
   },
 )
 
-const card = () => document.querySelector('[data-cy="speaking"]')
+const menu = () => document.querySelector<HTMLElement>('[data-cy="speaking-menu"]')
+const arrows = () => [...document.querySelectorAll<HTMLElement>('[data-cy="speaking-who"]')]
 const marked = () =>
-  [...document.querySelectorAll<HTMLInputElement>('[data-cy="speaking"] input')].map((one) => [
-    one.dataset.cy!.replace('speaking-choose-', ''),
-    one.checked,
-  ])
+  [...document.querySelectorAll('[data-cy^="speaking-choose-"]')]
+    .filter((one) => one.ariaPressed === 'true')
+    .map((one) => (one as HTMLElement).dataset.cy!.replace('speaking-choose-', ''))
+const TWO_ANSWERS = [
+  { type: 'user_turn', text: 'Fictional question', humanInitiated: true },
+  { type: 'assistant_message', text: 'First fictional answer.' },
+  { type: 'turn', state: 'completed' },
+  { type: 'user_turn', text: 'Another fictional question', humanInitiated: true },
+  { type: 'assistant_message', text: 'Second fictional answer.' },
+  { type: 'turn', state: 'completed' },
+  { type: 'status', state: 'idle' },
+] as TranscriptEvent[]
+function wholeConversation(events = TWO_ANSWERS, box = { width: 900, height: 700 }) {
+  const props = paneProps({ record: record(events), drawerOpen: false })
+  return mount(ConversationPane, props, box)
+}
 
-it('shows the card only while there is something to choose', async () => {
+it('offers who reads aloud beside the newest answer, only while there is a choice', async () => {
   const p = plugins(nobody)
-  mount(SpeakingSection, {}, { width: 900, height: 700 })
-  await settled()
-  expect(card()).toBeNull()
+  const m = wholeConversation()
+  await expect.poll(says).toEqual(['Read aloud', 'Read aloud'])
+  expect(arrows()).toHaveLength(0)
   await p.turnsTo({ chosen: null, plugins: [VOICE], decided: false })
-  expect(marked()).toEqual([
-    ['own', false],
-    [VOICE.id, false],
-  ])
-  expect(card()!.textContent).toContain(VOICE.note)
-  expect(card()!.textContent).toContain('Agents can’t speak.')
-  await p.turnsTo({ chosen: VOICE, plugins: null, decided: true })
-  expect(marked()).toEqual([
-    ['own', false],
-    [VOICE.id, true],
-  ])
+  expect(arrows()).toHaveLength(1)
+  const answers = m.all('assistant-markdown').map((one) => one.closest('article')!)
+  expect(answers.at(-1)!.contains(arrows()[0]!)).toBe(true)
+  expect(arrows()[0]!.ariaLabel).toBe('Who reads aloud: nothing chosen yet')
+
+  const reads = p.client.read.mock.calls.length
+  arrows()[0]!.click()
+  await expect.poll(() => menu()!.matches(':popover-open')).toBe(true)
+  // Opening it asks again who there is.
+  await expect.poll(() => p.client.read.mock.calls.length).toBe(reads + 1)
+  expect(marked()).toEqual([])
+  expect(menu()!.textContent).toContain('for agents that speak to you')
+  expect(menu()!.textContent).toContain('Agents can’t speak.')
+  expect(menu()!.textContent).toContain(VOICE.note)
+
+  document.querySelector<HTMLElement>(`[data-cy="speaking-choose-${VOICE.id}"]`)!.click()
+  await settled()
+  expect(p.client.choose).toHaveBeenLastCalledWith(VOICE.id)
+  expect(marked()).toEqual([VOICE.id])
+  expect(menu()!.matches(':popover-open')).toBe(false)
+  document.querySelector<HTMLElement>('[data-cy="speaking-choose-own"]')!.click()
+  await settled()
+  expect(p.client.choose).toHaveBeenLastCalledWith(null)
+  expect(marked()).toEqual(['own'])
+
   await p.turnsTo({ chosen: null, plugins: [], decided: true })
-  expect(card()).toBeNull()
+  expect(arrows()).toHaveLength(0)
 })
 
-it('keeps what the person chooses', async () => {
-  const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
-  mount(SpeakingSection, {}, { width: 900, height: 700 })
+it('lets a person leave a plugin that does not answer, while no plugin is known', async () => {
+  const own = ownVoice()
+  plugins({ chosen: VOICE, plugins: null, decided: true })
+  wholeConversation()
+  await expect.poll(arrows).toHaveLength(1)
+  expect(marked()).toEqual([VOICE.id])
+  document.querySelector<HTMLElement>('[data-cy="speaking-choose-own"]')!.click()
   await settled()
-  expect(marked()).toEqual([
-    ['own', false],
-    [VOICE.id, true],
-  ])
-  document.querySelector<HTMLInputElement>('[data-cy="speaking-choose-own"]')!.click()
+  buttons().at(-1)!.click()
   await settled()
-  expect(p.client.choose).toHaveBeenCalledWith(null)
-  expect(marked()).toEqual([
-    ['own', true],
-    [VOICE.id, false],
-  ])
+  expect(own.said.map(({ text }) => text)).toEqual(['Second fictional answer.'])
+  own.said[0]!.onend!()
+  await settled()
+})
+
+it('offers a plugin that speaks where the computer has no voice of its own, and says so', async () => {
+  vi.stubGlobal('speechSynthesis', undefined)
+  const p = plugins(nobody)
+  wholeConversation()
+  await settled()
+  expect(buttons()).toHaveLength(0)
+  await p.turnsTo({ chosen: null, plugins: [VOICE], decided: false })
+  expect(arrows()).toHaveLength(1)
+  const chooseAndPress = async (one: string) => {
+    document.querySelector<HTMLElement>(`[data-cy="speaking-choose-${one}"]`)!.click()
+    await settled()
+    buttons().at(-1)!.click()
+    await settled()
+  }
+  await chooseAndPress('own')
+  expect(document.querySelector('[data-cy="read-aloud-why"]')?.textContent).toContain(
+    'Your computer’s voice couldn’t read this.',
+  )
+  await chooseAndPress(VOICE.id)
+  expect(p.readings.map(({ text }) => text)).toEqual(['Second fictional answer.'])
+  p.readings[0]!.end({ ok: true })
+  await settled()
+})
+
+it('keeps the arrow at the last finished answer while the next one is written', async () => {
+  plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
+  const events = [
+    ...TWO_ANSWERS.slice(0, 4),
+    { type: 'text_delta', text: 'Half a fictional' },
+  ] as TranscriptEvent[]
+  const m = wholeConversation(events)
+  await expect.poll(arrows).toHaveLength(1)
+  expect(m.all('assistant-markdown')[0]!.closest('article')!.contains(arrows()[0]!)).toBe(true)
+})
+
+it('opens the menu whole also at the head of a long answer near the top', async () => {
+  const wordy = { ...VOICE, note: VOICE.note.repeat(6) }
+  plugins({ chosen: wordy, plugins: [wordy], decided: true })
+  const long = { type: 'assistant_message', text: 'A fictional line.\n\n'.repeat(60) }
+  const events = [TWO_ANSWERS[0]!, long, TWO_ANSWERS[2]!] as TranscriptEvent[]
+  const m = wholeConversation(events, { width: 400, height: 700 })
+  await expect.poll(arrows).toHaveLength(1)
+  m.all('assistant-markdown')[0]!.closest('article')!.scrollIntoView({ block: 'start' })
+  await settled()
+  arrows()[0]!.click()
+  await expect.poll(() => menu()!.matches(':popover-open')).toBe(true)
+  const at = menu()!.getBoundingClientRect(),
+    button = arrows()[0]!.getBoundingClientRect()
+  expect(button.top, 'the case: no room for it above').toBeLessThan(menu()!.scrollHeight)
+  expect(menu()!.scrollHeight, 'it is squeezed').toBeLessThanOrEqual(menu()!.clientHeight)
+  expect(at.top).toBeGreaterThanOrEqual(button.bottom)
+  expect(at.bottom).toBeLessThanOrEqual(window.innerHeight)
+  expect(at.left).toBeGreaterThanOrEqual(0)
+  expect(at.right).toBeLessThanOrEqual(window.innerWidth)
 })
