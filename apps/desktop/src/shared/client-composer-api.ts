@@ -1,5 +1,6 @@
 import type { SentFile } from './attachment-contracts'
 import type { ChosenAttachment, DroppedPathVerdict } from './runtime-ipc'
+import type { DictationClient } from './dictation'
 import type { VoiceBridge } from './voice'
 
 /** Mounted composer operations; file resolution must remain synchronous during a gesture. */
@@ -25,4 +26,6 @@ export interface ClientComposerApi {
     picture?: File,
   ): Promise<DroppedPathVerdict & { summary?: string }>
   readonly voice: VoiceBridge
+  /** Dictation through a plugin, only where the window can record for one. */
+  readonly dictation?: DictationClient
 }

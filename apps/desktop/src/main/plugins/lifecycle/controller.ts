@@ -282,7 +282,7 @@ export class PluginLifecycleController {
     if (condition) observeAdmission(observer, { condition })
     return condition === undefined
   }
-  private async declarations(id: string) {
+  async declarations(id: string) {
     const install = this.current(id)
     if (!install) return undefined
     try {
