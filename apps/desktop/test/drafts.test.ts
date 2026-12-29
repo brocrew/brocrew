@@ -9,6 +9,7 @@ import {
   NEW_CONVERSATION,
   liveDraftSlots,
 } from '../src/renderer/src/lib/drafts'
+import { assistantDraftSlot, NEW_ASSISTANT } from '../src/shared/saved-drafts'
 import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 /**
@@ -264,7 +265,11 @@ describe('what a sweep keeps (217 §2)', () => {
     // pruning nothing at all, which is the unbounded growth `019` exists to prevent.
     const kept = liveDraftSlots([{ sessionId: 'a' }, { sessionId: 'b' }], draftKey('a'))
 
-    expect(new Set(kept)).toEqual(new Set([NEW_CONVERSATION, draftKey('a'), draftKey('b')]))
+    // And what is said to the assistant before it has a conversation.
+    const toTheAssistant = assistantDraftSlot(NEW_ASSISTANT)
+    expect(new Set(kept)).toEqual(
+      new Set([NEW_CONVERSATION, toTheAssistant, draftKey('a'), draftKey('b')]),
+    )
     expect(kept).not.toContain(draftKey('gone'))
   })
 

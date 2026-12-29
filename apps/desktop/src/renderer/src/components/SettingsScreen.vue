@@ -41,6 +41,7 @@ import StorageSection from './StorageSection.vue'
 import SkillsSection from './SkillsSection.vue'
 import PluginsSection from './PluginsSection.vue'
 import RecoveryCopiesSection from './RecoveryCopiesSection.vue'
+import AssistantSection from './AssistantSection.vue'
 import PhoneAccessSection from './PhoneAccessSection.vue'
 import SpeakingSection from './SpeakingSection.vue'
 import type { PluginsClient } from '../../../shared/plugin-settings'
@@ -294,6 +295,7 @@ async function openPlugins(): Promise<void> {
         /><span>Auto</span>
       </section>
       <RecoveryCopiesSection />
+      <AssistantSection />
       <PhoneAccessSection />
       <SpeakingSection />
       <section class="setting-card" data-cy="attention-signals">

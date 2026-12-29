@@ -72,9 +72,16 @@ const draftNames = ref<Record<string, string>>({})
 const busy = ref<string | null>(null)
 const message = ref<string | null>(null)
 
+/** Without the assistant, which comes with the app; a link to it still shows it. */
+const agents = computed(() => {
+  const { agents, focusedIdentity } = props
+  const theirs = agents?.assistant?.agent
+  if (!agents || theirs === undefined || focusedIdentity) return agents
+  return { ...agents, identities: agents.identities.filter(({ slug }) => slug !== theirs) }
+})
 const view = computed(() =>
   teamRoster({
-    source: props.agents,
+    source: agents.value,
     query: query.value,
     filter: filter.value,
     beingDone: props.beingDone,

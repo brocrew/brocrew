@@ -102,7 +102,7 @@ async function ask(m: Mounted, words: string): Promise<void> {
   await settle()
 }
 
-it('shows no button before the person has chosen an assistant, and starts nothing', async () => {
+it('shows no button while it is switched off, and starts nothing', async () => {
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
   await expect.poll(() => runtime.assistant.mock.calls.length).toBe(1)
   await settle()
@@ -273,12 +273,15 @@ it('shows nothing old when its program cannot start with the window', async () =
   expect(m.all('assistant-heard')).toHaveLength(0)
 })
 
-it('goes when its conversation is deleted', async () => {
+it('begins anew when its conversation is deleted', async () => {
   const { m } = await screen()
   runtime.look.mockClear()
   runtime.assistant.mockResolvedValue({ on: true, conversation: null })
   sessions.forget(DESK, 'archived-or-deleted')
-  await expect.poll(() => m.all('assistant-button').length).toBe(0)
+  await expect.poll(() => runtime.assistant.mock.calls.length).toBe(2)
+  await settle()
+  expect(m.all('assistant-first')).toHaveLength(1)
+  expect(m.all('assistant-button')).toHaveLength(1)
   expect(runtime.look).not.toHaveBeenCalled()
 })
 
@@ -453,14 +456,14 @@ it('keeps its message box in sight when its button moves under it', async () => 
   expect(isInSight()).toBe(true)
   const low = button().top
   await userEvent.click(m.q('new-conversation'))
-  // It stands above the message box, which is in the middle of that page.
-  await expect.poll(() => button().top).toBeLessThan(low - 200)
+  // The message box is at the top there, so it stands at the page's lower edge.
+  await expect.poll(() => button().top).toBeGreaterThan(low + 50)
   await settle()
-  expect(isInSight(), 'its button is up there now').toBe(true)
+  expect(isInSight(), 'its button is down there now').toBe(true)
   await userEvent.click(m.q(`open-session-${HERE}`))
   await expect.poll(() => button().top).toBe(low)
   await settle()
-  expect(isInSight(), 'and down again').toBe(true)
+  expect(isInSight(), 'and up again').toBe(true)
 })
 
 it('closes on Escape: the sheet under it stays, and so does an agent at work', async () => {
@@ -525,16 +528,3 @@ it.each(['a sheet', 'the workspaces', 'a menu'])(
     await expect.poll(() => isOpen(m)).toBe(false)
   },
 )
-
-it('is chosen and given back in the conversation’s own menu', async () => {
-  const { m } = await screen()
-  await userEvent.click(m.q('conversation-more'))
-  expect(m.q('switch-off-assistant').textContent).toContain('Use as my assistant')
-  await userEvent.click(m.q('switch-off-assistant'))
-  expect(runtime.switchAssistant).toHaveBeenLastCalledWith({ on: false })
-  await expect.poll(() => m.q('switch-off-assistant').textContent).toContain('Stop using')
-  await userEvent.click(m.q('conversation-more'))
-  await userEvent.click(m.q('switch-off-assistant'))
-  expect(runtime.switchAssistant).toHaveBeenLastCalledWith({ on: false })
-  await expect.poll(() => m.all('assistant-button').length).toBe(0)
-})
