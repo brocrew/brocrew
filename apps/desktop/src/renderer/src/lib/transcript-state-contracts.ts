@@ -233,6 +233,10 @@ export interface TranscriptState {
    * so far do not reach back far enough to say. Carried across a window release.
    */
   planCame: boolean | null
+  /** The same for a finished answer. */
+  answerCame: boolean | null
+  /** The turn now running, begun since then: nothing said, an answer said, or a question left open. */
+  answering: 'open' | 'said' | 'asked' | null
   /** tool-call id → item id. */
   toolItems: Record<string, string>
   /**

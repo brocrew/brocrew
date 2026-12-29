@@ -15,8 +15,8 @@ import type { TranscriptItem } from './transcript'
 export const GO_AHEAD_LABEL = 'Start work on this plan'
 
 /**
- * Codex only. setPlanMode(false) takes effect on the next turn and sends nothing, so this
- * message starts that turn and reads to the model as the go-ahead. The renderer passes it to
+ * Where a plan is recorded. setPlanMode(false) takes effect on the next turn and sends nothing, so
+ * this message starts that turn and reads to the model as the go-ahead. The renderer passes it to
  * the host so the note, the sent text and the transcript use one string. Claude's
  * planNeedsGoAhead is false and its setPlanMode rejects false.
  */
@@ -28,15 +28,48 @@ export const GO_AHEAD_NOTE = `Planning. Starting work sends “${GO_AHEAD_MESSAG
 /** What the bar says while no plan has come yet: there is nothing to start work on. */
 export const PLANNING_NOTE = 'Planning.'
 
+/** The words of the bar's button: what it says, what it sends, and the note that states it first. */
+export interface StartWords {
+  readonly label: string
+  readonly message: string
+  readonly note: string
+}
+
+/** Where the provider records no finished plan, nothing here speaks of one. */
+const NO_PLAN_KNOWN = 'Go ahead.'
+
+const START_WORDS: Readonly<Record<'a-plan' | 'an-answer', StartWords>> = {
+  'a-plan': { label: GO_AHEAD_LABEL, message: GO_AHEAD_MESSAGE, note: GO_AHEAD_NOTE },
+  'an-answer': {
+    label: 'Start work',
+    message: NO_PLAN_KNOWN,
+    note: `Planning. Starting work sends “${NO_PLAN_KNOWN}”`,
+  },
+}
+
 /**
- * Whether there is a plan to give the go-ahead for. Where the provider records no finished plan, or
- * this window holds too little of the conversation to know, the go-ahead stays on offer.
+ * What a planning conversation can start work on: its plan or, where the provider records no
+ * finished plan, its answer. Where this window holds too little of the conversation to know, it
+ * stays on offer.
  */
+function startsOn(record: SessionRecord): 'a-plan' | 'an-answer' | null {
+  const { meta, control } = record
+  if (!meta?.planNeedsGoAhead) return null
+  const unread = !controlHoldsTheStart(record)
+  const records = recordsAFinishedPlan(meta.provider)
+  if (records === false) return (control.answerCame ?? unread) ? 'an-answer' : null
+  return records === undefined || (control.planCame ?? unread) ? 'a-plan' : null
+}
+
+/** The button's words, or null while there is nothing to start work on. */
+export function startWordsFor(record: SessionRecord): StartWords | null {
+  const on = startsOn(record)
+  return on && START_WORDS[on]
+}
+
+/** Whether there is a plan to give the go-ahead for. */
 export function planAwaitsAGoAhead(record: SessionRecord): boolean {
-  const { meta } = record
-  if (!meta?.planNeedsGoAhead) return false
-  if (!recordsAFinishedPlan(meta.provider)) return true
-  return record.control.planCame ?? !controlHoldsTheStart(record)
+  return startsOn(record) === 'a-plan'
 }
 
 /** Not "You": the person did not type these words. */

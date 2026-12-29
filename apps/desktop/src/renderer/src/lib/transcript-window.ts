@@ -93,6 +93,8 @@ export interface FoldCarry {
   stopUnanswered: TranscriptState['stopUnanswered']
 
   planCame: TranscriptState['planCame']
+  answerCame: TranscriptState['answerCame']
+  answering: TranscriptState['answering']
 
   heldPastTheirTurn: string[]
 }
@@ -275,6 +277,8 @@ export function carryForward(
     ...(preserveQuietCards ? { quietSubAgents: quietSubAgents(state, retained) } : {}),
     stopUnanswered: state.stopUnanswered,
     planCame: state.planCame,
+    answerCame: state.answerCame,
+    answering: state.answering,
     heldPastTheirTurn: [...state.heldPastTheirTurn],
   }
 }
@@ -330,6 +334,8 @@ export function foldWindow(
     state.changes = carry.changes
     state.stopUnanswered = carry.stopUnanswered
     state.planCame = carry.planCame
+    state.answerCame = carry.answerCame
+    state.answering = carry.answering
     // ⚠️ **And the epoch may already have been spent, in the events this carry stands for.**
     // `markReopened` is what leaves the previous life behind, and applying it a second time would
     // clear a `working` status or a genuine post-resume ENDING that the prefix established — the
