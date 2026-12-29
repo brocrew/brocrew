@@ -85,7 +85,6 @@ export async function startElevenLabs(
     close: async () => {
       // Playback first: a call still waiting for its message is told that it was not played.
       await playback.close()
-      await new Promise((resolve) => setImmediate(resolve))
       await http.close()
     },
   }

@@ -1,5 +1,3 @@
-import { agentRows, voiceList } from './voices.js'
-
 const element = (id) => document.getElementById(id)
 const status = element('status')
 const controls = element('controls')
@@ -13,7 +11,7 @@ const channel = window.createPluginUiRpc(
 )
 
 function showAssignments(assignments, assignmentsHidden = 0) {
-  const rows = agentRows(
+  const rows = window.agentRows(
     assignments,
     ({ voiceId, voiceName, speed }) => {
       if (!voiceName) return [[voiceId], [speed === undefined ? 'Normal' : String(speed)]]
@@ -39,7 +37,7 @@ const VOICES_NOTE = {
   none: 'No voices',
   more: 'Showing the first voices only.',
 }
-const list = voiceList(element('voice-list'), element('try-voice'))
+const list = window.voiceList(element('voice-list'), element('try-voice'))
 function showVoices({ voices, voicesState, voicesProblem }) {
   list.show(voices)
   const note =

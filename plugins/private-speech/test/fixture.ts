@@ -16,7 +16,6 @@ const token = 'fictional-tool-token-'.repeat(4)
 const adminToken = 'fictional-settings-token-'.repeat(4)
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const { cleanup, temporary, connectClient } = packageTestHelpers('fictional-private-speech-')
-export { temporary }
 
 afterEach(async () => {
   for (const finish of cleanup.splice(0).reverse()) await finish()

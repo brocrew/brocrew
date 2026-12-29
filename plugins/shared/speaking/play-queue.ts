@@ -82,13 +82,12 @@ export function playQueue(
     }
     /** The next part; whatever a stop does to making it, the stop is what is told. */
     async function next(more: (() => Promise<Buffer | undefined>) | undefined, notPlayed: string) {
-      try {
-        return await more?.()
-      } catch (error) {
-        if (!stop.aborted) throw error
-      } finally {
-        if (stop.aborted) throw new SpeechError(`${notPlayed}: ${why()}`)
-      }
+      const stopped = () => new SpeechError(`${notPlayed}: ${why()}`)
+      const part = await more?.().catch((error) => {
+        throw stop.aborted ? stopped() : error
+      })
+      if (stop.aborted) throw stopped()
+      return part
     }
     // A first part that was not made while it waited is made now.
     let audio = message.audio ?? (await next(message.more, 'Not played'))
@@ -192,6 +191,8 @@ export function playQueue(
       shutdown.abort()
       for (const slot of pending.splice(0)) slot.failed(new SpeechError(`Not played: ${CLOSED}`))
       await playing
+      // Whoever waited gets to say so before anything else closes.
+      await new Promise((resolve) => setImmediate(resolve))
     },
   }
 }

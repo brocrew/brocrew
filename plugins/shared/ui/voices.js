@@ -1,5 +1,5 @@
 /** One row for each agent with a voice: its name, what `cells` puts beside it, and Remove. */
-export function agentRows(assignments, cells, remove) {
+window.agentRows = function agentRows(assignments, cells, remove) {
   return assignments.map((one) => {
     const { slug, name } = one
     const row = document.createElement('tr')
@@ -17,7 +17,7 @@ export function agentRows(assignments, cells, remove) {
 }
 
 /** The list a voice is picked from, in `list`; `play` can be pressed once one is picked. */
-export function voiceList(list, play) {
+window.voiceList = function voiceList(list, play) {
   let chosen = ''
   function press(id) {
     chosen = id

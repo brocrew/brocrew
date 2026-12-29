@@ -1,5 +1,4 @@
 import { shown } from './states.js'
-import { agentRows, voiceList } from './voices.js'
 
 const element = (id) => document.getElementById(id)
 let revision = 0
@@ -67,7 +66,7 @@ function section(part) {
 const showSpeech = section('speech')
 const showVoices = section('voices')
 
-const list = voiceList(element('voice-list'), element('try-voice'))
+const list = window.voiceList(element('voice-list'), element('try-voice'))
 let lastVoices = ''
 function showAgents({ voices, list: all, assignments, sample }) {
   element('voices-ready').hidden = voices.state !== 'ready'

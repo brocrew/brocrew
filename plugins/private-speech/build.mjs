@@ -20,10 +20,7 @@ const supportFiles = [
 ]
 
 /** One archive per system, each with the engine's program for it. */
-export const PRIVATE_SPEECH_TARGETS = Object.freeze([
-  Object.freeze({ os: 'darwin', cpu: 'arm64' }),
-  Object.freeze({ os: 'win32', cpu: 'x64' }),
-])
+const TARGETS = ['darwin-arm64', 'win32-x64']
 
 /** On Windows the voices are too slow without a good graphics chip, so there it only hears. */
 function withoutVoices(manifest) {
@@ -39,7 +36,7 @@ function withoutVoices(manifest) {
 }
 
 /** `program` is the engine's program, made for the target by program/build.mjs. */
-export async function buildPrivateSpeechPackage(
+async function buildPrivateSpeechPackage(
   destination,
   sourceCommit,
   target,
@@ -47,7 +44,7 @@ export async function buildPrivateSpeechPackage(
 ) {
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sourceCommit ?? ''))
     throw new Error('Supply the frozen source commit')
-  if (!['darwin-arm64', 'win32-x64'].includes(`${target.os}-${target.cpu}`))
+  if (!TARGETS.includes(`${target.os}-${target.cpu}`))
     throw new Error('Supply a supported target')
   if (!path.isAbsolute(program ?? ''))
     throw new Error("Supply the absolute path of the engine's program")

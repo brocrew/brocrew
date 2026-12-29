@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 /** llama.cpp b13735. Its license stands beside this file. */
-export const LLAMA_COMMIT = 'fd36a77cf9f29abaabf0ab43dbd0667110077e15'
+const LLAMA_COMMIT = 'fd36a77cf9f29abaabf0ab43dbd0667110077e15'
 const OPTIONS = [
   'CMAKE_BUILD_TYPE=Release',
   'BUILD_SHARED_LIBS=OFF',
@@ -25,7 +25,7 @@ const OPTIONS = [
 ]
 
 /** Builds the program that runs the engines, for the system this runs on, into `out`. */
-export function buildEngineProgram(work, out) {
+function buildEngineProgram(work, out) {
   const source = path.join(work, 'llama.cpp')
   const build = path.join(work, 'build')
   const run = (command, args, cwd = work) => execFileSync(command, args, { cwd, stdio: 'inherit' })

@@ -7,7 +7,7 @@ import settings from '../../../../plugins/shared/ui/settings.css?raw'
 import loadState from '../../../../plugins/shared/ui/settings-load-state.js?raw'
 import rpc from '../../../../plugins/shared/ui/rpc.js?raw'
 import voiceStyles from '../../../../plugins/shared/ui/voices.css?raw'
-import voices from '../../../../plugins/shared/ui/voices.js?raw'
+import voiceParts from '../../../../plugins/shared/ui/voices.js?raw'
 
 const frames = new Map<HTMLIFrameElement, string>()
 afterEach(() => {
@@ -137,8 +137,8 @@ async function openPage() {
   const scripts = new Map([
     ['rpc.js', rpc],
     ['settings-load-state.js', loadState],
-    // A page made in memory has no neighbours to import from, so the two stand in one script.
-    ['app.js', voices.replaceAll('export function', 'function') + app.replace(/^import .*\n/, '')],
+    ['voices.js', voiceParts],
+    ['app.js', app],
   ])
   const source = page
     .replace('<link rel="stylesheet" href="base.css" />', `<style>${base}</style>`)
