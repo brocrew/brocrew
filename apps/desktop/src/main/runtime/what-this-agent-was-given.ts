@@ -436,6 +436,7 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
           headingIs: keptHeading === undefined ? 'composed-now' : 'as-launched',
         }
 
+  const deferral = givenPolicy.deferral(handed.published)
   const list: GivenTool[] = handed.toolset.tools.map((tool) => {
     const parameters = parametersOf(tool)
     return {
@@ -443,15 +444,17 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
       description: tool.description,
       parameters,
       size: sizeOf(JSON.stringify({ name: tool.name, description: tool.description, parameters })),
+      ...(deferral.kind === 'names-until-loaded' &&
+        tool.readyFromTheStart === true && { readyFromTheStart: true as const }),
     }
   })
+  const ready = list.filter((tool) => tool.readyFromTheStart)
   const nativeToolNames = givenPolicy.toolNames(
     handed.toolset.server,
     list.map((tool) => tool.name),
     handed.published,
     handed.externalServers,
   )
-  const deferral = givenPolicy.deferral(handed.published)
   // The paragraph its launch kept, else this build's.
   const instructionsKept = recorded ? record.tools.instructions : undefined
   const instructionsText = instructionsKept ?? handed.toolset.instructions ?? ''
@@ -538,11 +541,17 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
     tools.size,
     ...(tools.namespace === undefined ? [] : [tools.namespace.size]),
   ])
+  const { namesOnlyText: namesToLoad } = givenPolicy.toolNames(
+    tools.server,
+    list.filter((tool) => !tool.readyFromTheStart).map((tool) => tool.name),
+    null,
+    [],
+  )
   const toolsInEveryRequest =
     deferral.kind === 'found-by-search'
       ? sizesAdded([])
       : deferral.kind === 'names-until-loaded'
-        ? sizeOf(nativeToolNames.namesOnlyText)
+        ? sizesAdded([sizeOf(namesToLoad), ...ready.map((tool) => tool.size)])
         : toolsInFull
   const otherServers = givenPolicy.otherServers(
     handed.published,
