@@ -206,6 +206,7 @@ export function dropTheirDrafts(drafts: DraftBook, gone: readonly string[]): voi
     drafts.write(goalDraftSlot(sessionId), '')
     drafts.write(assistantDraftSlot(sessionId), '')
     drafts.paths.write(slot, [])
-    drafts.paths.handing(slot).recording.discard()
+    for (const spokenInto of [slot, assistantDraftSlot(sessionId)])
+      drafts.paths.handing(spokenInto).recording.discard()
   }
 }

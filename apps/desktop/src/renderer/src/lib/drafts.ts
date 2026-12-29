@@ -185,6 +185,8 @@ export interface AttachmentBook {
   keys(): string[]
   /** The slots holding a recording, which is never saved: it ends with the app. */
   recorded(): string[]
+  /** Gives a recording that failed to another draft, once that one holds none. */
+  moveRecording(from: string, to: string): void
   /**
    * ⛔ **This draft's transaction** (292 §2) — the handle a composer is given instead of owning one.
    *
@@ -353,6 +355,7 @@ export function createAttachmentBook(
 
     keys: () => [...attached.keys()],
     recorded: recordings.keys,
+    moveRecording: recordings.move,
 
     handing,
   }
@@ -599,14 +602,15 @@ export function sweepDrafts(
         ...liveDraftSlots(live, shown),
         ...[...holding, ...waiting, ...inTheList].map(draftKey),
       ])
-      // A goal being edited stays as long as its conversation's message does.
-      const goals = drafts.keys().filter((slot) => {
+      // A goal being edited stays as long as its conversation's message does, and so does what was
+      // said to it in the assistant's window.
+      const others = [...drafts.keys(), ...drafts.paths.recorded()].filter((slot) => {
         const sessionId = conversationOfSlot(slot)
         return typeof sessionId === 'string' && kept.has(draftKey(sessionId))
       })
       drafts.keepOnly([
         ...kept,
-        ...goals,
+        ...others,
         ...drafts.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.recorded().filter(isAKeptProfileSlot),

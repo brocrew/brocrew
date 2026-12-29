@@ -164,7 +164,6 @@ const text = computed({
 /** The box's own, where its caller keeps no draft book: words that come later go into this box. */
 const ownHanding = createAttachmentBook((_, words) => {
   text.value = appendDictation(text.value, words)
-  emit('dictated', words.trim())
 }).handing('composer')
 const handing = computed(() => props.handing ?? ownHanding)
 // A draft book outlives its box, and so does a recording kept in it; the box's own goes with it.
@@ -175,11 +174,12 @@ const composer = useClientApi().composer
 const dictation = useDictationChoice(composer.dictation)
 const speechPlugin = computed(() => dictation.state.value.chosen)
 const recording = computed(() => handing.value.recording)
+const isDictated = (words: string): void => emit('dictated', words)
 const recorder = voiceRecorder(
   () => {
     const [kept, plugin, client] = [recording.value, speechPlugin.value, composer.dictation]
     return {
-      take: (sound) => plugin && client && kept.take(sound, plugin, client),
+      take: (sound) => plugin && client && kept.take(sound, plugin, client, isDictated),
       soFar:
         props.hearsAlong && plugin && client
           ? (sound, signal) => wordsSoFar(sound, plugin, client, signal)
@@ -194,7 +194,7 @@ const voice = useVoiceInput({
   draft: text,
   identity: () => handing.value,
   allowed: () => canType.value,
-  heard: (words) => emit('dictated', words),
+  heard: isDictated,
 })
 /** Counts the presses, so that one taken back while it still reads the choice starts nothing. */
 let presses = 0
@@ -213,7 +213,7 @@ const control = ref<InstanceType<typeof DictationControl> | null>(null)
  */
 function tryAgain(): void {
   if (!speechPlugin.value && !composer.voice.supported) return control.value?.openMenu()
-  recording.value.again(speechPlugin.value, asSoundFile)
+  recording.value.again(speechPlugin.value, asSoundFile, isDictated)
   void dictation.read()
 }
 const voiceActive = computed(() => voice.active.value || recording.value.sending)

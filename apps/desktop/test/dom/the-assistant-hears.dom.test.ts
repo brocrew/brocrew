@@ -15,6 +15,7 @@ import {
   type VoiceState,
 } from '../../src/shared/voice'
 import { desktopClient } from '../lib/desktop-client'
+import { aMadeUpVoice } from './a-made-up-voice'
 import { mount, permission, record, unmountAll } from './harness'
 
 afterEach(() => {
@@ -474,16 +475,7 @@ it('keeps what is being written down when it is closed, and sends it', async () 
 
 /** The window's own microphone; a plugin writes it down once `answer` is called. */
 async function openWithAPlugin() {
-  const audio = new AudioContext()
-  onTestFinished(() => audio.close())
-  const tone = audio.createOscillator()
-  tone.start()
-  // Each recording closes the microphone it was given.
-  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(async () => {
-    const out = audio.createMediaStreamDestination()
-    tone.connect(out)
-    return out.stream
-  })
+  const audio = aMadeUpVoice()
   const chosen = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Goes nowhere.' }
   let answer!: (result: DictationResult) => void
   const asked = () =>

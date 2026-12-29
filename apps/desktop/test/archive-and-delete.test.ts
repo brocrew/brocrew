@@ -1,6 +1,6 @@
 import type { HandedPath } from '../src/shared/attachment-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import type { DeletePart, DeleteVerdict } from '../src/shared/conversation-archive'
 
@@ -22,7 +22,8 @@ import {
   type ArchiveBridge,
   leftTheListsFromElsewhere,
 } from '../src/renderer/src/lib/archive-and-delete'
-import { goalDraftSlot } from '../src/shared/saved-drafts'
+import type { DictationClient } from '../src/shared/dictation'
+import { assistantDraftSlot, goalDraftSlot } from '../src/shared/saved-drafts'
 import {
   createDraftBook,
   draftKey,
@@ -373,6 +374,23 @@ describe('an archive keeps the words a person had typed', () => {
     open.value = []
     await nextTick()
     expect([book.read(draftKey(A)), goal()]).toEqual(['', ''])
+    sweep.stop()
+  })
+
+  it('keeps a recording made in the assistant’s window, until the conversation is deleted', async () => {
+    const { book, open, sweep } = await swept()
+    const plugin = { id: 'fictional-speech', name: 'Fictional Speech', note: '' }
+    const away = {
+      transcribe: async () => ({ ok: false, error: null }) as const,
+    } as unknown as DictationClient
+    const { recording } = book.paths.handing(assistantDraftSlot(A))
+    recording.take(new Blob(['fictional']), plugin, away, () => {})
+    await vi.waitFor(() => expect(recording.failure).not.toBeNull())
+    open.value = [{ sessionId: A }]
+    await nextTick()
+    expect(recording.failure).not.toBeNull()
+    dropTheirDrafts(book, [A])
+    expect(book.paths.recorded()).toEqual([])
     sweep.stop()
   })
 

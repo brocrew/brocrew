@@ -11,9 +11,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, provide } from 'vue'
 import { SAVED_DRAFTS } from '../../src/renderer/src/lib/kept-drafts'
+import type { DictationClient, DictationResult } from '../../src/shared/dictation'
 import type { SavedDraft } from '../../src/shared/saved-drafts'
 import type { VoiceResult } from '../../src/shared/voice'
 import { inertVoice } from '../lib/inert-window-api'
+import { aMadeUpVoice } from './a-made-up-voice'
 import { META, mount, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
 
@@ -223,5 +225,75 @@ it.each(['another one', 'nobody'])(
     await expect.poll(() => m.all('assistant-button').length).toBe(next === 'nobody' ? 0 : 1)
     if (next !== 'nobody') expect(box(m).value).toBe('')
     expect(pageBox(m).value).toBe('')
+  },
+)
+
+/** The conversation on the page is the assistant, and what was said to it could not be written down. */
+async function saidInVain() {
+  const chosen = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Goes nowhere.' }
+  const answers: DictationResult[] = [
+    { ok: false, error: 'Fictional Speech is away.' },
+    { ok: true, text: 'What is on the menu?' },
+  ]
+  const transcribe = vi.fn<DictationClient['transcribe']>(async (_id, _by, _sound, soFar) =>
+    soFar ? { ok: true, text: '' } : answers.shift()!,
+  )
+  window.api = {
+    ...window.api,
+    dictation: {
+      read: async () => ({ chosen, plugins: [chosen] }),
+      choose: async () => ({ chosen, plugins: [chosen] }),
+      onChanged: () => () => {},
+      microphone: async () => true,
+      transcribe,
+      cancel: async () => {},
+    },
+  }
+  const { m } = await screen()
+  await change(m)
+  await aMadeUpVoice().resume()
+  const microphone = () => m.q('assistant').querySelector('[data-cy="voice-mic"]')!
+  await userEvent.click(microphone())
+  await expect.poll(() => m.q('assistant-button').dataset.look).toBe('listening')
+  await new Promise((resolve) => setTimeout(resolve, 150))
+  await userEvent.click(microphone())
+  const kept = (where: string) =>
+    m.all(where).flatMap((one) => [...one.querySelectorAll('[data-cy="recording-kept"]')])
+  await expect.poll(() => kept('assistant').length).toBe(1)
+  return {
+    m,
+    kept,
+    again: (where: string) =>
+      userEvent.click(
+        [...m.q(where).querySelectorAll('button')].find(
+          (one) => one.textContent?.trim() === 'Try again',
+        )!,
+      ),
+  }
+}
+
+it('sends what it could not write down at first to whom it was said, at Try again', async () => {
+  const { kept, again } = await saidInVain()
+  await again('assistant')
+  await expect.poll(sent).toEqual(['What is on the menu?'])
+  const told = (runtime.send.mock.lastCall as unknown as [{ sessionId: string }])[0].sessionId
+  expect(told).toBe(HERE)
+  expect(kept('assistant')).toHaveLength(0)
+})
+
+it.each([null, DESK])(
+  'leaves what it could not write down on the page of whom it was said to, when %s is chosen',
+  async (next) => {
+    const { m, kept, again } = await saidInVain()
+    runtime.chooseAssistant.mockResolvedValueOnce(next as never)
+    await change(m)
+    await expect.poll(() => kept('conversation-pane').length).toBe(1)
+    expect(m.all('assistant-button')).toHaveLength(next === null ? 0 : 1)
+    expect(kept('assistant')).toHaveLength(0)
+    await again('conversation-pane')
+    await expect.poll(() => pageBox(m).value).toBe('What is on the menu?')
+    await settle()
+    expect(sent()).toEqual([])
+    if (next !== null) expect(box(m).value).toBe('')
   },
 )

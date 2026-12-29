@@ -3,6 +3,8 @@ import type { DictationClient } from '../../../shared/dictation'
 import type { SpeechPlugin } from '../../../shared/speech-choice'
 import { VOICE_ERRORS } from '../../../shared/voice'
 
+type Heard = (words: string) => void
+
 /** What was said into one draft and is not its text yet. */
 export interface KeptRecording {
   /** On its way to become text. */
@@ -11,14 +13,18 @@ export interface KeptRecording {
   readonly failure: string | null
   /** Who has it, or had it last: null for this computer's own way, and without a recording. */
   readonly by: SpeechPlugin | null
-  /** Has the plugin turn a recording into text, which then joins this draft. */
-  take(recording: Blob, plugin: SpeechPlugin, client: DictationClient): void
+  /** Has the plugin turn a recording into text, which then joins this draft: `heard` is told. */
+  take(recording: Blob, plugin: SpeechPlugin, client: DictationClient, heard: Heard): void
   /**
    * The person had it tried again, by whoever is chosen now: a plugin, or null for this computer's
    * own way, which cannot read what the recorder writes and takes it `asSoundFile`. The one it was
    * made for may be gone.
    */
-  again(by: SpeechPlugin | null, asSoundFile: (recording: Blob) => Promise<ArrayBuffer>): void
+  again(
+    by: SpeechPlugin | null,
+    asSoundFile: (recording: Blob) => Promise<ArrayBuffer>,
+    heard: Heard,
+  ): void
   /** Forgets the recording, also one that is on its way. */
   discard(): void
 }
@@ -68,6 +74,7 @@ export function createKeptRecordings(say: (key: string, text: string) => void) {
   async function send(
     key: string,
     { recording, by, client }: Held,
+    heard: Heard,
     fileOf = (whole: Blob): Promise<ArrayBuffer> => whole.arrayBuffer(),
   ): Promise<void> {
     const trying = crypto.randomUUID()
@@ -82,6 +89,7 @@ export function createKeptRecordings(say: (key: string, text: string) => void) {
       if (result.ok && result.text) {
         held.delete(key)
         say(key, result.text)
+        heard(result.text.trim())
         return
       }
       failure = result.ok ? VOICE_ERRORS.empty : result.error
@@ -108,15 +116,22 @@ export function createKeptRecordings(say: (key: string, text: string) => void) {
       get by() {
         return held.get(key)?.by ?? null
       },
-      take: (recording, plugin, client) =>
-        void send(key, { recording, by: plugin, client, trying: null, failure: null }),
-      again: (by, asSoundFile) => {
+      take: (recording, plugin, client, heard) =>
+        void send(key, { recording, by: plugin, client, trying: null, failure: null }, heard),
+      again: (by, asSoundFile, heard) => {
         const one = held.get(key)
-        if (one && one.trying === null) void send(key, { ...one, by }, by ? undefined : asSoundFile)
+        if (one && one.trying === null)
+          void send(key, { ...one, by }, heard, by ? undefined : asSoundFile)
       },
       discard: () => discard(key),
     }),
     keys: () => [...held.keys()],
+    move: (from: string, to: string) => {
+      const one = held.get(from)
+      if (!one || held.has(to)) return
+      held.delete(from)
+      held.set(to, one)
+    },
     keepOnly: (keep: ReadonlySet<string>) => {
       for (const key of [...held.keys()]) if (!keep.has(key)) discard(key)
     },
