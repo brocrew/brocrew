@@ -120,7 +120,7 @@ const IDS_PER_EVENT = 1_000
 
 /**
  * Fold one event and stamp added rows with its ledger time and ordinal.
- * Mutated rows keep the time they were created with.
+ * Mutated rows keep the time they were created with; a streamed message takes the time it was complete.
  */
 export function applyEvent(
   state: TranscriptState,
