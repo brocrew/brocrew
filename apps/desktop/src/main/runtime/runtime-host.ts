@@ -5637,8 +5637,12 @@ export class RuntimeHost implements LiveHost {
   }
 
   interrupt(sessionId: string, by: Caller): Promise<void> {
-    // Between its two lives there is nothing else to stop.
-    if (this.aPersonStopsItsReopen(sessionId, by) && !this.slots.has(sessionId))
+    // Until its cut turn goes on, or words start another, there is nothing else to stop.
+    if (
+      this.aPersonStopsItsReopen(sessionId, by) &&
+      !this.startsInFlight.has(sessionId) &&
+      (this.slots.get(sessionId)?.session?.handle.status() ?? 'idle') === 'idle'
+    )
       return Promise.resolve()
     return this.stopAsks.interrupt(sessionId, by)
   }
@@ -7873,6 +7877,14 @@ export class RuntimeHost implements LiveHost {
       ends()
       return true
     }
+    const account = continuation?.namedAccount
+    const reopened = itMay()
+    if (
+      account !== undefined &&
+      reopened !== null &&
+      (await this.previousAccount.anotherIsNamedFor(reopened, account))
+    )
+      return
     if (stopped()) return
     if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
     const before = itMay()
@@ -7922,8 +7934,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly signInReopening = new SignInReopens(() => this.deps, {
     identityOf: (session) => this.identityOf(session),
-    anotherAccountIsNamed: (session): Promise<boolean> =>
-      this.previousAccount.anotherAccountIsNamed(session),
+    accountNamedFor: (session): string | undefined => this.previousAccount.accountNamedFor(session),
     slots: () => this.slots,
     launches: () => this.launches,
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,

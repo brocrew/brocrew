@@ -17,6 +17,8 @@ export interface RefusedTurnContinuation {
   readonly text: string
   readonly ref: SessionRef
   readonly account?: string | null
+  /** What the program called the account it was cut on: it doesn't go on where it names another. */
+  readonly namedAccount?: string | undefined
 }
 
 const REOPEN_LOOP_GUARD_MS = 10 * 60_000
