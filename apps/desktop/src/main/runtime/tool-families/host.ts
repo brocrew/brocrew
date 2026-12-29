@@ -76,14 +76,14 @@ import type {
   PastWorkSearchResult,
   PastWorkTranscriptScope,
 } from '../../../shared/past-work-search'
-import type { ProfileReading } from '../agent-records'
+import type { ProfileReading, WhatThePersonCanEnd } from '../agent-records'
 import type { RefusalFacts } from '../../../shared/refusals'
 import type { ReplyOutcome } from '../reply-rails'
 import type { ResourceRefusal } from '../../resources/resources'
 import type { ProviderFailureEvidence, ResourceRow } from '../../db/session-store'
 import type { ToolName } from './catalog'
 import type { PersonDocuments } from '../person-documents'
-import type { AgentSchedules } from '../../../shared/scheduled-work-contract'
+import type { AgentSchedules, ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { ThemeStore } from '../../themes/store'
 import type { TextOfRecording } from '../../dictation/recordings'
@@ -106,6 +106,10 @@ export interface AgentToolHost {
   ): ReturnType<typeof import('../send-receipt').sendReceipt>
   giveWork(input: unknown, by: Caller): Promise<GiveOutcome>
   schedulesOf(by: Caller): AgentSchedules | null
+  /** Whether the person chose this conversation as their assistant. */
+  isTheAssistant(by: Caller): boolean
+  /** Everything under Scheduled, whoever set it. */
+  readScheduledWork(): readonly ScheduledWorkRow[]
   readonly personDocuments: Pick<PersonDocuments, 'show' | 'find'>
   takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome>
   updateWork(input: UpdateWorkInput, by: Caller): Promise<UpdateWorkOutcome>
@@ -169,6 +173,7 @@ export interface AgentToolHost {
   agentCards(ids: readonly string[]): Promise<ReadonlyMap<string, AgentCard | null>>
   agentStatus(id: string, by: Caller, me: string): Promise<AgentStatusRead | null>
   servicePieceForStatus(owner: string): string | null | undefined
+  whatThePersonCanEnd(id: string): WhatThePersonCanEnd
   whatOpenedItsLastTurn(id: string): {
     readonly took: ReceivedInATurn | null
     readonly readAt: number
@@ -184,6 +189,8 @@ export interface AgentToolHost {
   tookItsPlace(sessionId: string): string | null
   whyWhatIsHeldWaits(sessionId: string, itsStopIsSaid?: boolean): string | null
   profilesVisibleTo(after?: string): ProfileReading
+  /** The profile with this slug, or else each one whose agent goes by this name. */
+  profilesCalled(called: string): readonly string[]
   agentRecord(profile: string, by: Caller, me: string | null): AgentRecordReading
   replyToParent(
     input: {

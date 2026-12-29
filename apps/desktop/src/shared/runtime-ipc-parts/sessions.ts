@@ -235,6 +235,8 @@ export interface CreateSessionInput {
   ultracode?: boolean
   /** Lets this window cancel the launch; see {@link LaunchInput}. */
   launchKey?: string
+  /** The assistant that starts it for the person, so its model is not one they picked. */
+  passedOnBy?: string
 }
 
 /**
@@ -305,6 +307,10 @@ export interface SendInput {
   sessionId: string
   text: string
   attachments?: HandedPath[]
+  /** For the person's assistant only: what is on their screen, told beside their words. */
+  onScreen?: string
+  /** The assistant that passes the person's words on. */
+  passedOnBy?: string
 }
 
 /**

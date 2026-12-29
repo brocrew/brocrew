@@ -72,8 +72,11 @@ export function startVoice(
       ipc,
       dictation,
       // A window's recorder doesn't wait for the answer to macOS' question: it would record silence.
-      async () =>
-        process.platform !== 'darwin' || systemPreferences.askForMediaAccess('microphone'),
+      async (ask) =>
+        process.platform !== 'darwin' ||
+        (ask
+          ? systemPreferences.askForMediaAccess('microphone')
+          : systemPreferences.getMediaAccessStatus('microphone') === 'granted'),
       isAppWindow,
     ),
     registerSpeakingIpc(ipc, speaking, isAppWindow),

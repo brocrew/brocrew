@@ -34,6 +34,7 @@ import { MAX_TURN_PARTS, theMessagesOf } from '../../../shared/runtime-ipc'
 import { type ActedBy, actedByFrom } from '../../../shared/who-did-it'
 import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
+import { prepareWrittenAt } from '../human-answer-reader'
 import type { EventRow } from '../ledger-row-types'
 import { TURN_ENDING_EVIDENCE_TERM } from '../turn-ending-evidence'
 import type { RowsUnread, SkipNote } from '../../../shared/rows-unread'
@@ -218,10 +219,13 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       ORDER BY ordinal DESC LIMIT 1`,
   )
   const selectNewestAnswerAfter = db.prepare(
-    `SELECT type, CASE WHEN json_valid(payload) THEN payload END AS payload, ordinal FROM events
+    `SELECT type, CASE WHEN json_valid(payload) THEN payload END AS payload, ordinal,
+            created_at AS at
+       FROM events
       WHERE session_id = ? AND generation = ? AND ordinal > ? AND ${MAIN_THREAD_WORDS}
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  const writtenAt = prepareWrittenAt(db)
   const selectNextReceivedAfter = db.prepare(
     `SELECT ordinal FROM events
       WHERE session_id = ? AND generation = ? AND type IN ('user_turn', 'provider_turn')
@@ -623,6 +627,24 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   function transcriptOf(sessionId: string, read: TranscriptRead): TranscriptPage {
     checkTranscriptCancelled?.()
     const generation = activeGeneration(sessionId)
+    if (read.lastAnswer === true) {
+      const said = selectNewestAnswerAfter.get(sessionId, generation, -1) as
+        (ExchangeRow & { readonly at: number }) | undefined
+      const stored = aStoredObject(said?.payload ?? null)
+      const marks = stored?.['phase'] === 'final' ? stored['messageId'] : undefined
+      return {
+        turns: [],
+        older: false,
+        matched: 0,
+        lastAnswer:
+          said === undefined
+            ? null
+            : {
+                words: wordsOf(sessionId, said, Infinity),
+                at: writtenAt(sessionId, generation, -1, said, marks),
+              },
+      }
+    }
     const back = Math.max(1, Math.floor(read.back))
     const end = Number.MAX_SAFE_INTEGER
     const nextStart = (after: number): number =>

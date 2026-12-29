@@ -22,6 +22,18 @@ export const takesAKeyAlone = (kind: ConnectionKindView): boolean =>
  */
 export const runsOnSignIn = (kind: ConnectionKindView): boolean => kind.actions.includes('sign-in')
 
+/** Whether a kind's agents run on a server, whose address its form asks for. */
+export const runsOnAServer = (kind: ConnectionKindView): boolean =>
+  kind.fields.some(({ name }) => name === 'host')
+
+/** The name offered for a new connection: its kind's, numbered where that is taken. */
+export function freeName(label: string, listed: readonly { readonly name: string }[]): string {
+  const taken = new Set(listed.map((row) => row.name.toLowerCase()))
+  let name = label
+  for (let number = 2; taken.has(name.toLowerCase()); number++) name = `${label} ${number}`
+  return name
+}
+
 /** The mark a kind's controls carry. */
 export const kindMark = (kind: ConnectionKindView): string =>
   runsOnSignIn(kind) ? 'sign-in' : takesAKey(kind) ? 'api-key' : kind.id
@@ -43,7 +55,16 @@ export function statusSaid(
 }
 
 /** What a server whose link failed says, wherever a person meets it. */
-export const serverNotReached = (name: string): string => `Can't connect to ${name}.`
+const serverNotReached = (name: string): string => `Can't connect to ${name}.`
+
+/** What a connection checked on its own says for itself; null where its status label says it. */
+export function serverSays(said: AuthState, name: string, named = 'server'): string | null {
+  if (said.state === 'unknown' && said.linkFailed)
+    return [serverNotReached(name), said.hint].filter(Boolean).join(' ')
+  if ((said.state === 'absent' || said.state === 'unknown') && said.server) return said.reason
+  // The check itself failed, so the server said nothing.
+  return said.state === 'unknown' ? `Couldn't check the ${named}. Try again.` : null
+}
 
 /** What to say of a connection whose server can't be used now; null where that is not so. */
 export function unreachedSaid({
