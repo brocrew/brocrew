@@ -240,8 +240,9 @@ async function fixture(
         expect(
           world.store
             .events(id)
-            .some(({ event }) => event.type === 'work_recovery' && event.phase !== 'pending'),
-        ).toBe(true),
+            .flatMap(({ event }) => (event.type === 'work_recovery' ? [event.phase] : []))
+            .slice(-2),
+        ).toEqual(['pending', expect.not.stringMatching('pending')]),
       )
     else await vi.waitFor(() => expect(world.store.recordedOne(id)?.status).toBe('errored'))
   }
@@ -280,9 +281,12 @@ it.each(['auth', 'auth_stale'] as const)(
     f.clear()
     await f.fail(sessionId)
     await f.settled(sessionId, false)
-    expect(world.store.events(sessionId).some(({ event }) => event.type === 'work_recovery')).toBe(
-      false,
-    )
+    // It is recorded as waiting for the person; nothing is tried.
+    expect(
+      world.store
+        .events(sessionId)
+        .flatMap(({ event }) => (event.type === 'work_recovery' ? [event.phase] : [])),
+    ).toEqual(['declined'])
     expect(f.checkSignIn).not.toHaveBeenCalled()
     expect(f.renewRejected).not.toHaveBeenCalled()
     expect(f.renew).not.toHaveBeenCalled()
@@ -360,10 +364,10 @@ it('through the local link, a turn refused for an expired login is renewed and i
   await f.fail(id)
   const events = () => world.store.events(id).map(({ event }) => event)
   const afterReopen = () => events().slice(events().findIndex((event) => event.type === 'reopened'))
-  // The cut turn's work is taken up again on the reopened conversation, as on the direct path.
+  // It runs again, and its cut turn waits for the person.
   await vi.waitFor(() =>
     expect(
-      afterReopen().some((event) => event.type === 'work_recovery' && event.phase === 'sent'),
+      afterReopen().some((event) => event.type === 'work_recovery' && event.phase === 'declined'),
     ).toBe(true),
   )
 

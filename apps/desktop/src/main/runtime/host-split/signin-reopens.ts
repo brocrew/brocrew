@@ -105,7 +105,11 @@ interface SignInReopensHost {
 type SignInReopensDeps = Pick<RuntimeHostDeps, 'door'> & {
   readonly store: Pick<
     SessionStore,
-    'findLive' | 'newestOfType' | 'reconciliationDrivenByTurn' | 'theNewestTurn'
+    | 'findLive'
+    | 'newestOfType'
+    | 'reconciliationDrivenByTurn'
+    | 'reconciliationRecovery'
+    | 'theNewestTurn'
   >
 }
 
@@ -161,7 +165,7 @@ export class SignInReopens {
         recovery = {
           type: 'work_recovery',
           turn,
-          since: this.host.aReopenIsBeingDecidedFor().get(session.id)!,
+          since: this.host.now(),
           pieces: this.deps.store.reconciliationDrivenByTurn(session.id, turn),
           phase: 'pending',
         }
@@ -328,11 +332,13 @@ export class SignInReopens {
       const decided = (): void => {
         if (recovery !== null) {
           try {
-            this.host.writeIntoItsLedger(session.id, {
-              ...recovery,
-              phase: this.host.runsNow(session.id) ? 'sent' : attempted ? 'failed' : 'declined',
-              ...(waitsForResume ? { waitsForResume: true as const } : {}),
-            })
+            // A turn refused meanwhile has its own record, and the newest one is what is read.
+            if (this.deps.store.reconciliationRecovery(session.id)?.turn === recovery.turn)
+              this.host.writeIntoItsLedger(session.id, {
+                ...recovery,
+                phase: this.howItsReopeningEnded(recovery, session.id, attempted),
+                ...(waitsForResume ? { waitsForResume: true as const } : {}),
+              })
           } catch (error) {
             console.warn(
               `runtime host could not record its sign-in recovery: ${errorMessage(error)}`,
@@ -346,6 +352,51 @@ export class SignInReopens {
       if (starting !== undefined && starting.session === null && !onItsWayOut(starting)) {
         void starting.arrived.then(decided, decided)
       } else decided()
+    }
+  }
+
+  private howItsReopeningEnded(
+    { turn }: WorkRecoveryEvent,
+    conversation: string,
+    attempted: boolean,
+  ): 'sent' | 'declined' | 'failed' {
+    if (attempted && !this.host.runsNow(conversation)) return 'failed'
+    return this.deps.store.theNewestTurn(conversation) === turn ? 'declined' : 'sent'
+  }
+
+  /** Resume came, or a stop before it: its cut turn has had its go. */
+  itNoLongerWaitsForResume(conversation: string): void {
+    try {
+      const recovery = this.deps.store.reconciliationRecovery(conversation)
+      if (recovery === null || recovery.phase === 'pending') return
+      this.host.writeIntoItsLedger(conversation, {
+        ...recovery,
+        phase: this.howItsReopeningEnded(recovery, conversation, true),
+      })
+    } catch (error) {
+      console.warn(
+        `runtime host could not record how ${conversation} went on after Resume: ${errorMessage(error)}`,
+      )
+    }
+  }
+
+  /** What a refused turn is recorded with: until something has it go on, it waits for the person. */
+  theWaitOfItsRefusedTurn(conversation: string, at: number): WorkRecoveryEvent | null {
+    try {
+      const turn = this.deps.store.theNewestTurn(conversation)
+      if (turn === null) return null
+      return {
+        type: 'work_recovery',
+        turn,
+        since: at,
+        pieces: this.deps.store.reconciliationDrivenByTurn(conversation, turn),
+        phase: 'declined',
+      }
+    } catch (error) {
+      console.warn(
+        `runtime host could not read what the refused turn of ${conversation} was on: ${errorMessage(error)}`,
+      )
+      return null
     }
   }
 

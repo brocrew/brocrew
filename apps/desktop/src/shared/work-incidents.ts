@@ -81,3 +81,18 @@ export function aPersonCanActOn(one: Pick<WorkIncident, 'kind' | 'giver'>): bool
       return true
   }
 }
+
+/**
+ * A turn a sign-in cut is listed once, however much work it was on: on work another conversation
+ * gave, where there is any, since only that can be taken back.
+ */
+export function onceForEachSignInCut(rows: readonly WorkIncident[]): WorkIncident[] {
+  const listed = new Map<string, WorkIncident>()
+  for (const one of rows) {
+    if (one.recovery?.because !== 'sign-in') continue
+    const before = listed.get(one.holder)
+    if (before === undefined || (before.giver === null && one.giver !== null))
+      listed.set(one.holder, one)
+  }
+  return rows.filter((one) => one.recovery?.because !== 'sign-in' || listed.get(one.holder) === one)
+}

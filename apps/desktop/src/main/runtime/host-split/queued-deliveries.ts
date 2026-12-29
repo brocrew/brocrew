@@ -483,6 +483,7 @@ export class QueuedDeliveries {
           if (isRefused && isRunnableHeldMessage(queued)) {
             ;(session.refusedUnsent ??= new Set()).add(queued.id)
             delete queued.alone
+            if (aPersonsOwn(queued)) this.host.theWorldMoved('persons')
           }
           this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure, why)
           // What arrived would be done twice if it went again once the server is back. Its giver is

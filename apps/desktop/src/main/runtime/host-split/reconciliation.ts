@@ -40,6 +40,7 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { openQuestionsByWork } from '../../../shared/questions'
 import { NOTICE_MEANS } from '../../../shared/app-notice'
 import type { WorkIncident } from '../../../shared/work-incidents'
+import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import type { QueuedMessage } from '../queued-message'
 import { type CutRecord } from '../../turns-the-app-cut-file'
 import { type WhereHeldWordsWait, type HowItWasTakenBack } from './deliveries'
@@ -84,6 +85,7 @@ interface ReconciliationHost {
   whyItNoLongerGoes: HeldQueue['whyItNoLongerGoes']
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
+  goesOnAfterResume(conversation: string): boolean
   launches(): LaunchRegistry
   now(): () => number
   reconciliationNotices(): ReconciliationNotices
@@ -932,7 +934,10 @@ export class Reconciliation {
       login === null ||
       login.phase === 'sent' ||
       !login.pieces.includes(work.piece) ||
-      this.deps.store.theNewestTurn(work.owner) !== login.turn
+      this.deps.store.theNewestTurn(work.owner) !== login.turn ||
+      this.host.goesOnAfterResume(work.owner) ||
+      noWordsSinceAPersonsStop(this.deps.store, work.owner) ||
+      this.aReplyWaits(work.owner, login.turn)
     )
       return null
     const pending =
@@ -940,16 +945,24 @@ export class Reconciliation {
       this.host.reopeningForWhatWaited().has(work.owner)
     return {
       since: login.since,
-      kind:
-        login.phase === 'pending'
-          ? pending
-            ? 'recovery-pending'
-            : 'recovery-failed'
-          : login.phase === 'failed'
-            ? 'recovery-failed'
-            : 'recovery-declined',
+      kind: pending
+        ? 'recovery-pending'
+        : login.phase === 'declined'
+          ? 'recovery-declined'
+          : 'recovery-failed',
       recovery: { because: 'sign-in', resumesAt: null },
     }
+  }
+
+  /** Whether a person has written there since `turn` ended, in words that will still go in. */
+  private aReplyWaits(owner: string, turn: string): boolean {
+    const refused = this.host.slots().get(owner)?.session?.refusedUnsent
+    const words = this.deps.store
+      .messagesWaitingIn(owner)
+      .filter((one) => aPersonsOwnWords(one.authorship) && refused?.has(one.messageId) !== true)
+    if (words.length === 0) return false
+    const ended = this.deps.store.reconciliationCut(owner, turn)
+    return typeof ended === 'number' && words.some((one) => one.ordinal > ended)
   }
 
   reconciliationReceiptsFor(

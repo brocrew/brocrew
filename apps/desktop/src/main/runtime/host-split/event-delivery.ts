@@ -1,5 +1,6 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
+import type { WorkRecoveryEvent } from '../../../shared/reconciliation-contracts'
 import {
   PROVIDER_NAME,
   type ProvidersChangedMessage,
@@ -94,6 +95,7 @@ interface EventDeliveryHost {
   publishProviderLimitFactsSoon(conversation?: string): void
   readsAnOlderLogin(session: HostedSession): boolean
   reconcileWork(holders?: ReadonlySet<string>): void
+  theWaitOfItsRefusedTurn(conversation: string, at: number): WorkRecoveryEvent | null
   record(session: HostedSession, write: () => void, table?: string): void
   recordLimitAccount(session: HostedSession): void
   recordMemoryNotes(session: HostedSession, at: number): RuntimeEventMessage | null
@@ -495,16 +497,28 @@ export class EventDelivery {
     session.workAncestry.remember({ event: wire, ordinal, at })
     if (wire.type === 'conversation_reset') session.workAncestryAfter = ordinal
     const row = rowOfEvent(event)
+    const waits =
+      event.type === 'turn' && event.loginRefused === true
+        ? this.host.theWaitOfItsRefusedTurn(session.id, at)
+        : null
+    let waiting: RuntimeEventMessage | null =
+      waits === null
+        ? null
+        : { sessionId: session.id, ordinal: this.host.takeLedgerOrdinal(session), at, event: waits }
     try {
-      this.host.record(session, () =>
-        this.deps.store.append(session.id, ordinal, wire, at, ...(row === undefined ? [] : [row])),
-      )
+      // The refusal and its wait are one write, so a crash can't leave the one without the other.
+      this.host.record(session, () => {
+        this.deps.store.append(session.id, ordinal, wire, at, ...(row === undefined ? [] : [row]))
+        if (waiting !== null)
+          this.deps.store.append(session.id, waiting.ordinal, waiting.event, waiting.at)
+      })
       wasStored(event)
-      this.host.rememberLedgerOrdinal(session, ordinal)
+      this.host.rememberLedgerOrdinal(session, waiting?.ordinal ?? ordinal)
       this.host.aScheduleRowWasKept(session.id, ordinal, wire, at)
     } catch (error) {
       if (!(error instanceof RecordWriteFailed)) throw error
       if (row !== undefined && canBeWrittenLater(error)) throw error
+      waiting = null
     }
     if (cutByALimit !== null && event.type === 'turn' && event.limit !== undefined) {
       this.host.keepWhatALimitCut(session, cutByALimit, event.limit)
@@ -572,6 +586,7 @@ export class EventDelivery {
           ? {}
           : { workAncestry: { ...ancestry, after: session.workAncestryAfter } }),
       })
+      if (waiting !== null) this.host.emit(session, waiting)
       if (listing !== null) this.host.emit(session, listing)
       for (const row of reset) this.host.emit(session, row)
       if (note !== null) this.host.emit(session, note)

@@ -39,7 +39,11 @@ import type { LedgerWalk } from '../../../shared/question-contracts'
 import { WorkSearch } from '../work-search'
 import type { SpawnEdge } from '../../../shared/who-called-whom'
 import { type ForestNodesPage } from '../../../shared/the-whole-forest'
-import { aPersonCanActOn, type WorkIncident } from '../../../shared/work-incidents'
+import {
+  aPersonCanActOn,
+  onceForEachSignInCut,
+  type WorkIncident,
+} from '../../../shared/work-incidents'
 import type { PublicationEpoch } from '../../../shared/data-version'
 import {
   RECENT_CONVERSATION_PAGE_SIZE,
@@ -152,6 +156,7 @@ interface ListingsAndWindowReadsHost {
   windowRoutingReads(): Pick<WindowRoutingReads, 'queue'>
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
+  goesOnAfterResume(conversation: string): boolean
   archived(): ArchivedConversations
   arrivals(): Map<string, Promise<void>>
   cutsAreReadable(): boolean
@@ -652,6 +657,7 @@ export class ListingsAndWindowReads {
           holder,
           elsewhere.has(holder),
           this.host.aReopenIsBeingDecidedFor().has(holder),
+          this.host.goesOnAfterResume(holder),
           this.host.reopeningForWhatWaited().has(holder),
           this.host.startsInFlight().has(holder),
           this.host.arrivals().has(holder),
@@ -664,6 +670,7 @@ export class ListingsAndWindowReads {
                   session.reopeningOnTheCurrentSignIn === true,
                   session.handle.status(),
                   session.mailbox.length,
+                  [...(session.refusedUnsent ?? [])],
                   session.background.running.map((one) => one.id),
                   session.scheduled?.jobs.map((one) => one.id) ?? null,
                 ],
@@ -734,7 +741,8 @@ export class ListingsAndWindowReads {
           ...(Object.keys(told).length === 0 ? {} : { told }),
         }
         // A stall an agent owns goes to its holder and giver; the person's own Stop stays his.
-        if (piece.stoppedByPerson === true || aPersonCanActOn(incident)) rows.push(incident)
+        if (piece.stoppedByPerson !== true && !aPersonCanActOn(incident)) continue
+        rows.push(incident)
       } catch {
         receiptsUnread.add(piece.holder)
       }
@@ -743,7 +751,9 @@ export class ListingsAndWindowReads {
       {
         ...reading,
         rowsUnread: reading.rowsUnread + receiptsUnread.size,
-        rows: rows.sort((a, b) => a.since - b.since || a.piece.localeCompare(b.piece)),
+        rows: onceForEachSignInCut(rows).sort(
+          (a, b) => a.since - b.since || a.piece.localeCompare(b.piece),
+        ),
       },
       (one) => one.holder,
     )

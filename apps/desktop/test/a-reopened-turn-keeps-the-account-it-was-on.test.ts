@@ -126,8 +126,9 @@ describe('an interrupted turn reopens on its account', () => {
       expect(
         store
           .events(sessionId)
-          .some(({ event }) => event.type === 'work_recovery' && event.phase !== 'pending'),
-      ).toBe(true),
+          .flatMap(({ event }) => (event.type === 'work_recovery' ? [event.phase] : []))
+          .slice(-2),
+      ).toEqual(['pending', expect.not.stringMatching('pending')]),
     )
     await settle()
     expect(codex.handles).toHaveLength(2)

@@ -3508,6 +3508,7 @@ export class RuntimeHost implements LiveHost {
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
     workRunningElsewhere: () => workRunningElsewhere(this),
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+    goesOnAfterResume: (id) => this.goesOnAfterResume(id),
     launches: () => this.launches,
     now: () => this.now,
     reconciliationNotices: () => this.reconciliationNotices,
@@ -3617,6 +3618,7 @@ export class RuntimeHost implements LiveHost {
       windowRoutingReads: () => this.windowRoutingReads,
       workRunningElsewhere: () => workRunningElsewhere(this),
       aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+      goesOnAfterResume: (id) => this.goesOnAfterResume(id),
       archived: () => this.archived,
       arrivals: () => this.arrivals,
       cutsAreReadable: () => this.cutsAreReadable,
@@ -7761,6 +7763,7 @@ export class RuntimeHost implements LiveHost {
       onItsWayOut(slot)
     ) {
       this.aReopenIsDecided(session.id)
+      this.reconciliation.reconcileWork(new Set([session.id]))
       return
     }
     session.itsSignInMovedOn = true
@@ -7837,16 +7840,9 @@ export class RuntimeHost implements LiveHost {
     return this.signInReopening.doReopenOnARenewedSignIn(session)
   }
 
-  /** Says that a turn kept for Resume has had its go, whether it went on or not. */
-  private itNoLongerWaitsForResume(sessionId: string): void {
-    try {
-      const recovery = this.deps.store.reconciliationRecovery(sessionId)
-      if (recovery?.phase === 'sent') this.ledgerWrites.writeIntoItsLedger(sessionId, recovery)
-    } catch (error) {
-      console.warn(
-        `runtime host could not record how ${sessionId} went on after Resume: ${errorMessage(error)}`,
-      )
-    }
+  /** Whether its cut turn still goes on by itself, at Resume or just now after it. */
+  private goesOnAfterResume(sessionId: string): boolean {
+    return this.goingOnAfterResume.has(sessionId) || this.everythingPaused.keepsATurnOf(sessionId)
   }
 
   private async carryOnAfterARepair(
@@ -7858,10 +7854,11 @@ export class RuntimeHost implements LiveHost {
       this.goingOnAfterResume.add(sessionId)
       try {
         const ended = await this.carryOnAfterARepair(sessionId, decided, continuation)
-        if (ended !== 'after-resume') this.itNoLongerWaitsForResume(sessionId)
+        if (ended !== 'after-resume') this.signInReopening.itNoLongerWaitsForResume(sessionId)
       } finally {
         this.goingOnAfterResume.delete(sessionId)
         this.stoppedBeforeGoingOn.delete(sessionId)
+        this.reconciliation.reconcileWork(new Set([sessionId]))
       }
     }
     const itMay = (): HostedSession | null => {
@@ -7898,7 +7895,7 @@ export class RuntimeHost implements LiveHost {
         return null
       return session
     }
-    const ends = (): void => this.itNoLongerWaitsForResume(sessionId)
+    const ends = (): void => this.signInReopening.itNoLongerWaitsForResume(sessionId)
     // A person's stop after the turn was refused ends it, whenever Resume comes.
     const stopped = (): boolean => this.stoppedBeforeGoingOn.has(sessionId)
     const account = continuation?.namedAccount
@@ -8279,6 +8276,7 @@ export class RuntimeHost implements LiveHost {
     },
     confirmedTurn: (session) => this.serverConversations.refreshStop(session),
     aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
+    theWaitOfItsRefusedTurn: (id, at) => this.signInReopening.theWaitOfItsRefusedTurn(id, at),
     aTurnWentIn: () => this.aTurnWentIn,
     deliveryFailures: () => this.deliveryFailures,
     itsStreamBroke: () => this.itsStreamBroke,
