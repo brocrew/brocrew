@@ -764,6 +764,59 @@ describe('the person’s pause holds every turn', () => {
     })
   })
 
+  describe.each([
+    [
+      'Stop',
+      async (host: RuntimeHost, id: string) => {
+        host.noteUserCommand(id, 'interrupted', window)
+        await host.interrupt(id, window)
+      },
+    ],
+    [
+      'Close',
+      async (host: RuntimeHost, id: string) => {
+        host.noteUserCommand(id, 'closed', window)
+        await host.close(id, window)
+      },
+    ],
+  ] as const)('what a person writes after a %s of this one, all while paused', (_name, press) => {
+    const BEFORE = 'the first that waited'
+    const AFTER = 'written after the press'
+    it.each([
+      [0, 'alone'],
+      [1, 'alone'],
+      [2, 'alone'],
+      [0, 'with what waited before'],
+      [1, 'with what waited before'],
+    ] as const)('goes once at Resume after %i quits, %s', async (quits, which) => {
+      const one = which !== 'alone'
+      const host = buildHost()
+      const id = await aRunningTurn(host)
+      if (one) await host.queueMessage(id, BEFORE, window)
+      await host.pause('pause', window)
+      await press(host, id)
+      await settle()
+      clock += 1000
+      await host.startAndSend(id, AFTER, window)
+      await settle()
+      expect(waiting(id)).toEqual(one ? [BEFORE, AFTER] : [AFTER])
+      let opened = host
+      for (let quit = 0; quit < quits; quit += 1) {
+        await opened.closeAll()
+        opened = buildHost()
+        await settle()
+      }
+      await opened.pause('resume', window)
+      await waitFor(() => waiting(id).length === 0, 'what waited went')
+      await settle()
+      expect({
+        after: given.filter((text) => text.includes(AFTER)).length,
+        before: given.filter((text) => text.includes(BEFORE)).length,
+        waiting: waiting(id),
+      }).toEqual({ after: 1, before: one ? 1 : 0, waiting: [] })
+    })
+  })
+
   describe('a provider’s own notice that background work ended', () => {
     const kept = (notice: string) => `A background task has ended.\n\n${notice}`
 
