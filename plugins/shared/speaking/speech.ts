@@ -19,7 +19,7 @@ export interface VoiceMaker extends SoundMaker {
     make: (voiceId: string, text: string, signal: AbortSignal, speed?: number) => Promise<Buffer>
   }
   /** Cuts what an agent says, and what is read to the person, into the parts it is made in. */
-  parts: { message: (text: string) => string[]; reading: (text: string) => string[] }
+  parts: Record<'message' | 'reading', (text: string) => Iterable<string>>
   /** Makes the first part while a message still waits in line, so that it follows at once. */
   early: boolean
   /** The speaking speeds it offers, if any; 1 is normal. */
@@ -39,7 +39,7 @@ export function speechService(
 
   /** Makes a text part by part and puts it in line, one part ahead of the one that plays. */
   async function line(
-    parts: string[],
+    parts: Iterable<string>,
     make: (part: string) => Promise<Buffer>,
     {
       intro,
@@ -48,11 +48,11 @@ export function speechService(
       began,
     }: { intro?: string; early?: boolean; stopped?: AbortSignal; began?: () => void } = {},
   ) {
-    const rest = [...parts]
+    const rest = parts[Symbol.iterator]()
     let next: Promise<Buffer> | undefined
     const start = () => {
-      const part = rest.shift()
-      next = part === undefined ? undefined : make(part)
+      const { value: part, done } = rest.next()
+      next = done ? undefined : make(part)
       // Its failure is met when its turn comes; a stop before that must not go unhandled.
       next?.catch(() => undefined)
     }
@@ -101,10 +101,14 @@ export function speechService(
     /** The settings page's sample: it answers once the speech is in line, without waiting for it. */
     async preview(voiceId: string, text: string, signal: AbortSignal) {
       const { make } = maker.open()
-      const requestSignal = signalFor(signal)
-      const { ahead } = await line([text], (part) => make(voiceId, part, requestSignal), {
-        early: true,
-      })
+      let until = signalFor(signal)
+      const makePart = async (part: string) => {
+        const audio = await make(voiceId, part, until)
+        // The page's request ends with its answer; what sounds after that goes on.
+        until = queue.signal
+        return audio
+      }
+      const { ahead } = await line(maker.parts.message(text), makePart, { early: true })
       return ahead === 0
         ? 'Playing now.'
         : `Waiting behind ${ahead} ${ahead === 1 ? 'message' : 'messages'}.`
@@ -170,6 +174,7 @@ export function speechService(
      * agent can tell the person the truth without asking again. A stopped call drops the message.
      */
     async speak(agent: CallerAgent, text: string, signal: AbortSignal) {
+      if (!text.trim()) throw new SpeechError('Not played: the text is empty.')
       // What keeps it from speaking keeps it from listing voices too, so that is said first.
       const { make } = maker.open()
       const choice = store.choice(agent.slug)

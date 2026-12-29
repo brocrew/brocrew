@@ -29,7 +29,7 @@ On an M1 Max, 85 seconds of speech took 3.7 seconds, and the engine held about 1
 
 ## Voices, measured
 
-On an M1 Max, a second of speech took 0.55 to 0.8 seconds to make. The first sound came after about 3 seconds, or 4 when the engine had to start, and nothing paused between sentences. The engine held about 2.4 GB of memory besides the part of its files it had read. A small Mac’s graphics chip is several times slower, so there a long text will pause between sentences; that has not been measured. Without a graphics chip it is far too slow, which is why Windows has no voices.
+On an M1 Max, a second of speech took 0.55 to 0.8 seconds to make. The first sound came after about 3 seconds, or 4 when the engine had to start, and nothing paused between sentences. The engine held about 2.4 GB of memory besides its file of 1.6 GB. A small Mac’s graphics chip is several times slower, so there a long text will pause between sentences; that has not been measured. Without a graphics chip it is far too slow, which is why Windows has no voices.
 
 ## Build and test
 

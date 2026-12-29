@@ -90,7 +90,12 @@ export async function startPrivateSpeech(
   const hearing = part(engine)
   const speaking = part(voiceEngine)
   const chosen = agentVoices(home)
-  const maker = voiceMaker(speaking.store, speaking.running, parts.voices, writingOut(parts.rules))
+  const maker = voiceMaker(
+    speaking.store,
+    speaking.running,
+    parts.voices,
+    writingOut(parts.rules, logger),
+  )
   const playback = playQueue(scratch, player, logger, maker, spareMs)
   const speech = speechService(chosen, maker, playback, player)
   const receipts = new CallReceipts()

@@ -28,15 +28,21 @@ export class CouldNotStart extends SpeechError {
 const PART = 100
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
 
-/** Cuts a text after sentences and lines, and puts short ones together. */
-export function parts(text: string): string[] {
-  const made: string[] = []
-  for (const { segment } of sentences.segment(text)) {
-    const last = made.at(-1)
-    if (last !== undefined && last.length + segment.length <= PART) made.push(made.pop() + segment)
-    else made.push(segment)
-  }
-  return made.map((part) => part.trim()).filter(Boolean)
+/**
+ * Cuts a text after sentences and lines, and puts short ones together. Each line is written out
+ * only when its turn comes, so that a long text begins as soon as a short one.
+ */
+export function* parts(text: string, writtenOut: (line: string) => string): Generator<string> {
+  let part = ''
+  for (const line of text.split('\n'))
+    for (const { segment } of sentences.segment(`${writtenOut(line)}\n`)) {
+      if (part.length + segment.length > PART && part.trim()) {
+        yield part.trim()
+        part = ''
+      }
+      part += segment
+    }
+  if (part.trim()) yield part.trim()
 }
 
 /** Speaks with the made-up voices of this plugin, on this computer. `clips` holds their sound. */
@@ -44,11 +50,11 @@ export function voiceMaker(
   store: Pick<ReturnType<typeof engineStore>, 'files' | 'state'>,
   program: ReturnType<typeof engineProgram>,
   clips: string,
-  writtenOut: (text: string) => string,
+  writingOut: (text: string) => (line: string) => string,
 ): VoiceMaker {
   const clip = async (id: string) =>
     (await readFile(path.join(clips, `${id}.flac`))).toString('base64')
-  const inParts = (text: string) => parts(writtenOut(text))
+  const inParts = (text: string) => parts(text, writingOut(text))
   return {
     name: 'Private Speech',
     kind: 'wav',

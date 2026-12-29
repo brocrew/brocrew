@@ -2,9 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CALLER_AGENT, type CallerAgent } from '../../shared/conversation-messages.js'
+import { silentLogger } from '../../shared/logger.js'
 import { expectPlainWords } from '../../shared/test/wants-to.js'
 import manifest from '../manifest-template.json'
 import { parts } from '../src/voice-maker.js'
+import { writingOut } from '../src/written-out.js'
 import voices from '../voices/voices.json'
 import { downloadServer, plugin } from './fixture.js'
 
@@ -16,6 +18,7 @@ function player(holding = false) {
   const heard: string[] = []
   const ends: Array<() => void> = []
   const sound = (what: string, signal: AbortSignal) => {
+    if (what.includes('silent')) return Promise.reject(new Error('no sound'))
     heard.push(what)
     if (!holding) return Promise.resolve()
     return new Promise<void>((resolve, reject) => {
@@ -180,6 +183,19 @@ describe('an agent that speaks', () => {
       'Not played to the end: Private Speech could not make the speech. Try again.',
     )
   })
+  it('is told what was heard when the computer stops playing', async () => {
+    const one = await speaking()
+    await one.call(NORA, 'choose_voice', { voice_id: 'calm' })
+    const failed = `the computer’s audio player failed. Private Speech made the speech. The person can check the sound on their computer.`
+    const first = 'This part is long enough to stand alone, as you can hear. '.repeat(2)
+    expect(await one.call(NORA, 'speak', { text: 'This stays silent.' })).toBe(
+      `Not played: ${failed}`,
+    )
+    expect(await one.call(NORA, 'speak', { text: `${first}\nThis stays silent.` })).toBe(
+      `Not played to the end: ${failed}`,
+    )
+    expect(await one.call(NORA, 'speak', { text: ' \n' })).toBe('Not played: the text is empty.')
+  })
   it('is told what to do before the voices are downloaded', async () => {
     const one = await speaking({ downloaded: false })
     for (const tool of ['list_voices', 'speak'])
@@ -255,6 +271,17 @@ describe('trying a voice in the settings', () => {
     await one.see(() => one.hears.heard.length === 1)
     expect(one.hears.heard).toEqual(['Good morning.'])
     expect((await one.view()).sample).toBe('Playing now.')
+    // As an agent would say it, also what comes after the page has its answer.
+    const long = 'This part is long enough to stand alone, as you can hear. '.repeat(2)
+    await one.act('try-voice', { voiceId: 'dry', text: `${long}\nThe fee is €19.90 this month.` })
+    await one.see(() => one.hears.heard.at(-1)!.includes('nineteen euros'))
+  })
+})
+
+describe('writing numbers out', () => {
+  it('leaves a text as it stands when the library fails', () => {
+    const text = 'The fee is €19.90 this month.'
+    expect(writingOut('/nowhere', silentLogger)(text)(text)).toBe(text)
   })
 })
 
@@ -262,6 +289,7 @@ describe('the parts a text is made in', () => {
   it('end where sentences do, short ones together', () => {
     const long =
       'This sentence is quite long, so that it stands alone, whatever comes before or after it here.'
-    expect(parts(`Done. It is saved.\n${long} ${long}`)).toEqual(['Done. It is saved.', long, long])
+    const made = [...parts(`Done. It is saved.\n${long} ${long}`, (line) => line)]
+    expect(made).toEqual(['Done. It is saved.', long, long])
   })
 })

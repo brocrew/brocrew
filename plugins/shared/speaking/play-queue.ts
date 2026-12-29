@@ -98,14 +98,15 @@ export function playQueue(
       logger.warn('Built-in intro failed.')
     }
     if (stop.aborted) throw new SpeechError(`Not played: ${why()}`)
-    while (audio) {
-      await playPart(audio, stop, why)
+    for (let heard = false; audio; heard = true) {
+      await playPart(audio, stop, why, heard)
       audio = await next(message.more, 'Not played to the end')
     }
     return { introFailed }
   }
 
-  async function playPart(audio: Buffer, stop: AbortSignal, why: () => string) {
+  /** `heard` says that a part of the message has sounded already. */
+  async function playPart(audio: Buffer, stop: AbortSignal, why: () => string, heard: boolean) {
     let limit: AbortSignal | undefined
     try {
       await writeFile(file, audio, { mode: 0o600 })
@@ -121,7 +122,7 @@ export function playQueue(
       throw new NotPlayed(
         limit?.aborted
           ? `Not played to the end: the computer’s audio player did not finish in time. ${name} made the speech.`
-          : `Not played: the computer’s audio player failed. ${name} made the speech.`,
+          : `Not played${heard ? ' to the end' : ''}: the computer’s audio player failed. ${name} made the speech.`,
         'The person can check the sound on their computer.',
       )
     } finally {
