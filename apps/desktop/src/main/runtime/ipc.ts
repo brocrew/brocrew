@@ -173,7 +173,7 @@ export async function executeRuntimeCommand(
     case 'pause':
       return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
     case 'assistant':
-      return host.assistantStands() satisfies Answer<'assistant'>
+      return (await host.assistantAsTheWindowOpens()) satisfies Answer<'assistant'>
     case 'switchAssistant':
       return host.switchAssistant(command.on) satisfies Answer<'switchAssistant'>
     case 'startAssistant':

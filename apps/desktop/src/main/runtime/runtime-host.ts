@@ -6659,6 +6659,16 @@ export class RuntimeHost implements LiveHost {
     return this.assistant.stands()
   }
 
+  /** The window asks this as it opens, before the program starts: its rules are the newest then. */
+  async assistantAsTheWindowOpens(): Promise<AssistantStands> {
+    const { conversation } = this.assistant.stands()
+    if (conversation !== null)
+      await this.assistantMaking.bringItsRulesUpToDate(conversation).catch((error: unknown) => {
+        console.warn(`The assistant keeps the rules it has: ${errorMessage(error)}`)
+      })
+    return this.assistant.stands()
+  }
+
   isTheAssistant(by: Caller): boolean {
     const speaking = sessionSpeakingAs(by)
     return speaking !== null && this.assistant.isIt(speaking)
@@ -6680,11 +6690,7 @@ export class RuntimeHost implements LiveHost {
 
   private async readyTheAssistant(): Promise<AssistantStarted> {
     const stands = this.assistant.stands()
-    if (!stands.on) return stands
-    if (stands.conversation !== null) {
-      await this.assistantMaking.bringItsRulesUpToDate(stands.conversation)
-      return stands
-    }
+    if (!stands.on || stands.conversation !== null) return stands
     const made = await this.assistantMaking.make()
     if (made === null) return { noProvider: true }
     // Switched off meanwhile: it is there for the next time.

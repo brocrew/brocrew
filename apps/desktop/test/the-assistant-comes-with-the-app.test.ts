@@ -141,17 +141,22 @@ it('takes newer rules of the app, and leaves those a person wrote', async () => 
   const { host } = aHost({ text: () => text })
   const agent = agentOf(await started(host))
   text = 'You are the person’s own assistant, and brief.'
-  await started(host)
+  await host.assistantAsTheWindowOpens()
   expect(rulesOf(agent)).toBe(text)
-  await started(host)
+  await host.assistantAsTheWindowOpens()
   expect(world.store.ownInstructionsOf(agent).versions).toHaveLength(2)
 
   byThePerson(agent, 'Call me captain.', 2)
-  await started(host)
+  await host.assistantAsTheWindowOpens()
   expect(rulesOf(agent)).toBe('Call me captain.')
   byThePerson(agent, '', 3)
-  await started(host)
+  await host.assistantAsTheWindowOpens()
   expect(rulesOf(agent)).toBe(text)
+
+  const { conversation } = host.assistantStands()
+  text = 'x'.repeat(16_001)
+  expect(await host.assistantAsTheWindowOpens()).toEqual({ on: true, conversation })
+  expect(rulesOf(agent), 'too long to be kept').not.toBe(text)
 })
 
 /** A conversation with an agent a person made, as the person does it in the window. */
@@ -171,6 +176,7 @@ it('is the one a person had prepared and chosen in an older build', async () => 
   // As 0.2.102 keeps the choice.
   writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify({ sessionId: conversation }))
 
+  expect(await host.assistantAsTheWindowOpens()).toEqual({ on: true, conversation })
   expect(await started(host)).toBe(conversation)
   expect(world.store.agentIdentities()).toHaveLength(1)
   expect(rulesOf('helper')).toBe('You help me.')
@@ -184,7 +190,7 @@ it('leaves an agent with other conversations in the lists, and its rules alone',
   const conversation = await byHand(host, 'helper')
   await byHand(host, 'helper')
   writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify({ sessionId: conversation }))
-  expect(await started(host)).toBe(conversation)
+  expect(await host.assistantAsTheWindowOpens()).toEqual({ on: true, conversation })
   expect((await host.agentIdentities()).assistant).toEqual({ conversation })
   expect(rulesOf('helper')).toBeUndefined()
 })
