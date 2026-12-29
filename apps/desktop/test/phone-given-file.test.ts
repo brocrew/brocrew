@@ -312,23 +312,15 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(await phone.getByRole('button', { name: 'Jump to latest' }).count()).toBe(0)
         expect(context.pages()).toHaveLength(1)
 
-        // The phone paused this page behind a file, and heard nothing: the next one opens at once.
-        await phone.evaluate(() => {
-          const page = globalThis as unknown as { document: EventTarget }
-          const now = Date.now
-          Date.now = () => now() + 60_000
-          page.document.dispatchEvent(new Event('visibilitychange'))
-        })
-        await (await opened(context, () => press(name('frost.md')))).close()
-
-        // The computer has missed a beat: a page opened now would stay blank.
+        // The live connection is quiet for a while, and the file can be reached all the same.
         await phone.evaluate(() => {
           let now = Date.now()
           Date.now = () => (now += 7_000)
         })
-        await press(name('frost.md'))
-        await phone.getByText('Connection lost.').waitFor()
-        expect(context.pages()).toHaveLength(1)
+        const quiet = await opened(context, () => press(name('frost.md')))
+        await quiet.getByRole('heading', { name: 'Frost dates' }).waitFor()
+        await quiet.close()
+        expect(await phone.getByText('Connection lost.').count()).toBe(0)
         expect(await box.inputValue()).toBe('Swap beds 2 and 3')
         // Whatever those pages asked for, by a picture, a frame or a link, changed nothing here.
         for (const kind of ['openMessagePath', ...CHANGES] as const)
@@ -366,7 +358,7 @@ async function managesNothing(page: Page): Promise<void> {
 }
 
 async function opened(context: BrowserContext, act: () => Promise<void>): Promise<Page> {
-  const [page] = await Promise.all([context.waitForEvent('page'), act()])
+  const [page] = await Promise.all([context.waitForEvent('page', { timeout: 8_000 }), act()])
   await page.waitForLoadState()
   return page
 }

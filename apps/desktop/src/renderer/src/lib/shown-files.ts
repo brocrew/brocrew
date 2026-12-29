@@ -11,7 +11,7 @@ export type ShownFile = Omit<DocumentShownEvent, 'type'>
 
 /** Why a press on a shown file led nowhere. */
 export type ShownFailure =
-  'gone' | 'server-unavailable' | 'not-readable-there' | 'failed' | 'on-your-computer' | 'silent'
+  'gone' | 'server-unavailable' | 'not-readable-there' | 'failed' | 'on-your-computer'
 
 /** What a press needs to know of a file, from an answer or from a list. */
 interface OpensHere {
@@ -28,7 +28,6 @@ export const SHOWN_FAILURE_SAYS: Readonly<Record<ShownFailure, string>> = {
   'not-readable-there': "Couldn't read this file on its server. Ask the agent.",
   failed: "Couldn't open this file.",
   'on-your-computer': OPEN_ON_YOUR_COMPUTER,
-  silent: 'Connection lost.',
 }
 
 /** Whether only the agent, or the computer, can help: pressing again would lead nowhere. */

@@ -83,22 +83,19 @@ export function phoneClient() {
   const messages = shallowReactive(new Map<string, PhoneMessageOnItsWay>())
   // Three beats of the last link's listener; before any link, three of its default 4 s beat.
   let silentFor = 12_000
-  /** When the Mac was last heard, or a paused page went on: it heard nothing meanwhile. */
-  let heardAt = 0
   /**
    * Opens a file beside this page. In the press itself, with nothing awaited first: a browser may
-   * block a page that opens later. The new page is told nothing of this one. Where the Mac missed
-   * a beat, nothing opens, since that page would stay blank; answers what to say then.
+   * block a page that opens later. The new page is told nothing of this one, and says itself
+   * where the file can't be had.
    */
-  function openFile(file: PhoneFile): string | null {
-    if (Date.now() - heardAt > silentFor / 2) return 'Connection lost.'
+  function openFile(file: PhoneFile): void {
     window.open(phoneFileUrl(file), '_blank', 'noopener')
-    return null
   }
-  /** Opens a file by its path, or answers why not: a kind no browser shows, or a silent Mac. */
+  /** Opens a file by its path, or answers why not: a kind no browser shows. */
   function openNamed(file: { conversation: string; path: string }): ShownFailure | null {
     if (shownOnThePhoneAs(file.path) === null) return 'on-your-computer'
-    return openFile(file) === null ? null : 'silent'
+    openFile(file)
+    return null
   }
   const post = (path: string, body: unknown, press?: string) =>
     fetch(path, {
@@ -400,7 +397,6 @@ export function phoneClient() {
     sentPictureUrl,
     openFile,
     openNamed,
-    wentOn: () => void (heardAt = Date.now()),
     messagesOnTheirWay: () => [...messages.values()],
     whatBecameOf,
     async scan(): Promise<boolean> {
@@ -447,7 +443,6 @@ export function phoneClient() {
           endLink = end
           silentFor = 3 * notice.beat
         }
-        heardAt = Date.now()
         listen()
         switch (notice.kind) {
           case 'link':
