@@ -158,6 +158,15 @@ export function useControlsForPerson({
     return did(`Taken back. It stands in ${name}, not sent.`)
   }
 
+  async function stopInTheBackground({ target, id }: Asked<'stop-background'>): Promise<WindowDid> {
+    const found = await conversation(target)
+    if ('done' in found) return found
+    const { sessionId, name } = found
+    return (await client.sessions.stopBackgroundWork({ sessionId, id }))
+      ? did(`${name} was asked to stop it. get_agent_status lists it for as long as it runs.`)
+      : not('It was not stopped: it ended before, or it can’t be stopped from here.')
+  }
+
   async function forEveryone(kind: (typeof FOR_EVERYONE)[number]): Promise<WindowDid> {
     const { act, says } = EVERYONE[kind]
     await everyone.act(act)
@@ -170,6 +179,7 @@ export function useControlsForPerson({
     if (asked.kind === 'model') return setModel(asked)
     if (asked.kind === 'plan-first') return planFirst(asked)
     if (asked.kind === 'take-back') return takeBack(asked)
+    if (asked.kind === 'stop-background') return stopInTheBackground(asked)
     return forEveryone(asked.kind)
   }
 

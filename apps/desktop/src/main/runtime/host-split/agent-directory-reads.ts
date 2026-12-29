@@ -33,6 +33,7 @@ import {
   type ProviderUsageReading,
   type UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
+import { backgroundWhat } from '../../../shared/agent-state'
 import { kindOf, type ProfileExecutionRead } from '../../profile-execution-file'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { CardReads } from './answer-reads'
@@ -178,10 +179,18 @@ export class AgentDirectoryReads {
     }
   }
 
-  /** What the person can still take back in it, as its own rows in the window offer it. */
+  /** What the person can take back or stop in it, as its own rows in the window offer it. */
   whatThePersonCanEnd(id: string): WhatThePersonCanEnd {
     const target = this.host.theOneInItsPlace(id)
+    const session = this.host.slots().get(target)?.session
     return {
+      inTheBackground:
+        session?.handle.stopBackgroundWork === undefined
+          ? []
+          : session.background.running.map((row) => ({
+              id: row.id,
+              text: backgroundWhat(row).text,
+            })),
       waiting: this.deps.store
         .messagesWaitingIn(target)
         .filter(({ authorship }) => authorship.attribution === undefined)

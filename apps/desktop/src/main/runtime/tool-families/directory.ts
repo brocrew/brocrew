@@ -531,16 +531,18 @@ export function createListAgentsTool(
 }
 
 const ENDS_FOR_THE_PERSON =
-  "It also lists the person's own messages that still wait there, with the ids control_for_person takes."
+  "It also lists the person's own messages that still wait there and what runs in the background, with the ids control_for_person takes."
 
 const WORDS_SHOWN = 200
 
-/** What the person can still take back there, a line each. */
-const theirsToEnd = ({ waiting }: WhatThePersonCanEnd): string[] =>
-  waiting.map(
+/** What the person can take back or stop there, a line each. */
+const theirsToEnd = ({ waiting, inTheBackground }: WhatThePersonCanEnd): string[] => [
+  ...waiting.map(
     ({ id, text }) =>
       `Their message still waits to go out: ${rowText(text, WORDS_SHOWN).text} (id ${id})`,
-  )
+  ),
+  ...inTheBackground.map(({ id, text }) => `Runs in the background: ${text} (id ${id})`),
+]
 
 export function createGetAgentStatusTool(
   host: Pick<

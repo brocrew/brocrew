@@ -243,6 +243,8 @@ export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
     "'plan-first' makes a conversation plan before it works, from its next message. Letting it begin the work stays with the person.",
   'take-back':
     "'take-back' cancels one of their own messages that still waits to go out. It stays in the conversation, where they can put it back in the message box.",
+  'stop-background':
+    "'stop-background' asks one helper or command to stop that runs in the background of a conversation.",
   pause:
     "'pause' lets no agent start anything new, you too: once your turn ends, only they can end the pause, with Paused at the top of the window. Tell them.",
   resume: "'resume' ends the pause.",

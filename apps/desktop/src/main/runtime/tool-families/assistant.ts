@@ -120,6 +120,7 @@ const toControl = z
     z.strictObject({ do: z.literal('model'), conversation: target, model: named, effort: named }),
     z.strictObject({ do: z.literal('plan-first'), conversation: target }),
     z.strictObject({ do: z.literal('take-back'), conversation: target, id: target }),
+    z.strictObject({ do: z.literal('stop-background'), conversation: target, id: target }),
     z.strictObject({ do: z.enum(FOR_EVERYONE) }),
   ])
   .refine((said) => said.do !== 'model' || said.model !== '' || said.effort !== '', {
@@ -139,6 +140,7 @@ function theControl(said: z.output<typeof toControl>): AskedOfWindow {
     case 'plan-first':
       return { kind: said.do, target: said.conversation }
     case 'take-back':
+    case 'stop-background':
       return { kind: said.do, target: said.conversation, id: said.id }
     default:
       return { kind: said.do, target: '' }
@@ -251,7 +253,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, or to pause or stop everyone, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, or to pause or stop everyone, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -322,6 +324,11 @@ export function createControlForPersonTool(
       !theyCanEnd(asked.target).waiting.some(({ id }) => id === asked.id)
     )
       return 'No message of theirs with that id waits there, so nothing was taken back.'
+    if (
+      asked.kind === 'stop-background' &&
+      !theyCanEnd(asked.target).inTheBackground.some(({ id }) => id === asked.id)
+    )
+      return 'Nothing with that id runs there, so nothing was stopped.'
     return null
   }
   return {
@@ -346,7 +353,7 @@ export function createControlForPersonTool(
       id: z
         .string()
         .optional()
-        .describe('For take-back only: the message’s id from get_agent_status.'),
+        .describe('For take-back and stop-background only: the id from get_agent_status.'),
     },
     call: (args) =>
       asksOf(

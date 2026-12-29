@@ -291,6 +291,9 @@ it.each(['claude', 'codex'] as const)(
     })
     await control.call({ do: 'plan-first', conversation: 'W1.2' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'plan-first', target: 'W1.2' })
+    await expect(
+      control.call({ do: 'stop-background', conversation: 'W1.2', id: 'task_a' }),
+    ).resolves.toMatchObject({ text: expect.stringContaining('Nothing with that id runs there') })
     await control.call({ do: 'stop-now' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'stop-now', target: '' })
     for (const unclear of [
@@ -573,7 +576,7 @@ it('ends a program at work once it has nothing left to do, not before', () => {
   expect(close).toHaveBeenCalledOnce()
 })
 
-it('tells the assistant which of the person’s messages still wait, and any other agent not', async () => {
+it('tells only the assistant which of the person’s messages wait and what runs in the background', async () => {
   const runtime = new ToolsHanded('claude')
   const asked = vi.fn<AsksWindow>(async () => OPEN)
   const host = world.host({
@@ -591,17 +594,35 @@ it('tells the assistant which of the person’s messages still wait, and any oth
   host.chooseAssistant(chosen)
   await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
   const other = await opensOne(host, window)
-  runtime.latest().holdNextTurn()
+  const handle = runtime.latest()
+  handle.holdNextTurn()
   await host.send(other, 'count the boats', window)
+  handle.simulateBackgroundWork({ running: [{ id: 'task_tide', description: 'watch the tide' }] })
   await host.queueMessage(other, 'and the harbour seals', window)
   await host.queueMessage(other, 'from another agent', { ownerId: agentCallerId(chosen) })
   await host.resumeSession(chosen, window)
-
+  const seesTheTide = async () =>
+    (await statusIn(-1, other)).text.includes(
+      'Runs in the background: watch the tide (id task_tide)',
+    )
+  expect(await seesTheTide(), 'its program cannot stop it').toBe(false)
+  Object.assign(handle, { stopBackgroundWork: async () => true })
+  await expect.poll(seesTheTide).toBe(true)
   const control = (what: string, id: string) =>
     runtime.tools
       .at(-1)!
       .tools.find(({ name }) => name === 'control_for_person')!
       .call({ do: what, conversation: `brocrew://conversation/${other}`, id })
+  await control('stop-background', 'task_gone')
+  expect(asked).not.toHaveBeenCalled()
+  await control('stop-background', 'task_tide')
+  expect(asked).toHaveBeenCalledExactlyOnceWith({
+    kind: 'stop-background',
+    target: `brocrew://conversation/${other}`,
+    id: 'task_tide',
+  })
+  asked.mockClear()
+
   const [message, theirs] = world.store.messagesWaitingIn(other)
   await control('take-back', theirs!.messageId)
   await control('take-back', 'msg_gone')

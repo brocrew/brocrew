@@ -8,6 +8,7 @@ import { META, type Mounted } from './harness'
 const setSessionSetting = vi.fn()
 const cancelQueuedMessage = vi.fn()
 const pause = vi.fn()
+const stopBackgroundWork = vi.fn()
 const levels = (...ids: string[]) => ids.map((id) => ({ id, label: id }))
 const LISTED = [
   { id: 'opus', label: 'Opus', efforts: levels('low', 'high'), defaultEffort: 'low' },
@@ -22,7 +23,7 @@ const modelList = vi.fn(async ({ provider }: { provider: string }) => ({
   standIn: null,
   notAsked: null,
 }))
-withDoors({ setSessionSetting, cancelQueuedMessage, pause, modelList })
+withDoors({ setSessionSetting, cancelQueuedMessage, pause, stopBackgroundWork, modelList })
 beforeEach(() => {
   setSessionSetting
     .mockReset()
@@ -168,5 +169,21 @@ it('pauses, stops and lets everyone go on, as the buttons at the top do', async 
   await expect(control({ kind: 'stop-now', target: '' })).resolves.toEqual({
     done: false,
     says: 'Some turns did not stop. Try again. Everyone is paused.',
+  })
+})
+
+it('asks one thing in the background to stop, and never says that it has ended', async () => {
+  await harbour()
+  const stop = () => control({ kind: 'stop-background', target: 'W3', id: 'task_tide' })
+  stopBackgroundWork.mockReset().mockResolvedValue(true)
+  await expect(stop()).resolves.toEqual({
+    done: true,
+    says: 'Harbour log was asked to stop it. get_agent_status lists it for as long as it runs.',
+  })
+  expect(stopBackgroundWork.mock.calls).toEqual([[{ sessionId: HARBOUR, id: 'task_tide' }]])
+  stopBackgroundWork.mockResolvedValue(false)
+  await expect(stop()).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('It was not stopped'),
   })
 })
