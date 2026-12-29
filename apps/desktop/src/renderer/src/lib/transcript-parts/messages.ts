@@ -1,4 +1,3 @@
-import { MAYBE_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import type { QueuedItem } from '../transcript-message-contracts'
 import type {
   ToolItem,
@@ -123,12 +122,8 @@ function pairingIdOf(
   if (words.tool === 'reply_to_parent') {
     return words.reply === null ? null : aPieceNamed(words.reply.piece, words.reply.label)
   }
-  // A take-on's or give's arguments name no piece, so the row pairs by title.
-  if (words.tool === 'give_work') {
-    return words.given === null
-      ? null
-      : { key: 'title', ids: [words.given.title], labelUnknown: false }
-  }
+  if (words.tool === 'give_work') return null
+  // A take-on's arguments name no piece, so the row pairs by title.
   if (words.tool === 'take_on_work') {
     return words.taken === null
       ? null
@@ -247,9 +242,14 @@ function callsWaitingFor(state: TranscriptState, tool: OutgoingWords['tool']): M
 /**
  * The row goes to the one call whose arguments name it, else to the only waiting call
  * they do not contradict; with several, to none. A sub-agent's call keeps no row.
- * With no candidate the row came first and waits in outgoingAhead.
+ * With no candidate the row came first and waits in outgoingAhead. So does every give's row:
+ * its call names no piece, and only its answer tells it from another give of the same title.
  */
 export function landOutgoing(state: TranscriptState, words: OutgoingWords): void {
+  if (words.tool === 'give_work') {
+    state.outgoingAhead.push(words)
+    return
+  }
   const open = callsWaitingFor(state, words.tool).filter(
     (call) => pairing(call.summary, words) !== 'mismatch',
   )
@@ -264,28 +264,25 @@ export function landOutgoing(state: TranscriptState, words: OutgoingWords): void
 
 /**
  * A successful give's answer begins 'Task <label> ' ('<label> given to ' until 19 Nov 2026), which
- * identifies its own work_sent row. Title pairing can land another give's row on this call. A row
- * stays only if the answer is ok and begins so; otherwise the call takes its
- * own from outgoingAhead, or none. An answer lost on the way names no label: the row shows that
- * the give arrived, so it stays.
+ * identifies its own work_sent row in outgoingAhead. Without such an answer the card keeps to the
+ * call's own arguments.
  */
 export function settleTheGive(state: TranscriptState, item: ToolItem): void {
-  if (item.outgoing?.tool !== 'give_work' || item.result === null) return
-  const { summary, ok } = item.result
-  if (summary.startsWith(MAYBE_CARRIED_OUT)) return
+  if (item.outgoing?.tool !== 'give_work' || item.result?.ok !== true) return
+  const { summary } = item.result
   const itsOwn = (given: OutgoingGive): boolean =>
-    ok &&
-    (summary.startsWith(`Task ${given.label} `) || summary.startsWith(`${given.label} given to `))
-  if (item.outgoing.given !== null && itsOwn(item.outgoing.given)) return
+    summary.startsWith(`Task ${given.label} `) || summary.startsWith(`${given.label} given to `)
   const own = state.outgoingAhead.find(
     (words) => words.tool === 'give_work' && words.given !== null && itsOwn(words.given),
   )
-  if (own === undefined) {
-    if (item.outgoing.given !== null) item.outgoing = { tool: 'give_work', given: null }
-    return
-  }
+  if (own === undefined) return
   state.outgoingAhead = state.outgoingAhead.filter((words) => words !== own)
   item.outgoing = own
+}
+
+/** Rows no later call may claim are dropped. A give's row stays: only its own answer claims it. */
+export function dropRowsAhead(state: TranscriptState): void {
+  state.outgoingAhead = state.outgoingAhead.filter((words) => words.tool === 'give_work')
 }
 
 export function takeOnOf(state: TranscriptState, piece: string): OutgoingTakeOn | null {
@@ -326,6 +323,7 @@ export function claimAhead(
   tool: OutgoingWords['tool'],
   summary: string,
 ): OutgoingWords {
+  if (tool === 'give_work') return noRowYet(tool)
   const ahead = state.outgoingAhead.filter(
     (words) => words.tool === tool && pairing(summary, words) !== 'mismatch',
   )

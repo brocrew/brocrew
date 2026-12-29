@@ -17,7 +17,7 @@ import { scheduleLine } from '../scheduled-work'
 import type { ActedBy } from '../../../../shared/who-did-it'
 import { endMessageRun } from '../message-receipts'
 import { itemById } from './items'
-import { questionSent } from './messages'
+import { dropRowsAhead, questionSent } from './messages'
 import { everyToolRow, toolRowFor, everyCard } from './cards'
 
 /**
@@ -675,7 +675,7 @@ export function stopOpenToolCalls(state: TranscriptState, sparing?: ReadonlySet<
   }
   // ⛔ **658 · a messaging row that landed ahead of its call does not outlive the run that wrote
   // it** — see {@link TranscriptState.outgoingAhead}.
-  state.outgoingAhead = []
+  dropRowsAhead(state)
   endMessageRun(state)
   // ⚑ **685 · …and neither does a refusal waiting for its receipt** — see
   // {@link TranscriptState.refusalsAwaitingReceipt}.

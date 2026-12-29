@@ -9,7 +9,7 @@ import { nextId, itemById } from './items'
 import { removeRows, tellItsRefusal } from './notices'
 import { toolOutcome } from '../tool-outcome'
 import { closeStreaming, detachment } from './lifecycle'
-import { outgoingToolOf, settleTheGive, claimAhead } from './messages'
+import { outgoingToolOf, settleTheGive, claimAhead, dropRowsAhead } from './messages'
 import {
   findCard,
   cardFor,
@@ -171,7 +171,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
         if (detached) nested.background = { ...nested.background, ...detached }
         // A sub-agent's call draws no outgoing card, so parked rows are dropped, not left to a
         // later call.
-        state.outgoingAhead = []
+        dropRowsAhead(state)
         return
       }
       const item = itemById(state, state.toolItems[event.id])
@@ -217,7 +217,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
       }
       // A result with no call is shown, not dropped. Its call came before the retained rows,
       // so parked rows are cleared rather than claimed by a later call.
-      state.outgoingAhead = []
+      dropRowsAhead(state)
       state.items.push({
         kind: 'tool',
         id: nextId(state, 'tool'),

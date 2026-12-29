@@ -20,11 +20,10 @@ import {
  * # 🔴 D-047 · a give card draws the WHOLE title and brief it gave
  *
  * ⚑ **`71709f76`** — the giver's own ledger keeps a `work_sent` row of each give, written before the
- * call answers. The fold lands it on the `give_work` call, pairing by TITLE (the give mints its
- * piece, so the arguments name none), and the card draws the row's title and brief whole — no cut,
- * no press to read it elsewhere. ⚑ The give's receipt (*"W1.2 given to …"*) settles which row is the
- * call's own (`settleTheGive`). ⛔ A call with no row of its own — a ledger written before D-047, or
- * a row the fold could not place on one call — draws exactly as before: the arguments, cut at 200,
+ * call answers. The give mints its piece, so the call's arguments name none: its receipt (*"W1.2 given
+ * to …"*) says which row is its own (`settleTheGive`), and the card then draws that row's title and
+ * brief whole — no cut, no press to read it elsewhere. ⛔ A call with no row of its own — one still
+ * running, stopped, or in a ledger written before D-047 — draws: the arguments, cut at 200,
  * and UI-011's press to the helper's conversation.
  *
  * ⛔ **Every negative is paired with the same fold one fact over**, because a card that never drew
@@ -33,7 +32,7 @@ import {
  * | § | subject | ⛔ paired with |
  * |---|---|---|
  * | 1 | the row lands with the call first and with the row first; whole title and brief | no row: cut, and the press |
- * | 2 | which call a row lands on | two same-title gives in flight, a sub-agent's give, a call before the page |
+ * | 2 | which call a row lands on | two same-title gives in flight, a sub-agent's give, a call before the page, a late answer |
  * | 3 | a replayed row is a trust boundary | each guard, beside the good row |
  * | 4 | the answer settles which row is the call's own — the retry of a stopped give | a refusal, an error, and the plain order |
  */
@@ -141,11 +140,12 @@ describe('§1 · the row lands on its call, and the card draws it whole', () => 
     expect(card.state).toBe('sent')
   })
 
-  it('⚑ while the call still runs, its landed row is already drawn whole', () => {
-    const card = cardOf([INVENTORY, call('c1'), sent()])
-    expect(card.state).toBe('sending')
-    expect(card.body).toBe(LONG_BRIEF)
-    expect(card.bodyIsCut).toBe(false)
+  it('⚑ while the call still runs, its card draws its own arguments, whichever came first', () => {
+    for (const events of [
+      [INVENTORY, call('c1'), sent()],
+      [INVENTORY, sent(), call('c1')],
+    ])
+      expect(cardOf(events)).toEqual(cardOf([INVENTORY, call('c1')]))
   })
 
   it('⛔ AN OLD LEDGER (no row) draws exactly as before — the arguments cut at 200, and the press to the helper’s conversation', () => {
@@ -233,7 +233,7 @@ describe('§2 · which call a row lands on', () => {
     })
   })
 
-  it('⛔ two parallel gives of ONE title — the rows land on neither, and both draw their arguments as before', () => {
+  it('🔴 two parallel gives of ONE title each take their own row, by the task their answer names', () => {
     const second = { ...ARGS, brief: `${LONG_BRIEF}!` }
     const state = fold([
       INVENTORY,
@@ -244,20 +244,16 @@ describe('§2 · which call a row lands on', () => {
       result('c1', receipt('W1.2')),
       result('c2', receipt('W1.3')),
     ])
-    expect(givenOn(state, 'c1')).toBeNull()
-    expect(givenOn(state, 'c2')).toBeNull()
     expect(state.outgoingAhead).toHaveLength(0)
-    for (const [id, label] of [
-      ['c1', 'W1.2'],
-      ['c2', 'W1.3'],
-    ] as const) {
-      const card = cardIn(state, id)
-      expect(card.bodyIsCut, id).toBe(true)
-      expect(card.piece, id).toBe(label)
-    }
+    expect(cardIn(state, 'c1')).toMatchObject({ piece: 'W1.2', body: LONG_BRIEF, bodyIsCut: false })
+    expect(cardIn(state, 'c2')).toMatchObject({
+      piece: 'W1.3',
+      body: second.brief,
+      bodyIsCut: false,
+    })
   })
 
-  it('⛔ a sub-agent’s give takes its row and lands it nowhere — the conversation’s own give, one title over, takes its own', () => {
+  it('⛔ a sub-agent’s give lands its row on no card, and its answer leaves the conversation’s own row waiting', () => {
     const nestedArgs = {
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'dev',
@@ -279,31 +275,43 @@ describe('§2 · which call a row lands on', () => {
         call('nested', nestedArgs, { parentToolCallId: 'task' }),
         ...rows,
       ])
-    // ⛔ The row is the sub-agent's: it lands on no card, and is not held for a later call.
-    const child = withChild([
-      sent({ piece: 'work_19', label: 'W1.9', title: nestedArgs.title, brief: nestedArgs.brief }),
-    ])
+    const nestedRow = sent({
+      piece: 'work_19',
+      label: 'W1.9',
+      title: nestedArgs.title,
+      brief: nestedArgs.brief,
+    })
+    const nestedAnswer = { ...result('nested', receipt('W1.9')), parentToolCallId: 'task' }
+    const child = withChild([nestedRow, nestedAnswer as TranscriptEvent])
     expect(givenOn(child, 'c1')).toBeNull()
-    expect(child.outgoingAhead).toHaveLength(0)
-    // ⚑ The pair: the conversation's own row, beside the same sub-agent call, lands on its call.
-    const own = withChild([sent()])
+    // ⚑ The pair: the conversation's own row, with the sub-agent's answer before its own.
+    const own = withChild([
+      sent(),
+      nestedRow,
+      nestedAnswer as TranscriptEvent,
+      result('c1', receipt('W1.2')),
+    ])
     expect(givenOn(own, 'c1')).toMatchObject({ label: 'W1.2', brief: LONG_BRIEF })
   })
 
-  it('⛔ a row whose call is before the page is cleared at that call’s answer — a later give of the same title does not wear it', () => {
+  it('⛔ a row whose call is before the page stays off a later give of the same title', () => {
     const state = fold([
       INVENTORY,
       sent(),
       result('before-the-page', receipt('W1.2')),
       call('c1'),
-      result('c1', receipt('W1.2')),
+      result('c1', receipt('W1.3')),
     ])
-    expect(state.outgoingAhead).toHaveLength(0)
     expect(givenOn(state, 'c1')).toBeNull()
     expect(cardIn(state).bodyIsCut).toBe(true)
-    // ⚑ The pair: with no answer from a call out of view, the same call claims the row.
+    // ⚑ The pair: the call whose answer names the row's task takes it.
     const claimed = fold([INVENTORY, sent(), call('c1'), result('c1', receipt('W1.2'))])
     expect(cardIn(claimed).body).toBe(LONG_BRIEF)
+  })
+
+  it('⚑ an answer that comes after its turn was stopped still takes its row', () => {
+    const card = cardOf([INVENTORY, call('c1'), sent(), interrupted, result('c1', receipt('W1.2'))])
+    expect(card).toMatchObject({ piece: 'W1.2', body: LONG_BRIEF, bodyIsCut: false })
   })
 
   it('⛔ a `rebriefed` row lands on no give card — the give card keeps the brief it gave', () => {
@@ -371,25 +379,28 @@ describe('§4 · the answer settles which row is the call’s own', () => {
     row('W1.3', 'the retry'),
   ]
 
-  it('🔴 the retry given W1.3 ends with W1.3’s own row, though W1.2’s landed on it first — the stopped give keeps none', () => {
-    // ⚑ Before the answer: the stopped give's row sits on the retry, the retry's own waits ahead.
-    const pending = fold(BEFORE)
-    expect(givenOn(pending, 'g2')).toMatchObject({ label: 'W1.2' })
-    expect(pending.outgoingAhead).toHaveLength(1)
+  it('🔴 a retry shows only its own words while it waits, then the row its answer names — the stopped give keeps none', () => {
+    // ⚑ The first give's row comes before the retry's own, and both before the answer.
+    for (const events of [BEFORE.slice(0, -1), BEFORE])
+      expect(cardIn(fold(events), 'g2', null)).toMatchObject({
+        state: 'sending',
+        piece: null,
+        body: 'first brief',
+        where: null,
+      })
 
     const state = fold([...BEFORE, answer('g2', 'W1.3')])
     const retry = cardIn(state, 'g2', null)
     expect(retry.piece).toBe('W1.3')
     expect(retry.body).toBe('the retry')
     expect(retry.state).toBe('sent')
-    expect(state.outgoingAhead).toHaveLength(0)
     const stopped = cardIn(state, 'g1', null)
     expect(stopped.state).toBe('did-not-finish')
     expect(stopped.piece).toBeNull()
     expect(stopped.body).toBe('first brief')
   })
 
-  it('⛔ a retry whose own row never came gives back the one it wore — its arguments are drawn, under the label its answer names', () => {
+  it('⛔ a retry whose own row never came draws its arguments, under the label its answer names', () => {
     const state = fold([
       INVENTORY,
       call('g1', RETRY),
