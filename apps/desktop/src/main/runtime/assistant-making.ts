@@ -87,8 +87,10 @@ export class AssistantMaking {
     const profile = store.recordedOne(conversation)?.profileId ?? null
     const identity = profile === null ? null : store.agentIdentityOf(profile)
     if (identity === null) return null
-    const has = store.conversationsPerIdentity().find((one) => one.identityId === identity.id)
-    return has?.conversations === 1 || this.madeHere(identity.slug) ? identity.slug : null
+    const hasOne = () =>
+      store.conversationsPerIdentity().find((one) => one.identityId === identity.id)
+        ?.conversations === 1
+    return this.madeHere(identity.slug) || hasOne() ? identity.slug : null
   }
 
   /** Its first rules were written here, whatever became of them. */
