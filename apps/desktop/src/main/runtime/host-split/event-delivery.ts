@@ -26,6 +26,7 @@ import {
 } from '@brobot2/runtime/remote'
 import { type HostedSession, TURN_ENDINGS } from './hosted-session'
 import { compactionClearsContext } from './reopens'
+import { ContextSizes } from './context-sizes'
 import {
   endsOnlyProviderWork,
   type ProviderUsageEvent,
@@ -126,6 +127,8 @@ type EventDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
 
 /** Delivery of one provider event to its session: the ledger, the sinks and what the event sets off. */
 export class EventDelivery {
+  private readonly contextSizes = new ContextSizes(() => this.deps.store)
+
   constructor(
     private readonly readDeps: () => EventDeliveryDeps,
     private readonly host: EventDeliveryHost,
@@ -215,7 +218,8 @@ export class EventDelivery {
     const errors: RecordWriteFailed[] = []
     this.host.setDeliveryFailures({ session, errors })
     try {
-      this.deliverEvent(session, given, errors)
+      const event = this.contextSizes.sized(session.id, session.connection.id, given)
+      this.deliverEvent(session, event, errors)
       if (given.type === 'turn' || given.type === 'status') this.host.confirmedTurn(session)
     } catch (error) {
       // Its server tells it again, so what comes after it is not written before it.

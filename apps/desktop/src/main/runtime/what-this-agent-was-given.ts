@@ -639,7 +639,7 @@ export function whatItWasGiven(handed: WhatTheReadIsHanded): WhatThisAgentWasGiv
             ? 'No context reading has come in for this conversation yet.'
             : handed.context.kind === 'unknown'
               ? NO_SIZE_SINCE_A_COMPACTION
-              : `${providerDescriptor(provider).displayName} does not report its window size.`,
+              : `${providerDescriptor(provider).displayName} has not reported its window size yet.`,
     },
   }
 }
