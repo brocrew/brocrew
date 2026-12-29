@@ -3,6 +3,7 @@ import {
   inject,
   provide,
   shallowRef,
+  watch,
   type ComputedRef,
   type InjectionKey,
   type Ref,
@@ -13,6 +14,7 @@ import type { SpeechPlugin } from '../../../shared/speech-choice'
 import { useClientApi } from '../client-provider/injection'
 import { spokenParagraphs } from '../lib/markdown'
 import { hasOwnVoice, readWithOwnVoice } from '../lib/own-voice'
+import { microphoneIsOpen } from '../lib/voice-input'
 import type { AssistantItem, TranscriptItem } from '../lib/transcript'
 import { useSpeakingChoice } from './useSpeechChoice'
 
@@ -30,6 +32,13 @@ interface Pressed {
 /** One text at a time in this window; a second press on another one ends the first. */
 const pressed = shallowRef<Pressed | null>(null)
 let current: { readonly end: AbortController; readonly over: Promise<unknown> } | null = null
+
+function stop(): void {
+  current?.end.abort()
+  pressed.value = null
+}
+// Before the microphone opens, so that it hears the person and not what is read.
+watch(microphoneIsOpen, (isOpen) => isOpen && stop(), { flush: 'sync' })
 
 function why(result: Extract<SpokenResult, { ok: false }>, plugin: SpeechPlugin | null): string {
   if (result.error !== null) return result.error
@@ -124,8 +133,7 @@ export function provideReadAloud(
         press(item, paragraphs) {
           const key = keyOf(item)
           if (pressed.value?.key === key && pressed.value.now !== 'failed') {
-            current?.end.abort()
-            pressed.value = null
+            stop()
             return
           }
           const slug = foldProfileName(conversation().meta?.profileId || DEFAULT_PROFILE_ID)
@@ -145,6 +153,8 @@ export function provideReadAloud(
 export function useReadAloud(words: () => Words): ComputedRef<{
   readonly now: Reading | 'failed' | null
   readonly why: string | undefined
+  /** Not while this window hears the person. */
+  readonly canPress: boolean
   press(): void
 } | null> {
   const aloud = inject(READ_ALOUD, null)
@@ -159,6 +169,7 @@ export function useReadAloud(words: () => Words): ComputedRef<{
     return {
       now,
       why: now === 'failed' ? reader.whyNot() : undefined,
+      canPress: !microphoneIsOpen.value,
       press: () => reader.press(words(), paragraphs.value),
     }
   })
