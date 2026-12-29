@@ -17,8 +17,8 @@ const AGENTS_HEADING = '# AGENTS.md instructions'
 
 /**
  * Codex records who wrote each block in metadata `content_item_kinds`: `user.*` is the person,
- * anything else the harness. When all kinds agree they override the text rules 3-5, so a
- * person's own `<note>…</note>` stays theirs.
+ * anything else the harness. Where every kind is the person's, no text rule applies, so a
+ * separator or a `<note>…</note>` they quote stays theirs. All the harness's overrides rules 3-5.
  */
 const isTyped = (kind: unknown): boolean => typeof kind === 'string' && kind.startsWith('user.')
 
@@ -47,6 +47,10 @@ export function splitCodexMessage(
   // 1. Any role but `user`.
   if (role !== 'user') return { injected: true, said: null }
 
+  // Codex's own record of who wrote it (see {@link isTyped}).
+  const kinds = recordedKinds(metadata)
+  if (kinds?.every(isTyped)) return { injected: false, said: text }
+
   // 2. The CLI's own separator: everything above it is ambient, everything below it is the ask.
   const marker = text.indexOf(REQUEST_MARKER)
   if (marker !== -1) {
@@ -56,10 +60,7 @@ export function splitCodexMessage(
     return { injected: text.slice(0, marker).trim() !== '', said: said === '' ? null : said }
   }
 
-  // Codex's own record of who wrote it (see {@link isTyped}); a mix falls through to the text
-  // rules.
-  const kinds = recordedKinds(metadata)
-  if (kinds?.every(isTyped)) return { injected: false, said: text }
+  // A mix falls through to the text rules.
   if (kinds?.every((kind) => !isTyped(kind))) return { injected: true, said: null }
 
   // 3 · A preamble with the environment block appended and no request attached.
