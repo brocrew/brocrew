@@ -1,6 +1,7 @@
-import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { RuntimeEvent } from '@brobot2/runtime'
+import { clip, errorMessage } from '@brobot2/runtime/wire-values'
 import type { TranscriptEvent } from '../../shared/conversation-events'
-import type { AsksWindow } from '../../shared/asked-of-window'
+import { OPENS_IN_WINDOW, type AskedOfWindow, type AsksWindow } from '../../shared/asked-of-window'
 import type { Exchange } from '../../shared/last-exchange'
 import { wordsBlock } from './tool-families/documents'
 
@@ -16,10 +17,37 @@ interface TheAssistantHost {
   tellNow(conversation: string, words: string): Promise<void>
 }
 
+/** Something it does for the person through the window, until it has heard how that ended. */
+interface PassedOn {
+  readonly conversation: string
+  readonly asked: Exclude<AskedOfWindow, { readonly kind: 'waiting' }>
+  /** What the window said of it, once it has. */
+  says: string | null
+  /** Its turn may have ended early, so what its call answered may never have reached it. */
+  cut: boolean
+  /** The words last handed over say how it ended. */
+  told: boolean
+}
+
+const ONLY_OPENS: ReadonlySet<string> = new Set(OPENS_IN_WINDOW)
+
+/** Everything else goes by its kind, the word it was asked with. */
+const PASSES_ON: Partial<Readonly<Record<AskedOfWindow['kind'], string>>> = {
+  answer: 'Answer to',
+  'to-do': 'To-do',
+  write: 'Message to',
+  start: 'New conversation with',
+}
+
+/** A line names the first two before it quotes the rest; `by` is the assistant that reads it. */
+const NOT_QUOTED: ReadonlySet<string> = new Set(['kind', 'target', 'by'])
+
 /** Which conversation the person chose as their assistant. It alone may ask things of the window. */
 export class TheAssistant {
   /** What was on the person's screen as they last wrote to it. */
   private screen: string | null = null
+  private passedOn: readonly PassedOn[] = []
+  private readonly lastTurnCut = new Set<string>()
 
   constructor(private readonly host: TheAssistantHost) {}
 
@@ -48,10 +76,54 @@ export class TheAssistant {
 
   /** Asks the window while it is the one chosen, also from a turn that began before the choice moved. */
   asking(conversation: string, askWindow: AsksWindow): AsksWindow {
-    return async (asked) =>
-      this.isIt(conversation)
-        ? askWindow(asked)
-        : { done: false, says: 'This conversation is no longer the person’s assistant.' }
+    return async (asked) => {
+      if (!this.isIt(conversation))
+        return { done: false, says: 'This conversation is no longer the person’s assistant.' }
+      if (asked.kind === 'waiting' || ONLY_OPENS.has(asked.kind)) return askWindow(asked)
+      // A call can come in just after the stop that ended its turn, with the next turn begun.
+      const cut = this.lastTurnCut.has(conversation)
+      const one: PassedOn = { conversation, asked, says: null, cut, told: false }
+      this.passedOn = [...this.passedOn, one]
+      const did = await askWindow(asked)
+      one.says = did.says
+      return did
+    }
+  }
+
+  /** A stop ends its turn, not what the window is doing for it: its next input says how that ended. */
+  whatACutTurnPassedOn(conversation: string): string | null {
+    const lines = this.passedOn.flatMap((one) => {
+      if (one.conversation !== conversation) return []
+      one.told = one.says !== null
+      const { kind, target } = one.asked
+      const what = [PASSES_ON[kind] ?? kind, target].filter(Boolean).join(' ')
+      const rest = Object.entries(one.asked)
+        .filter(([key, value]) => !NOT_QUOTED.has(key) && typeof value === 'string' && value !== '')
+        .map(([, value]) => value)
+        .join(', ')
+      const quoted = rest === '' ? '' : `, “${clip(rest.replace(/\s+/g, ' '), 80)}”`
+      const ended = one.says ?? 'Still being done. Your next input says how it ended.'
+      return [`- ${what}${quoted}: ${ended}`]
+    })
+    if (lines.length === 0) return null
+    return `A turn that is cut short does not stop what you do for the person. This is what became of it, whatever the calls themselves say:\n${lines.join('\n')}`
+  }
+
+  itsTurnEnded(
+    conversation: string,
+    { state, wordOf }: Extract<RuntimeEvent, { type: 'turn' }>,
+  ): void {
+    if (state === 'completed') this.lastTurnCut.delete(conversation)
+    else this.lastTurnCut.add(conversation)
+    // This app's own word for a failure: its provider may not have been handed the words.
+    const reached = state !== 'failed' || wordOf !== 'this-app'
+    this.passedOn = this.passedOn.filter((one) => {
+      if (one.conversation !== conversation) return true
+      const heard = one.told ? reached : state === 'completed' && one.says !== null && !one.cut
+      one.told = false
+      one.cut = true
+      return !heard
+    })
   }
 
   /** The turn that took what an assistant passed on has ended: that one hears how, once. */

@@ -67,6 +67,7 @@ import {
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SessionSlot } from './session-slot'
 import type { ArchivedConversations } from '../../archived-file'
+import type { TheAssistant } from '../the-assistant'
 import type { WorkReads, TurnBlockFacts } from '../work-reads'
 import type { AgentCard } from '../agent-directory'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -93,6 +94,8 @@ interface TurnWordsHost {
   dueReminders(conversation: string): readonly DueReminder[]
   onScreenFor(conversation: string): string | null
   isTheAssistant(conversation: string): boolean
+  whatACutTurnPassedOn(conversation: string): string | null
+  itsTurnEnded: TheAssistant['itsTurnEnded']
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
 }
@@ -383,6 +386,8 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     notices: readonly QueuedMessage[],
   ): string {
     let words = this.withWhatItsLastStopEnded(session, said)
+    const passedOn = this.host.whatACutTurnPassedOn(session.id)
+    if (passedOn !== null) words = `${passedOn}\n\n${words}`
     if (session.askedAtTheClose) {
       session.askedAtTheCloseSaid = true
       words = `${NOBODY_ANSWERED[session.askedAtTheClose]}\n\n${words}`
@@ -418,6 +423,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       (id) => session.toolCallsNamed.get(id)?.text ?? id,
     )
     session.lastStopEnded = ended
+    this.host.itsTurnEnded(session.id, event)
     if (event.state !== 'failed' || event.wordOf !== 'this-app') {
       session.stopEndedUntold.splice(0, session.stopEndedSaid)
       session.questionsAStopEndedUntold.splice(0, session.questionsAStopEndedSaid)
