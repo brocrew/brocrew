@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
+import { userEvent } from 'vitest/browser'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { DRAWER_TABS, RESERVED_TABS, type DrawerTab } from '../../src/renderer/src/lib/drawer'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
@@ -108,11 +109,11 @@ describe('the drawer shows one body at a time, and a click is what moves it', ()
     const on = view.q('drawer-tab-open')
     on.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await nextTick()
-    const work = view.q('drawer-tab-work')
-    expect(work.getAttribute('aria-selected')).toBe('true')
-    expect(document.activeElement).toBe(work)
+    const info = view.q('drawer-tab-info')
+    expect(info.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(info)
     expect(view.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('false')
-    work.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    info.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await nextTick()
     expect(view.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(view.q('drawer-tab-changes'))
@@ -309,4 +310,21 @@ describe('whose agent this conversation is (167 §4)', () => {
     expect(PROFILE_OWNS).not.toContain('The variable beside it')
     expect(said).toContain('The variable beside it is what pins that home.')
   })
+})
+
+it('tells a press on Files here while a preview is over it, by mouse and by keyboard', async () => {
+  const pressed: DrawerTab[] = []
+  const view = mount(SessionDrawer, {
+    ...drawerProps({ tab: 'open' }),
+    preview: true,
+    'onUpdate:tab': (next: DrawerTab) => pressed.push(next),
+  })
+  const files = view.q('drawer-tab-changes')
+  // The preview shows under Files here, so that tab reads as chosen.
+  expect(files.getAttribute('aria-selected')).toBe('true')
+
+  files.click()
+  files.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(pressed).toEqual(['changes', 'changes'])
 })

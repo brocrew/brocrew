@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { callWords } from '../lib/own-call'
 import { didNotPlainlySucceed } from '../lib/tool-outcome'
 import { runLine, type RunCall, type RunMember, type RunThought } from '../lib/tool-runs'
+import TabStrip from './TabStrip.vue'
 import ThinkingEntry from './ThinkingEntry.vue'
 import ToolEntry from './ToolEntry.vue'
 
@@ -63,27 +64,6 @@ const shownCall = computed(() => (shown.value?.kind === 'tool' ? shown.value : u
 const shownThought = computed<RunThought | undefined>(() =>
   shown.value?.kind === 'thinking' ? shown.value : undefined,
 )
-
-function moveTab(event: KeyboardEvent, index: number): void {
-  const last = tabbed.value.length - 1
-  const to =
-    event.key === 'ArrowRight'
-      ? Math.min(index + 1, last)
-      : event.key === 'ArrowLeft'
-        ? Math.max(index - 1, 0)
-        : event.key === 'Home'
-          ? 0
-          : event.key === 'End'
-            ? last
-            : -1
-  if (to < 0) return
-  event.preventDefault()
-  tab.value = to
-  // Focus follows selection, so the focused tab is the one whose panel is shown.
-  const strip = event.currentTarget as HTMLElement | null
-  const next = strip?.parentElement?.children[to]
-  if (next instanceof HTMLElement) next.focus()
-}
 </script>
 
 <template>
@@ -135,38 +115,28 @@ function moveTab(event: KeyboardEvent, index: number): void {
     <div v-if="open && tabbed.length > 0" class="body">
       <!-- ⚑ **A tab per tool** (`EXT-013` §3.1's fourth row), and only when there is more than one:
            a strip of one tab is chrome around a thing that has no alternative. -->
-      <div
+      <TabStrip
         v-if="tabbed.length > 1"
         class="tabs"
-        role="tablist"
-        :aria-label="
+        :model-value="shown!.id"
+        :tabs="
+          tabbed.map((member) => ({
+            id: member.id,
+            label: member.kind === 'tool' ? callWords(member) : 'thought',
+            amiss:
+              member.kind === 'tool' && member.undone === undefined && didNotPlainlySucceed(member),
+          }))
+        "
+        :label="
           calls.length === tabbed.length
             ? 'The tool calls in this run'
             : 'The tool calls and thoughts in this run'
         "
-      >
-        <button
-          v-for="(member, index) in tabbed"
-          :id="`tool-run-tab-${member.id}`"
-          :key="member.id"
-          class="tab"
-          :class="{
-            on: index === tab,
-            amiss:
-              member.kind === 'tool' && member.undone === undefined && didNotPlainlySucceed(member),
-          }"
-          type="button"
-          role="tab"
-          :aria-selected="index === tab"
-          :aria-controls="`tool-run-panel-${member.id}`"
-          :tabindex="index === tab ? 0 : -1"
-          :data-cy="`tool-run-tab-${member.id}`"
-          @click="tab = index"
-          @keydown="moveTab($event, index)"
-        >
-          {{ member.kind === 'tool' ? callWords(member) : 'thought' }}
-        </button>
-      </div>
+        :tab-id="(id) => `tool-run-tab-${id}`"
+        :panel-id="(id) => `tool-run-panel-${id}`"
+        cy="tool-run-tab-"
+        @update:model-value="(id) => (tab = tabbed.findIndex((member) => member.id === id))"
+      />
 
       <!-- ⚠️ **A `tabpanel` with no `tablist` is an orphan**, and a run of one draws no strip — so
            the role and its label arrive together or not at all. -->
@@ -278,33 +248,6 @@ function moveTab(event: KeyboardEvent, index: number): void {
 }
 
 .tabs {
-  display: flex;
-  flex-wrap: wrap;
   margin-bottom: var(--space-4);
-  gap: var(--space-3);
-}
-
-.tab {
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-2xs);
-  background: transparent;
-  color: var(--faint);
-  font-size: var(--type-caption);
-}
-
-.tab:hover {
-  color: var(--muted);
-}
-
-.tab.on {
-  border-color: var(--line-strong);
-  background: var(--wash-2);
-  color: var(--text-soft);
-}
-
-.tab.amiss,
-.tab.on.amiss {
-  color: var(--waiting);
 }
 </style>
