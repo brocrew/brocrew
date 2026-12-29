@@ -60,7 +60,7 @@ it('does not take the model of a start by the assistant for one the person picke
     get: () => null,
   } as unknown as SessionStore
   const picked = vi.fn()
-  const passedOn = { ...input, viaAssistant: true } as const
+  const passedOn = { ...input, passedOnBy: 'sess_assistant' } as const
   expect(
     await startConversation(store, passedOn, 'First message', [], {
       door: 'sheet',
@@ -73,7 +73,14 @@ it('does not take the model of a start by the assistant for one the person picke
   ).toBe(true)
   expect(store.create).toHaveBeenCalledWith(passedOn, 'sheet', undefined)
   expect(picked).not.toHaveBeenCalled()
-  expect(send).toHaveBeenCalledWith('opened', 'First message', 'now', [], undefined, true)
+  expect(send).toHaveBeenCalledWith(
+    'opened',
+    'First message',
+    'now',
+    [],
+    undefined,
+    'sess_assistant',
+  )
 })
 
 it('saves the first approval choice before showing or sending, and undoes a refused save', async () => {

@@ -71,6 +71,13 @@ export const CONTROLS = [
   'setting',
 ] as const
 
+interface PassedOnWords {
+  readonly target: string
+  readonly words: string
+  /** The assistant that passes them on. Another may be chosen before they have gone. */
+  readonly by: string
+}
+
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
   | { readonly kind: 'waiting' }
@@ -98,8 +105,8 @@ export type AskedOfWindow =
       readonly words: string
     }
   /** What the person says to an agent: in a conversation, or in a new one with the agent named. */
-  | { readonly kind: 'write'; readonly target: string; readonly words: string }
-  | { readonly kind: 'start'; readonly target: string; readonly words: string }
+  | ({ readonly kind: 'write' } & PassedOnWords)
+  | ({ readonly kind: 'start' } & PassedOnWords)
   | {
       readonly kind: (typeof PRESSES)[number]
       /** The id of something scheduled or of one due time of a reminder, or a conversation. */
