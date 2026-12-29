@@ -41,8 +41,7 @@ function screen(initial?: Partial<ClientSessionApi>) {
     sessionClientView(
       CLIENT_PROVIDERS,
       capability,
-      () => () =>
-        h(SessionWork, { conversation: conversation.value, view: null }),
+      () => () => h(SessionWork, { conversation: conversation.value, view: null }),
     ),
     {},
     { width: 700, height: 700 },
