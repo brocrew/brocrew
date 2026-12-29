@@ -1,11 +1,9 @@
 import { theParentAnswersWhichDatabase } from './helpers/the-parent-answers-which-database'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { distil } from '../src/main/runtime/digest'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import {
   applyEvent,
@@ -19,7 +17,6 @@ import {
   WHO_DID_IT,
   WHO_DID_IT_SAYS,
   didIt,
-  nobodyRecordedAnswering,
   whoAnsweredIt,
   type ActedBy,
 } from '../src/shared/who-did-it'
@@ -30,7 +27,6 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
 
 const HOUR = 3_600_000
 const FROM = 1_800_000_000_000
-const TO = FROM + 12 * HOUR
 const INSIDE = FROM + 6 * HOUR
 
 describe('who answered it', () => {
@@ -43,7 +39,6 @@ describe('who answered it', () => {
   let counter: number
   let handles: FakeSessionHandle[]
   let window: RecordingSink
-  let ordinals: Map<string, number>
 
   const tick = (): number => clock++
 
@@ -53,7 +48,6 @@ describe('who answered it', () => {
     clock = INSIDE
     counter = 0
     handles = []
-    ordinals = new Map()
     const sessions = new FakeProviderSessions()
     host = scratch.host({
       createRuntime: (provider: Provider) =>
@@ -64,12 +58,6 @@ describe('who answered it', () => {
     })
     window = new RecordingSink('webContents:503')
   })
-
-  const at = (id: string, when: number, event: TranscriptEvent): void => {
-    const ordinal = ordinals.get(id) ?? 0
-    ordinals.set(id, ordinal + 1)
-    store.append(id, ordinal, event, when)
-  }
 
   const decisionsIn = (sessionId: string): TranscriptEvent[] =>
     store
@@ -268,27 +256,8 @@ describe('who answered it', () => {
       expect(didIt(actor)).toBe('sess_the_parent')
     })
 
-    it('a missing actor: the card says nothing, the digest says nobody is recorded', async () => {
+    it('a missing actor has no attribution on the card', () => {
       expect(whoAnsweredIt(undefined)).toBeNull()
-
-      store.create({
-        id: 'sess_old',
-        provider: 'codex',
-        cwd: root,
-        approvalMode: 'ask',
-        profileId: 'sess_old',
-      })
-      at('sess_old', INSIDE, {
-        type: 'user_decision',
-        requestId: 'req_before_477',
-        outcome: 'allow',
-      } as never)
-      const digest = distil(store.digestWindow(FROM, TO), (id) => id.replace('sess_', ''))
-      const line = digest.lines.find((one) => one.kind === 'request-answered')
-      expect(line, 'the digest drew no answered line').toBeDefined()
-      expect(line!.text).toContain('Nobody is recorded as answering it.')
-
-      expect(nobodyRecordedAnswering(2)).toBe('Nobody is recorded as answering them')
     })
 
     it('a word off a replayed ledger this build has no sentence for is said as itself, never `undefined`', () => {

@@ -247,7 +247,6 @@ export const NULL_SESSION_STORE: SessionStore = {
   keptFilesBefore: () => 0,
   keptPosition: () => null,
   resource: () => null,
-  digestWindow: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   activityWindow: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   conversationsHeldByNoAgent: () => 0,
   ...EMPTY_FOREST_STORE,

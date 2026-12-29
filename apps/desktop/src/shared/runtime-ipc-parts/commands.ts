@@ -126,7 +126,6 @@ export type RuntimeCommand =
    * `from` and `to` are required, with no default. The window is half-open `[from, to)`,
    * so adjacent windows never share a row.
    */
-  | { kind: 'digest'; from: number; to: number }
   | { kind: 'recentActivity'; from: number; to: number }
   /** Keyed on the giver: the work this conversation handed out, wherever it went. */
   | { kind: 'workGivenBy'; sessionId: string }

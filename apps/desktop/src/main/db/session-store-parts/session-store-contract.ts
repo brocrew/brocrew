@@ -10,7 +10,7 @@ import {
   type RecordedSession,
   type RecordedPageInput,
 } from '../session-catalogue-read'
-import type { DigestRow, PersistedEvent } from '../ledger-row-types'
+import type { ActivityRow, PersistedEvent } from '../ledger-row-types'
 import type { WorkLedgerRead, WorkRow } from '../work-ledger-read'
 import type { AncestryContext } from '../../database/sqlite/ledger/ancestry-read'
 import { type RowsUnread } from '../../../shared/rows-unread'
@@ -643,9 +643,7 @@ export interface SessionStore
     keptBefore: number,
   ): readonly { readonly at: number; readonly row: ResourceRow }[]
   retitleResource(id: string, was: string, title: string): boolean
-  digestWindow(from: number, to: number): LedgerWalk<DigestRow>
-  /** Like digestWindow, but read fresh for exactly this window, keeping nothing. */
-  activityWindow(from: number, to: number): LedgerWalk<DigestRow>
+  activityWindow(from: number, to: number): LedgerWalk<ActivityRow>
   conversationsHeldByNoAgent(): number
   /**
    * The pieces this conversation gave, oldest first; with `'open'`, only those still open. A
