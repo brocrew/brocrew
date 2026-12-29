@@ -42,7 +42,7 @@ export function whoseWordsTheseAre(
   identityOf: (conversation: string) => string | null,
   facts: Pick<
     TurnFacts,
-    'report' | 'carriedFor' | 'appNotice' | 'answeredQuestion' | 'viaAssistant'
+    'report' | 'carriedFor' | 'appNotice' | 'answeredQuestion' | 'viaAssistant' | 'passedOnBy'
   > = {},
   /**
    * 🔴 **What the caller said these words are** (687 · `678` H1) — {@link UserTurnEvent.says}.
@@ -66,7 +66,11 @@ export function whoseWordsTheseAre(
     appNotice === undefined &&
     aPersonTypedIt(by)
   )
-    return { humanInitiated: true, ...(facts.viaAssistant && { viaAssistant: true }) }
+    return {
+      humanInitiated: true,
+      ...(facts.viaAssistant && { viaAssistant: true }),
+      ...(facts.passedOnBy !== undefined && { passedOnBy: facts.passedOnBy }),
+    }
   const named = wroteIt === undefined ? undefined : (identityOf(wroteIt) ?? undefined)
   return {
     attribution: 'app_authored',

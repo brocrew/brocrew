@@ -704,6 +704,7 @@ export const BUNDLE_SUFFIX = '.brobot-session.json'
 export const TURN_AUTHORSHIP_KEYS = [
   'humanInitiated',
   'viaAssistant',
+  'passedOnBy',
   'attribution',
   'work',
   'relayedFrom',
@@ -716,7 +717,7 @@ export const TURN_AUTHORSHIP_KEYS = [
 
 /** Neither what stands beside a person's own words changes whose they are. */
 export const TURN_ATTRIBUTION_KEYS = TURN_AUTHORSHIP_KEYS.filter(
-  (key) => key !== 'humanInitiated' && key !== 'viaAssistant',
+  (key) => key !== 'humanInitiated' && key !== 'viaAssistant' && key !== 'passedOnBy',
 )
 
 /** ⛔ Compiles only while {@link TURN_AUTHORSHIP_KEYS} names every key of {@link TurnAuthorship}. */
