@@ -24,3 +24,12 @@ export function pageFile(url: string): { document: string; path: string } | null
 
 /** Whether an address is one of these: the browser spells a scheme in small letters. */
 export const isPageUrl = (url: string): boolean => url.startsWith(`${PAGE_SCHEME}://`)
+
+/**
+ * Whether a page may be given this file: a script only from the page's own folder, since the page
+ * could read what a script file elsewhere holds.
+ */
+export function mayStandBeside(page: string, file: string): boolean {
+  const folder = new URL('.', pageUrl('page', page)).href
+  return !/\.m?js$/i.test(file) || new URL(pageUrl('page', file)).href.startsWith(folder)
+}
