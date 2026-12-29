@@ -20,6 +20,7 @@ import {
 } from '../../src/shared/asked-of-window'
 import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
+import { DISCONNECTED_BLOCK } from '../../src/shared/runtime-ipc-parts/session-state'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 import { launchFacts } from '../lib/provider-launch-fixture'
 import { waitingCardReaders } from './a-waiting-page-with-every-card'
@@ -721,6 +722,25 @@ it('says why it could not write, and writes nothing to what is not a conversatio
     says: 'This conversation was deleted.',
   })
   expect(queueMessage).not.toHaveBeenCalled()
+})
+
+it('says the words may have arrived when the link to the server breaks', async () => {
+  await screen()
+  linkTo(THERE, 'Harbour log')
+  queueMessage.mockRejectedValue(new Error(DISCONNECTED_BLOCK))
+  await expect(writes(THERE, 'hello')).resolves.toEqual({
+    done: false,
+    known: false,
+    says: expect.stringMatching(/may have arrived\. Look at the conversation before/),
+  })
+
+  runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'fresh', profileId: 'editor' })
+  runtime.send.mockRejectedValueOnce(new Error(DISCONNECTED_BLOCK))
+  await expect(starts('editor', 'hello')).resolves.toEqual({
+    done: false,
+    known: false,
+    says: expect.stringMatching(/^The conversation is open\. .* may have arrived\. Look/),
+  })
 })
 
 it('starts a conversation as the agent’s own form would, with the words in it', async () => {
