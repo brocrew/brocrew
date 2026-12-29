@@ -132,7 +132,6 @@ const {
   toggleWorkspaces,
   toggleUpdates,
   closeUpdates,
-  renamedTo,
   workspaceName,
   workspaceInitial,
 } = useRailFooter(props)
@@ -503,7 +502,7 @@ const platform = platformHere()
           tabindex="-1"
           data-cy="workspace-menu"
         >
-          <WorkspacesSection @renamed="(name) => (renamedTo = name)" />
+          <WorkspacesSection />
         </div>
         <UpdatesMenu
           v-if="updatesOpen"

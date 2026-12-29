@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import {
+  CHANGES,
   OPENS_IN_WINDOW,
   PRESSES,
   SIDE_PANELS,
@@ -10,6 +11,7 @@ import {
 import { WINDOW_PLACES } from '../../../shared/window-places'
 import { answer, refusalAnswer } from './answers'
 import {
+  CHANGES_INPUT,
   documentedToolEnum,
   OPENS_IN_WINDOW_INPUT,
   PRESSES_INPUT,
@@ -55,6 +57,23 @@ const toPress = z
   .refine(({ press, reason }) => reason === '' || press === 'cancel-scheduled', {
     path: ['reason'],
     message: 'only cancel-scheduled takes one',
+  })
+
+const TAKES_A_NAME = new Set<(typeof CHANGES)[number]>(['create-workspace', 'rename-workspace'])
+
+const toChange = z
+  .object({
+    change: z.enum(CHANGES),
+    target: z.string().trim().max(4096).default(''),
+    name: z.string().trim().default(''),
+  })
+  .refine(({ change, target: what }) => change !== 'open-workspace' || what !== '', {
+    path: ['target'],
+    message: 'say which workspace',
+  })
+  .refine(({ change, name }) => TAKES_A_NAME.has(change) === (name !== ''), {
+    path: ['name'],
+    message: 'give the new name with create-workspace and rename-workspace, and only then',
   })
 
 async function asksOf<Asked>(
@@ -163,7 +182,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces and updates of BroCrew, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -183,6 +202,35 @@ export function createPressForPersonTool(
         kind: press,
         target: what,
         words: reason,
+      })),
+  }
+}
+
+export function createChangeForPersonTool(
+  askWindow: AsksWindow,
+): AgentToolDefinition & { readonly name: 'change_for_person' } {
+  return {
+    name: 'change_for_person',
+    description:
+      'Open, make or rename a workspace, or update BroCrew, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
+    input: {
+      change: documentedToolEnum(CHANGES_INPUT, 'What to do.'),
+      target: z
+        .string()
+        .optional()
+        .describe(
+          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it.',
+        ),
+      name: z
+        .string()
+        .optional()
+        .describe('For create-workspace and rename-workspace only: the new name.'),
+    },
+    call: (args) =>
+      asksOf(askWindow, toChange, args, ({ change, target: what, name }) => ({
+        kind: change,
+        target: what,
+        name,
       })),
   }
 }
