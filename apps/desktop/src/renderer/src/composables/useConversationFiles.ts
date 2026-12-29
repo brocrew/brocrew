@@ -5,7 +5,7 @@ import { restoredSays, useBundleImport } from '../lib/bundle-import'
 import type { ResolveMessageLink } from '../lib/message-links'
 import { did, not, theConversation } from '../lib/window-did'
 
-type FileChange = Omit<Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>, 'kind'>
+type FileChange = Omit<Extract<AskedOfWindow, { kind: keyof typeof CHANGES }>, 'kind'>
 
 /** What Search and All conversations do to write a conversation to a file and bring one back. */
 export function useConversationFiles({
