@@ -18,6 +18,7 @@ import type {
   ConversationMessageReceipt,
 } from '../../../../../../plugins/shared/conversation-messages'
 import { ConversationMessageSchema } from '../conversation-message-contract'
+import { KINDS_FEATURE, pluginKinds } from '../plugin-kinds'
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 const Request = z.discriminatedUnion('kind', [
@@ -35,7 +36,12 @@ const Request = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('features') }),
   z.strictObject({ kind: z.literal('list-actions') }),
   // `updating` asks for that reason; a client that does not know it gets `operation-pending`.
-  z.strictObject({ kind: z.literal('list-display'), updating: z.literal(true).optional() }),
+  // `kinds` likewise asks for what each installed plugin is for.
+  z.strictObject({
+    kind: z.literal('list-display'),
+    updating: z.literal(true).optional(),
+    kinds: z.literal(true).optional(),
+  }),
   z.strictObject({ kind: z.literal('plugin-action'), pluginId: id, actionId: z.string() }),
   z.strictObject({ kind: z.literal('mutation-policy'), catalogueDigest: Hex }),
   z.strictObject({ kind: z.literal('mutation-status'), catalogueDigest: Hex }),
@@ -313,6 +319,7 @@ export async function servePersonPluginControl(options: {
                 'removal-results-v1',
                 'installation-evidence-v1',
                 'updating-v1',
+                KINDS_FEATURE,
                 DICTATION_FEATURE,
                 SPEAKING_FEATURE,
                 ...(options.restartPlugin ? ['plugin-actions-v1'] : []),
@@ -376,12 +383,18 @@ export async function servePersonPluginControl(options: {
             const status = await options.controller.status()
             const updating =
               request.kind === 'list-display' && request.updating ? status.updating : undefined
+            const kindsOf = (id: string) => {
+              const manifest = status.manifests.get(id)
+              const kinds = manifest ? pluginKinds(manifest) : []
+              return kinds.length ? { kinds } : {}
+            }
             const cards = await Promise.all(
               status.cards
                 .filter((card) => visible(card.id))
                 .map(async (card) => ({
                   ...card,
                   ...(card.id === updating ? { unavailableReason: 'updating' } : {}),
+                  ...(request.kind === 'list-display' && request.kinds ? kindsOf(card.id) : {}),
                   ...(options.restartPlugin &&
                   card.installed &&
                   (card.toolsUnavailable || card.state === 'Unavailable')

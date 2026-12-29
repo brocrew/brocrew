@@ -26,6 +26,7 @@ import { PluginPackageVault } from './vault'
 import { ConsumerCommand, connectPersonPluginControl } from './person-control'
 import { DICTATION_FEATURE, dictationOver } from './dictation'
 import { SPEAKING_FEATURE, speakingOver } from './speaking'
+import { KINDS_FEATURE } from '../plugin-kinds'
 import type { PersonProjection } from './types'
 import { Installation } from '../state/format'
 import {
@@ -72,6 +73,7 @@ const Cards = z
       updateVersion: z.string().min(1).max(80).optional(),
       uninstallDeletesData: z.boolean().optional(),
       uninstallNote: PluginActionSchema.shape.note.optional(),
+      kinds: z.array(z.string().min(1).max(40)).max(8).optional(),
     }),
   )
   .max(200)
@@ -559,6 +561,7 @@ export async function connectPluginSettings(options: {
                       : 'list-v2'
               : 'list',
         ...(display && features.includes('updating-v1') ? { updating: true } : {}),
+        ...(display && features.includes(KINDS_FEATURE) ? { kinds: true } : {}),
       })
     } catch (error) {
       throw new PluginStartupError(pluginStartupReason(error, 'catalogue-response'), error, 'rpc')
