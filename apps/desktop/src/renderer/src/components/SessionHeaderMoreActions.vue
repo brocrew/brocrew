@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { useAssistantChoice } from '../composables/useAssistantConversation'
+import { ASSISTANT_NOT_CHANGED, useAssistantSwitch } from '../composables/useAssistantConversation'
 import { handBackOffer } from '../lib/handing-it-back'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 
@@ -24,17 +24,17 @@ const handBack = computed(() =>
   props.desktopActions === false ? null : handBackOffer(props.session),
 )
 
-/** One conversation is the assistant that floats over every page; it is switched off here. */
-const assistant = useAssistantChoice()
+/** The assistant's conversation is switched off with its button, and not archived. */
+const assistant = useAssistantSwitch()
 const isAssistant = computed(
-  () => props.session !== null && assistant?.sessionId.value === props.session?.sessionId,
+  () => props.session !== null && assistant?.conversation.value === props.session.sessionId,
 )
-async function switchItOff(): Promise<void> {
+async function switchIt(): Promise<void> {
   emit('archiveRefusal', null)
   try {
-    await assistant!.switch(false)
+    await assistant!.turn(assistant!.isOn.value !== true)
   } catch {
-    emit('archiveRefusal', 'Could not change the assistant. Try again.')
+    emit('archiveRefusal', ASSISTANT_NOT_CHANGED)
   }
 }
 
@@ -109,12 +109,14 @@ async function archiveIt(): Promise<void> {
           type="button"
           :popovertarget="moreId"
           popovertargetaction="hide"
-          data-cy="switch-off-assistant"
-          @click="switchItOff"
+          data-cy="switch-assistant"
+          @click="switchIt"
         >
-          <svg class="icon"><use href="#i-mic" /></svg>Switch off the assistant
+          <svg class="icon"><use href="#i-mic" /></svg
+          >{{ assistant!.isOn.value ? 'Switch off the assistant' : 'Switch on the assistant' }}
         </button>
         <button
+          v-if="!isAssistant"
           class="bb-menu-item"
           type="button"
           :disabled="archiving"
