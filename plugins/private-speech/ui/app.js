@@ -77,7 +77,7 @@ function showAgents({ voices, list: all, assignments, sample }) {
   element('agents').hidden = assignments.length === 0
   element('no-agents').hidden = assignments.length > 0
   element('agent-rows').replaceChildren(
-    ...agentRows(
+    ...window.agentRows(
       assignments,
       ({ voiceName }) => [[voiceName]],
       (slug) => void change({ action: 'remove-voice', slug }),

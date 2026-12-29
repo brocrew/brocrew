@@ -44,8 +44,7 @@ async function buildPrivateSpeechPackage(
 ) {
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sourceCommit ?? ''))
     throw new Error('Supply the frozen source commit')
-  if (!TARGETS.includes(`${target.os}-${target.cpu}`))
-    throw new Error('Supply a supported target')
+  if (!TARGETS.includes(`${target.os}-${target.cpu}`)) throw new Error('Supply a supported target')
   if (!path.isAbsolute(program ?? ''))
     throw new Error("Supply the absolute path of the engine's program")
   if (!path.isAbsolute(destination)) throw new Error('Use a fresh absolute output folder')
