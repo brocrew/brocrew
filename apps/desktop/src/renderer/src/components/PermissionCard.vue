@@ -123,12 +123,16 @@ const serverLink = computed(() => props.item.request.mcpServerAsks?.url || null)
 
 /** What the agent wants, in plain words; null where only the provider's own words are sure. */
 const wants = computed(() => whatTheAgentWants(props.item.request, props.ownAgent ?? null))
-/** The plugin says what its tool does; the tool's own name then stands under Details. */
+/** The plugin says what its tool does, so the provider's own sentence adds nothing. */
 const inPluginsWords = computed(() => props.item.request.wantsTo !== undefined)
+/** The title has words for the tool, the plugin's or the readable form of its name. */
+const inPlainWords = computed(
+  () => inPluginsWords.value || props.item.request.toolSaid !== undefined,
+)
 /** The provider's own name for what runs, where the title says it in plain words. */
 const ownTool = computed(() => {
   const { action, detail, mcpToolCall } = props.item.request
-  if (inPluginsWords.value) return action
+  if (inPlainWords.value) return action
   return wants.value === null || mcpToolCall !== undefined || action === detail ? null : action
 })
 const labelOf = (outcome: PermissionOutcome) => answerLabel(outcome, props.item.request)
@@ -187,7 +191,7 @@ const disclosed = computed(() => {
   if (files.value.length > 0) return { rows: [], text: null }
   if (mcpToolCall === undefined) {
     const { action, detail } = props.item.request
-    return { rows: [], text: inPluginsWords.value && detail === action ? null : wholeCall.value }
+    return { rows: [], text: inPlainWords.value && detail === action ? null : wholeCall.value }
   }
   const { parameters, listsTheWholeCall } = mcpToolCall
   const isLong = ({ value }: { value: string }) =>
@@ -204,7 +208,7 @@ const disclosed = computed(() => {
 })
 /** A plugin's tool called with nothing: its title says it all. */
 const callSaysNothing = computed(
-  () => inPluginsWords.value && !answered.value && disclosed.value.rows.length === 0,
+  () => inPlainWords.value && !answered.value && disclosed.value.rows.length === 0,
 )
 /** The hosts a request names; an address says its own. */
 const hosts = computed(() => (webPage.value === null ? scope.value.networkHosts : []))
@@ -387,12 +391,12 @@ const tone = computed(() => {
  * whole of it.
  */
 const what = computed(() => {
-  const { action, detail, shellCommand } = props.item.request
+  const { action, detail, shellCommand, toolSaid } = props.item.request
   const firstLine = (text: string): string => text.split('\n')[0]?.trim() ?? ''
-  const whole = (shellCommand ?? detail).trim()
+  const whole = toolSaid !== undefined && detail === action ? '' : (shellCommand ?? detail).trim()
   const head = firstLine(whole)
   const clipped = head.length > 72 ? `${head.slice(0, 71)}…` : head === whole ? head : `${head} …`
-  const named = firstLine(action) === firstLine(detail) ? '' : action
+  const named = toolSaid ?? (firstLine(action) === firstLine(detail) ? '' : action)
   return [named, clipped].filter(Boolean).join(' · ')
 })
 
@@ -555,7 +559,7 @@ function decide(outcome: PermissionOutcome): void {
           <dt>server</dt>
           <dd data-cy="permission-mcp-server">{{ mcpCall.server }}</dd>
         </template>
-        <template v-if="mcpCall?.tool && !inPluginsWords">
+        <template v-if="mcpCall?.tool && !inPlainWords">
           <dt>tool</dt>
           <dd data-cy="permission-mcp-tool">{{ mcpCall.tool }}</dd>
         </template>

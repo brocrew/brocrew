@@ -70,6 +70,8 @@ export const permissionRequestSchema = z.object({
    * The tool's own name stays in {@link action}.
    */
   wantsTo: z.string().optional(),
+  /** A server's tool as a person reads it, whether or not its plugin says what the call does. */
+  toolSaid: z.string().optional(),
   action: z.string(),
   detail: z.string(),
   /**

@@ -80,6 +80,8 @@ const grantRuleSchema = z.discriminatedUnion('kind', [
     server: z.string().optional(),
     /** Exact identity used by the provider’s blanket-grant list, when known. */
     listedAs: z.string().optional(),
+    /** A server's whole tool as a person reads it: "Speak, with ElevenLabs". */
+    said: z.string().optional(),
   }),
   z.object({ kind: z.literal('mode'), mode: z.string() }),
   z.object({ kind: z.literal('directory'), path: z.string() }),

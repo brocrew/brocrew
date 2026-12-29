@@ -2,8 +2,8 @@
 import ProviderLabel from './ProviderLabel.vue'
 import { nextTick, onMounted, reactive, ref, shallowRef, useId, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
-import type { KeptRules, Provider } from '../../../shared/runtime-ipc'
-import { grantRulesSaid } from '../lib/permission-offer'
+import type { KeptRulesFile, KeptRules, Provider } from '../../../shared/runtime-ipc'
+import { grantRulesInPlainWords, grantRulesSaid, isAToolInWords } from '../lib/permission-offer'
 import { readableError } from '../lib/session-record'
 import { RULES_AFTER_THE_UPDATE, STILL_HOLDS } from '../../../shared/kept-rule-words'
 import { usePersistentToggle } from '../composables/usePersistentToggle'
@@ -123,6 +123,10 @@ const placesOf = (provider: Provider) => [
   ...onServers.value.filter((server) => server.provider === provider),
 ]
 
+/** A server's tool in the words of the question that kept it, its own name on pointing at it. */
+const said = (rule: KeptRulesFile['rules'][number]['rule']): string =>
+  isAToolInWords(rule) ? grantRulesInPlainWords([rule]).join() : grantRulesSaid([rule])
+
 /** Whether the section is open, remembered on this computer; open the first time. */
 const open = usePersistentToggle('brobot2.providers.open.kept-rules', true)
 const bodyId = useId()
@@ -217,13 +221,17 @@ watch(failures, () => (open.value = true))
             </p>
             <ul>
               <li v-for="one in file.rules" :key="one.kept" data-cy="kept-rule">
-                <span class="rule">{{ grantRulesSaid([one.rule]) }}</span>
+                <span
+                  class="rule"
+                  :title="isAToolInWords(one.rule) ? grantRulesSaid([one.rule]) : undefined"
+                  >{{ said(one.rule) }}</span
+                >
                 <button
                   v-if="file.notEditedHere === undefined"
                   type="button"
                   class="remove danger"
                   data-cy="kept-rule-remove"
-                  :aria-label="`Remove ${grantRulesSaid([one.rule])}`"
+                  :aria-label="`Remove ${said(one.rule)}`"
                   :disabled="removing"
                   @click="place.at.remove(provider, file.file, one.kept)"
                 >

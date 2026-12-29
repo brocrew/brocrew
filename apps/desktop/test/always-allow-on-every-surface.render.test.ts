@@ -18,6 +18,7 @@ import {
   AT,
   SERVER,
   TOOL,
+  SAID,
   PREFIX,
   captured,
   keptFileOf,
@@ -72,7 +73,7 @@ describe('§0 · what main’s host sends — the premise every section below st
     expect(sent.scope.persistence).toBe('always')
     const listedAs = `mcp__${SERVER}__${TOOL}`
     expect(sent.scope.grants?.allow_always).toEqual([
-      { kind: 'tool', tool: TOOL, server: SERVER, listedAs },
+      { kind: 'tool', tool: TOOL, server: SERVER, listedAs, said: SAID },
     ])
     expect(sent.scope.grants?.alwaysFile).toBe(join(home, 'brobot-kept-tool-approvals.json'))
     // ⚑ One fact over: Codex offered no `always`, and the card carries neither the answer nor its rule.
@@ -318,7 +319,7 @@ describe('§1 · the card draws *Always allow*, and says what it keeps and where
   it('⚑ THE CONTROL — the same card with its tool named says the tool, and *this tool* nowhere', async () => {
     const html = await card(cardItem(captured.asks))
     expect(textsOf(html, 'permission-does-allow_all_for_session')).toEqual([
-      `In this conversation: every ${TOOL} call on ${SERVER}.`,
+      `In this conversation, every time without asking: ${SAID}.`,
     ])
     expect(words(html)).not.toContain('this tool')
   })

@@ -50,6 +50,8 @@ const PANE_H = 900
 
 const SERVER = 'github'
 const TOOL = 'create_issue'
+/** The tool as main says it to a person. */
+const SAID = 'Create issue, with github'
 const PARAMS: Record<string, string> = {
   repo: 'demo-org/notes-app',
   title: 'A resumed conversation is drawn as ended',
@@ -100,7 +102,7 @@ function codexToolCard(persist: readonly string[] = ['session', 'always']): Perm
   ])
   const summary = wordsForACard(approval.question)
   const tool = wordsForACard(claimed.tool) ?? ''
-  const rule = { kind: 'tool' as const, tool, server: approval.serverName }
+  const rule = { kind: 'tool' as const, tool, server: approval.serverName, said: SAID }
   const grants = {
     ...(approval.offersSession ? { allow_all_for_session: [rule] } : {}),
     ...(approval.offersAlways
@@ -111,6 +113,7 @@ function codexToolCard(persist: readonly string[] = ['session', 'always']): Perm
     type: 'permission_request',
     id: 'number:60',
     kind: 'command',
+    toolSaid: SAID,
     action: tool,
     ...boundPermissionDetail(codexToolApprovalDetail(claimed)),
     ...(summary === null ? {} : { summary }),
@@ -131,8 +134,8 @@ function codexToolCard(persist: readonly string[] = ['session', 'always']): Perm
 
 /** ⚑ The same request with no `mcpToolCall` — a plain command card, one fact over. */
 function plainCommandCard(): PermissionRequest {
-  const { mcpToolCall: _dropped, ...rest } = codexToolCard()
-  void _dropped
+  const { mcpToolCall: _dropped, toolSaid: _words, ...rest } = codexToolCard()
+  void [_dropped, _words]
   return rest
 }
 
@@ -172,9 +175,9 @@ function alwaysOnlyCommandCard(): PermissionRequest {
 /* ------------------------------------------------------------------ the words, verbatim ONCE */
 
 /** The line under Always allow: the rule, not the file. */
-const THE_LINE = `From now on for BroBot: every ${TOOL} call on ${SERVER}.`
+const THE_LINE = `From now on for BroBot, every time without asking: ${SAID}.`
 /** ⚑ The `kept grant` row, and Home's scope line. */
-const THE_KEPT_ROW = `beyond this conversation, its grant keeps: every ${TOOL} call on ${SERVER} — in ${KEPT_FILE}`
+const THE_KEPT_ROW = `beyond this conversation, its grant keeps: ${SAID} (${TOOL} on ${SERVER}) — in ${KEPT_FILE}`
 /**
  * ⚑ `740`'s host sentence for a failed keep — on `main` since 5f406f2f, and read off main's own host
  * in the render twin's §0 — data the row must draw verbatim.
@@ -401,7 +404,7 @@ describe('§3 · Home’s row, at 972 px', () => {
       'Cancel request',
     ])
     const line = buttons[2]!.querySelector<HTMLElement>('small')!
-    expect(text(line)).toMatch(new RegExp(`: every ${TOOL} call on ${SERVER}\\.$`))
+    expect(text(line)).toMatch(new RegExp(`, every time without asking: ${SAID}\\.$`))
     expect(visible(line)).toBe(true)
     assertDrawn(line, 'the line under Always allow on Home', m.host)
     await openDetails(m)
