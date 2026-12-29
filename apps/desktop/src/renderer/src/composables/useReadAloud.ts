@@ -9,11 +9,17 @@ import {
   type Ref,
 } from 'vue'
 import { DEFAULT_PROFILE_ID, foldProfileName } from '../../../shared/profile-name'
-import type { SpeakingClient, SpeakingPhase, SpokenResult } from '../../../shared/speaking'
+import {
+  NOBODYS_VOICE,
+  type SpeakingAgent,
+  type SpeakingClient,
+  type SpeakingPhase,
+  type SpokenResult,
+} from '../../../shared/speaking'
 import type { SpeechPlugin } from '../../../shared/speech-choice'
 import { useClientApi } from '../client-provider/injection'
 import { spokenParagraphs } from '../lib/markdown'
-import { hasOwnVoice, readWithOwnVoice } from '../lib/own-voice'
+import { hasOwnVoice, needsAnotherLanguage, readWithOwnVoice } from '../lib/own-voice'
 import { microphoneIsOpen } from '../lib/voice-input'
 import type { AssistantItem, TranscriptItem } from '../lib/transcript'
 import { useSpeakingChoice } from './useSpeechChoice'
@@ -52,7 +58,7 @@ async function throughThe(
   plugin: SpeechPlugin,
   client: SpeakingClient,
   paragraphs: readonly string[],
-  agent: { readonly slug: string; readonly name: string },
+  agent: SpeakingAgent,
   signal: AbortSignal,
   phase: (now: SpeakingPhase) => void,
 ): Promise<SpokenResult> {
@@ -73,11 +79,18 @@ async function throughThe(
   }
 }
 
+interface Reader {
+  /** Null is the computer's own voice. */
+  readonly chosen: SpeechPlugin | null
+  /** Until somebody chose, agents can speak through this one, so the own voice takes its turn there. */
+  readonly line: SpeechPlugin | null
+}
+
 async function begin(
   key: string,
-  chosenNow: () => Promise<SpeechPlugin | null>,
+  whoReadsNow: () => Promise<Reader>,
   read: (
-    plugin: SpeechPlugin | null,
+    who: Reader,
     signal: AbortSignal,
     phase: (now: SpeakingPhase) => void,
   ) => Promise<SpokenResult>,
@@ -85,14 +98,14 @@ async function begin(
   const before = current
   before?.end.abort()
   const end = new AbortController()
-  let plugin: SpeechPlugin | null = null
+  let who: Reader = { chosen: null, line: null }
   const mine = (async (): Promise<SpokenResult> => {
     // The line to the plugin is free again before the next text takes it.
     await before?.over
     // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
-    plugin = await chosenNow()
+    who = await whoReadsNow()
     if (end.signal.aborted) return { ok: true }
-    return read(plugin, end.signal, (now) => {
+    return read(who, end.signal, (now) => {
       if (!end.signal.aborted) pressed.value = { key, now }
     })
   })()
@@ -101,7 +114,7 @@ async function begin(
   const result = await mine
   if (end.signal.aborted) return
   current = null
-  pressed.value = result.ok ? null : { key, now: 'failed', why: why(result, plugin) }
+  pressed.value = result.ok ? null : { key, now: 'failed', why: why(result, who.chosen) }
 }
 
 interface ReadAloud {
@@ -118,9 +131,10 @@ export function provideReadAloud(
 ): void {
   const client = useClientApi().desktop?.speaking
   const { state, read } = useSpeakingChoice(client)
-  const chosenNow = async (): Promise<SpeechPlugin | null> => {
+  const whoReadsNow = async (): Promise<Reader> => {
     await read()
-    return state.value.chosen
+    const { chosen, plugins, decided } = state.value
+    return { chosen, line: decided ? null : (plugins?.[0] ?? null) }
   }
   const keyOf = (item: Words): string => `${conversation().sessionId} ${item.ordinal ?? item.id}`
   provide(
@@ -138,11 +152,16 @@ export function provideReadAloud(
           }
           const slug = foldProfileName(conversation().meta?.profileId || DEFAULT_PROFILE_ID)
           const agent = { slug, name: agentName.value?.trim() || slug }
-          void begin(key, chosenNow, (plugin, signal, phase) =>
-            plugin
-              ? throughThe(plugin, client, paragraphs, agent, signal, phase)
-              : readWithOwnVoice(paragraphs, signal, () => phase('playing')),
-          )
+          void begin(key, whoReadsNow, async ({ chosen, line }, signal, phase) => {
+            if (chosen) return throughThe(chosen, client, paragraphs, agent, signal, phase)
+            // A plugin reads it all in one voice; only the window finds one for each language.
+            if (line && !needsAnotherLanguage(paragraphs)) {
+              const came = await throughThe(line, client, paragraphs, NOBODYS_VOICE, signal, phase)
+              // Where it isn't running, no agent speaks through it either.
+              if (came.ok || !came.off || signal.aborted) return came
+            }
+            return readWithOwnVoice(paragraphs, signal, () => phase('playing'))
+          })
         },
       }
     }),
