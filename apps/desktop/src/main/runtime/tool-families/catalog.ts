@@ -210,6 +210,9 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'update-now':
     "'update-now' stops everyone at work in every open workspace, you included, and restarts at once; so say what you are doing first. Only a Mac has it.",
   'cancel-update': "'cancel-update' takes back a restart that still waits.",
+  'check-by-itself': "'check-by-itself' lets BroCrew look for new versions by itself.",
+  'stop-checking-by-itself':
+    "'stop-checking-by-itself' turns that off again; 'check-updates' still looks when asked.",
   'add-server':
     "'add-server' adds a Linux server for a provider's agents and sets it up, which can take minutes.",
   'rename-connection': "'rename-connection' renames a server or another connection in Providers.",

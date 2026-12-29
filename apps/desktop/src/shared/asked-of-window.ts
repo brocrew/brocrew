@@ -28,6 +28,8 @@ export const CHANGES = [
   'update-when-quiet',
   'update-now',
   'cancel-update',
+  'check-by-itself',
+  'stop-checking-by-itself',
   'add-server',
   'rename-connection',
   'remove-server',
