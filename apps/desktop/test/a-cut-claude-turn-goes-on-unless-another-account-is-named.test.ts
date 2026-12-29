@@ -537,6 +537,38 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
         await quitAndResume(id, false)
       })
 
+      it('as one of it alone while Stop now still waits for its turn to end', async () => {
+        const { id, cut } = await working()
+        await host.pause('pause', person)
+        await waits(id)
+        const stopping = [everyAgent(), alone(id), alone(id)]
+        await settle()
+        cut.fq.emit(sdkResult())
+        await Promise.all(stopping)
+        await settle()
+        expect(stopsIn(id)).toHaveLength(2)
+        await quitAndResume(id, false)
+      })
+
+      it('as the last act there also where the turn goes on just as it is pressed', async () => {
+        const id = await asking()
+        let taken!: () => void
+        const send = vi
+          .spyOn(handleOf(id), 'send')
+          .mockReturnValue(new Promise<void>((resolve) => (taken = resolve)))
+        answer()
+        await until(() => send.mock.calls.length === 1, 'the turn on its way')
+        await host.pause('pause', person)
+        await waits(id)
+        vi.spyOn(handleOf(id), 'interrupt').mockResolvedValue(undefined)
+        await alone(id)
+        taken()
+        await decided(id)
+        const turns = eventsOf(id).filter(({ type }) => type === 'user_turn')
+        expect(turns.at(-1)).toMatchObject({ appNotice: 'a-turn-continued-after-sign-in' })
+        await quitAndResume(id, false)
+      })
+
       it('once, where Stop now and Emergency stop are pressed while it starts again', async () => {
         accounts = { 'first login': ONE, 'second login': ONE }
         const { id, cut } = await working()

@@ -324,7 +324,7 @@ export class StopAsks {
       ask !== null &&
       (this.deps.store.theOpenTurn(sessionId) !== null ||
         worksWithoutATurnSince(this.deps.store, sessionId) !== null) &&
-      !serverStopIsPending(this.deps.store, sessionId)
+      (!serverStopIsPending(this.deps.store, sessionId) || this.stopsItAloneNow(sessionId, by))
     ) {
       // As a Stop writes in one that runs: it means every command the turn started.
       this.host.writeIntoItsLedger(sessionId, {
@@ -334,6 +334,16 @@ export class StopAsks {
       })
       this.host.writeIntoItsLedger(sessionId, ask)
     }
+  }
+
+  /**
+   * Whether a person now stops this one alone while a stop of every agent is still pending: only a
+   * stop of it alone holds back what waits there after a quit.
+   */
+  private stopsItAloneNow(sessionId: string, by: Caller): boolean {
+    if (whoDidIt(by).who !== 'a-person' || everyAgentIn(by).everyAgent) return false
+    const pending = this.deps.store.newestOfType?.(sessionId, 'work_interrupted')?.event
+    return pending?.type === 'work_interrupted' && pending.everyAgent === true
   }
 
   private onlyItsServerMayRunIt(sessionId: string): boolean {
@@ -354,11 +364,13 @@ export class StopAsks {
     // The server link is down: the ask is recorded, so the header says Stop requested, and Check
     // again sends it once the conversation is reattached. A second press joins the first.
     if (session.liveness.current.state === 'disconnected') {
-      if (!serverStopIsPending(this.deps.store, session.id)) this.recordTheAsk(session, by, reason)
+      if (!serverStopIsPending(this.deps.store, session.id) || this.stopsItAloneNow(session.id, by))
+        this.recordTheAsk(session, by, reason)
       return
     }
     const stillAsked = session.stopStillAsked
     if (stillAsked !== null && session.handle.status() !== 'waiting_permission') {
+      if (this.stopsItAloneNow(session.id, by)) this.recordTheAsk(session, by, reason)
       session.handle.endEverythingTheTurnStarted?.()
       await settledWithin(stillAsked, this.host.interruptWaitMs())
       return
