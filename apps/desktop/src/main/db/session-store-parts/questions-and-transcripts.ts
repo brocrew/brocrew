@@ -33,6 +33,7 @@ import { MAX_TURN_PARTS, theMessagesOf } from '../../../shared/runtime-ipc'
 import { type ActedBy, actedByFrom } from '../../../shared/who-did-it'
 import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
+import { prepareWrittenAt } from '../human-answer-reader'
 import type { EventRow } from '../ledger-row-types'
 import { TURN_ENDING_EVIDENCE_TERM } from '../turn-ending-evidence'
 import type { RowsUnread, SkipNote } from '../../../shared/rows-unread'
@@ -223,6 +224,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       WHERE session_id = ? AND generation = ? AND ordinal > ? AND ${MAIN_THREAD_WORDS}
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  const writtenAt = prepareWrittenAt(db)
   const selectNextReceivedAfter = db.prepare(
     `SELECT ordinal FROM events
       WHERE session_id = ? AND generation = ? AND type IN ('user_turn', 'provider_turn')
@@ -616,12 +618,19 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     if (read.lastAnswer === true) {
       const said = selectNewestAnswerAfter.get(sessionId, generation, -1) as
         (ExchangeRow & { readonly at: number }) | undefined
+      const stored = aStoredObject(said?.payload ?? null)
+      const marks = stored?.['phase'] === 'final' ? stored['messageId'] : undefined
       return {
         turns: [],
         older: false,
         matched: 0,
         lastAnswer:
-          said === undefined ? null : { words: wordsOf(sessionId, said, Infinity), at: said.at },
+          said === undefined
+            ? null
+            : {
+                words: wordsOf(sessionId, said, Infinity),
+                at: writtenAt(sessionId, generation, -1, said, marks),
+              },
       }
     }
     const back = Math.max(1, Math.floor(read.back))

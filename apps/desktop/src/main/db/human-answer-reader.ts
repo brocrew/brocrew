@@ -25,7 +25,7 @@ export function prepareFirstPersonOpening(db: Pick<AppDatabase, 'prepare'>) {
 }
 
 /** The mark can come long after the words: an answer has the time they were written. */
-function prepareWrittenAt(db: Pick<AppDatabase, 'prepare'>) {
+export function prepareWrittenAt(db: Pick<AppDatabase, 'prepare'>) {
   const wordsBeforeTheirMark = db.prepare(
     `SELECT created_at FROM events INDEXED BY events_kind_owner_idx
      WHERE type = 'assistant_message' AND session_id = ? AND generation = ?
