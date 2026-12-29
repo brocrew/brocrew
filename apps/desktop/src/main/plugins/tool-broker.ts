@@ -100,17 +100,21 @@ interface Job {
 }
 const nothing = (): void => {}
 
+/** The name of the server an agent finds a plugin's tools on. */
+export const pluginNamespace = (pluginId: string): string =>
+  `plugin-${
+    pluginId.length <= 56
+      ? pluginId
+      : `${pluginId.slice(0, 40)}-${pluginSha256(Buffer.from(pluginId)).slice(0, 16)}`
+  }`
+
 export function createPluginToolBroker(options: BrokerOptions): PluginToolBroker {
   const binding = Object.freeze({
     pluginId: options.binding.pluginId,
     installId: options.binding.installId,
     epoch: options.binding.epoch,
   })
-  const suffix =
-    binding.pluginId.length <= 56
-      ? binding.pluginId
-      : `${binding.pluginId.slice(0, 40)}-${pluginSha256(Buffer.from(binding.pluginId)).slice(0, 16)}`
-  const namespace = `plugin-${suffix}`
+  const namespace = pluginNamespace(binding.pluginId)
   if (
     !/^[a-z][a-z0-9-]{0,63}$/.test(binding.pluginId) ||
     !identifier(binding.installId) ||

@@ -14,6 +14,7 @@ afterEach(windowCleanup())
 type Asked = Extract<TranscriptEvent, { type: 'permission_request' }>
 const PAGE = { profile: 'shop', url: 'https://example.com/bakery' }
 const CLAUDES = 'mcp__plugin-chrome__open_tab'
+const OPEN_TAB = 'Open tab, with Chrome'
 const claudes = {
   action: CLAUDES,
   detail: JSON.stringify(PAGE),
@@ -48,20 +49,38 @@ const codexs = {
   },
 }
 
-async function asks(more: object, touch = false) {
+const WAITS = { type: 'status', state: 'waiting_permission' } as TranscriptEvent
+async function asks(more: object, touch = false, next = WAITS) {
   const request = { type: 'permission_request', id: 'req_1', kind: 'command', ...more } as Asked
-  const waits = { type: 'status', state: 'waiting_permission' } as TranscriptEvent
-  const m = mount(ConversationPane, paneProps({ record: record([request, waits]), touch }), {
+  const m = mount(ConversationPane, paneProps({ record: record([request, next]), touch }), {
     width: touch ? 390 : 1000,
     height: 900,
   })
   await nextTick()
   const text = (name: string) => m.all(name)[0]?.textContent?.trim() ?? null
   const card = m.q('permission-card')
-  const details = m.q('permission-details')
-  const outside = () => card.textContent!.replace(details.textContent!, '')
+  const details = m.all('permission-details')[0]?.textContent ?? ''
+  const outside = () => card.textContent!.replace(details, '')
   return { m, text, outside }
 }
+
+/** A question with the words the app puts to it: a tool's in every one, a plugin's where it has them. */
+const inWords = <Q extends { readonly scope: { readonly grants: object } }>(
+  asked: Q,
+  said = OPEN_TAB,
+) => ({
+  ...asked,
+  toolSaid: said,
+  scope: {
+    ...asked.scope,
+    grants: Object.fromEntries(
+      Object.entries(asked.scope.grants).map(([name, value]: [string, unknown]) => [
+        name,
+        Array.isArray(value) ? value.map((one: object) => ({ ...one, said })) : value,
+      ]),
+    ),
+  },
+})
 
 const WORDS = { wantsTo: 'open a page in Chrome' }
 it.each([
@@ -70,7 +89,7 @@ it.each([
   { who: 'Codex', asked: codexs, touch: false },
   { who: 'Codex, on a phone', asked: codexs, touch: true },
 ])('$who: the title is plain, and what is asked stays below it', async ({ asked, touch }) => {
-  const { text, outside } = await asks({ ...asked, ...WORDS }, touch)
+  const { text, outside } = await asks({ ...inWords(asked), ...WORDS }, touch)
   expect(text('permission-wants')).toBe('BroBot wants to open a page in Chrome')
   expect(outside()).toContain(PAGE.url)
   expect(outside()).toContain(PAGE.profile)
@@ -84,20 +103,67 @@ it.each([
   { who: 'Claude', asked: claudes, wide: 'allow_for_session' },
   { who: 'Codex', asked: codexs, wide: 'allow_all_for_session' },
 ])('$who: the wider answers say what they cover without the name', async ({ asked, wide }) => {
-  const { text } = await asks({ ...asked, ...WORDS })
-  expect(text(`permission-${wide}`)).toContain('In this conversation: every call to this tool.')
-  expect(text('permission-allow_always')).toContain('every call to this tool')
+  const { text } = await asks({ ...inWords(asked), ...WORDS })
+  expect(text(`permission-does-${wide}`)).toContain(
+    'In this conversation, every time without asking: Open tab, with Chrome.',
+  )
+  expect(text('permission-does-allow_always')).toBe(
+    'From now on for BroBot, every time without asking: Open tab, with Chrome.',
+  )
+  expect(text('permission-always-keeps'), 'Details have the exact rule').toContain('open_tab')
+})
+
+it('in a folder, Always allow says that it is for the folder', async () => {
+  const { scope } = claudes
+  const here = { ...scope, grants: { ...scope.grants, alwaysFor: 'this-folder' } }
+  const { text } = await asks(inWords({ ...claudes, scope: here }))
+  expect(text('permission-does-allow_always')).toBe(
+    'From now on in this folder, every time without asking: Open tab, with Chrome.',
+  )
+})
+
+it.each([
+  { who: 'Claude', asked: claudes },
+  { who: 'Codex', asked: codexs },
+])('$who: a tool without words of its own goes by its readable name', async ({ asked }) => {
+  const { text, outside } = await asks(inWords(asked, 'Create issue, with linear'))
+  expect(text('permission-wants')).toBe('BroBot wants to use a tool: Create issue, with linear')
+  expect(outside(), 'what is asked stays in sight').toContain(PAGE.url)
+  expect(text('permission-own-tool')).toBe(asked.action)
+  // Only a plugin's own words say more than the provider's sentence.
+  expect(text('permission-summary')).toBe('summary' in asked ? asked.summary : null)
+})
+
+it.each([
+  {
+    called: 'with words to speak',
+    detail: '{"text":"Good morning"}',
+    more: ' · {"text":"Good morning"}',
+  },
+  { called: 'with nothing', detail: CLAUDES, more: '' },
+])('called $called, the answered line has the readable name', async ({ detail, more }) => {
+  const approved = {
+    type: 'user_decision',
+    requestId: 'req_1',
+    outcome: 'allow',
+    by: { who: 'a-person' },
+  } as TranscriptEvent
+  const { text } = await asks(inWords({ ...claudes, detail }), false, approved)
+  expect(text('permission-what')).toBe(`Open tab, with Chrome${more}`)
 })
 
 it('a tool called with nothing is said by its title alone', async () => {
   const name = 'mcp__plugin-chrome__list_tabs'
-  const { m, text } = await asks({ ...claudes, action: name, detail: name, ...WORDS })
+  const { m, text } = await asks({
+    ...inWords({ ...claudes, action: name, detail: name }, 'List tabs, with Chrome'),
+    ...WORDS,
+  })
   expect(m.all('permission-detail')).toHaveLength(0)
   expect(text('permission-own-tool')).toBe(name)
   m.unmount()
   const { mcpToolCall } = codexs
   const codex = await asks({
-    ...codexs,
+    ...inWords(codexs, 'List tabs, with Chrome'),
     detail: 'list_tabs {}',
     mcpToolCall: { ...mcpToolCall, parameters: [] },
     ...WORDS,
