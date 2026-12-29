@@ -6023,6 +6023,7 @@ export class RuntimeHost implements LiveHost {
         this.questionDelivery.tellAskersTheirAnswererWasArchived(answerers),
       tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
       archived: () => this.archived,
+      areArchived: (conversations) => this.assistant.areArchived(conversations),
       bringingBack: () => this.bringingBack,
       heldAtAStop: () => this.heldAtAStop,
       launches: () => this.launches,
@@ -6657,7 +6658,7 @@ export class RuntimeHost implements LiveHost {
     kept: () => this.deps.assistant,
     now: (conversation) => {
       const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
-      return this.deps.store.recordedOne(now) === null ? null : now
+      return this.deps.store.recordedOne(now) === null || this.archived.has(now) ? null : now
     },
     stopOnceIdle: (conversation, why) => {
       if (this.slots.has(conversation)) this.conversationIdle.stopOnceIdle(conversation, why)

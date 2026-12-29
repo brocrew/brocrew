@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import type { AgentToolset, ResumeOptions, StartOptions } from '@brobot2/runtime'
 import { ConversationIdle } from '../src/main/runtime/conversation-idle'
 import { asksTheWindow } from '../src/main/ask-the-window'
+import { archivedConversationsIn } from '../src/main/archived-file'
 import { assistantKeptIn } from '../src/main/update-settings'
 import { onAskedOfWindow } from '../src/preload/asked-of-window'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
@@ -539,6 +540,32 @@ it('tells the assistant once what an agent said to words it passed on, and of no
   await says(agent, 'with nobody chosen', true)
   await new Promise((next) => setTimeout(next, 50))
   expect(heard()).toHaveLength(1)
+})
+
+it('is the assistant no more once archived, and stays archived as the app starts again', async () => {
+  const runtime = new CapturingRuntime('claude')
+  const start = () =>
+    world.host({
+      createRuntime: () => runtime,
+      assistant: assistantKeptIn(world.dir),
+      archived: archivedConversationsIn(world.db),
+    })
+  const window = new RecordingSink('webContents:1')
+  const before = start()
+  const chosen = await opensOne(before, window)
+  before.chooseAssistant(chosen)
+  expect((await before.archiveConversation(chosen)).done).toBe(true)
+  expect(before.assistantConversation()).toBeNull()
+  await before.closeAll()
+
+  const after = start()
+  // What a window does as it opens.
+  const assistant = await executeRuntimeCommand(after, window, { kind: 'assistantConversation' })
+  if (assistant !== null)
+    await executeRuntimeCommand(after, window, { kind: 'resume', sessionId: assistant })
+  expect(archivedConversationsIn(world.db).has(chosen)).toBe(true)
+  expect(after.restoreConversation(chosen).done).toBe(true)
+  expect(after.assistantConversation()).toBeNull()
 })
 
 it('ends a program at work once it has nothing left to do, not before', () => {

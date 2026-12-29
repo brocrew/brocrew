@@ -28,6 +28,7 @@ interface FinalizeAndArchiveHost {
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   archived(): ArchivedConversations
+  areArchived(conversations: readonly string[]): void
   bringingBack(): Map<string, BringingBack>
   heldAtAStop(): Map<string, QueuedMessage[]>
   launches(): LaunchRegistry
@@ -264,6 +265,7 @@ export class FinalizeAndArchive {
       return { done: false, refusal: 'This conversation is already being archived or deleted.' }
     }
     try {
+      this.host.areArchived(tree)
       this.host.archived().add(tree, this.host.now())
       this.host.moveTheListing()
       this.host.moveThePersons()
