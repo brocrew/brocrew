@@ -74,6 +74,7 @@ export type {
 } from './runtime-ipc-parts/library'
 export type {
   ProviderLimitHoldReason,
+  SignInWait,
   AgentStateMoved,
   RuntimeStatesMessage,
   ProcessMemory,

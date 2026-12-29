@@ -1,5 +1,9 @@
 import type { LaunchRegistry } from '../launch-registry'
-import type { ConversationProviderBlock, SessionLiveness } from '../../../shared/runtime-ipc'
+import type {
+  ConversationProviderBlock,
+  SessionLiveness,
+  SignInWait,
+} from '../../../shared/runtime-ipc'
 import { type CurrentFact, CurrentProviderLimitFacts } from '../current-provider-limit-facts'
 import type { HostedSession } from './hosted-session'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
@@ -54,6 +58,7 @@ interface ProviderLimitReadsHost {
   startsATurn(sessionId: string, held: HostedSession['mailbox']): boolean
   stateMayHaveMoved(conversation: string): void
   usageInUse(): Record<Provider, ReadingInUse[]>
+  whatItsSignInWaitsFor(session: HostedSession): SignInWait | null
 }
 
 type ProviderLimitReadsDeps = Pick<RuntimeHostDeps, 'limitsReader' | 'limitsWriterStamp' | 'store'>
@@ -149,9 +154,10 @@ export class ProviderLimitReads {
     if (changed) this.publishProviderLimitFactsSoon()
   }
 
-  invalidateProviderLimitFacts(): void {
+  invalidateProviderLimitFacts(because: 'unreadable' | 'to-be-read-again' = 'unreadable'): void {
     this.host.providerLimitEpoch++
-    this.host.providerLimitFacts().invalidate()
+    if (because === 'unreadable') this.host.providerLimitFacts().invalidate()
+    else this.host.providerLimitFacts().toBeReadAgain()
     this.armProviderLimitExpiry()
     this.publishProviderLimitFactsSoon()
   }
@@ -217,9 +223,10 @@ export class ProviderLimitReads {
         (session === null ||
           session.handle.status() === 'working' ||
           session.handle.status() === 'waiting_permission'))
+    const held = life === null ? null : this.theLimitItsMessagesWaitFor(session!)
     const fact: CurrentFact<ConversationProviderBlock> =
-      provider === undefined
-        ? { status: 'current', value: null }
+      provider === undefined || held !== null
+        ? { status: 'current', value: held }
         : this.host
             .providerLimitFacts()
             .block(
@@ -248,6 +255,29 @@ export class ProviderLimitReads {
         }
   }
 
+  /** The limit an idle conversation's automatic messages wait for, as each of them says. */
+  private theLimitItsMessagesWaitFor(session: HostedSession): ConversationProviderBlock | null {
+    const waiting = session.mailbox.filter((one) => !aPersonsOwn(one))
+    if (
+      waiting.length === 0 ||
+      session.handle.status() !== 'idle' ||
+      this.host.whatItsSignInWaitsFor(session) !== null
+    )
+      return null
+    const until = session.itsLimitHoldsUntil
+    const runnable = session.mailbox.filter(isRunnableHeldMessage)
+    if (
+      until !== undefined &&
+      waiting.some(isRunnableHeldMessage) &&
+      this.host.startsATurn(session.id, runnable)
+    )
+      return { provider: session.provider, resetsAt: until }
+    // Refused without an end: it goes once its account takes work again, never by itself.
+    return waiting.some((one) => one.retryAfterUsageRefusal !== undefined)
+      ? { provider: session.provider, resetsAt: null }
+      : null
+  }
+
   providerLimitDisclosures(
     session: HostedSession,
     queued = queuedDisclosure(session.mailbox, whatHeldWordsWaitFor(session)),
@@ -261,6 +291,19 @@ export class ProviderLimitReads {
     const withTheNext = new Set(
       this.host.startsATurn(session.id, runnable) ? [] : runnable.map(({ id }) => id),
     )
+    const refused = new Set(
+      session.mailbox.flatMap((held) =>
+        held.retryAfterUsageRefusal === undefined ? [] : [held.id],
+      ),
+    )
+    const signIn = current ? this.host.whatItsSignInWaitsFor(session) : null
+    // Held at the last try, it waits until the next one, whatever is read of the limits meanwhile.
+    const heldUntil =
+      current && session.handle.status() === 'idle' ? session.itsLimitHoldsUntil : undefined
+    const limitUntil = (resetsAt: number | null) => ({
+      holdReasonStatus: 'current' as const,
+      holdReason: { is: 'provider-limit' as const, provider: session.provider, resetsAt },
+    })
     return {
       ...(current
         ? this.providerBlockDisclosure(session.id, session.provider)
@@ -284,9 +327,14 @@ export class ProviderLimitReads {
             : this.host
                 .providerLimitFacts()
                 .hold(session.provider, person, now, this.host.limitAccountOf(session.id, now))
+        const held = signIn === null ? row : { ...row, waitsForItsSignIn: signIn }
+        // Its provider refused it for a limit without saying when that ends.
+        if (refused.has(row.id)) return { ...held, ...limitUntil(null) }
+        if (person === false && heldUntil !== undefined)
+          return { ...held, ...limitUntil(heldUntil) }
         return fact.status === 'unavailable'
-          ? { ...row, holdReasonStatus: 'unavailable' as const }
-          : { ...row, holdReasonStatus: 'current' as const, holdReason: fact.value }
+          ? { ...held, holdReasonStatus: 'unavailable' as const }
+          : { ...held, holdReasonStatus: 'current' as const, holdReason: fact.value }
       }),
     }
   }
@@ -305,6 +353,7 @@ export class ProviderLimitReads {
       this.providerLimitsAllMoved = false
       this.providerLimitsMoved.clear()
       if (this.host.launches().closed) return
+      this.armProviderLimitExpiry()
       for (const conversation of changed) {
         if (
           this.host.providerBlockSaid().get(conversation) !==

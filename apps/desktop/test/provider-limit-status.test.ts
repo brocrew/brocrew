@@ -1,7 +1,7 @@
 import type { AgentState } from '../src/shared/agent-state-contracts'
 import { describe, expect, it } from 'vitest'
 
-import type { QueuedMessageDisclosure } from '../src/shared/runtime-ipc'
+import type { QueuedMessageDisclosure, SignInWait } from '../src/shared/runtime-ipc'
 import {
   messageLimitDisplay,
   mergeProviderBlock,
@@ -82,11 +82,29 @@ describe('Only current host facts say a conversation stopped for its limit', () 
   it('keeps unavailable words short only on compact surfaces', () => {
     const facts = { providerBlockStatus: 'unavailable' } as const
     expect(providerLimitDisplay(facts, { is: 'idle' }, NOW)?.short).toBe('Limit unavailable')
-    const held = messageLimitDisplay({ ...queued, holdReasonStatus: 'unavailable' }, NOW)
-    expect(held?.short).toBe('not sent · limit unavailable')
-    expect(held?.heldShort).toBe('limit unavailable')
-    expect(held?.word).toBe('not sent · limit status unavailable')
-    expect(held?.heldWord).toBe('limit status unavailable')
+  })
+
+  it('a limit that could not be read holds no message, so none gives it as its reason', () => {
+    expect(messageLimitDisplay({ ...queued, holdReasonStatus: 'unavailable' }, NOW)).toBeNull()
+  })
+
+  it('a message held for a changed sign-in says what that waits for, before any limit', () => {
+    const said = (waitsForItsSignIn: SignInWait) =>
+      messageLimitDisplay({ ...queued, waitsForItsSignIn }, NOW)?.word
+    expect(said('its-background-work')).toBe('not sent · waiting for background work')
+    expect(said('a-person')).toBe('not sent · waiting for your answer')
+    expect(said('its-planning')).toBe('not sent · waiting for planning')
+    expect(said('nothing')).toBe('not sent · reopening')
+    expect(said('a-person-to-reopen-it')).toBe('not sent · waiting for you to reopen it')
+    // The row's own words already say that a turn is running.
+    expect(said('its-turn')).toBeUndefined()
+    const moved = mergeHeldMessages(
+      [{ ...queued, waitsForItsSignIn: 'its-background-work' }],
+      [queued],
+    )!
+    expect(messageLimitDisplay(moved[0], NOW)?.short).toBe(
+      'not sent · waiting for the limit to reset',
+    )
   })
 
   it('unavailable invalidates the retained current reading; omission leaves it alone', () => {
@@ -127,7 +145,7 @@ describe('Only current host facts say a conversation stopped for its limit', () 
 describe('A held message has only its own live reason', () => {
   it('draws the current provider and exact reset; unknown time stays unknown', () => {
     expect(messageLimitDisplay(queued, NOW)?.word).toContain(
-      'not sent · waiting for Claude’s limit to reset',
+      'not sent · waiting for the limit to reset · resets in',
     )
     expect(
       messageLimitDisplay({ ...queued, holdReason: { ...queued.holdReason!, resetsAt: null } }, NOW)
@@ -146,13 +164,16 @@ describe('Queue snapshots keep omitted facts only while that same ID remains', (
   it('retains the reason through omitted fields, without retaining stale text', () => {
     const next = mergeHeldMessages([queued], [omitted])!
     expect(next[0]?.text).toBe('Updated words')
-    expect(messageLimitDisplay(next[0], NOW)?.short).toBe('not sent · Claude limit')
+    expect(messageLimitDisplay(next[0], NOW)?.short).toBe(
+      'not sent · waiting for the limit to reset',
+    )
   })
-  it('retains unavailability through omission and refuses a status-only renewal', () => {
+  it('gives no reason once a reading failed, through omission and a status-only renewal', () => {
     const failed = mergeHeldMessages([queued], [{ ...omitted, holdReasonStatus: 'unavailable' }])!
     for (const update of [omitted, { ...omitted, holdReasonStatus: 'current' as const }]) {
       const next = mergeHeldMessages(failed, [update])!
-      expect(messageLimitDisplay(next[0], NOW)?.word).toBe('not sent · limit status unavailable')
+      expect(next[0]?.holdReasonStatus).toBe('unavailable')
+      expect(messageLimitDisplay(next[0], NOW)).toBeNull()
     }
   })
   it('a status-only reading cannot promote a retained reason that never had current authority', () => {
@@ -163,7 +184,9 @@ describe('Queue snapshots keep omitted facts only while that same ID remains', (
     const explicit = mergeHeldMessages(incomplete, [
       { ...omitted, holdReasonStatus: 'current', holdReason: queued.holdReason },
     ])
-    expect(messageLimitDisplay(explicit[0], NOW)?.short).toBe('not sent · Claude limit')
+    expect(messageLimitDisplay(explicit[0], NOW)?.short).toBe(
+      'not sent · waiting for the limit to reset',
+    )
   })
   it.each([null, []])('full removal %j prevents an ID from reviving its old hold', (removal) => {
     const removed = mergeHeldMessages([queued], removal)

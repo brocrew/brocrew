@@ -409,14 +409,14 @@ describe('a give whose arguments were cut', () => {
 /* ------------------------------------------------------------------ held and sent */
 
 describe('how a give went', () => {
-  it('🔴 a give held for a busy agent says “held · goes when its turn ends” and a sent one says “given”', async () => {
+  it('🔴 a give held for a busy agent says “held” and a sent one says “given”', async () => {
     const summary = JSON.stringify(ARGS)
 
     gaveAs({ state: 'waiting' })
     const held = await pane(gave(summary, HELD_RECEIPT))
     expect(held.q('outgoing').getAttribute('data-state')).toBe('held')
-    expect(held.q('exchange-state').textContent?.trim()).toBe('held · goes when its turn ends')
-    expect(held.q('outgoing-outcome').textContent?.trim()).toBe('Ayo gets it when its turn ends.')
+    expect(held.q('exchange-state').textContent?.trim()).toBe('held')
+    expect(held.q('outgoing-outcome').textContent?.trim()).toBe('Held for Ayo.')
     // Once it has gone out, the row on screen stops saying that it waits.
     gaveAs({ state: 'working', briefHandedOver: true })
     await nextTick()
