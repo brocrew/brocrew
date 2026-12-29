@@ -573,7 +573,23 @@ it('says why it could not write, and writes nothing to what is not a conversatio
     status: null,
     opens: { identityId: 'agent:editor' },
   })
-  await expect(writes('brocrew://agent/editor', 'hello')).resolves.toMatchObject({ done: false })
+  const anAgent = {
+    done: false,
+    says: expect.stringContaining('Find their conversations with list_agents'),
+  }
+  await expect(writes('brocrew://agent/editor', 'hello')).resolves.toEqual(anAgent)
+  runtime.resolveLink.mockResolvedValue({
+    state: 'deleted',
+    kind: 'conversation',
+    title: null,
+    status: null,
+    opens: null,
+  })
+  await expect(writes('Editor', 'hello')).resolves.toEqual(anAgent)
+  await expect(writes('sess_gone', 'hello')).resolves.toEqual({
+    done: false,
+    says: 'This conversation was deleted.',
+  })
   expect(queueMessage).not.toHaveBeenCalled()
 })
 

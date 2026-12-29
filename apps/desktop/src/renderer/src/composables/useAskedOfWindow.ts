@@ -24,11 +24,21 @@ const VIA_ASSISTANT = 'via assistant'
 
 const did = (says: string): WindowDid => ({ done: true, says })
 const not = (says: string): WindowDid => ({ done: false, says })
+const AN_AGENT =
+  'That is an agent, not a conversation. Find their conversations with list_agents and write to the one the person means. Start a new one only if there is none, or if they want one.'
 const NOT_YET = 'This can’t be passed on yet. Open it for the person.'
 
 /** What a line's request goes by: the id each of the assistant's tools takes. */
 const idOf = ({ key, opens }: WaitingLine): string =>
   ('requestId' in opens ? opens.requestId : undefined) ?? key
+
+/** The agents that go by this slug, or else by this name. */
+function agentsCalled(called: string, known: readonly AgentIdentityName[]) {
+  const name = called.toLowerCase()
+  const bySlug = known.filter(({ slug }) => slug.toLowerCase() === name)
+  if (bySlug.length) return bySlug
+  return known.filter(({ slug }) => agentName(slug, known).toLowerCase() === name)
+}
 
 /** The one part of a question that words can answer; null where it takes a press on its card. */
 function takesWords(row: PersonsQueueRow | undefined) {
@@ -245,9 +255,8 @@ export function useAskedOfWindow({
 
   async function writeInto(target: string, text: string): Promise<WindowDid> {
     const found = await conversationCalled(target)
-    if ('done' in found) return found
-    if (!('sessionId' in found.opens))
-      return not('That is an agent, not a conversation. Start a new one with them.')
+    if ('done' in found) return agentsCalled(target, agents() ?? []).length ? not(AN_AGENT) : found
+    if (!('sessionId' in found.opens)) return not(AN_AGENT)
     const { sessionId } = found.opens
     const name = found.title ?? target
     try {
@@ -268,13 +277,9 @@ export function useAskedOfWindow({
   }
 
   async function startWith(called: string, text: string): Promise<WindowDid> {
-    const name = called.toLowerCase()
     const known = agents()
     if (known === null) return not('The agents could not be read yet. Try again in a moment.')
-    const bySlug = known.filter(({ slug }) => slug.toLowerCase() === name)
-    const found = bySlug.length
-      ? bySlug
-      : known.filter(({ slug }) => agentName(slug, known).toLowerCase() === name)
+    const found = agentsCalled(called, known)
     const [agent] = found
     if (agent === undefined) return not(`There is no agent called ${called}.`)
     if (found.length > 1)
