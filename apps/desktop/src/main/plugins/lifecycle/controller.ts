@@ -200,16 +200,8 @@ export class PluginLifecycleController {
     id: string,
     releaseDigest: string,
     catalogueDigest: string,
-    transfer?: PluginArchiveTransfer,
   ): Promise<PreparedPluginMutation> {
-    return this.preparation.prepareMutation(
-      handle,
-      action,
-      id,
-      releaseDigest,
-      catalogueDigest,
-      transfer,
-    )
+    return this.preparation.prepareMutation(handle, action, id, releaseDigest, catalogueDigest)
   }
   private block(id: string): symbol {
     this.registrations.revoke(id)
