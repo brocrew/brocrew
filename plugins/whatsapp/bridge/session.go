@@ -265,6 +265,10 @@ func (s *session) handleEvent(client *whatsmeow.Client, evt interface{}) {
 	switch v := evt.(type) {
 	case *events.Message:
 		s.storeIncoming(client, v)
+	case *events.UndecryptableMessage:
+		if v.DecryptFailMode != events.DecryptFailHide && v.Info.Category != "peer" {
+			time.AfterFunc(secondTry, func() { s.storeMissed(client, v.Info) })
+		}
 	case *events.HistorySync:
 		s.storeHistory(client, v)
 	case *events.JoinedGroup:
@@ -414,7 +418,7 @@ func extractText(msg *waE2E.Message) string {
 	case msg.GetDocumentMessage() != nil:
 		return msg.GetDocumentMessage().GetCaption()
 	}
-	return ""
+	return inWords(msg)
 }
 
 func extractMedia(msg *waE2E.Message) mediaInfo {
@@ -425,7 +429,11 @@ func extractMedia(msg *waE2E.Message) mediaInfo {
 		return mediaInfo{MediaType: "image", URL: img.GetURL(), MediaKey: img.GetMediaKey(), FileSHA256: img.GetFileSHA256(),
 			FileEncSHA256: img.GetFileEncSHA256(), FileLength: img.GetFileLength()}
 	}
-	if vid := msg.GetVideoMessage(); vid != nil {
+	vid := msg.GetVideoMessage()
+	if vid == nil {
+		vid = msg.GetPtvMessage()
+	}
+	if vid != nil {
 		return mediaInfo{MediaType: "video", URL: vid.GetURL(), MediaKey: vid.GetMediaKey(), FileSHA256: vid.GetFileSHA256(),
 			FileEncSHA256: vid.GetFileEncSHA256(), FileLength: vid.GetFileLength()}
 	}
@@ -451,13 +459,26 @@ func (s *session) storeIncoming(client *whatsmeow.Client, msg *events.Message) {
 	chatJID := msg.Info.Chat.String()
 	name := s.chatNameFor(client, msg.Info.Chat, "", msg.Info.PushName)
 	_ = s.store.StoreChat(chatJID, name, msg.Info.Timestamp)
-	media := extractMedia(msg.Message)
+	content, sender, id := unwrapped(msg.Message), msg.Info.Sender.ToNonAD().String(), msg.Info.ID
+	if content.GetLiveLocationMessage() != nil {
+		id = firstNonEmpty(s.store.movingLocation(chatJID, sender, msg.Info.Timestamp), id)
+	}
+	media := extractMedia(content)
 	_ = s.store.StoreMessage(storedMessage{
-		ID: msg.Info.ID, ChatJID: chatJID, Sender: msg.Info.Sender.ToNonAD().String(), SenderName: cleanName(msg.Info.PushName, ""),
-		Content: extractText(msg.Message), Time: msg.Info.Timestamp, FromMe: msg.Info.IsFromMe,
+		ID: id, ChatJID: chatJID, Sender: sender, SenderName: cleanName(msg.Info.PushName, ""),
+		Content: extractText(content), Time: msg.Info.Timestamp, FromMe: msg.Info.IsFromMe,
 		MediaType: media.MediaType, FileName: media.FileName, URL: media.URL, MediaKey: media.MediaKey,
 		FileSHA256: media.FileSHA256, FileEncSHA256: media.FileEncSHA256, FileLength: media.FileLength,
 	})
+}
+
+// secondTry is how long WhatsApp gets to send a message again that didn't come through. Usually it takes seconds.
+var secondTry = time.Minute
+
+// storeMissed records that a message arrived without its content.
+func (s *session) storeMissed(client *whatsmeow.Client, info types.MessageInfo) {
+	words := line(missed, info.MediaType, phoneOnly)
+	s.storeIncoming(client, &events.Message{Info: info, Message: &waE2E.Message{Conversation: &words}})
 }
 
 // chatNameFor is the stored name, else the group's subject or the contact's name.
@@ -521,10 +542,11 @@ func (s *session) storeHistory(client *whatsmeow.Client, sync *events.HistorySyn
 			case fromMe && client.Store.ID != nil:
 				sender = client.Store.ID.ToNonAD().String()
 			}
-			media := extractMedia(info.GetMessage())
+			content := unwrapped(info.GetMessage())
+			media := extractMedia(content)
 			_ = s.store.StoreMessage(storedMessage{
 				ID: key.GetID(), ChatJID: chatJID, Sender: sender, SenderName: cleanName(info.GetPushName(), ""),
-				Content: extractText(info.GetMessage()), Time: time.Unix(int64(info.GetMessageTimestamp()), 0), FromMe: fromMe,
+				Content: extractText(content), Time: time.Unix(int64(info.GetMessageTimestamp()), 0), FromMe: fromMe,
 				MediaType: media.MediaType, FileName: media.FileName, URL: media.URL, MediaKey: media.MediaKey,
 				FileSHA256: media.FileSHA256, FileEncSHA256: media.FileEncSHA256, FileLength: media.FileLength,
 			})

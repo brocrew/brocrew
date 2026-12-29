@@ -113,6 +113,7 @@ type storedMessage struct {
 }
 
 // StoreMessage is an upsert, not a replace: a later copy of a message must not clear what the bridge recorded of its own sends.
+// The line for a missed message never replaces content. Content that comes after it moves to the end, as a new arrival.
 func (store *MessageStore) StoreMessage(m storedMessage) error {
 	if m.Content == "" && m.MediaType == "" {
 		return nil
@@ -121,7 +122,9 @@ func (store *MessageStore) StoreMessage(m storedMessage) error {
 		`INSERT INTO messages
 		(id, chat_jid, sender, sender_name, content, timestamp, is_from_me, media_type, filename, url, media_key, file_sha256, file_enc_sha256, file_length)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT(id, chat_jid) DO UPDATE SET sender = excluded.sender,
+		ON CONFLICT(id, chat_jid) DO UPDATE SET
+			rowid = CASE WHEN messages.content LIKE ?15 THEN (SELECT MAX(rowid) + 1 FROM messages) ELSE messages.rowid END,
+			sender = excluded.sender,
 			sender_name = CASE WHEN excluded.sender_name != '' THEN excluded.sender_name ELSE messages.sender_name END,
 			content = excluded.content, timestamp = excluded.timestamp, is_from_me = excluded.is_from_me,
 			media_type = excluded.media_type, filename = excluded.filename,
@@ -129,9 +132,10 @@ func (store *MessageStore) StoreMessage(m storedMessage) error {
 			media_key = COALESCE(excluded.media_key, messages.media_key),
 			file_sha256 = COALESCE(excluded.file_sha256, messages.file_sha256),
 			file_enc_sha256 = COALESCE(excluded.file_enc_sha256, messages.file_enc_sha256),
-			file_length = excluded.file_length`,
+			file_length = excluded.file_length
+		WHERE excluded.content NOT LIKE ?15`,
 		m.ID, m.ChatJID, m.Sender, m.SenderName, m.Content, m.Time.Unix(), m.FromMe, m.MediaType, m.FileName, m.URL,
-		m.MediaKey, m.FileSHA256, m.FileEncSHA256, m.FileLength,
+		m.MediaKey, m.FileSHA256, m.FileEncSHA256, m.FileLength, missed+"%",
 	)
 	if err == nil {
 		select {
@@ -140,6 +144,15 @@ func (store *MessageStore) StoreMessage(m storedMessage) error {
 		}
 	}
 	return err
+}
+
+// movingLocation is the live location this sender shared in the last minutes. A new position then updates that message
+// instead of arriving as another one, so an agent watching the chat isn't started again and again.
+func (store *MessageStore) movingLocation(chatJID, sender string, now time.Time) string {
+	var id string
+	_ = store.db.QueryRow(`SELECT id FROM messages WHERE chat_jid = ? AND sender = ? AND timestamp > ? AND content LIKE ?
+		ORDER BY timestamp DESC LIMIT 1`, chatJID, sender, now.Add(-15*time.Minute).Unix(), liveLocation+"%").Scan(&id)
+	return id
 }
 
 // markSentByAgent flags a message this bridge sent for an agent, and moves its chat's last-message time forward.
