@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import type { SessionAccount } from '@brobot2/runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
@@ -9,6 +10,9 @@ import { type ClaudeLaunch, GOES_ON, refused, scriptedClaude } from './lib/a-win
 import { fixtureLaunches, RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { sdkInit } from './lib/scripted-claude-query'
+
+const ONE = { email: 'one', organization: 'first' }
+const ANOTHER = { email: 'another', organization: 'first' }
 
 /**
  * Another program replaces the login under a running turn. The token says nothing of its account,
@@ -22,7 +26,7 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   let store: SessionStore
   let login: string
   /** What Claude Code answers while each login is the current one; nothing for the others. */
-  let accounts: Record<string, string | undefined>
+  let accounts: Record<string, SessionAccount | undefined>
   let answering: Promise<unknown>
   let asked: string[]
   let renewals: number
@@ -131,10 +135,12 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   }
 
   it.each([
-    ['the same account', 'one', 'one'],
+    ['the same account', ONE, ONE],
     ['no account', undefined, undefined],
-    ['no account any more', 'one', undefined],
-    ['an account only now', undefined, 'one'],
+    ['no account any more', ONE, undefined],
+    ['an account only now', undefined, ONE],
+    ['the same email, now without its organization,', ONE, { email: 'one' }],
+    ['the same email, only now with its organization,', { email: 'one' }, ONE],
   ])('goes on once where %s is named', async (_what, first, second) => {
     accounts = { 'first login': first, 'second login': second }
     const one = await working()
@@ -158,8 +164,12 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     expect(renewals).toBe(0)
   })
 
-  it('waits for a person where another account is named', async () => {
-    accounts = { 'first login': 'one', 'second login': 'another' }
+  it.each([
+    ['another account', ANOTHER],
+    ['another email, without an organization,', { email: 'another' }],
+    ['the same email in another organization', { email: 'one', organization: 'second' }],
+  ])('waits for a person where %s is named', async (_what, named) => {
+    accounts = { 'first login': ONE, 'second login': named }
     const one = await working()
     login = 'second login'
     await waitsForAPerson(one.id, await refuse(one))
@@ -167,7 +177,7 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   })
 
   it('waits where the login changes to another account just as it starts again', async () => {
-    accounts = { 'first login': 'one', 'second login': 'one', 'third login': 'another' }
+    accounts = { 'first login': ONE, 'second login': ONE, 'third login': ANOTHER }
     const one = await working()
     login = 'second login'
     whileStarting = () => {
@@ -181,7 +191,7 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   it.each(['still open', 'closed since'])(
     'waits where a conversation %s was told of another account, and no answer comes now',
     async (which) => {
-      accounts = { 'first login': 'one', 'second login': 'another' }
+      accounts = { 'first login': ONE, 'second login': ANOTHER }
       const one = await working()
       login = 'second login'
       const other = await open()
@@ -193,12 +203,26 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     },
   )
 
+  it('goes on where the other account was named for a login since replaced again', async () => {
+    accounts = { 'first login': ONE, 'second login': ANOTHER }
+    const one = await working()
+    login = 'second login'
+    const other = await open()
+    await until(() => asked.includes('second login'), 'the question about the new login')
+    await settle()
+    await host.close(other, person)
+    login = 'third login'
+    const { fq } = await refuse(one)
+    await until(() => fq.sent.length === 1, 'the turn going on')
+    expect(fq.sent).toMatchObject([{ message: { role: 'user', content: GOES_ON } }])
+  })
+
   describe('while Claude Code is asked whose the new login is', () => {
     let answer: () => void
 
     /** Started again, and the answer is still on its way. */
     async function asking(): Promise<string> {
-      accounts = { 'first login': 'one', 'second login': 'one' }
+      accounts = { 'first login': ONE, 'second login': ONE }
       const one = await working()
       login = 'second login'
       answering = new Promise<void>((resolve) => (answer = resolve))
@@ -216,6 +240,26 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       await host.pause('resume', person)
       await until(() => saysItWasCut(launches[1]!), 'the turn going on at Resume')
       expect(launches[1]!.fq.sent).toHaveLength(1)
+    })
+
+    it.each([
+      ['a Stop of that conversation', (id: string) => host.interrupt(id, person), true],
+      ['closing it', (id: string) => host.close(id, person), true],
+      ['a Stop just after Resume', (id: string) => host.interrupt(id, person), false],
+    ])('%s ends what a pause kept', async (_what, stop, stillPaused) => {
+      const id = await asking()
+      await host.pause('pause', person)
+      answer()
+      await decided(id)
+      const stopping = stillPaused ? stop(id) : undefined
+      const resuming = host.pause('resume', person)
+      await (stopping ?? stop(id))
+      await resuming
+      await settle()
+      expect(launches.filter(saysItWasCut)).toEqual([])
+      expect(eventsOf(id)).toContainEqual(
+        expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
+      )
     })
 
     it.each([

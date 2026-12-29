@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { AuthState, SessionHandle } from '@brobot2/runtime'
+import type { AuthState, SessionAccount, SessionHandle } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
@@ -82,6 +82,7 @@ describe.each(['claude', 'codex'] as const)('%s · agents on the account before'
   let checks: number
   let asked: number
   let answering: Promise<unknown>
+  let organization: string | undefined
   let looked: Set<SessionHandle>
 
   beforeEach(() => {
@@ -91,6 +92,7 @@ describe.each(['claude', 'codex'] as const)('%s · agents on the account before'
     checks = 0
     asked = 0
     answering = Promise.resolve()
+    organization = undefined
     looked = new Set()
     window = new RecordingSink()
     const sessions = new FakeProviderSessions()
@@ -108,10 +110,13 @@ describe.each(['claude', 'codex'] as const)('%s · agents on the account before'
           const named = provider === 'codex' ? { account: login.account } : {}
           return { state: 'usable', login: 'account', ...named, expiresAt: null }
         },
-        whoseLogin: (of: string): Promise<string> | undefined => {
+        whoseLogin: (of: string): Promise<SessionAccount> | undefined => {
           if (of !== 'claude') return undefined
           asked++
-          const now = `fingerprint of ${login.account}`
+          const now = {
+            email: `fingerprint of ${login.account}`,
+            ...(organization === undefined ? {} : { organization }),
+          }
           return answering.then(() => now)
         },
       } as unknown as ProviderAuthOps,
@@ -221,6 +226,20 @@ describe.each(['claude', 'codex'] as const)('%s · agents on the account before'
     for (let n = 0; n < 4; n++) await atWork('the tests')
     expect(asked).toBe(provider === 'claude' ? 1 : 0)
   })
+
+  it.runIf(provider === 'claude')(
+    'nobody is left behind where the same email is named without its organization',
+    async () => {
+      organization = 'one'
+      await atWork('the tests')
+      login.token++
+      organization = undefined
+      await open()
+      await until(() => asked === 2)
+      await settle()
+      expect(kept()).toEqual([])
+    },
+  )
 
   it.runIf(provider === 'claude')(
     'a program that never answers holds up no start and leaves nobody named',

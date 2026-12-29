@@ -37,6 +37,11 @@ interface EverythingPausedHost {
   endProviderReads(): void
 }
 
+interface KeptForResume {
+  readonly ends: () => void
+  readonly start: () => unknown
+}
+
 /**
  * The person's pause over every conversation. While it is on, a running turn finishes and no new
  * turn starts: what would start one is held in its queue, in order, and goes when it is lifted.
@@ -47,9 +52,11 @@ interface EverythingPausedHost {
 export class EverythingPaused {
   private current: PauseNow | undefined
   /** The carry-ons after a sign-in change that would start by themselves, kept for Resume. */
-  private readonly forResume: { readonly ends: () => void; readonly start: () => unknown }[] = []
+  private readonly forResume = new Map<string, KeptForResume>()
   /** When a person last pressed Stop now or Emergency stop. */
   private lastStop = Number.NEGATIVE_INFINITY
+  /** When a person last stopped or closed each conversation alone. */
+  private readonly lastStopOf = new Map<string, number>()
 
   constructor(
     private readonly kept: () => PauseKept,
@@ -73,14 +80,29 @@ export class EverythingPaused {
    * While paused, keeps a turn that would start by itself for Resume, and says so. A stop ends it
    * with `ends`.
    */
-  keepsForResume(ends: () => void, start: () => unknown): boolean {
-    if (this.paused) this.forResume.push({ ends, start })
+  keepsForResume(conversation: string, ends: () => void, start: () => unknown): boolean {
+    if (this.paused) this.forResume.set(conversation, { ends, start })
     return this.paused
   }
 
-  /** Whether a person pressed Stop now or Emergency stop since `at`, also if Resume came after. */
-  stoppedAfter(at: number): boolean {
-    return this.lastStop >= at
+  /** A person stopped this conversation alone: whether that ended what it kept for Resume. */
+  aPersonStopped(conversation: string): boolean {
+    this.lastStopOf.set(conversation, this.host.now())
+    const kept = this.forResume.get(conversation)
+    this.forResume.delete(conversation)
+    kept?.ends()
+    return kept !== undefined
+  }
+
+  /** Whether a person stopped it, alone or with every other, since `at`, also before a Resume. */
+  stoppedAfter(conversation: string, at: number): boolean {
+    return this.lastStop >= at || (this.lastStopOf.get(conversation) ?? -Infinity) >= at
+  }
+
+  private takeWhatIsKept(): KeptForResume[] {
+    const kept = [...this.forResume.values()]
+    this.forResume.clear()
+    return kept
   }
 
   /** Does what the person pressed, and answers whether the pause is on. */
@@ -91,7 +113,7 @@ export class EverythingPaused {
       if (act === 'endProcesses') this.host.endProviderReads()
       this.host.aPersonStoppedEveryTurn()
       this.lastStop = this.host.now()
-      for (const { ends } of this.forResume.splice(0)) ends()
+      for (const { ends } of this.takeWhatIsKept()) ends()
       const all = [...this.host.slots().values()]
       const left = this.host.leftOnTheirServers()
       if (act === 'endProcesses') {
@@ -134,7 +156,7 @@ export class EverythingPaused {
     this.kept().write(now)
     this.current = now
     if (paused) return
-    for (const { start } of this.forResume.splice(0)) start()
+    for (const { start } of this.takeWhatIsKept()) start()
     for (const { session } of this.host.slots().values()) {
       if (session !== null) this.host.compactBeforeTheNextInput(session)
     }
