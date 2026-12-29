@@ -122,7 +122,9 @@ export function codexToolApproval(params: unknown): CodexToolApproval | null {
   const properties =
     isPlainRecord(schema) && isPlainRecord(schema['properties']) ? schema['properties'] : {}
   if (Object.keys(properties).length > 0) return null
-  const question = readString(params, 'message')
+  // Codex has a sentence of its own only for the apps of a ChatGPT account. For any other server it
+  // only names the tool again, which the card says itself.
+  const question = meta['source'] === 'connector' ? readString(params, 'message') : ''
   const tool = readString(meta, 'tool_name') || null
   const parameters = displayedParameters(meta['tool_params_display'])
   const persist = meta['persist']
