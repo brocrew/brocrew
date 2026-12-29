@@ -70,6 +70,8 @@ export function createTranscript(): TranscriptState {
     thinkingId: null,
     planId: null,
     planCame: null,
+    answerCame: null,
+    answering: null,
     toolItems: {},
     subAgentHomes: {},
     subAgentCards: new Map(),
