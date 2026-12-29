@@ -1,0 +1,22 @@
+/* Icon actions in the panel header and Info use the same target and glyph size. */
+.panel-actions :deep(:is(.panel-action, .copy-path .message-path-icon)) {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  place-items: center;
+}
+
+.panel-actions :deep(:is(.panel-action, .copy-path .message-path-icon) svg) {
+  width: var(--type-body);
+  height: var(--type-body);
+}
+
+.panel-actions :deep(:is(.panel-action, .copy-path .message-path-icon):hover) {
+  background: var(--wash-2);
+  color: var(--text);
+}

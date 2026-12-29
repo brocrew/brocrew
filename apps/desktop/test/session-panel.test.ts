@@ -34,7 +34,6 @@ describe('the panel is computed from the fold, never beside it (037)', () => {
     expect(panel.agents.map((entry) => entry.title)).toEqual(['explore'])
     expect(panel.todo).toMatchObject({ done: 1 })
     expect(panel.todo?.steps).toHaveLength(2)
-    expect(panel.empty).toBe(false)
   })
 
   it('counts only what is blocked on the user, not what is merely happening', () => {
@@ -49,8 +48,9 @@ describe('the panel is computed from the fold, never beside it (037)', () => {
 
     const panel = sessionPanel(working)
     expect(panel.waiting).toBe(0)
-    // …and yet the panel is NOT empty: there is something to look at, it just is not a demand.
-    expect(panel.empty).toBe(false)
+    // …and yet there is something to look at, it just is not a demand.
+    expect(panel.agents).toHaveLength(1)
+    expect(panel.todo).not.toBeNull()
     expect(sessionPanel(busySession()).waiting).toBe(2)
   })
 
@@ -223,7 +223,6 @@ describe('the panel cannot drift from the transcript (037)', () => {
 
     expect(state.items.filter((item) => item.kind === 'plan')).toHaveLength(1)
     expect(sessionPanel(state).todo).toBeNull()
-    expect(sessionPanel(state).empty).toBe(true)
   })
 
   it('a session ending empties the panel, because nothing can be answered any more', () => {
@@ -266,8 +265,6 @@ describe('the panel is rebuilt by the same fold on replay and resume (037)', () 
     const panel = sessionPanel(state)
     // Nothing is waiting for these answers, so the panel does not claim anything is.
     expect(panel.waiting).toBe(0)
-    // …and the composer is free again, which is the half a count alone would not have caught.
-    expect(panel.empty || panel.waiting === 0).toBe(true)
     // Whatever the sub-agent was doing died with the process that was doing it (029). A card still
     // claiming to be running after a relaunch is a statement about now, and it is false.
     expect(panel.agents).toEqual([])
@@ -301,16 +298,6 @@ describe('the panel subscribes to nothing', () => {
       todo: null,
       waiting: 0,
       unrouted: 0,
-      empty: true,
-      // ⛔ The fourth thing the panel now knows and does not list (250) — false on a fresh fold,
-      // because a registry nobody has stated is empty and `dropped` is zero with it.
-      stillRunning: false,
-      runningNamed: false,
-      // ⛔ …and the FIFTH (258), false on a fresh fold for the same reason — and it is deliberately
-      // false rather than absent for a Codex conversation too. The distinction between *"nothing is
-      // scheduled"* and *"this provider was never asked"* is kept by nothing drawing a negative
-      // from it, not by a third value here.
-      scheduled: false,
     })
   })
 })

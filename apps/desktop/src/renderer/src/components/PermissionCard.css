@@ -295,8 +295,6 @@
 .btn {
   display: inline-flex;
   min-height: var(--control-h);
-  flex-direction: column;
-  align-items: flex-start;
   justify-content: center;
   padding: var(--space-2) var(--space-6);
   border: var(--border-width) solid var(--line-strong);
@@ -305,8 +303,6 @@
   color: var(--text-soft);
   font-size: var(--type-small);
   font-weight: var(--fw-semibold);
-  gap: var(--space-1);
-  text-align: left;
 }
 
 .btn-word {
@@ -314,15 +310,6 @@
   align-items: center;
   gap: var(--space-4);
   overflow-wrap: anywhere;
-}
-
-.btn small {
-  font-size: var(--type-caption);
-  font-weight: var(--fw-normal);
-  line-height: var(--leading-tight);
-  opacity: 0.85;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .permission-body .after {

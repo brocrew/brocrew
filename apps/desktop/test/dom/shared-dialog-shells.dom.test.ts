@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { page, userEvent } from 'vitest/browser'
 import SheetShell from '../../src/renderer/src/components/SheetShell.vue'
-import AllFilesDialog from '../../src/renderer/src/components/AllFilesDialog.vue'
 import AllTasksDialog from '../../src/renderer/src/components/AllTasksDialog.vue'
 import AppMessageEntry from '../../src/renderer/src/components/AppMessageEntry.vue'
 import { expandAgentCards, mount, windowCleanup } from './harness'
+import { allTasksOf } from './task-source'
 
 afterEach(windowCleanup())
 
@@ -16,33 +16,16 @@ function element(host: HTMLElement, selector: string): HTMLElement {
 }
 
 describe('Shared dialog and system-entry frames', () => {
-  it('files keep accessible search, slotted control styling, pressed state, empty result and one close', async () => {
-    const close = vi.fn()
-    const m = mount(AllFilesDialog, { files: [], canOpen: true, onClose: close })
-    expect(m.q('all-files-dialog').tagName).toBe('SECTION')
-    expect(m.q('all-files-dialog').getAttribute('aria-labelledby')).toBe('all-files-title')
-    expect(element(m.host, '#all-files-title').textContent).toBe('All files')
-    const input = m.q('all-files-search') as HTMLInputElement
-    expect(input.closest('label')?.classList.contains('search-box')).toBe(true)
-    expect(getComputedStyle(input).flexGrow).toBe('1')
-    expect(getComputedStyle(input).borderTopWidth).toBe('0px')
-    expect(getComputedStyle(m.q('all-files-filter-image')).display).toBe('flex')
-    expect(getComputedStyle(element(m.host, '.list-body')).gridAutoRows).toBe('max-content')
-    m.q('all-files-filter-image').click()
-    await nextTick()
-    expect(m.q('all-files-filter-image').getAttribute('aria-pressed')).toBe('true')
-    expect(m.q('all-files-filter-all').getAttribute('aria-pressed')).toBe('false')
-    input.value = 'fictional missing file'
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-    await nextTick()
-    expect(m.q('all-files-count').textContent?.trim()).toBe('0 files')
-    expect(m.q('all-files-empty').textContent).toContain('No file matches')
-    m.q('close-overlay').click()
-    expect(close).toHaveBeenCalledTimes(1)
-  })
-
   it('tasks keep accessible search, slotted filters, status count and empty result', async () => {
-    const m = mount(AllTasksDialog, { tasks: [], root: null, canOpen: false, state: { items: [] } })
+    const m = mount(AllTasksDialog, {
+      conversation: 'fictional-holder',
+      source: allTasksOf({ label: 'W1', title: 'Plan the week' }),
+      canOpen: false,
+      state: { items: [] },
+    })
+    await expect.poll(() => m.all('all-tasks-count').length).toBe(1)
+    expect(m.q('all-tasks-count').getAttribute('role')).toBe('status')
+    expect(m.q('all-tasks-count').textContent?.trim()).toBe('1 of 1 task')
     expect(m.q('all-tasks-dialog').getAttribute('aria-labelledby')).toBe('all-tasks-title')
     expect(element(m.host, '#all-tasks-title').textContent).toBe('All tasks')
     expect(getComputedStyle(m.q('all-tasks-search')).flexGrow).toBe('1')
@@ -50,8 +33,7 @@ describe('Shared dialog and system-entry frames', () => {
     m.q('all-tasks-filter-active').click()
     await nextTick()
     expect(m.q('all-tasks-filter-active').getAttribute('aria-pressed')).toBe('true')
-    expect(m.q('all-tasks-count').getAttribute('role')).toBe('status')
-    expect(m.q('all-tasks-count').textContent?.trim()).toBe('0 tasks')
+    await expect.poll(() => m.all('all-tasks-empty').length).toBe(1)
     expect(m.q('all-tasks-empty').textContent).toContain('No task matches')
   })
 

@@ -15,6 +15,8 @@ export interface HumanTurnAnswer extends HumanFinalContext {
 
 export interface HumanAnswers {
   latest: HumanTurnAnswer | null
+  /** The newest one that has its final answer; `latest` may still wait for its own. */
+  lastFinal?: HumanTurnAnswer | null
   /** The ledger assigns late content to its last turn until another turn opens. */
   active: HumanFinalContext | null
 }

@@ -52,7 +52,7 @@ function identities() {
   const store = createSessionStore(db, now)
   for (const slug of ['lark', 'wren']) {
     expect(
-      store.createAgentIdentity({ slug, displayName: null, provider: 'codex' }, { by: 'a-person' }),
+      store.createAgentIdentity({ slug, provider: 'codex' }, { by: 'a-person' }),
     ).not.toBeNull()
   }
 }

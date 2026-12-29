@@ -5,7 +5,7 @@ import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import type { ModelList, WhatAPickBecame } from '../../src/shared/model-choice-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide, reactive, type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
@@ -209,6 +209,38 @@ const checked = (
 }
 
 describe('the Agent panel’s model and effort open the model picker', () => {
+  it.each([900, 420])(
+    'stays below the title strip in a window %i high, with its presses in view',
+    async (height) => {
+      const before = { width: window.innerWidth, height: window.innerHeight }
+      await page.viewport(1200, height)
+      try {
+        const { m } = thePane()
+        await settle()
+        m.q('card-run-model').click()
+        await settle()
+        const strip = parseFloat(
+          getComputedStyle(document.documentElement).getPropertyValue('--titlebar-h'),
+        )
+        const open = panel(m)!.getBoundingClientRect()
+        expect(strip).toBeGreaterThan(0)
+        expect(open.top).toBeGreaterThanOrEqual(strip)
+        expect(open.bottom).toBeLessThanOrEqual(window.innerHeight)
+        const take = panel(m)!.querySelector('[data-cy="model-picker-take"]')!
+        expect(take.getBoundingClientRect().bottom).toBeLessThanOrEqual(open.bottom)
+        const all = [...panel(m)!.querySelectorAll<HTMLElement>('input')]
+        for (const one of all) {
+          one.scrollIntoView({ block: 'nearest' })
+          const at = one.getBoundingClientRect()
+          expect(at.top).toBeGreaterThanOrEqual(open.top)
+          expect(at.bottom).toBeLessThanOrEqual(open.bottom)
+        }
+      } finally {
+        await page.viewport(before.width, before.height)
+      }
+    },
+  )
+
   it('the model is a button with its name; a press opens the picker at the models', async () => {
     const { m } = thePane()
     await settle()

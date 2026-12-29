@@ -13,6 +13,7 @@ import type {
   McpServerRequestWaiting,
 } from './mcp-server-requests'
 import type { MoveReceipt } from './move-contracts'
+import type { DocumentShownEvent } from './person-documents'
 import type { InstructionProposedEvent, InstructionSettledEvent } from './own-instructions'
 import type {
   QuestionAskedEvent,
@@ -356,6 +357,7 @@ export type TranscriptEvent =
   | WorkStallSetRightEvent
   | MessageSentEvent
   | WorkSentEvent
+  | DocumentShownEvent
   | ReplyUndeliveredEvent
   | RequestEscalatedEvent
   | ToolRefusedEvent

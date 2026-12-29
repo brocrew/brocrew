@@ -1,5 +1,6 @@
 import type { LocalZone } from '../../shared/local-time'
 import { MAX_MESSAGE_PATH_LENGTH, MAX_MESSAGE_PATHS } from '../../shared/runtime-ipc'
+import { askedTwice } from '../asked-twice'
 import {
   resolveMessagePaths,
   revealMessagePath,
@@ -219,7 +220,9 @@ export function createRecoveryCalls(deps: RecoveryCallsDeps): RecoveryCalls {
           const reader = history()
           const id = conversationOf(sessionId)
           const folder = id === null ? null : await reader.workingFolder(id)
-          return revealMessagePath(said, folder, deps.place ?? THIS_COMPUTER, deps.reveal)
+          return askedTwice(() =>
+            revealMessagePath(said, folder, deps.place ?? THIS_COMPUTER, deps.reveal),
+          )
         }
         default:
           return refuse(`BroCrew does not answer ${channel} in the recovery window.`)

@@ -834,7 +834,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       return (selectClosedByTheQuit.all() as { id: string }[]).map((row) => row.id)
     },
 
-    restartedWorkLate(conversation, pieces, at) {
+    restartedWorkLate(conversation, pieces, at, inARow) {
       if (pieces.length === 0) return
       const generation = activeGeneration(conversation)
       const max = selectMaxOrdinal.get(conversation, generation) as
@@ -842,7 +842,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       appendTx(
         conversation,
         (max?.max_ordinal ?? -1) + 1,
-        { type: 'work_restarted', pieces: [...pieces] },
+        { type: 'work_restarted', pieces: [...pieces], ...(inARow ? { inARow } : {}) },
         at,
         generation,
         false,

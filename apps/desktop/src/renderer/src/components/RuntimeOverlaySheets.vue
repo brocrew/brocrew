@@ -23,6 +23,7 @@ import {
 } from '../../../shared/runtime-ipc'
 import type { SettingsTab } from './SettingsScreen.vue'
 import { useAgentStore } from '../composables/useAgentStore'
+import { providePlaceNavigator, usePlaceNavigator } from '../composables/usePlaceNavigator'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useModelLists } from '../composables/useModelLists'
 import { useClientProviders } from '../client-provider/injection'
@@ -235,6 +236,17 @@ function openProviders(provider?: Provider): void {
   closeOverlay()
   emit('providers', provider)
 }
+
+const navigator = usePlaceNavigator()
+/** Settings opens on the page, so a sheet that leads there closes first. */
+if (navigator)
+  providePlaceNavigator({
+    ...navigator,
+    openPlugins: () => {
+      closeOverlay()
+      navigator.openPlugins()
+    },
+  })
 
 /** What a screen reader calls the open sheet: the words its own title shows. */
 function overlayLabel(overlay: Overlay): string {

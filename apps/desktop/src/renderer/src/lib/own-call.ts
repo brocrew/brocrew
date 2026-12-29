@@ -42,6 +42,9 @@ const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string
   schedule_work: ['schedule', 'saved'],
   list_schedules: ['schedules', 'listed'],
   cancel_schedule: ['schedule', 'cancelled'],
+  // A file, a folder or a web address: what was shown stands in the answer.
+  show_to_person: ['', 'shown'],
+  find_shown: ['shown files', 'searched'],
 }
 /** A tool an older version had. */
 const ANY_CALL = ['call', 'done'] as const
@@ -54,7 +57,7 @@ export const undoneWord = (tool: string, undone: Undone): string =>
 
 /** For a row with no heading of its own: "agent not created". */
 export const undoneSays = (tool: string, undone: Undone): string =>
-  `${(WHAT_IT_DOES[tool] ?? ANY_CALL)[0]} ${undoneWord(tool, undone)}`
+  `${(WHAT_IT_DOES[tool] ?? ANY_CALL)[0]} ${undoneWord(tool, undone)}`.trimStart()
 
 export const asAHeading = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1)
 
@@ -67,7 +70,7 @@ export function callWords(item: ToolItem): string {
   if (item.undone !== undefined) return item.undone.says
   if (item.own === undefined) return item.name
   const done = TOOL_OUTCOMES_DONE.includes(toolOutcome(item)) ? WHAT_IT_DOES[item.own] : undefined
-  return done?.join(' ') ?? toolWords(item.own)
+  return done?.join(' ').trimStart() ?? toolWords(item.own)
 }
 
 /** {@link callWords}, for a row that begins with them. */

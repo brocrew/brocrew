@@ -8,7 +8,8 @@ import type {
   StorageDirectory,
 } from '../../shared/storage'
 import type { StorageRoots } from './accounting'
-import { storageFreeBytes } from './overview'
+import { diskNearlyFull, macRoom } from './disk-room'
+import { plainFreeBytes, storageFreeBytes } from './overview'
 import type { ConversationFolder, OwnFolderSeen } from './own-folders'
 
 export type StorageRequest =
@@ -73,6 +74,13 @@ export class StorageService {
 
   freeSpace(): Promise<number | null> {
     return storageFreeBytes(this.roots.data)
+  }
+
+  nearlyFull(): Promise<boolean | null> {
+    return diskNearlyFull(
+      () => plainFreeBytes(this.roots.data),
+      () => macRoom(this.roots.data),
+    )
   }
 
   run(request: StorageRequest, signal?: AbortSignal): Promise<Result> {

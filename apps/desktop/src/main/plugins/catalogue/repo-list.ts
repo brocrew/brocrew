@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
 import { z } from 'zod'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -142,13 +144,50 @@ export async function loadRepoPluginList(options: {
               : 'fetch-error',
           )
         })
-  const parsed = parseRepoPluginList(input, options.target, options.appVersion)
+  // Private build only: a folder in this plugin root may stand in for some entries of the list.
+  let parsed = parseRepoPluginList(input, options.target, options.appVersion)
+  if (!options.devSource && !options.fixtureSource)
+    try {
+      const list = await withPrivate(options.root, input)
+      parsed = parseRepoPluginList(list, options.target, options.appVersion)
+    } catch (error) {
+      // A folder that cannot be read or is wrong stands in for nothing: the public list stays.
+      console.warn('The private plugin folder is not used.', error)
+    }
+  // The kept list is the public one, so nothing of the folder outlives it.
   await keep(options.root, 'repo-lists', input)
   return {
     ...parsed,
     saved: false,
     catalogue: await keep(options.root, 'repo-catalogues', parsed.bytes),
   }
+}
+/**
+ * The public list, with the plugins named in `<root>/private-plugins/catalogue.json` taken from
+ * that folder instead. Every other plugin, and everything else about them, stays as it is.
+ */
+async function withPrivate(root: string, input: Uint8Array): Promise<Uint8Array> {
+  const folder = join(root, 'private-plugins')
+  const file = join(folder, 'catalogue.json')
+  const own = existsSync(file)
+    ? (await sourceBytes(file, PLUGIN_LIMITS.catalogueBytes)).toString('utf8')
+    : undefined
+  if (own === undefined) return input
+  type Entry = { id: string; targets: Array<{ url: string; sha256: string }> }
+  const theirs = JSON.parse(Buffer.from(input).toString('utf8')) as { entries: Entry[] }
+  const mine = (JSON.parse(own) as { entries: Entry[] }).entries.map((entry) => ({
+    ...entry,
+    targets: entry.targets.map((target) => ({
+      ...target,
+      // A name no server has: the download reads the file instead, and checks it as any other.
+      url:
+        'https://private.invalid' +
+        pathToFileURL(join(folder, 'archives', target.sha256 + '.tar')).pathname,
+    })),
+  }))
+  const ids = new Set(mine.map((entry) => entry.id))
+  const entries = [...theirs.entries.filter((entry) => !ids.has(entry.id)), ...mine]
+  return Buffer.from(JSON.stringify({ format: 2, entries }))
 }
 async function keep(root: string, folder: string, bytes: Uint8Array): Promise<string> {
   const kept = await publishPrivateDirectory(

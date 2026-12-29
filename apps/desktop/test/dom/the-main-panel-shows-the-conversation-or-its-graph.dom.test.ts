@@ -197,6 +197,9 @@ async function selecting(over: Record<string, unknown> = {}, lines = 1) {
       record: recordOf(ID, lines),
       drawerOpen: true,
       forest: FOREST(),
+      'onUpdate:drawerTab': (tab: 'open' | 'work') => {
+        state.drawerTab = tab
+      },
       identities: IDS,
       ...over,
     }),
@@ -275,7 +278,7 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     const tabs = m.q('main-tabs')
     expect(
       [...tabs.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
-    ).toEqual(['Conversation', 'Graph', 'Files', 'Waiting on you'])
+    ).toEqual(['Conversation', 'Tasks', 'Graph', 'Files', 'Waiting on you'])
     expect(m.q('main-tab-conversation').getAttribute('aria-selected')).toBe('true')
     expect(visible(m.q('main-conversation'))).toBe(true)
     expect(m.all('conversation-graph')).toHaveLength(0)
@@ -344,14 +347,14 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     // ⚑ The right panel is Arjun's card. ⛔ Before his read lands his work is NOT READ, and no way
     // up is drawn yet — never *No current task*.
     expect(m.q('session-bot-name').textContent?.trim()).toBe('Arjun')
-    expect(visible(m.q('card-task-unread'))).toBe(true)
+    expect(visible(m.q('card-task').querySelector('[data-cy="loading-cards"]')!)).toBe(true)
     expect(m.all('card-task-empty')).toHaveLength(0)
     expect(m.all('panel-came-from')).toHaveLength(0)
     // ⚑ …and once it lands: ↑ Ada, and his current task.
     screenFacts().update({ reading: arjunRead() })
     await nextTick()
     expect(m.q('came-from-name').textContent?.trim()).toBe('Ada')
-    expect(m.q('cast-taken-work').textContent).toContain('W1.2')
+    await expect.poll(() => m.all('cast-taken-work')[0]?.textContent).toContain('W1.2')
     // ⚑ …at the TOP of the right panel: above his card and his current task.
     const up = m.q('panel-came-from').getBoundingClientRect()
     expect(up.bottom).toBeLessThanOrEqual(m.q('session-bot').getBoundingClientRect().top)
@@ -401,12 +404,16 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     await press(m, 'sess_arjun')
     screenFacts().update({ reading: readOf('sess_arjun', ID, ['sess_amara']) })
     await nextTick()
-    // ⚑ A sub agent's chip selects it.
+    m.q('drawer-tab-work').click()
+    await nextTick()
+    // A child opens its conversation.
     m.q('cast-children-strip')
       .querySelector<HTMLElement>('[role="button"][data-conversation="sess_amara"]')!
       .click()
     await nextTick()
     expect(opened).toEqual(['sess_arjun', 'sess_amara'])
+    m.q('drawer-tab-open').click()
+    await nextTick()
     expect(m.q('session-bot-name').textContent?.trim()).toBe('Amara')
     // ⚑ ↑ selects the parent, all the way up: Amara → Arjun → Ada → BroBot.
     const up = async (from: string, parent: string, name: string) => {
@@ -457,7 +464,7 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     await nextTick()
     await toGraph(m)
     await press(m, 'sess_arjun')
-    expect(tabs).toEqual(['open'])
+    await expect.poll(() => tabs).toEqual(['open'])
     expect(flips).toBe(1)
     // ⚑ The conversation on screen's own node raises its card the same way — ⛔ and asks the door
     // for nothing, since it is selected already; the press beside it did.
@@ -480,7 +487,7 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     // ⛔ …and a node pressed with the drawer already open SETS the tab and never flips it shut
     // (`318` §2.3).
     await press(m, 'sess_arjun')
-    expect(tabs).toEqual(['open', 'open', 'open'])
+    await expect.poll(() => tabs).toEqual(['open', 'open', 'open'])
     expect(flips).toBe(2)
   })
 
@@ -492,13 +499,15 @@ describe('the main panel shows the conversation, or its whole tree', () => {
         ['sess_arjun', 1536 * MB],
       ]),
     })
-    const { m } = await selecting()
+    const { m } = await selecting({ drawerTab: 'info' })
     const memory = () =>
-      m.q('session-panel').querySelector('[data-cy="card-run-memory"]')?.textContent?.trim()
+      m.q('session-info').querySelector('[data-cy="session-process-memory"]')?.textContent?.trim()
     // ⛔ THE CONTROL — before a selection the card is this conversation's, and so is its figure.
     expect(memory()).toBe('300 MB')
     await toGraph(m)
     await press(m, 'sess_arjun')
+    m.q('drawer-tab-info').click()
+    await nextTick()
     expect(memory()).toBe('1.5 GB')
   })
 

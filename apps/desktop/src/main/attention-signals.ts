@@ -23,6 +23,7 @@ export class AttentionSignals {
   private lastSummonedAt = -Infinity
   private heard: number | null = null
   private unread = 0
+  private asked = 0
   /** Items lost from the count while rows became unreadable; not new when they come back. */
   private leftOut = 0
   private rises = 0
@@ -33,12 +34,18 @@ export class AttentionSignals {
   ) {}
 
   /** The first count is the baseline, so opening the app on a full list summons nothing. */
-  counted(count: number, enabled: boolean, unread = 0): void {
-    if (this.arrived(count, unread) > 0)
+  counted(count: number, enabled: boolean, unread = 0, asked = 0): void {
+    if (this.arrived(count, unread) > 0 || this.askedMore(asked, unread))
       this.rises = Math.min(this.rises + 1, MAX_ATTENTION_ARRIVAL)
     this.heard = count
     this.unread = unread
+    this.asked = asked
     this.update({ enabled, count, arrival: this.rises })
+  }
+
+  /** A question that comes as other work moves on is new, though the sum stays. */
+  private askedMore(asked: number, unread: number): boolean {
+    return this.heard !== null && unread === this.unread && asked > this.asked
   }
 
   /**

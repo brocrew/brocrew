@@ -75,6 +75,39 @@ chatRenderer.renderer.rules.code_inline = (tokens, index, options, env, self) =>
   return `<span class="md-code-punctuation">${code}${chatRenderer.utils.escapeHtml(punctuation)}</span>`
 }
 
+const A_TASK_BOX = /^\[([ xX])\][ \t]+/
+
+/**
+ * A checklist line's `[ ]` or `[x]` becomes a box that only shows the state. It runs before the
+ * escapes are joined, so `\[x]` stays text.
+ */
+for (const md of [renderer, chatRenderer]) {
+  md.core.ruler.after('inline', 'task-boxes', (state) => {
+    state.tokens.forEach((block, index) => {
+      const item = state.tokens[index - 2]
+      const first = block.children?.[0]
+      if (item?.type !== 'list_item_open' || first?.type !== 'text') return
+      if (state.tokens[index - 1]?.type !== 'paragraph_open') return
+      const written = A_TASK_BOX.exec(first.content)
+      if (!written) return
+      const box = new state.Token('task_box', '', 0)
+      box.content = written[0]
+      box.meta = { done: written[1] !== ' ' }
+      first.content = first.content.slice(written[0].length)
+      block.children!.unshift(box)
+      item.attrJoin('class', 'md-task')
+    })
+  })
+  // The written marks stay in the box, out of sight, so copied text still has them.
+  md.renderer.rules.task_box = (tokens, index) => {
+    const { content, meta } = tokens[index]!
+    const tick = meta.done
+      ? '<svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>'
+      : ''
+    return `<span class="md-task-box" role="img" aria-label="${meta.done ? 'done' : 'not done'}">${tick}${content}</span>`
+  }
+}
+
 /** Join punctuation escapes before linking bare labels, so file paths keep their meaning. */
 chatRenderer.core.ruler.after('text_join', 'work-label-links', (state) => {
   for (const block of state.tokens) {
@@ -247,6 +280,7 @@ function plainChatWords(source: string): string {
       if (token.children) walk(token.children)
       else if (
         token.type === 'text' ||
+        token.type === 'task_box' ||
         token.type === 'code_inline' ||
         token.type === 'fence' ||
         token.type === 'code_block'

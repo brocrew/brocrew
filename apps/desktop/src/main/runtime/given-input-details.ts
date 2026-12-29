@@ -154,6 +154,8 @@ export interface WhatTheReadIsHanded {
     readonly approval: 'ask' | 'auto' | null
     readonly planning: boolean | null
   }
+  /** What Ask does for this agent, where it runs. */
+  readonly askSays: string
 }
 
 /** One memory entry, read now, compared with the launch's by its name in the store. */

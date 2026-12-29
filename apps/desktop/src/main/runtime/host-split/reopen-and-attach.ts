@@ -187,6 +187,7 @@ export class ReopenAndAttach {
         )
         return runtime.resume(row.ref, {
           startPhases,
+          cwd: agent.cwd,
           startedByAgent: slot.spawnedBy !== null,
           ...agent.folderOptions,
           approvalMode,

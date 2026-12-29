@@ -371,13 +371,17 @@ const askSays = computed(() => {
     ? askMeansByDefault(declared ? { [props.defaultProvider]: declared } : null, providerName)
     : askMeans(declared?.approvals, onAServer.value)
 })
-/** What the chosen mode does; with the first choice, that new conversations keep it. */
+const saysOf = (mode: 'ask' | 'auto'): string =>
+  mode === 'ask' ? askSays.value : 'Runs without asking.'
+/** Under the choice: what the mode does where no button says it, and that a first choice stays. */
 const modeSays = computed(() => {
-  const says = launchMode.value === 'ask' ? askSays.value : 'Runs without asking.'
+  if (launchMode.value === null) return null
+  const own = props.team || props.touch ? [saysOf(launchMode.value)] : []
   const where = props.touch ? 'on your computer' : 'in Settings'
-  return needsApproval.value
-    ? `${says} Your choice stays for new conversations; change it ${where}.`
-    : says
+  const stays = needsApproval.value
+    ? [`Your choice stays for new conversations; change it ${where}.`]
+    : []
+  return [...own, ...stays].join(' ') || null
 })
 /** Read by useFrontDoorResolve through the frontDoor template ref. */
 const signInUp = computed(
@@ -891,16 +895,17 @@ watch(
                     :key="mode"
                     type="button"
                     class="bb-button"
-                    :class="{ 'bb-button--primary': launchMode === mode }"
+                    :class="{ 'bb-button--primary': launchMode === mode, 'bb-says': !touch }"
                     :data-cy="`choose-${mode}`"
                     :aria-pressed="launchMode === mode"
                     :disabled="props.busy"
                     @click="firstApproval = mode"
                   >
-                    {{ mode === 'ask' ? 'Ask' : 'Auto' }}
+                    <strong>{{ mode === 'ask' ? 'Ask' : 'Auto' }}</strong>
+                    <small v-if="!touch" :data-cy="`choose-${mode}-says`">{{ saysOf(mode) }}</small>
                   </button>
                 </div>
-                <p v-if="launchMode" class="note" data-cy="first-approval-description">
+                <p v-if="modeSays" class="note" data-cy="first-approval-description">
                   {{ modeSays }}
                 </p>
               </div>

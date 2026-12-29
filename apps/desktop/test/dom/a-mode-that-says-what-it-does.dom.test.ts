@@ -12,7 +12,7 @@ import type { CreatedSession } from '../../src/shared/runtime-ipc'
 import CardApproval from '../../src/renderer/src/components/CardApproval.vue'
 import { useConversationControls } from '../../src/renderer/src/composables/useConversationControls'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
-import { assertDrawn, cutsOf, drawnReady } from './drawn'
+import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
 
 /**
@@ -188,7 +188,7 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
     Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
     const codex = header(SESSION({ provider: 'codex', approvalMode: 'ask' }))
     expect(codex.q('session-approval-indicator').title).toBe(
-      'Works in this folder without asking. Asks before most changes outside it. Change it in Agent.',
+      'Edits this folder without asking. Asks before most other changes. Change it in Agent.',
     )
     codex.unmount()
     if (mac) Object.defineProperty(navigator, 'platform', mac)
@@ -271,31 +271,13 @@ describe('§2 · wherever a session in that mode appears — the mark NAMES it a
       )
       // …and its word is drawn whole, which the box alone cannot say.
       assertDrawn(mark, `the yolo mark at ${width}px`, barBox)
-      // ⚑ **The control**: at 460px the state group really is short of room — its items no longer
-      // fit one row and wrap onto a second — so the reading above is made under pressure rather
-      // than about a bar with room to spare. At 1200px the same items share one row, so the wrap
-      // is the width's doing and not the fixture's.
-      // Items of different heights are centred on one row, so a row starts only where an item
-      // begins below the bottom of the row before it.
-      const boxes = [...m.q('live-settings-pending').parentElement!.children]
-        .map((item) => item.getBoundingClientRect())
-        .sort((a, b) => a.top - b.top)
-      let rows = 0
-      let rowBottom = -Infinity
-      for (const box of boxes) {
-        if (box.top >= rowBottom - 1) rows += 1
-        rowBottom = Math.max(rowBottom, box.bottom)
-      }
-      if (width === 460) {
-        expect(
-          rows,
-          'nothing on the bar is under pressure at 460px — this measures an easy state',
-        ).toBeGreaterThan(1)
-        // Wrapping is how this bar gives way; the item allowed to shrink is still drawn whole.
-        expect(cutsOf(m.q('live-settings-pending'), barBox)).toEqual([])
-      } else {
-        expect(rows, 'the state group wraps even at 1200px').toBe(1)
-      }
+      // The pending model gives way before the approval mode. Both stay on one row.
+      const pending = m.q('live-settings-pending')
+      expect(pending.scrollWidth > pending.clientWidth).toBe(width === 460)
+      expect(pending.title).toContain('fictional-next-model')
+      const model = pending.getBoundingClientRect()
+      expect(model.bottom).toBeGreaterThan(pill.top)
+      expect(model.top).toBeLessThan(pill.bottom)
       m.unmount()
     }
   })

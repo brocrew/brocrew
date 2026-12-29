@@ -1,4 +1,5 @@
 import { personOpener } from './helpers/person-opens-session'
+import { declineTurnEndReminders } from './helpers/giver-notice-host'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -76,11 +77,14 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     handles = []
     issued = new FakeProviderSessions()
     gate = anOpenGate()
-    host = scratch.host({
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-      ...syntheticHomesUnder(() => userData),
-      now: tick,
-    })
+    // These receipts describe ended work; the automatic holder reminder must not start a new turn.
+    host = declineTurnEndReminders(
+      scratch.host({
+        createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
+        ...syntheticHomesUnder(() => userData),
+        now: tick,
+      }),
+    )
     window = new RecordingSink('webContents:1')
   })
 

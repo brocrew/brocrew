@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { DRAWER_W_MIN, TRANSCRIPT_MIN } from '../../src/renderer/src/lib/drawer'
-import { DRAWER_W_MAX, TRANSCRIPT_COMFORT } from '../lib/drawer-widths'
+import { DRAWER_W_MAX } from '../lib/drawer-widths'
 import { mount, paneProps, unmountAll, type Mounted } from './harness'
 
 /**
@@ -71,13 +71,10 @@ const measure = (m: Mounted) => ({
 
 describe('the reading column is already at its floor on the first frame', () => {
   it.each([
-    // ⚑ **Fluid between 360 and 560, once the transcript is comfortable** — 1400 leaves
-    // 592 past the transcript's comfortable 808, so the drawer stops at its ceiling; 1200 leaves
-    // 392, which it takes whole; 1000 leaves less than its floor, so it keeps the floor and the
-    // transcript gives way.
-    { box: 1400, fit: 'docked', drawer: DRAWER_W_MAX },
-    { box: 1200, fit: 'docked', drawer: 1200 - TRANSCRIPT_COMFORT },
-    { box: 1000, fit: 'docked', drawer: DRAWER_W_MIN },
+    { box: 1500, fit: 'docked', drawer: DRAWER_W_MAX },
+    { box: 1334, fit: 'docked', drawer: 530 },
+    { box: 1068, fit: 'docked', drawer: 440 },
+    { box: 950, fit: 'docked', drawer: 390 },
     // 920: exactly the floor's room (560 + 360). This is the narrowest docked window.
     { box: TRANSCRIPT_MIN + DRAWER_W_MIN, fit: 'docked', drawer: DRAWER_W_MIN },
   ])('$box px docks at $fit, with the column above its floor', async ({ box, fit, drawer }) => {

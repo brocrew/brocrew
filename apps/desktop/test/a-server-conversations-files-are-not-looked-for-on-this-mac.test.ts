@@ -9,6 +9,7 @@ import type { AgentDoor, AgentToLaunch, LaunchedAgent } from '../src/main/agent-
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
+import { SshFailed } from '../src/main/remote-server/ssh'
 import { aDoor, aSignInRecord } from './helpers/a-door'
 import { RuntimeHost } from './helpers/test-host'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
@@ -136,12 +137,15 @@ beforeEach(() => {
     resourcesRoot: () => join(userData, 'resources'),
     filesOnServer: (_connection, cwd) => {
       const files = () => {
-        if (onTheServer === null) throw new Error('The server did not answer.')
+        if (onTheServer === null) throw new SshFailed('ssh: Operation timed out')
         return onTheServer
       }
       return {
         named: async (texts) =>
-          texts.map((text) => (`${cwd}/${text}` in files() ? `${cwd}/${text}` : null)),
+          texts.map((text) => {
+            const path = `${cwd}/${text}`
+            return path in files() ? { path, bytes: files()[path]!.length } : null
+          }),
         bring: async (path) => {
           const folder = mkdtempSync(join(userData, 'brought-'))
           const copy = join(folder, basename(path))
@@ -244,7 +248,7 @@ it('says why a file of a server that is away could not be copied, and finds none
   expect(await host.openMessagePath({ sessionId: id, text })).toEqual({
     ok: false,
     reason: 'failed',
-    why: 'The server did not answer.',
+    why: 'Server unavailable. Try again.',
   })
   expect(host.filesKept({ scope: 'tree', conversation: id })).toMatchObject({ files: [] })
 })

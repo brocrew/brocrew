@@ -1,7 +1,8 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { AppDatabase } from '../src/main/db/connection'
-import type { SessionStore } from '../src/main/db/session-store'
+import { join } from 'node:path'
+import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { HUMAN_FINAL_TERM, HUMAN_CONTEXT_TERM } from '../src/main/db/human-answer-index'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -11,7 +12,6 @@ import {
   createSessionRecord,
   openWindow,
 } from '../src/renderer/src/lib/session-record'
-import { panelWords } from '../src/renderer/src/lib/latest-words'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -64,6 +64,55 @@ describe('indexed human answer history', () => {
   function final(text: string) {
     feed({ type: 'assistant_message', text, phase: 'final' }, { type: 'turn', state: 'completed' })
   }
+
+  it.each(['pending', 'stopped', 'cut off'] as const)(
+    'keeps the previous final after a %s question across a fresh read',
+    async (kind) => {
+      human('Previous question')
+      final('Previous answer')
+      human('Next question')
+      if (kind === 'stopped') feed({ type: 'turn', state: 'interrupted' })
+      if (kind === 'cut off') {
+        feed(
+          { type: 'assistant_message', text: 'Partial prose' },
+          {
+            type: 'assistant_message',
+            phase: 'final',
+            text: 'Child answer',
+            parentToolCallId: 'child',
+          },
+          { type: 'status', state: 'ended' },
+          { type: 'assistant_message', phase: 'final', text: 'Late prose after the cutoff' },
+        )
+      }
+      const expected = {
+        promptOrdinal: 0,
+        prompt: 'Previous question',
+        final: { ordinal: 1, text: 'Previous answer', at: 1001 },
+      }
+      const page = host.latestHistory('s')
+      expect(page.humanAnswers?.latest).toMatchObject({ prompt: 'Next question', final: null })
+      expect(page.humanAnswers, 'host summary retains the completed answer').toMatchObject({
+        lastFinal: expected,
+      })
+
+      store.create({
+        id: 'other',
+        provider: 'codex',
+        cwd: directory,
+        approvalMode: 'ask',
+        profileId: 'fictional',
+      })
+      expect(host.latestHistory('other').humanAnswers).toMatchObject({ lastFinal: null })
+      expect(host.latestHistory('s').humanAnswers).toMatchObject({ lastFinal: expected })
+
+      await host.closeAll()
+      const restarted = createSessionStore(
+        scratch.alsoClose(openDatabase(join(directory, 'brobot2.sqlite'))),
+      )
+      expect(restarted.latestHumanAnswers('s')).toMatchObject({ lastFinal: expected })
+    },
+  )
 
   it('keeps new empty messages and old plain-empty diagnostics consistent through host history', () => {
     human('Fictional question')
@@ -136,7 +185,7 @@ describe('indexed human answer history', () => {
       expect(
         visibleItems(record.control.items, true).filter((item) => item.kind === 'unknown'),
       ).toHaveLength(1)
-      expect(panelWords(record.control)?.text).toBe('Actual answer')
+      expect(record.control.humanAnswers.latest?.final?.text).toBe('Actual answer')
       expect(
         record.control.items.filter((item) => item.kind === 'assistant' && item.humanFinal),
       ).toHaveLength(1)
@@ -163,7 +212,7 @@ describe('indexed human answer history', () => {
     const record = createSessionRecord('s')
     openWindow(record, page)
     page.entries.forEach((row) => acceptEvent(record, { ...row, sessionId: 's' }))
-    expect(panelWords(record.control)?.text).toBe('## My answer')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('## My answer')
     human('New pending question')
     expect(store.latestHumanAnswers('s').latest).toMatchObject({
       prompt: 'New pending question',
@@ -198,7 +247,9 @@ describe('indexed human answer history', () => {
     final('Known answer')
     feed({ type: 'user_turn', text: 'Later legacy prompt' })
     final('Legacy response')
-    expect(store.latestHumanAnswers('s').latest).toBeNull()
+    const answers = store.latestHumanAnswers('s')
+    expect(answers.latest).toBeNull()
+    expect(answers).toMatchObject({ lastFinal: { final: { text: 'Known answer' } } })
   })
 
   it('live and cold history select the same nonblank final across repeated finals', () => {
@@ -217,7 +268,8 @@ describe('indexed human answer history', () => {
         .filter((item) => item.humanFinal)
         .map((item) => item.text),
     ).toEqual(['Selected final'])
-    expect(panelWords(record.control)?.text).toBe('Selected final')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('Selected final')
+    expect(page.humanAnswers).toMatchObject({ lastFinal: { final: { text: 'Selected final' } } })
   })
 
   it.each(['ended', 'reopened'] as const)(
@@ -239,7 +291,7 @@ describe('indexed human answer history', () => {
           .filter((item) => item.humanFinal)
           .map((item) => item.text),
       ).toEqual(['Original final'])
-      expect(panelWords(record.control)?.text).toBe('Original final')
+      expect(record.control.humanAnswers.latest?.final?.text).toBe('Original final')
     },
   )
 
@@ -265,7 +317,7 @@ describe('indexed human answer history', () => {
         .filter((item) => item.humanFinal)
         .map((item) => item.text),
     ).toEqual(['A1 inside cut page', 'A2 inside page'])
-    expect(panelWords(record.control)?.text).toBe('A2 inside page')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('A2 inside page')
     // An older-page request can begin partway through Q1 and contain A1 without Q1's prompt.
     const older = host.earlierHistory('s', 2603, 1)
     expect(older.turnAligned).toBe(false)
@@ -332,7 +384,9 @@ describe('indexed human answer history', () => {
           kind === 'app' ? [] : ['Selected answer'],
         )
       }
-      expect(panelWords(cold.control)).toEqual(panelWords(live.control))
+      expect(cold.control.humanAnswers.latest?.final).toEqual(
+        live.control.humanAnswers.latest?.final,
+      )
     },
   )
 

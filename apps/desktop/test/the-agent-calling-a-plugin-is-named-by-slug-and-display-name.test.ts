@@ -31,10 +31,8 @@ afterEach(() => {
 
 describe('the agent a plugin call comes from', () => {
   it('is the folded profile slug with the agent’s display name', () => {
-    store.createAgentIdentity(
-      { slug: 'fictional-reader', displayName: 'Fictional Reader', provider: 'claude' },
-      null,
-    )
+    store.createAgentIdentity({ slug: 'fictional-reader', provider: 'claude' }, null)
+    store.setAgentDisplayName('fictional-reader', 'Fictional Reader')
     expect(agentCalling(store, 'Fictional-Reader')).toEqual({
       slug: 'fictional-reader',
       name: 'Fictional Reader',
@@ -62,10 +60,8 @@ describe('the agent a plugin call comes from', () => {
   })
 
   it('keeps the slug and changes the name when the agent is renamed', () => {
-    store.createAgentIdentity(
-      { slug: 'fictional-reader', displayName: 'First', provider: 'claude' },
-      null,
-    )
+    store.createAgentIdentity({ slug: 'fictional-reader', provider: 'claude' }, null)
+    store.setAgentDisplayName('fictional-reader', 'First')
     expect(store.setAgentDisplayName('fictional-reader', 'Second')).toBe(true)
     expect(agentCalling(store, 'fictional-reader')).toEqual({
       slug: 'fictional-reader',

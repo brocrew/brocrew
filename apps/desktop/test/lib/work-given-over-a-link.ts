@@ -92,10 +92,7 @@ export function workGivenOverALink(worker: 'claude' | 'codex') {
     },
 
     async giverOn(host: RuntimeHost): Promise<string> {
-      scratch.store.createAgentIdentity(
-        { slug: 'worker', displayName: null, provider: worker },
-        { by: 'a-person' },
-      )
+      scratch.store.createAgentIdentity({ slug: 'worker', provider: worker }, { by: 'a-person' })
       const { sessionId } = await host.createSession(
         {
           provider: giverProvider,

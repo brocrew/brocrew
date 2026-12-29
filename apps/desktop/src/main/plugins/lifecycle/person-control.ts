@@ -9,6 +9,7 @@ import { ensureSocketFolder, pluginSocketPath, SOCKET_PATH_BYTES } from '../sock
 import { PluginSupervisorError, Hex } from '../supervisor/protocol'
 import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
+import { DICTATION_FEATURE, dictationPlugins, transcribeWith } from './dictation'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
 import type {
@@ -32,7 +33,8 @@ const Request = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list-tool-starting') }),
   z.strictObject({ kind: z.literal('features') }),
   z.strictObject({ kind: z.literal('list-actions') }),
-  z.strictObject({ kind: z.literal('list-display') }),
+  // `updating` asks for that reason; a client that does not know it gets `operation-pending`.
+  z.strictObject({ kind: z.literal('list-display'), updating: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('plugin-action'), pluginId: id, actionId: z.string() }),
   z.strictObject({ kind: z.literal('mutation-policy'), catalogueDigest: Hex }),
   z.strictObject({ kind: z.literal('mutation-status'), catalogueDigest: Hex }),
@@ -79,6 +81,13 @@ const Request = z.discriminatedUnion('kind', [
       .nonnegative()
       .max(Number.MAX_SAFE_INTEGER - 1),
     proposal: z.unknown(),
+  }),
+  z.strictObject({ kind: z.literal('dictation-plugins') }),
+  z.strictObject({
+    kind: z.literal('transcribe'),
+    pluginId: id,
+    requestId: z.uuid(),
+    file: z.string(),
   }),
   z.strictObject({ kind: z.literal('detach') }),
 ])
@@ -294,6 +303,8 @@ export async function servePersonPluginControl(options: {
                 'download-progress-v1',
                 'removal-results-v1',
                 'installation-evidence-v1',
+                'updating-v1',
+                DICTATION_FEATURE,
                 ...(options.restartPlugin ? ['plugin-actions-v1'] : []),
                 ...(options.controller.preparedMutationFeature()
                   ? ['authors-v1', 'prepared-mutations-v1']
@@ -353,11 +364,14 @@ export async function servePersonPluginControl(options: {
           case 'list-display':
           case 'list-actions': {
             const status = await options.controller.status()
+            const updating =
+              request.kind === 'list-display' && request.updating ? status.updating : undefined
             const cards = await Promise.all(
               status.cards
                 .filter((card) => visible(card.id))
                 .map(async (card) => ({
                   ...card,
+                  ...(card.id === updating ? { unavailableReason: 'updating' } : {}),
                   ...(options.restartPlugin &&
                   card.installed &&
                   (card.toolsUnavailable || card.state === 'Unavailable')
@@ -476,6 +490,18 @@ export async function servePersonPluginControl(options: {
               throw new PluginSupervisorError('unavailable')
             return { ...snapshot, configRevision: revision }
           }
+          case 'dictation-plugins':
+            return dictationPlugins(options.controller, visible)
+          case 'transcribe':
+            return withTransfer(request.requestId, request.pluginId, (transfer) =>
+              transcribeWith(
+                options.controller,
+                handle,
+                request.pluginId,
+                request.file,
+                transfer!.signal,
+              ),
+            )
           case 'detach':
             await detach(session)
             return true

@@ -312,4 +312,4 @@ export type AgentRemoved =
  */
 export const AGENT_REMOVAL_MEANS =
   'Removing an agent removes it from the team and clears its server selections. ' +
-  `Its ${EVERY_PROVIDER_NAME} folders stay on disk, and creating the same name again picks them back up.`
+  `Its ${EVERY_PROVIDER_NAME} folders stay on disk, and creating the same role again picks them back up.`

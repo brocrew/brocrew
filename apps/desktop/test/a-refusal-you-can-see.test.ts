@@ -166,6 +166,7 @@ describe('405 · a refusal you can see', () => {
     receiptForSend: (...args) => host.receiptForSend(...args),
     updateWork: (...args) => host.updateWork(...args),
     schedulesOf: (...args) => host.schedulesOf(...args),
+    personDocuments: host.personDocuments,
     setCurrentRules: (...args) => host.setCurrentRules(...args),
     // ⚑ **D-016 · commit 6 · `take_on_work`'s door**, delegated like every other member.
     takeOnWork: (...args) => host.takeOnWork(...args),
@@ -184,11 +185,10 @@ describe('405 · a refusal you can see', () => {
     archivedVisibleTo: (...args) => host.archivedVisibleTo(...args),
     whenItWasArchived: (...args) => host.whenItWasArchived(...args),
     profilesVisibleTo: (...args) => host.profilesVisibleTo(...args),
-    // ⚑ **F009 · one agent's record** — added because the interface gained it, which is what this
-    // seam is for.
     agentRecord: (...args) => host.agentRecord(...args),
     agentCard: (...args) => host.agentCard(...args),
     agentStatus: (...args) => host.agentStatus(...args),
+    agentCards: (...args) => host.agentCards(...args),
     servicePieceForStatus: (...args) => host.servicePieceForStatus(...args),
     whatOpenedItsLastTurn: (...args) => host.whatOpenedItsLastTurn(...args),
     // ⚑ **D-016 · commit 7 · R1 — the one reading of an agent address**, delegated like every other
@@ -212,6 +212,7 @@ describe('405 · a refusal you can see', () => {
     listedBoard: (...args) => host.listedBoard(...args),
     answersHeldFor: (...args) => host.answersHeldFor(...args),
     pieceRecord: (...args) => host.pieceRecord(...args),
+    pieceRecordForRead: (...args) => host.pieceRecordForRead(...args),
     pieceIdForAddress: (...args) => host.pieceIdForAddress(...args),
     listConversationTasks: (...args) => host.listConversationTasks(...args),
     // ⚑ **D-024 · R3 · `list_tasks` with `made`** — added because the interface gained it, which is

@@ -24,6 +24,7 @@ import {
   fixtureProviderConfig,
   neutralHostDeps,
 } from '../lib/host-fixture'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 const here = dirname(fileURLToPath(import.meta.url))
 export const migrationsFolder = join(here, '../../src/main/db/migrations')
@@ -136,7 +137,7 @@ export function installReplyKeepsFilesFixture(): void {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 7_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     hosts = []
     issued = new FakeProviderSessions()

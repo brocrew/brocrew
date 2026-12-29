@@ -27,6 +27,7 @@ import type {
 } from './session-state'
 export type {
   ProviderLimitHoldReason,
+  SignInWait,
   AgentStateMoved,
   RuntimeStatesMessage,
   ProcessMemory,

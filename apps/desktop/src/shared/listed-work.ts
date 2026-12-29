@@ -54,6 +54,17 @@ export function listedOf<Row>(
   }
 }
 
+/**
+ * The order given work is shown in, in the Work tab and on every level of the Tasks tab: what is
+ * open as it was given, then what is over, newest first. `given` is in the order it was given.
+ */
+export function openThenEnded<Row>(
+  given: readonly Row[],
+  open: (row: Row) => boolean,
+): { readonly open: readonly Row[]; readonly ended: readonly Row[] } {
+  return { open: given.filter(open), ended: given.filter((row) => !open(row)).reverse() }
+}
+
 /** The word a piece is counted under: `open`, or how it ended. */
 export const howAPieceEnded = (piece: Pick<PieceRow, 'state' | 'outcome'>): string =>
   TASK_IS_OPEN[piece.state] ? 'open' : (piece.outcome ?? piece.state)

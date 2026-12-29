@@ -51,6 +51,8 @@ export interface RailSays {
   readonly detail?: string
   readonly facets: AgentFacets
   readonly word: string
+  /** The conversation as the menu names it: `W1 · Bakery website`. */
+  readonly title?: string
   /** The server it runs on, by its connection's name; absent on this computer. */
   readonly server?: string
   /** Open in another window; never on a conversation this window holds. */
@@ -129,16 +131,6 @@ export const NEEDING_WORD: Record<Needing, string> = {
   permission: `${NEEDS_YOU} (permission)`,
   question: `${NEEDS_YOU} (question)`,
   plan: 'waiting on you (plan approval)',
-}
-
-/**
- * Plural nouns for counting needings in a sentence; NEEDING_WORD would put
- * *needs you* into a heading. `plan` has one even though summonsAttention excludes it.
- */
-export const NEEDING_NOUN: Record<Needing, string> = {
-  permission: 'permissions',
-  question: 'questions',
-  plan: 'go-aheads',
 }
 
 /** `plan` is left out: a go-ahead blocks nothing, so it must not raise attention. */

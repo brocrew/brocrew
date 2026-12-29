@@ -39,6 +39,14 @@ function asarEntries(archive) {
   }
 }
 
+/** No file of the Swift compiler's module cache in the archive: the app never reads one. */
+export function noCompilerFilesInside(resources, { say, fail }) {
+  if (!existsSync(join(resources, 'app.asar'))) return
+  const found = asarEntries(join(resources, 'app.asar')).filter(({ path }) => path.endsWith('.pcm'))
+  if (found.length > 0) fail(`app.asar carries ${found.length} compiler files: ${found[0].path}`)
+  else say('✓ no compiler files in app.asar')
+}
+
 /** What of Claude Code `entries` hold: each `claude` program, and each Agent SDK platform package once. */
 function claudeCodeIn(entries) {
   const found = new Set()

@@ -33,8 +33,8 @@ import {
   type Standing,
 } from './agent-state'
 import { agoWords } from './clock'
-import { onPurposeSaid, type ListedConversation } from './conversation-list'
-import { facetsOfConversation, readsIdle, wordOfConversation } from './who-is-idle'
+import { saidInAList, type ListedConversation } from './conversation-list'
+import { facetsOfConversation } from './who-is-idle'
 import { ACTIVITY_READ_EVERY_MS } from './recent-activity'
 import { OPEN_IN_ANOTHER_WINDOW, OPEN_THE_CONVERSATION } from './taking-over'
 
@@ -288,14 +288,11 @@ export function theirConversations(
     .filter((row) => row.identity === identity)
     .map((row) => {
       const limit = providerLimitDisplay(row, row.state, Date.now(), names)
-      const purpose = onPurposeSaid(readsIdle(row), row.waitingOnPurpose)
       const elsewhere = row.inAnotherWindow && !held.has(row.sessionId)
       return {
         ...(row.worker ? { worker: row.worker } : {}),
         conversation: row.sessionId,
-        word: limit?.short ?? purpose?.word ?? wordOfConversation(row),
-        ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
-        standing: standingOf(facetsOfConversation(row)),
+        ...saidInAList(row, facetsOfConversation(row), limit),
         named: row.named === null ? null : theWorkThatNamesItSaid(row.named),
         namingPiece: row.named,
         place: row.place,

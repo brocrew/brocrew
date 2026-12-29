@@ -12,7 +12,7 @@ import type {
 import type { RequestState } from '../../shared/question-contracts'
 import { DEFAULT_IDENTITY_PROVIDER, providerDescriptor } from '@brobot2/shared'
 import { TASK_IS_OPEN, A_PERSON_MUST_ACT_SENTENCE } from '../../shared/work-report-contracts'
-import { undrivenSentence } from '../../shared/stalled-work'
+import { aRestartStalledIt, undrivenSentence } from '../../shared/stalled-work'
 import type { ResourceRefusal } from '../resources/resources'
 import type { RailPermanence } from '../../shared/refusals'
 import type { RefusalRemedy } from '../../shared/refusals'
@@ -378,9 +378,10 @@ const undrivenNotice = (
   by: TheAskNamed | null,
   limit: TheLimitSaid | undefined,
   login: StoppedOnALogin | undefined,
-): string => `${theStallAndItsAsk(cause, by, limit, login)}.`
+  worksAgain: boolean,
+): string => `${theStallAndItsAsk(cause, by, limit, login, worksAgain)}.`
 
-function theLoginSentence(login: StoppedOnALogin): string {
+function theLoginSentence(login: StoppedOnALogin, worksAgain: boolean): string {
   // Older records without a provider retain the original login wording.
   const descriptor = providerDescriptor(login.provider ?? DEFAULT_IDENTITY_PROVIDER)
   const words = descriptor.words.loginRefusal
@@ -394,7 +395,9 @@ function theLoginSentence(login: StoppedOnALogin): string {
       ? words.key
       : (onTheServer ?? (login.reopened ? words.signInAfterReopen : words.signIn))
   if (login.reopened) {
-    return `${refused}; its conversation has been reopened since, and nothing from that turn was sent again`
+    return worksAgain
+      ? `${refused}; its conversation has been reopened since and is working again, though nothing from that turn was sent again`
+      : `${refused}; its conversation has been reopened since, and nothing from that turn was sent again`
   }
   return `${refused}${onTheServer === null ? words.notReopened : ''}`
 }
@@ -442,12 +445,13 @@ export function theStallAndItsAsk(
   by: TheAskNamed | null,
   limit?: TheLimitSaid,
   login?: StoppedOnALogin,
+  worksAgain = false,
 ): string {
   const stall =
     cause === 'provider_limited' && limit !== undefined
       ? theLimitSentence(limit)
       : cause === 'login_refused' && login !== undefined
-        ? theLoginSentence(login)
+        ? theLoginSentence(login, worksAgain)
         : undrivenSentence(cause)
   if (by?.byTheReader === true) return `${stall}; ${YOU_ASKED_IT_TO_STOP}`
   const ask = by === null ? null : { by: by.by, asker: by.called }
@@ -464,7 +468,15 @@ export function undrivenWorkText(
   /** Picks no conversation id, so the piece adds none to the text. */
   piece: Pick<PieceRow, 'label' | 'title' | 'questionLostAtRestart'> &
     Partial<
-      Pick<PieceRow, 'stalledAt' | 'stoppedInTheBackground' | 'stoppedOnALimit' | 'stoppedOnALogin'>
+      Pick<
+        PieceRow,
+        | 'stalledAt'
+        | 'stoppedInTheBackground'
+        | 'stoppedOnALimit'
+        | 'stoppedOnALogin'
+        | 'messageId'
+        | 'briefHandedOver'
+      >
     >,
   cause: TaskStallCause,
   /** Read by the caller; this module has no store. */
@@ -485,10 +497,12 @@ export function undrivenWorkText(
   stillRunning: readonly string[],
   /** What the last turn's stop ended; said only on `turn_interrupted`. */
   endedByTheStop: readonly string[],
+  /** Whether the holder runs a turn again, or is about to. */
+  worksAgain = false,
 ): string {
   const limit = cause === 'provider_limited' ? theLimitItStoppedOn(piece) : undefined
   const login = cause === 'login_refused' ? piece.stoppedOnALogin : undefined
-  const said = undrivenNotice(cause, askedToStop, limit, login)
+  const said = undrivenNotice(cause, askedToStop, limit, login, worksAgain)
   // On provider_limited the limit sentence says what happened, so there is no state word.
   const stateWord = workStateWord('stalled', cause)
   const notWorkedOn =
@@ -497,7 +511,14 @@ export function undrivenWorkText(
       : cause === 'turn_ended'
         ? ` has ${stateWord}`
         : ` is ${stateWord}`
-  const lines = [`${pieceLine(piece.label, piece.title)} with ${holder}${notWorkedOn}: ${said}`]
+  const task = pieceLine(piece.label, piece.title)
+  const firstBriefHeld =
+    cause === 'app_restarted' && piece.messageId != null && piece.briefHandedOver !== true
+  const lines = [
+    firstBriefHeld
+      ? `${task} is held after the restart. Send ${holder} a message to start it.`
+      : `${task} with ${holder}${notWorkedOn}: ${said}`,
+  ]
   // A message sent meanwhile waits for the reset (RuntimeHost.itWaitsForItsLimit).
   if (limit !== undefined && limit.resetsAt !== null) {
     lines.push(`A message to ${holder} waits until then.`)
@@ -551,7 +572,7 @@ export function whatStoppedWithIt(
 ): string | null {
   const stopped = piece.stoppedInTheBackground ?? []
   if (stopped.length === 0) return null
-  if (cause !== 'background_stopped' && cause !== 'app_restarted') return null
+  if (cause !== 'background_stopped' && !aRestartStalledIt(cause)) return null
   const named = theStoppedWork(stopped)
   // The stall's own moment, not the current time.
   const time =

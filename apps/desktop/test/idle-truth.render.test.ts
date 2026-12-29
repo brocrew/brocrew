@@ -12,11 +12,7 @@ import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
 import SideRail from '../src/renderer/src/components/SideRail.vue'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import {
-  DEFAULT_PROFILE_ID,
-  DEFAULT_PROFILE_LABEL,
-  type CreatedSession,
-} from '../src/shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, type CreatedSession } from '../src/shared/runtime-ipc'
 
 // The window names providers as the catalogue supplies them.
 beforeAll(answerTheCatalogue)
@@ -213,24 +209,19 @@ describe('250 · the rail row', () => {
     // doing, then this. ⚑ **D-017b · no BEING between them**: a live provider draws no `live`, since
     // whether a process runs is not the plate's to say.
     //
-    // ⚑ **The plate's subject moving with the row's is the point rather than a side effect**: the
-    // label a screen reader hears and the label a sighted person reads are one string, passed to
-    // `AgentState` from the same expression, so they cannot come to name a conversation two ways.
-    expect(html).toContain(`aria-label="${DEFAULT_PROFILE_LABEL} — idle, work still running"`)
+    // ⚑ The row writes that name beside the plate, so the plate says only the facets and the name
+    // is read once.
+    expect(html).toContain('aria-label="idle, work still running"')
   })
 
   it('…and the same plate says nothing extra once the level empties', async () => {
     const html = await rail(TURN_OVER_QUIET)
     // The pairing: an `aria-label` really is rendered here, and the fragment is not in it.
-    expect(html).toContain(`aria-label="${DEFAULT_PROFILE_LABEL} — idle"`)
+    expect(html).toContain('aria-label="idle"')
     expect(html).not.toContain('work still running')
   })
 
-  it('🔴 the DRAWER’s bot says it too — the fifth word surface, found in review (250)', async () => {
-    // Render `SessionBot` and the panel paragraph together. The bot’s doing word can
-    // correctly be `idle` while the panel says “Work this conversation started is still
-    // running”; the plate word must reconcile these facts instead of contradicting the
-    // paragraph.
+  it('keeps background jobs without another status in Agent', async () => {
     const html = await renderToString(
       ssrApp({
         render: () =>
@@ -246,13 +237,13 @@ describe('250 · the rail row', () => {
       }),
     )
     expect(html).toContain('data-cy="session-bot"')
-    expect(html).toContain('still running')
+    expect(html).toContain('data-cy="running-now-title"')
     // ⚠️ The paired NEGATIVE, meaningful because the block above really rendered: the bare word the
     // drawer used to print is gone from it.
     expect(html).not.toContain('>idle<')
   })
 
-  it('…and the drawer’s bot keeps the plain DOING word in every other state', async () => {
+  it('Agent leaves the current activity in the header', async () => {
     // The pairing that keeps the change scoped to one standing: nothing else about this surface moved.
     const html = await renderToString(
       ssrApp({
@@ -268,7 +259,8 @@ describe('250 · the rail row', () => {
           ),
       }),
     )
-    expect(html).toContain('using a tool')
+    expect(html).toContain('data-cy="session-bot-name"')
+    expect(html).not.toContain('>using a tool<')
     expect(html).not.toContain('still running')
   })
 
@@ -410,11 +402,8 @@ describe('258 · the header pill and the bar it points at', () => {
   })
 })
 
-describe('258 · the drawer’s bot, which went stale a SECOND time', () => {
-  it('🔴 says "scheduled" over its own paragraph, instead of the bare DOING word', async () => {
-    // A `SessionBot.vue` check for `background` misses `standingOf`’s `scheduled` facet,
-    // printing `idle` above a paragraph saying a job will wake the conversation. `plateWord`
-    // provides the shared rule for both facets.
+describe('the schedule in Agent', () => {
+  it('does not repeat the status below the name', async () => {
     const html = await renderToString(
       ssrApp({
         render: () =>
@@ -430,7 +419,6 @@ describe('258 · the drawer’s bot, which went stale a SECOND time', () => {
       }),
     )
     expect(html).toContain('data-cy="session-bot"')
-    expect(html).toContain('scheduled')
     // ⚠️ The paired NEGATIVE, meaningful because the block above really rendered: the bare word the
     // drawer used to print is gone from it.
     expect(html).not.toContain('>idle<')

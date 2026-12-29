@@ -55,10 +55,11 @@ const lineOf = (...events: TranscriptEvent[]) => {
 describe('a call that did nothing', () => {
   it('has words for every tool, and none of them is a name from inside the app', () => {
     for (const tool of TOOL_NAMES) {
-      expect(undoneSays(tool, 'not-done'), tool).toMatch(/^[a-z -]+ not [a-z ]+$/)
+      expect(undoneSays(tool, 'not-done'), tool).toMatch(/^([a-z -]+ )?not [a-z ]+$/)
       expect(undoneSays(tool, 'not-done'), tool).not.toBe(undoneSays('gone', 'not-done'))
     }
     expect(undoneSays('gone', 'not-done')).toBe('call not done')
+    expect(undoneSays('show_to_person', 'not-done')).toBe('not shown')
   })
 
   it.each([
@@ -168,6 +169,10 @@ describe('a call that was carried out', () => {
   it('no tool of this app shows a name from inside it', () => {
     for (const tool of TOOL_NAMES)
       expect(callHeading(items(...done('a', tool))[0] as ToolItem), tool).toMatch(/^[A-Z][a-z -]+$/)
+  })
+
+  it('what was shown to the person says no more than that', () => {
+    expect(callHeading(items(...done('a', 'show_to_person'))[0] as ToolItem)).toBe('Shown')
   })
 
   it('a tool that has no words yet reads by its own name', () => {

@@ -4,7 +4,7 @@ import { computed, inject, nextTick, onBeforeUnmount, type Ref } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
 import type { ClientDesktopApi } from '../../../shared/client-api'
-import { conversationOfSlot, newAgentDraftSlot } from '../../../shared/saved-drafts'
+import { newAgentDraftSlot } from '../../../shared/saved-drafts'
 import type { AgentStore } from '../lib/agent-store'
 import type { PersonsQueue } from '../lib/persons-queue'
 import type {
@@ -15,9 +15,11 @@ import type {
   SendIntent,
 } from '../lib/session-store'
 import type { LaunchChoices } from '../lib/launch-choices'
+import type { ModelLists } from '../lib/model-lists'
 import {
   attachmentsNotRestored,
   createDraftBook,
+  draftedConversations,
   draftKey,
   draftSlot,
   handRefusedBack,
@@ -57,6 +59,7 @@ export function useRuntimeConversations({
   persons,
   desktop,
   launchChoices,
+  modelLists,
   firstChoice,
   refreshProfiles,
   say,
@@ -72,6 +75,7 @@ export function useRuntimeConversations({
   persons: PersonsQueue
   desktop: () => ClientDesktopApi
   launchChoices: Ref<LaunchChoices>
+  modelLists: ModelLists
   firstChoice: ReturnType<typeof useFirstConversationChoice>
   refreshProfiles: () => Promise<void>
   say: (message: string) => void
@@ -167,14 +171,16 @@ export function useRuntimeConversations({
     })
   }
 
-  /**
-   * The caret was in the new-conversation screen's box, and that screen is gone: it carries on into
-   * the box of the conversation it started, if that is on screen and focus was left on nothing.
-   */
-  function caretOnInto(sessionId: string): void {
+  /** Both launchers can open a covered conversation. Leave a focus chosen meanwhile alone. */
+  async function caretOnInto(sessionId: string, door: LaunchDoor): Promise<void> {
+    const here = () => place.value === null && activeId.value === sessionId
+    if (!here()) return
+    if (pane.value?.uncover()) await nextTick()
+    else if (door === 'sheet') return
+
     const focused = document.activeElement
     const nowhere = focused === null || focused === document.body || !focused.isConnected
-    if (nowhere && place.value === null && activeId.value === sessionId) pane.value?.focusComposer()
+    if (nowhere && here()) pane.value?.focusComposer()
   }
 
   async function start(
@@ -191,12 +197,13 @@ export function useRuntimeConversations({
       approvalChosen: agentStore.identities.value?.defaultApprovalModeChosen,
       saveApproval: (mode) => agentStore.setApprovalDefault(mode),
       refused: told.refused,
+      lists: modelLists,
       opened(sessionId) {
         told.opened?.(sessionId)
         showConversation(sessionId, from)
         told.navigated?.()
+        void nextTick(() => caretOnInto(sessionId, door))
         if (door === 'front-door') {
-          void nextTick(() => caretOnInto(sessionId))
           // What was picked since is for the next conversation.
           if (launchChoices.value === chosen)
             launchChoices.value = { ...chosen, model: '', reasoningEffort: '' }
@@ -380,13 +387,6 @@ export function useRuntimeConversations({
     library.value?.reread()
   }
 
-  const draftedConversations = () => [
-    ...new Set(
-      [...drafts.keys(), ...drafts.paths.keys()]
-        .map(conversationOfSlot)
-        .filter((id): id is string => typeof id === 'string'),
-    ),
-  ]
   return {
     checkStatus,
     handBack,
@@ -396,7 +396,7 @@ export function useRuntimeConversations({
     deletedHere,
     deletedFromTheSheet,
     drafts,
-    draftedConversations,
+    draftedConversations: () => draftedConversations(drafts),
     draftKeyForActive,
     frontDoorApproval,
     frontDoorLaunch,

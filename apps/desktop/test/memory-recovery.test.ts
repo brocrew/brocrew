@@ -76,7 +76,7 @@ beforeEach(() => {
   clock = 1000
   store = storage.createSessionStore(db, () => clock++)
   for (const slug of ['lark', 'wren'])
-    store.createAgentIdentity({ slug, displayName: null, provider: 'codex' }, { by: 'a-person' })
+    store.createAgentIdentity({ slug, provider: 'codex' }, { by: 'a-person' })
 })
 afterEach(() => {
   db.close()

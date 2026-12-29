@@ -211,7 +211,7 @@ describe('the Scheduled entry in the rail', () => {
     )
     await settled()
     const entry = m.q('rail-scheduled')
-    expect(m.q('rail-waiting').nextElementSibling).toBe(entry)
+    expect(m.host.querySelector('.rail-destinations')!.firstElementChild).toBe(entry)
     expect(entry.querySelector('strong')!.textContent).toBe('Scheduled')
     expect(entry.querySelector('use')!.getAttribute('href')).toBe('#i-clock')
     // Five rows have a next time; the delivered one does not.

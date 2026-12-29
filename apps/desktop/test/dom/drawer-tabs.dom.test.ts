@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
-import { DRAWER_TABS, RESERVED_TABS, type DrawerTab } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_TABS, type DrawerTab } from '../../src/renderer/src/lib/drawer'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
 import { PROFILE_OWNS } from '../../src/renderer/src/lib/profile-words'
 import { META, drawerProps, mount, unmountAll } from './harness'
@@ -42,6 +43,18 @@ const Harness = defineComponent({
         },
       })
   },
+})
+
+it('keeps the chosen tab’s colour under the pointer, and lifts another one', async () => {
+  const view = mount(Harness, {}, { width: 440, height: 700 })
+  const colour = (cy: string) => getComputedStyle(view.q(cy)).color
+  const chosen = colour('drawer-tab-open')
+  const other = colour('drawer-tab-info')
+  await userEvent.hover(view.q('drawer-tab-open'))
+  expect(colour('drawer-tab-open')).toBe(chosen)
+  await userEvent.hover(view.q('drawer-tab-info'))
+  expect(colour('drawer-tab-info')).not.toBe(other)
+  await userEvent.unhover(view.q('drawer-tab-info'))
 })
 
 /** Every `data-cy` inside the drawer's BODY — the tab strip itself is on screen for all of them. */
@@ -99,20 +112,17 @@ describe('the drawer shows one body at a time, and a click is what moves it', ()
       expect(event.defaultPrevented).toBe(false)
       expect(view.q(`drawer-tab-${entries[0]}`).getAttribute('aria-selected')).toBe('true')
     }
-    for (const tab of RESERVED_TABS) {
-      expect((view.q(`drawer-tab-${tab.id}`) as HTMLButtonElement).disabled).toBe(true)
-    }
   })
   it('navigates the remaining tabs after Events is retired', async () => {
     const view = mount(Harness, {}, { width: 380, height: 700 })
     const on = view.q('drawer-tab-open')
     on.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await nextTick()
-    const work = view.q('drawer-tab-work')
-    expect(work.getAttribute('aria-selected')).toBe('true')
-    expect(document.activeElement).toBe(work)
+    const info = view.q('drawer-tab-info')
+    expect(info.getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(info)
     expect(view.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('false')
-    work.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+    info.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
     await nextTick()
     expect(view.q('drawer-tab-changes').getAttribute('aria-selected')).toBe('true')
     expect(document.activeElement).toBe(view.q('drawer-tab-changes'))
@@ -191,21 +201,7 @@ describe('the drawer shows one body at a time, and a click is what moves it', ()
     expect(withoutRef!.textContent).not.toContain(META.ref!.sessionId)
   })
 
-  /**
-   * ⚠️ **This test has now outlived its subject, and says so rather than being deleted.**
-   *
-   * It began as *"a reserved tab cannot be selected by clicking it"*. It clicked `context`; 087 made
-   * that tab real and the click started selecting it, so it was retargeted onto `changes` — *"the one
-   * slot that still has to obey it."* 096 made `changes` real too, and `RESERVED_TABS` is now
-   * **empty**. There is no reserved slot left to click, which means the rule has no subject: a test
-   * that kept clicking `drawer-tab-changes` and asserting nothing happened would be asserting the
-   * opposite of the truth, and one that looped over the empty list would pass over nothing at all.
-   *
-   * So it asserts the inversion — the slot became real and clicking it now SELECTS it — plus the
-   * fact that makes the old rule inapplicable. When a slot is next reserved, this is where its
-   * coverage comes back, and the assertion below is what will fail to remind whoever adds it.
-   */
-  it('the last reserved slot became real — clicking Changes selects it', async () => {
+  it('clicking Changes selects it', async () => {
     const m = mount(Harness, {}, { width: 380, height: 700 })
     const before = bodyHooks(m.host)
 
@@ -222,13 +218,6 @@ describe('the drawer shows one body at a time, and a click is what moves it', ()
     const after = bodyHooks(m.host)
     expect(after.has('session-changes'), 'and its body is what the drawer mounted').toBe(true)
     expect([...after]).not.toEqual([...before])
-
-    // The reserved-slot rule has nothing to cover. Stated as an assertion so the next reserved tab
-    // trips it, rather than as a comment nobody reads at the moment it stops being true.
-    expect(
-      RESERVED_TABS,
-      'a slot is reserved again — restore the "a reserved tab cannot be selected" test above it',
-    ).toEqual([])
   })
 })
 
@@ -309,4 +298,21 @@ describe('whose agent this conversation is (167 §4)', () => {
     expect(PROFILE_OWNS).not.toContain('The variable beside it')
     expect(said).toContain('The variable beside it is what pins that home.')
   })
+})
+
+it('tells a press on Files here while a preview is over it, by mouse and by keyboard', async () => {
+  const pressed: DrawerTab[] = []
+  const view = mount(SessionDrawer, {
+    ...drawerProps({ tab: 'open' }),
+    preview: true,
+    'onUpdate:tab': (next: DrawerTab) => pressed.push(next),
+  })
+  const files = view.q('drawer-tab-changes')
+  // The preview shows under Files here, so that tab reads as chosen.
+  expect(files.getAttribute('aria-selected')).toBe('true')
+
+  files.click()
+  files.focus()
+  await userEvent.keyboard('{Enter}')
+  expect(pressed).toEqual(['changes', 'changes'])
 })

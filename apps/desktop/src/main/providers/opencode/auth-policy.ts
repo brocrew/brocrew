@@ -14,7 +14,7 @@ export const authPolicy: ProviderAuthPolicy = {
   launchRefusal: (error) => (error instanceof OpencodeUnavailableError ? 'program' : null),
   setup: () => null,
   renewedNotice: null,
-  identity: { waitsForAccount: false, launch: () => null, limit: () => null },
+  identity: { waitsForAccount: false, hasNoAccount: true, launch: () => null, limit: () => null },
   copy: {
     carriesAcceptedAfterAccountChange: true,
   },

@@ -448,19 +448,17 @@ export class GivenWork {
     return { is: 'known', piece: row.piece, label: row.label }
   }
 
-  private whatAWaitIsOn(
+  private async whatAWaitIsOn(
     asked: WaitOnAsked,
     row: WorkRow,
     caller: string,
-  ): { readonly ok: true; readonly on: WaitOn } | { readonly ok: false; readonly problem: string } {
+  ): Promise<
+    { readonly ok: true; readonly on: WaitOn } | { readonly ok: false; readonly problem: string }
+  > {
     const no = (problem: string) => ({ ok: false as const, problem })
     // What a wait may name instead, with the open work the piece's holder gave out last.
-    const instead = (): string => {
-      const open = this.host
-        .deps()
-        .store.piecesGivenBy(row.owner, undefined, 'open')
-        .slice(-3)
-        .map((one) => one.label)
+    const instead = async (): Promise<string> => {
+      const open = (await this.host.openWorkGivenBy([row.owner])).slice(-3).map((one) => one.label)
       const such = open.length === 0 ? '' : ` (${open.join(', ')})`
       return `name an open piece${such}, a question that is still open, or a time with on.time`
     }
@@ -490,7 +488,7 @@ export class GivenWork {
                 .store.piecesOwnedBy(named.owner)
                 .find((one) => one.piece === named.piece)
         if (folded !== null && (folded === undefined || !TASK_IS_OPEN[folded.state])) {
-          return no(`on.agent names ${named.label}, which has ended: ${instead()}`)
+          return no(`on.agent names ${named.label}, which has ended: ${await instead()}`)
         }
         return { ok: true, on: { kind: 'agent', piece: named.piece, label: named.label } }
       }
@@ -504,7 +502,7 @@ export class GivenWork {
         return no(`on.agent names a question that waits on a person: name it as on.person`)
       }
       if (!REQUEST_IS_OPEN[request.state]) {
-        return no(`on.agent names a question that is no longer open: ${instead()}`)
+        return no(`on.agent names a question that is no longer open: ${await instead()}`)
       }
       return { ok: true, on: { kind: 'agent', request: request.requestId } }
     }
@@ -519,7 +517,7 @@ export class GivenWork {
         return no(`on.person names a question that waits on an agent: name it as on.agent`)
       }
       if (!REQUEST_IS_OPEN[request.state]) {
-        return no(`on.person names a question that is no longer open: ${instead()}`)
+        return no(`on.person names a question that is no longer open: ${await instead()}`)
       }
       return { ok: true, on: { kind: 'person', request: request.requestId } }
     }
@@ -629,7 +627,7 @@ export class GivenWork {
     }
     let waitsOn: WaitOn | null = null
     if (input.on !== null) {
-      const read = this.whatAWaitIsOn(input.on, row, caller)
+      const read = await this.whatAWaitIsOn(input.on, row, caller)
       if (!read.ok) return refused('malformed-request', { problems: [read.problem] })
       waitsOn = read.on
     }

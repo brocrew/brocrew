@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useScheduledWork } from '../composables/useScheduledWork'
-import { moveHorizontalTab } from '../lib/tab-stops'
+import TabStrip from './TabStrip.vue'
 import {
   scheduledCaption,
   scheduledRowWords,
@@ -21,6 +22,8 @@ import SheetEntry from './SheetEntry.vue'
  * what is due and upcoming, the other what was delivered. Upcoming rows can be cancelled, and a
  * reminder for the person stays under Due until they dismiss it.
  */
+const props = defineProps<{ nativeDestination?: readonly DesktopAttentionTarget[] }>()
+const emit = defineEmits<{ nativeDestinationOpened: []; nativeDestinationMissed: [] }>()
 const work = useScheduledWork()
 const now = useMinuteClock()
 const sections = computed(() => scheduledSections(work.rows.value ?? []))
@@ -28,11 +31,11 @@ const caption = computed(() => scheduledCaption(sections.value))
 const ACTION = { due: 'Dismiss', upcoming: 'Cancel', delivered: null } as const
 const TITLE = { due: 'Due', upcoming: 'Upcoming', delivered: 'Delivered' } as const
 const TABS = [
-  { key: 'open', name: 'Due and upcoming', sections: ['due', 'upcoming'] },
-  { key: 'delivered', name: 'Delivered', sections: ['delivered'] },
+  { id: 'open', label: 'Due and upcoming', sections: ['due', 'upcoming'] },
+  { id: 'delivered', label: 'Delivered', sections: ['delivered'] },
 ] as const
-const tab = ref<(typeof TABS)[number]['key']>('open')
-const shown = computed(() => TABS.find((one) => one.key === tab.value)!)
+const tab = ref<(typeof TABS)[number]['id']>('open')
+const shown = computed(() => TABS.find((one) => one.id === tab.value)!)
 const parts = computed(() =>
   shown.value.sections
     .map((key) => ({ key, entries: sections.value[key], action: ACTION[key], title: TITLE[key] }))
@@ -51,6 +54,30 @@ function rowsOf(key: ScheduledSection, entries: readonly ScheduledEntry[]) {
 
 const busy = ref(new Set<string>())
 const opened = ref<{ entry: ScheduledEntry; section: ScheduledSection } | null>(null)
+function openDueDestination(): void {
+  const targets = props.nativeDestination?.filter((target) => target.kind === 'reminder') ?? []
+  if (targets.length === 0) return
+  const entry = targets.flatMap((target) =>
+    sections.value.due.filter(({ row, dueAt }) => row.id === target.id && dueAt === target.dueAt),
+  )[0]
+  if (entry === undefined) {
+    emit('nativeDestinationMissed')
+    return
+  }
+  tab.value = 'open'
+  opened.value = { entry, section: 'due' }
+  emit('nativeDestinationOpened')
+}
+watch(
+  () => props.nativeDestination,
+  async (targets) => {
+    if (!targets?.some((target) => target.kind === 'reminder')) return
+    const current = await work.refresh()
+    if (current && props.nativeDestination === targets) openDueDestination()
+  },
+  { immediate: true },
+)
+watch(work.rows, () => openDueDestination())
 /** The upcoming row whose Cancel was pressed, until the question is answered. */
 const cancelling = ref<ScheduledEntry | null>(null)
 const cancellingNow = computed(() =>
@@ -110,67 +137,67 @@ async function cancel(entry: ScheduledEntry, reason: string): Promise<void> {
         Nothing scheduled.
       </p>
       <template v-else-if="work.rows.value">
-        <nav class="bb-tabs" role="tablist" aria-label="Scheduled">
-          <button
-            v-for="(one, index) in TABS"
-            :key="one.key"
-            type="button"
-            role="tab"
-            class="bb-tab"
-            :aria-selected="tab === one.key"
-            :tabindex="tab === one.key ? 0 : -1"
-            :data-cy="`scheduled-tab-${one.key}`"
-            @click="tab = one.key"
-            @keydown="moveHorizontalTab($event, index)"
-          >
-            {{ one.name }}
-          </button>
-        </nav>
-        <p v-if="parts.length === 0" class="state" data-cy="scheduled-tab-empty">
-          {{ EMPTY[tab] }}
-        </p>
-        <section
-          v-for="part in parts"
-          :key="part.key"
-          class="part bb-card"
-          data-cy="scheduled-section"
+        <TabStrip
+          v-model="tab"
+          class="scheduled-tabs"
+          :tabs="TABS"
+          label="Scheduled"
+          :tab-id="(one) => `scheduled-tab-${one}`"
+          :panel-id="() => 'scheduled-panel'"
+          cy="scheduled-tab-"
+        />
+        <div
+          id="scheduled-panel"
+          class="scheduled-panel"
+          role="tabpanel"
+          :aria-labelledby="`scheduled-tab-${tab}`"
         >
-          <h2 class="bb-label">{{ part.title }}</h2>
-          <ol class="rows" :data-cy="`scheduled-${part.key}`">
-            <SheetEntry
-              v-for="{ entry, words } in rowsOf(part.key, part.entries)"
-              :key="entry.key"
-              :title="words.title"
-              :badge="words.work ? 'Work' : ''"
-              :meta="words.meta"
-              :data-cy="`scheduled-row-${entry.key}`"
-              @toggle="opened = { entry, section: part.key }"
-            >
-              <template #line>
-                <MarkdownWords class="from-to" compact :text="words.fromTo" />{{ words.after }}
-              </template>
-              <template v-if="part.action" #end>
-                <button
-                  type="button"
-                  class="bb-button"
-                  :disabled="busy.has(`${part.key}:${entry.key}`)"
-                  @click="act(part.key, entry)"
-                >
-                  {{ part.action }}
-                </button>
-              </template>
-            </SheetEntry>
-          </ol>
-          <button
-            v-if="part.key === 'delivered' && part.entries.length > deliveredShown"
-            type="button"
-            class="bb-button bb-button--quiet more"
-            data-cy="scheduled-more"
-            @click="deliveredShown += MORE_DELIVERED"
+          <p v-if="parts.length === 0" class="state" data-cy="scheduled-tab-empty">
+            {{ EMPTY[tab] }}
+          </p>
+          <section
+            v-for="part in parts"
+            :key="part.key"
+            class="part bb-card"
+            data-cy="scheduled-section"
           >
-            Show more
-          </button>
-        </section>
+            <h2 class="bb-label">{{ part.title }}</h2>
+            <ol class="rows" :data-cy="`scheduled-${part.key}`">
+              <SheetEntry
+                v-for="{ entry, words } in rowsOf(part.key, part.entries)"
+                :key="entry.key"
+                :title="words.title"
+                :badge="words.work ? 'Work' : ''"
+                :meta="words.meta"
+                :data-cy="`scheduled-row-${entry.key}`"
+                @toggle="opened = { entry, section: part.key }"
+              >
+                <template #line>
+                  <MarkdownWords class="from-to" compact :text="words.fromTo" />{{ words.after }}
+                </template>
+                <template v-if="part.action" #end>
+                  <button
+                    type="button"
+                    class="bb-button"
+                    :disabled="busy.has(`${part.key}:${entry.key}`)"
+                    @click="act(part.key, entry)"
+                  >
+                    {{ part.action }}
+                  </button>
+                </template>
+              </SheetEntry>
+            </ol>
+            <button
+              v-if="part.key === 'delivered' && part.entries.length > deliveredShown"
+              type="button"
+              class="bb-button bb-button--quiet more"
+              data-cy="scheduled-more"
+              @click="deliveredShown += MORE_DELIVERED"
+            >
+              Show more
+            </button>
+          </section>
+        </div>
       </template>
     </div>
     <CancelScheduleDialog
@@ -225,9 +252,15 @@ async function cancel(entry: ScheduledEntry, reason: string): Promise<void> {
   flex: none;
 }
 
-.bb-tabs,
+.scheduled-tabs,
 .part {
   max-width: 940px;
+}
+
+.scheduled-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
 }
 
 .part {

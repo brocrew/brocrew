@@ -1,5 +1,4 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
-import { sessionSignInKey } from './sign-ins'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import {
   PROVIDER_NAME,
@@ -15,6 +14,7 @@ import { toWireEvent } from '../event-wire'
 import { promptUpdatesFor } from '../kept-prompt-start'
 import { canBeWrittenLater, RecordWriteFailed } from '../record-write'
 import { receiptStamp } from '../schedule-evidence'
+import { askedInWords } from '../server-tool-words'
 import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
 import { couldNotStart, stoppedUnexpectedly } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -61,7 +61,6 @@ interface EventDeliveryHost {
   aScheduleRowWasKept: ServiceStarts['aScheduleRowWasKept']
   aWindowSeesIt(session: HostedSession): boolean
   compactBeforeTheNextInput(session: HostedSession): void
-  copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   emit(session: HostedSession, message: RuntimeEventMessage): void
   endItsOwnWordsAfterAStop(session: HostedSession): void
   endOnAMovedSignIn(session: HostedSession, wasFor: WhatAFailedTurnWasFor): Promise<void>
@@ -101,6 +100,7 @@ interface EventDeliveryHost {
   refusedLoginOfSession(session: HostedSession): string | null
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   reopenForWhatWaits(session: HostedSession): void
+  publishStateIfChanged(session: HostedSession): void
   retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean
   routeRequest: QuestionDelivery['routeRequest']
   sayWhatIsScheduled(
@@ -123,7 +123,7 @@ interface EventDeliveryHost {
   whatItsTurnWasFor(session: HostedSession): WhatAFailedTurnWasFor
 }
 
-type EventDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
+type EventDeliveryDeps = Pick<RuntimeHostDeps, 'plugins' | 'store'>
 
 /** Delivery of one provider event to its session: the ledger, the sinks and what the event sets off. */
 export class EventDelivery {
@@ -430,6 +430,8 @@ export class EventDelivery {
           ? session.promptStartBaseline.updates
           : promptUpdatesFor(this.deps.store, session.id, session.promptStartBaseline, true),
         currentWork: null,
+        shown: null,
+        dueReminders: null,
       }
     }
     if (event.type === 'compaction' || rejected) {
@@ -463,7 +465,7 @@ export class EventDelivery {
                     message: stoppedUnexpectedly(PROVIDER_NAME[session.provider]),
                   },
                 }
-              : event,
+              : askedInWords(session.provider, event, this.deps.plugins),
     )
     this.host.takeTheLevels(session, event)
     const wasReplying = session.beingDone.current.streaming
@@ -609,9 +611,12 @@ export class EventDelivery {
           this.host.stopNowIfIdle(session.id, 'its server’s sign-in was refused')
       }
     }
-    if (event.type === 'background_work') {
-      void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
-      this.host.reopenForWhatWaits(session)
-    }
+    if (event.type === 'background_work') this.host.reopenForWhatWaits(session)
+    // What words held for a changed sign-in wait for can have moved with it.
+    if (
+      session.itsSignInMovedOn === true &&
+      (event.type === 'status' || event.type === 'background_work')
+    )
+      this.host.publishStateIfChanged(session)
   }
 }

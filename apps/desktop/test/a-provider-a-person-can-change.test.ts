@@ -101,7 +101,6 @@ describe('433 §A · the provider a person can change', () => {
   const aProjectManagerSomebodyCreated = async (): Promise<AgentIdentity> => {
     const made = await host.createAgent({
       slug: PROJECT_MANAGER_PROFILE_ID,
-      displayName: null,
       provider: null,
     })
     expect(rowCount(PROJECT_MANAGER_PROFILE_ID)).toEqual({ n: 1 })
@@ -244,7 +243,6 @@ describe('433 §A · the provider a person can change', () => {
       const made = store.createAgentIdentity(
         {
           slug: DEFAULT_PROFILE_ID,
-          displayName: null,
           provider: 'codex',
         },
         { by: 'a-person' },
@@ -258,7 +256,6 @@ describe('433 §A · the provider a person can change', () => {
       const made = store.createAgentIdentity(
         {
           slug: DEFAULT_PROFILE_ID,
-          displayName: null,
           provider: null,
         },
         { by: 'a-person' },

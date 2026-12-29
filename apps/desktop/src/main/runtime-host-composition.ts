@@ -1,3 +1,4 @@
+import { desktopRemindersChanged, desktopRequestsRead } from './attention-signals-ipc'
 import type { WaitingByConversation } from '../shared/attention-signals'
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
 import { makeTempFolder } from './temp-files/folder'
@@ -86,6 +87,7 @@ import {
 } from './runtime/agent-memory'
 import {
   ApiKeys,
+  anotherConnectionToServer,
   createConnections,
   deriveProviderHome,
   homePathsForProvider,
@@ -109,6 +111,7 @@ import {
   type WhereRulesAreKept,
 } from './kept-rules'
 import { serverRules } from './remote-server/kept-rules'
+import { documentsThere } from './remote-server/documents-there'
 import { filesOnServer } from './remote-server/named-files'
 import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
@@ -135,7 +138,12 @@ export interface RuntimeHostWiring {
   pluginRoot?: () => string | null
   windowChangeNotices: ReturnType<typeof changeNotices>
   phoneNotices?: Pick<ReturnType<typeof desktopPhoneAccess>, 'providersMoved' | 'statesMoved'>
-  waitingCountMoved: (count: number, unread: number, byConversation: WaitingByConversation) => void
+  waitingCountMoved: (
+    count: number,
+    unread: number,
+    byConversation: WaitingByConversation,
+    asked: number,
+  ) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
   soleAtThisLaunch: () => boolean
@@ -509,6 +517,14 @@ export async function composeRuntimeHost(
       const connection = serverOf(connectionId)
       return connection === undefined ? null : filesOnServer(connection, cwd)
     },
+    documentsOnServer: (connectionId, shownFile) => {
+      const connection =
+        serverOf(connectionId) ??
+        (shownFile ? anotherConnectionToServer(database, connectionId) : undefined)
+      if (connection === undefined) return null
+      const { sshHost, name } = connection
+      return { host: sshHost!, name, files: documentsThere(sshHost!) }
+    },
     removeKeptRule: (input) =>
       input.connectionId === undefined
         ? removeKeptRule(whereRulesAreKept(), input)
@@ -564,7 +580,11 @@ export async function composeRuntimeHost(
           { found: [], skipped: [] },
         ),
     readProviderConfig: agentFolders.readProviderConfig,
-    announce: (change) => windowChangeNotices.announce(change),
+    announce: (change) => {
+      if (change.what === 'scheduled-work') desktopRemindersChanged()
+      windowChangeNotices.announce(change)
+    },
+    desktopRequestsRead,
     waitingCountMoved,
     pause: pauseKeptIn(userData),
     leftOnServers: leftOnServersKeptIn(userData),

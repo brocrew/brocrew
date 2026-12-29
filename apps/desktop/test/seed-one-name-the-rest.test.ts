@@ -25,6 +25,7 @@ import {
 import { HUMAN_NAMES, aNameForANewAgent, aNameKey } from '../src/shared/human-names'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 /**
  * # 🔴 584 · seed one identity, and generate the names
@@ -108,7 +109,7 @@ describe('584 · seed one identity, and generate the names', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 5_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     handed = []
     sessions = new FakeProviderSessions()
@@ -242,7 +243,7 @@ describe('584 · seed one identity, and generate the names', () => {
      * out one word would satisfy *it has a name*; **uniqueness at assignment** is only visible
      * across two of them (`HO-078` §5.2).
      */
-    it('🔴 the first agent is the first name, the second is the second', async () => {
+    it('🔴 a source that answers 0 gives the first free name, and the second agent the next', async () => {
       await personOpens(DEFAULT_PROFILE_ID)
       const tools = toolsOfLastLaunch()
       await callOn(tools, 'create_agent', { profile_slug: 'alpha' })
@@ -273,30 +274,6 @@ describe('584 · seed one identity, and generate the names', () => {
     })
 
     /**
-     * 🔴 **A person's word beats the app's, and an absence does not** — the two halves of
-     * `HO-078` §5 meeting at one door. ⚠️ **`NewAgent.vue` sends `trim() === '' ? null : …`**, so a
-     * person who cleared the box arrives here as `null` and gets the app's name; a person who typed
-     * one arrives with their string and keeps it.
-     */
-    it('🔴 a person’s typed name wins, and a blank one falls through to the app’s', () => {
-      store.createAgentIdentity(
-        {
-          slug: 'typed',
-          displayName: 'The Boss',
-          provider: null,
-        },
-        { by: 'a-person' },
-      )
-      store.createAgentIdentity(
-        { slug: 'blank', displayName: '   ', provider: null },
-        { by: 'a-person' },
-      )
-
-      expect(nameColumn('typed')).toBe('The Boss')
-      expect(nameColumn('blank')).toBe(HUMAN_NAMES[0])
-    })
-
-    /**
      * ⛔ **Standing rule 11 at the door that still mints.** ⚑ `ensureIdentityRow` is `INSERT OR
      * IGNORE`, so a launch after a person emptied the box writes nothing — **the app may seed a
      * default at creation and never re-grants what a person removed.**
@@ -310,7 +287,7 @@ describe('584 · seed one identity, and generate the names', () => {
       expect(store.setAgentDisplayName('archivist', null)).toBe(true)
 
       await host.closeAll()
-      store = createSessionStore(db, tick)
+      store = createSessionStore(db, tick, undefined, theFirstFreeName)
       host = buildHost()
       await personOpens('archivist')
 
@@ -337,17 +314,13 @@ describe('584 · seed one identity, and generate the names', () => {
       // ⛔ **So the identity is ADDRESSED as `ada` and DISPLAYED as something else**, and the only
       // thing left that can make the generator skip *Ada* is the slug column.
       store.createAgentIdentity(
-        {
-          slug: foldProfileName(HUMAN_NAMES[0]!),
-          displayName: 'The Boss',
-          provider: null,
-        },
+        { slug: foldProfileName(HUMAN_NAMES[0]!), provider: null },
         { by: 'a-person' },
       )
+      store.setAgentDisplayName(foldProfileName(HUMAN_NAMES[0]!), 'The Boss')
       store.createAgentIdentity(
         {
           slug: 'courier',
-          displayName: null,
           provider: null,
         },
         { by: 'a-person' },
@@ -389,7 +362,7 @@ describe('584 · seed one identity, and generate the names', () => {
       const next = aNameForANewAgent(HUMAN_NAMES, Math.random)
       expect(HUMAN_NAMES.map(aNameKey)).not.toContain(aNameKey(next))
       // ⚑ **One fewer taken and BroBot's own list answers again**, in its order.
-      expect(aNameForANewAgent(HUMAN_NAMES.slice(1), Math.random)).toBe(HUMAN_NAMES[0])
+      expect(aNameForANewAgent(HUMAN_NAMES.slice(1), theFirstFreeName)).toBe(HUMAN_NAMES[0])
     })
 
     /** The agent past BroBot's own list is named too: the list running out names nobody blank. */
@@ -400,7 +373,6 @@ describe('584 · seed one identity, and generate the names', () => {
         store.createAgentIdentity(
           {
             slug: foldProfileName(name),
-            displayName: null,
             provider: null,
           },
           { by: 'a-person' },
@@ -409,7 +381,6 @@ describe('584 · seed one identity, and generate the names', () => {
       const made = store.createAgentIdentity(
         {
           slug: 'one-too-many',
-          displayName: null,
           provider: null,
         },
         { by: 'a-person' },
@@ -422,7 +393,7 @@ describe('584 · seed one identity, and generate the names', () => {
 
     /** ⚠️ **A name that is blank or punctuation is not a collision** (086, the other way round). */
     it('⚠️ an unreadable name in the roster does not take a name with it', () => {
-      expect(aNameForANewAgent(['   ', '?', ''], Math.random)).toBe(HUMAN_NAMES[0])
+      expect(aNameForANewAgent(['   ', '?', ''], theFirstFreeName)).toBe(HUMAN_NAMES[0])
     })
   })
 
@@ -441,7 +412,7 @@ describe('584 · seed one identity, and generate the names', () => {
      * stripped, so a reader left behind would be a path a test could drive and no model was ever
      * told about.
      */
-    it('🔴 the tool advertises no name at all, and sends the door a null', async () => {
+    it('🔴 the tool advertises no name at all, and sends the door none', async () => {
       await personOpens(DEFAULT_PROFILE_ID)
       const tool = toolsOfLastLaunch().tools.find((one) => one.name === 'create_agent')
       expect(tool, 'create_agent is not published').toBeDefined()
@@ -493,7 +464,6 @@ describe('584 · seed one identity, and generate the names', () => {
         store.createAgentIdentity(
           {
             slug: foldProfileName(name),
-            displayName: null,
             provider: null,
           },
           { by: 'a-person' },
