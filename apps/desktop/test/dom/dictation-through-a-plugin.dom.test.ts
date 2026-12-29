@@ -222,6 +222,28 @@ it('shows on a Mac only the microphone until there are two to choose from, then 
   expect(b.dictation.choose).toHaveBeenLastCalledWith(null)
 })
 
+it.each([
+  { where: 'a message box', alone: false as const },
+  { where: "the assistant's box", alone: { hearsAlong: true } },
+])(
+  'shows in $where who was chosen in another BroCrew once a person turns back to it',
+  async ({ alone }) => {
+    const { asked } = microphone()
+    const nobody = { chosen: null, plugins: [SPEECH] }
+    const b = await messageBox(nobody, true, 250, undefined, alone)
+    const who = () => b.m.q('dictation-who').textContent?.trim()
+    await expect.poll(who).toBe('This Mac')
+    b.quietly({ chosen: SPEECH, plugins: [SPEECH] })
+    window.dispatchEvent(new Event('focus'))
+    await expect.poll(who).toBe(SPEECH.name)
+    expect(b.mic().title).toBe(SPEECH.note)
+    b.quietly(nobody)
+    window.dispatchEvent(new Event('focus'))
+    await expect.poll(who).toBe('This Mac')
+    expect(asked).not.toHaveBeenCalled()
+  },
+)
+
 it('opens the menu without recording on the first press where the computer has no way of its own', async () => {
   const { asked } = microphone()
   const b = await messageBox({ chosen: null, plugins: [SPEECH] })

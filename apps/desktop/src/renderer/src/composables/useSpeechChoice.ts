@@ -11,8 +11,9 @@ interface ChoiceClient<State> {
 
 /**
  * Who does it on this computer, as main last said, for every surface of this window. Main says when it
- * changes, in any window, and is asked again each time a surface that shows it appears: a plugin can
- * change without main knowing of it.
+ * changes, in any window, and is asked again each time a surface that shows it appears or the person
+ * turns to this window: a plugin can change without main knowing of it, and another BroCrew on this
+ * computer changes the choice without telling this one.
  */
 function choiceOf<State extends SpeechChoice>(unknown: State) {
   const state = ref(unknown) as Ref<State>
@@ -47,6 +48,9 @@ function choiceOf<State extends SpeechChoice>(unknown: State) {
       if (client !== heard) {
         heard = client
         client?.onChanged(() => void read())
+        window.addEventListener('focus', () => {
+          if (client === heard) void read()
+        })
       }
       void read()
     })
