@@ -192,6 +192,51 @@ describe('a message that waited when the app was closed', () => {
     expect(waiting(id)).toEqual([])
   })
 
+  it.each(['a person’s Stop', 'an agent’s Stop', 'Stop and send'] as const)(
+    'a later Stop holds the words through a quit while %s is still pending',
+    async (firstPress) => {
+      const { world, host, id, closedAndOpened, waiting, times, letGo } = await atWork()
+      await host.pause('pause', world.window)
+      let agent: string | undefined
+      if (firstPress === 'an agent’s Stop') {
+        world.anAgent('neighbour', 'normal')
+        agent = await world.aPersonOpens(host, 'neighbour')
+        await host.queueMessage(id, WAITED, world.window)
+      }
+
+      let answerStop!: () => void
+      world.stopsWait = new Promise<void>((resolve) => (answerStop = resolve))
+      const presses: Promise<unknown>[] = []
+      try {
+        if (firstPress === 'Stop and send') {
+          presses.push(host.sendInterrupting(id, WAITED, world.window))
+        } else if (agent !== undefined) {
+          presses.push(host.interrupt(id, { ownerId: agentCallerId(agent) }))
+        } else {
+          host.noteUserCommand(id, 'interrupted', world.window)
+          presses.push(host.interrupt(id, world.window))
+        }
+        await expect.poll(() => world.stopsAsked).toEqual(['gardener'])
+        if (firstPress === 'a person’s Stop') await host.queueMessage(id, WAITED, world.window)
+        expect(waiting(id)).toEqual([WAITED])
+
+        host.noteUserCommand(id, 'interrupted', world.window)
+        presses.push(host.interrupt(id, world.window))
+        expect(world.stopsAsked).toEqual(['gardener'])
+      } finally {
+        answerStop()
+        letGo()
+        await Promise.all(presses)
+      }
+
+      const opened = await closedAndOpened()
+      await opened.pause('resume', world.window)
+      await settle()
+      expect(times()).toBe(0)
+      expect(waiting(id)).toEqual([WAITED])
+    },
+  )
+
   it('goes by itself when the stop was earlier and the agent has worked for another since', async () => {
     const { world, host, id, letGo, closedAndOpened, times } = await atWork()
     world.anAgent('neighbour', 'normal')
