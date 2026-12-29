@@ -336,10 +336,16 @@ describe('723 · a press that stops nothing says so, and R80’s card reaches th
     ])
     // ⚑ …and what each standing button installs crosses the wire with it (R94): the schema declares
     // `scope.grants`, so `toWireEvent` kept it — the kept file is in this conversation's home.
-    const listedAs = 'mcp__brobot723__note_it'
+    const rule = {
+      kind: 'tool',
+      tool: 'note_it',
+      server: 'brobot723',
+      listedAs: 'mcp__brobot723__note_it',
+      said: 'Note it, with brobot723',
+    }
     expect(card?.scope.grants).toEqual({
-      allow_all_for_session: [{ kind: 'tool', tool: 'note_it', server: 'brobot723', listedAs }],
-      allow_always: [{ kind: 'tool', tool: 'note_it', server: 'brobot723', listedAs }],
+      allow_all_for_session: [rule],
+      allow_always: [rule],
       alwaysFile: join(server.home, 'brobot-kept-tool-approvals.json'),
       alwaysFor: 'this-agent',
     })
