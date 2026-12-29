@@ -1,16 +1,16 @@
 <script lang="ts">
+import { isWindowPlace, WINDOW_PLACES } from '../../../shared/window-places'
+
 /** Opens Settings where a press on the menu asks for it; false for every other destination. */
 export function openedFromMenu(
   destination: string,
   current: SettingsTab,
   open: (tab: SettingsTab) => void,
-): destination is 'tools' | 'plugins' | 'providers' | 'settings' {
-  if (destination === 'tools' || destination === 'plugins' || destination === 'providers') {
-    open(destination)
-  } else if (destination === 'settings') {
-    // The Plugins row has its own tab, so Settings opens on another.
-    open(current === 'plugins' ? 'providers' : current)
-  } else return false
+): destination is SettingsTab | 'settings' {
+  if (!isWindowPlace(destination) || WINDOW_PLACES[destination].page !== 'settings') return false
+  // The Plugins row has its own tab, so Settings opens on another.
+  const chosen = current === 'plugins' ? 'providers' : current
+  open(destination === 'settings' ? chosen : (destination as SettingsTab))
   return true
 }
 </script>

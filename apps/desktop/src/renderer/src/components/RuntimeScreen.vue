@@ -71,6 +71,7 @@ import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReading
 import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { useAskedOfWindow } from '../composables/useAskedOfWindow'
+import { useFilesForPerson } from '../composables/useFilesForPerson'
 import { theUntouchedForm } from '../lib/start-as-the-form-does'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
@@ -516,6 +517,16 @@ function goToPage(page: PlaceWord): void {
   if (!openedFromMenu(page, settingsTab.value, openSettings)) place.value = page
 }
 
+const filesPage = ref<InstanceType<typeof FilesPage> | null>(null)
+
+/** Set, never toggled: a flip would shut a side panel that is already open. */
+function showPanel(tab: DrawerTab): boolean {
+  if (onScreenNow.value === null || linkedHistory.value !== null) return false
+  drawerOpen.value = true
+  drawerTab.value = tab
+  return true
+}
+
 const doInWindow = useAskedOfWindow({
   persons,
   waiting,
@@ -527,6 +538,14 @@ const doInWindow = useAskedOfWindow({
   resolveLink: resolveMessageLink,
   pressLink: pressMessageLink,
   goToPage,
+  showPanel,
+  files: useFilesForPerson({
+    documents: personDocuments,
+    goToFiles: () => goToPage('files'),
+    filesPage,
+    keptFile: todoDocument,
+    read: readResourceForAnySurface,
+  }),
   agents: () => agentStore.identities.value?.identities ?? null,
   queueMessage: (input) => client.sessions.queueMessage(input),
   startAs: async (profileId, words) => {
@@ -685,7 +704,7 @@ onUnmounted(() => {
             @native-destination-opened="finishNativeDestination"
             @native-destination-missed="nextNativeDestination(true)"
           />
-          <FilesPage v-else-if="surface === 'files'" :store="store" />
+          <FilesPage v-else-if="surface === 'files'" ref="filesPage" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
           <RecentActivity
@@ -828,13 +847,7 @@ onUnmounted(() => {
             @end-plan-mode="(text) => activeId && store.endPlanMode(activeId, text)"
             @toggle-drawer="drawerOpen = !drawerOpen"
             @update:drawer-tab="(tab) => (drawerTab = tab)"
-            @show-instructions="
-              () => {
-                // Set, never toggled: a flip would shut a drawer that is already open.
-                drawerOpen = true
-                drawerTab = 'info'
-              }
-            "
+            @show-instructions="showPanel('info')"
           >
             <template #waiting>
               <WaitingOnYou

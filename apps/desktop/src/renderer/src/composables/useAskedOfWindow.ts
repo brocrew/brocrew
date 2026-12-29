@@ -1,12 +1,19 @@
 import type { Ref } from 'vue'
 import { leaveEverySheet } from '../components/OverlayHost.vue'
+import type { DrawerTab } from '../lib/drawer'
 import { linkFailureReason, type ResolveMessageLink } from '../lib/message-links'
 import { answeredHere } from '../lib/owed-here'
 import type { PersonsQueue } from '../lib/persons-queue'
 import type { PersonsQueueRow } from '../lib/persons-queue'
 import type { WaitingLine } from '../lib/waiting-lines'
+import type { PersonDocument } from '../../../shared/person-documents'
 import { parseLinkTarget } from '../../../shared/link-resolution'
-import type { AskedOfWindow, AsksWindow, WindowDid } from '../../../shared/asked-of-window'
+import type {
+  AskedOfWindow,
+  AsksWindow,
+  SIDE_PANELS,
+  WindowDid,
+} from '../../../shared/asked-of-window'
 import { agentName, type AgentIdentityName, type LinkResolution } from '../../../shared/runtime-ipc'
 import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
 import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
@@ -18,7 +25,8 @@ import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 
 type Asked<Kind extends AskedOfWindow['kind']> = Extract<AskedOfWindow, { kind: Kind }>
-type ToOpen = Asked<'conversation' | 'question' | 'page'>
+type ToOpen = Asked<'conversation' | 'question' | 'page' | 'agent' | 'file'>
+type WayThere = WindowDid | (() => Promise<WindowDid>)
 type ToWrite = Asked<'write' | 'start'>
 
 /** Stands under what the assistant passes on, for the person and for the agent who asked. */
@@ -27,6 +35,13 @@ const VIA_ASSISTANT = 'via assistant'
 const AN_AGENT =
   'That is an agent, not a conversation. Find their conversations with list_agents and write to the one the person means. Start a new one only if there is none, or if they want one.'
 const NOT_YET = 'This can’t be passed on yet. Open it for the person.'
+
+const PANEL_TABS: Readonly<Record<(typeof SIDE_PANELS)[number], DrawerTab>> = {
+  agent: 'open',
+  work: 'work',
+  files: 'changes',
+  info: 'info',
+}
 
 /** What a line's request goes by: the id each of the assistant's tools takes. */
 const idOf = ({ key, opens }: WaitingLine): string =>
@@ -61,6 +76,8 @@ export function useAskedOfWindow({
   resolveLink,
   pressLink,
   goToPage,
+  showPanel,
+  files,
   agents,
   queueMessage,
   startAs,
@@ -75,6 +92,18 @@ export function useAskedOfWindow({
   resolveLink: ResolveMessageLink
   pressLink: () => (answer: LinkResolution) => Promise<boolean>
   goToPage: (page: PlaceWord) => void
+  /** Shows this part of the side panel; false where what is on screen has none. */
+  showPanel: (tab: DrawerTab) => boolean
+  files: {
+    /** What Files lists now; null where it could not be read. */
+    listed: () => Promise<readonly PersonDocument[] | null>
+    /** Goes to Files and opens one; answers why it did not open. */
+    openListed: (file: PersonDocument) => Promise<string | null>
+    /** The name of a file kept with a piece of work, by its id; null where none can be read. */
+    keptName: (id: string) => Promise<string | null>
+    /** Opens one; false where it is not on the screen then. */
+    openKept: (id: string) => Promise<boolean>
+  }
   agents: () => readonly AgentIdentityName[] | null
   /** The person's words to a conversation: now where it is free, else as its next. */
   queueMessage: (input: SendInput) => Promise<QueueOutcome>
@@ -140,39 +169,97 @@ export function useAskedOfWindow({
     return { ...answer, opens: answer.opens }
   }
 
-  /** The way there, or why there is none. */
-  async function theWayTo({
-    kind,
-    target,
-  }: ToOpen): Promise<WindowDid | (() => Promise<WindowDid>)> {
-    if (kind === 'page') {
-      const word = target.toLowerCase()
-      const page = Object.keys(WINDOW_PLACES)
-        .filter(isWindowPlace)
-        .find((one) => one === word || WINDOW_PLACES[one].name.toLowerCase() === word)
-      if (page === undefined) return not(`There is no page called ${target}.`)
-      return async () => {
-        goToPage(page)
-        return did(`${WINDOW_PLACES[page].name} is open.`)
-      }
+  function toPage(target: string): WayThere {
+    const word = target.toLowerCase()
+    const page = Object.keys(WINDOW_PLACES)
+      .filter(isWindowPlace)
+      .find((one) => one === word || WINDOW_PLACES[one].name.toLowerCase() === word)
+    if (page === undefined) return not(`There is no page called ${target}.`)
+    return async () => {
+      goToPage(page)
+      return did(`${WINDOW_PLACES[page].name} is open.`)
     }
-    if (kind === 'question') {
-      const line = lineOf(target)
-      if (line === undefined) return notWaiting()
-      return async () => {
-        if (!(await openWaiting(line))) return not('The window could not get to that.')
-        if ('settingsOf' in line.opens) return did(`${line.name}’s settings are open.`)
-        return did(
-          line.opens.requestId ? 'The question is open.' : 'The conversation it waits in is open.',
-        )
-      }
+  }
+
+  function toQuestion(target: string): WayThere {
+    const line = lineOf(target)
+    if (line === undefined) return notWaiting()
+    return async () => {
+      if (!(await openWaiting(line))) return not('The window could not get to that.')
+      if ('settingsOf' in line.opens) return did(`${line.name}’s settings are open.`)
+      return did(
+        line.opens.requestId ? 'The question is open.' : 'The conversation it waits in is open.',
+      )
     }
+  }
+
+  function toAgent(called: string): WayThere {
+    const agent = agentCalled(called)
+    if ('done' in agent) return agent
+    const opens = { identityId: agent.id }
+    return async () =>
+      (await pressLink()({
+        state: 'available',
+        kind: 'agent',
+        title: agent.name,
+        status: null,
+        opens,
+      }))
+        ? did(`${agent.name}’s page is open.`)
+        : not('The window could not open that agent’s page.')
+  }
+
+  async function toFile(target: string): Promise<WayThere> {
+    const listed = await files.listed()
+    const itsPlace = ({ server, path }: PersonDocument) =>
+      server === null ? path : `${server}: ${path}`
+    // A folder's path ends with a separator, which an agent may leave out.
+    const bare = (path: string) => path.replace(/(?<=.)[\\/]$/, '')
+    const found =
+      listed?.filter((file) =>
+        [file.path, itsPlace(file)].some((path) => bare(path) === bare(target)),
+      ) ?? []
+    const [file] = found
+    if (found.length > 1)
+      return not(`Several files have that path: ${found.map(itsPlace).join(', ')}.`)
+    if (file?.opens === 'nowhere')
+      return not(`That is on ${file.server ?? 'another computer'}, and can’t be opened from here.`)
+    if (file !== undefined)
+      return async () => {
+        const why = await files.openListed(file)
+        return why === null ? did(`${file.title} is open.`) : not(why)
+      }
+    const name = await files.keptName(target)
+    if (name !== null)
+      return async () =>
+        (await files.openKept(target))
+          ? did(`${name} is open.`)
+          : not('The window could not open that file.')
+    return not(
+      listed === null
+        ? 'The person’s files could not be read. Try again in a moment.'
+        : `There is no file ${target} under Files or kept with a task.`,
+    )
+  }
+
+  async function toConversation({ target, panel }: Asked<'conversation'>): Promise<WayThere> {
     const answer = await conversationCalled(target)
     if ('done' in answer) return answer
-    return async () =>
-      (await pressLink()(answer))
-        ? did(`${answer.title ?? target} is open.`)
-        : not('The window could not open that conversation.')
+    const name = answer.title ?? target
+    return async () => {
+      if (!(await pressLink()(answer))) return not('The window could not open that conversation.')
+      if (panel === undefined || showPanel(PANEL_TABS[panel])) return did(`${name} is open.`)
+      return not(`${name} is open, but without a side panel: it is only shown to read.`)
+    }
+  }
+
+  /** The way there, or why there is none. */
+  function theWayTo(asked: ToOpen): WayThere | Promise<WayThere> {
+    if (asked.kind === 'conversation') return toConversation(asked)
+    if (asked.kind === 'page') return toPage(asked.target)
+    if (asked.kind === 'agent') return toAgent(asked.target)
+    if (asked.kind === 'file') return toFile(asked.target)
+    return toQuestion(asked.target)
   }
 
   async function open(asked: ToOpen): Promise<WindowDid> {
@@ -261,7 +348,8 @@ export function useAskedOfWindow({
     )
   }
 
-  async function startWith(called: string, text: string): Promise<WindowDid> {
+  /** The one agent called this, by its own name or the one it is shown with, or why there is none. */
+  function agentCalled(called: string): WindowDid | { id: string; slug: string; name: string } {
     const known = agents()
     if (known === null) return not('The agents could not be read yet. Try again in a moment.')
     const found = agentsCalled(called, known)
@@ -271,11 +359,17 @@ export function useAskedOfWindow({
       return not(
         `Several agents are called ${called}: ${found.map(({ slug }) => slug).join(', ')}.`,
       )
+    return { id: agent.id, slug: agent.slug, name: agentName(agent.slug, known) }
+  }
+
+  async function startWith(called: string, text: string): Promise<WindowDid> {
+    const agent = agentCalled(called)
+    if ('done' in agent) return agent
     await leaveEverySheet()
     const ended = await keepingTheKeyboard(() => startAs(agent.slug, text))
     const why = 'why' in ended && ended.why !== null ? ` ${ended.why}` : ''
     if (ended.is === 'sent')
-      return did(`A new conversation with ${agentName(agent.slug, known)} is open, and it is sent.`)
+      return did(`A new conversation with ${agent.name} is open, and it is sent.`)
     if (ended.is === 'not-started') return not(`The conversation did not start.${why}`)
     return not(
       `The conversation is open, but the message was not sent.${

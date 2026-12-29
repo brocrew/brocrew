@@ -1,5 +1,5 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
-import { OPENS_IN_WINDOW, PRESSES } from '../../../shared/asked-of-window'
+import { OPENS_IN_WINDOW, PRESSES, SIDE_PANELS } from '../../../shared/asked-of-window'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
 import {
@@ -158,7 +158,16 @@ const TASK_OUTCOME_INPUT = toolInputVocabulary(TASK_OUTCOMES, {
 export const OPENS_IN_WINDOW_INPUT = toolInputVocabulary(OPENS_IN_WINDOW, {
   conversation: "'conversation' also opens an archived one, to read.",
   question: "'question' is anything that still waits for the person's answer or approval.",
-  page: "'page' is one of the window's own pages.",
+  page: "'page' is one of the window's own pages, or a part of Settings.",
+  agent: "'agent' is an agent's own page.",
+  file: "'file' is a file or folder under Files, or a file kept with a task.",
+})
+
+export const SIDE_PANELS_INPUT = toolInputVocabulary(SIDE_PANELS, {
+  agent: "'agent' has the agent, its settings and its current work.",
+  work: "'work' has the work it gave to others.",
+  files: "'files' has the files and changes in it.",
+  info: "'info' has its folder, profile and memory.",
 })
 
 export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {

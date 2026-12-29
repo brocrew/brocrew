@@ -19,7 +19,7 @@ const props = defineProps<{
 const { showing, now, renew, pressed, open, openOrSay, close } = useOpenDocument(props)
 const here = inject(SHOWN_FILES, null)
 
-defineExpose({ open, openOrSay, pressed })
+defineExpose({ open, openOrSay, pressed, showing })
 </script>
 
 <template>

@@ -3,12 +3,18 @@ import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import {
   OPENS_IN_WINDOW,
   PRESSES,
+  SIDE_PANELS,
   type AskedOfWindow,
   type AsksWindow,
 } from '../../../shared/asked-of-window'
 import { WINDOW_PLACES } from '../../../shared/window-places'
 import { answer, refusalAnswer } from './answers'
-import { documentedToolEnum, OPENS_IN_WINDOW_INPUT, PRESSES_INPUT } from './catalog'
+import {
+  documentedToolEnum,
+  OPENS_IN_WINDOW_INPUT,
+  PRESSES_INPUT,
+  SIDE_PANELS_INPUT,
+} from './catalog'
 import { refuseTool } from './refusals'
 
 const PAGES = Object.values(WINDOW_PLACES)
@@ -16,7 +22,12 @@ const PAGES = Object.values(WINDOW_PLACES)
   .join(', ')
 
 const target = z.string().trim().min(1).max(4096)
-const toOpen = z.object({ kind: z.enum(OPENS_IN_WINDOW), target })
+const toOpen = z
+  .object({ kind: z.enum(OPENS_IN_WINDOW), target, panel: z.enum(SIDE_PANELS).optional() })
+  .refine(({ kind, panel }) => panel === undefined || kind === 'conversation', {
+    path: ['panel'],
+    message: 'only a conversation has one',
+  })
 const toAnswer = z
   .object({
     question: target,
@@ -69,16 +80,25 @@ export function createOpenInWindowTool(
   return {
     name: 'open_in_window',
     description:
-      'Open a conversation, an open question or a page in the window of the person you are talking with. It only opens: it answers, sends and changes nothing. The answer says whether it is open. If it is not, tell them so; never say something is open before this has said it is.',
+      'Open a conversation, an open question, a page, an agent or a file in the window of the person you are talking with. It only opens: it answers, sends and changes nothing. The answer says whether it is open. If it is not, tell them so; never say something is open before this has said it is.',
     input: {
       kind: documentedToolEnum(OPENS_IN_WINDOW_INPUT, 'What to open.'),
       target: z
         .string()
         .describe(
-          `For a conversation, its address (W1.2), id or link. For a question, its id. For a page, its name: ${PAGES}.`,
+          `For a conversation, its address (W1.2), id or link. For a question, its id. For a page, its name: ${PAGES}. For an agent, the name list_profiles gives. For a file, its path from find_shown, or its id from find_files.`,
         ),
+      panel: documentedToolEnum(
+        SIDE_PANELS_INPUT,
+        'For a conversation only, to show a part of its side panel with it.',
+      ).optional(),
     },
-    call: (args) => asksOf(askWindow, toOpen, args, (said) => said),
+    call: (args) =>
+      asksOf(askWindow, toOpen, args, ({ kind, target: what, panel }) =>
+        kind === 'conversation'
+          ? { kind, target: what, ...(panel && { panel }) }
+          : { kind, target: what },
+      ),
   }
 }
 
