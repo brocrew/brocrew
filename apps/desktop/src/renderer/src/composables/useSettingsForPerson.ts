@@ -4,7 +4,7 @@ import { useClientApi } from '../client-provider/injection'
 import { settingsChanged } from '../lib/settings-changed'
 import { platformHere } from '../lib/this-computer'
 import { did, not } from '../lib/window-did'
-import { useAttentionSignals } from './useAttentionSignals'
+import { saveAttentionSignals } from './useAttentionSignals'
 
 type Setting = Extract<AskedOfWindow, { kind: 'setting' }>
 
@@ -16,8 +16,7 @@ export function useSettingsForPerson(): (asked: Setting) => Promise<WindowDid> {
   const client = useClientApi()
 
   async function attention(on: boolean): Promise<WindowDid> {
-    const saved = await client.desktop.attentionPreference.write(on)
-    useAttentionSignals(client.desktop.attentionPreference).value = saved
+    const saved = await saveAttentionSignals(client.desktop.attentionPreference, on)
     return onOrOff('Show when something needs you', saved)
   }
 
