@@ -68,6 +68,8 @@ export class FakeBridge implements Bridge {
       media: 'image',
     },
   ]
+  /** The computer's clock, in seconds from UTC: a time sent as text is read on it. */
+  clock = 0
   requests: Array<{ route: string; body: unknown }> = []
   /** An error code the next send answers with, as the bridge would. */
   sendError: string | undefined
@@ -173,8 +175,13 @@ export class FakeBridge implements Bridge {
                 !asked.query || one.name.toLowerCase().includes(String(asked.query).toLowerCase()),
             ),
         })
-      case '/messages':
+      case '/messages': {
+        const [before, after] = [asked.before, asked.after].map((time) =>
+          typeof time === 'string' ? Date.parse(`${time}Z`) / 1000 - this.clock : Number(time ?? 0),
+        )
         return ok({
+          before,
+          after,
           messages: this.messages
             .filter((one) => visible(one.chat))
             .filter((one) => !asked.chat || one.chat === asked.chat)
@@ -182,10 +189,11 @@ export class FakeBridge implements Bridge {
               (one) =>
                 !asked.query || one.text.toLowerCase().includes(String(asked.query).toLowerCase()),
             )
-            .filter((one) => !asked.before || one.time < (asked.before as number))
-            .filter((one) => !asked.after || one.time > (asked.after as number))
+            .filter((one) => !before || one.time < before)
+            .filter((one) => !after || one.time > after)
             .sort((a, b) => b.time - a.time),
         })
+      }
       case '/contacts':
         return ok({
           contacts: [
