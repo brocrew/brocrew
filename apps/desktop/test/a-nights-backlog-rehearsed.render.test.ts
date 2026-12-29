@@ -565,6 +565,20 @@ describe("463 · a night's backlog, rehearsed", () => {
     // Corrupt rows only after the real host path has answered; otherwise SQLite's JSON
     // extraction rejects the routing query before there is an answer to rehearse.
     plantNight()
+    for (const outcome of TASK_OUTCOMES) {
+      expect(store.piecesOwnedBy(`sess_report_${outcome}`)).toEqual([
+        expect.objectContaining({ state: 'answered', outcome }),
+      ])
+    }
+    for (const cause of CAUSES_A_LEDGER_WRITES) {
+      expect(store.piecesOwnedBy(`sess_stall_${cause}`)).toEqual([
+        expect.objectContaining({ state: 'stalled', stalledBecause: cause }),
+      ])
+    }
+    expect(store.piecesOwnedBy('sess_withdrawn')).toEqual([
+      expect.objectContaining({ state: 'withdrawn', outcome: null }),
+    ])
+
     const durableAnswer = store
       .events(agentAnswer.worker)
       .find(
