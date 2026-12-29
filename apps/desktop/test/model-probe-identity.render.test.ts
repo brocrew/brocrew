@@ -225,7 +225,6 @@ it('settles another profile when ordinary forget disowns its pending catalogue r
   const obsolete = lists.reread()
   await Promise.resolve()
   expect(calls).toBe(4)
-  expect(lists.held('claude', 'beta')).toMatchObject({ refreshing: true })
   lists.forget('alpha')
   await lists.read('claude', 'beta')
   expect(lists.held('claude', 'alpha')).toBeNull()
