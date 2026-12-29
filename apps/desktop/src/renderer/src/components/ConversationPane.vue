@@ -28,13 +28,8 @@ import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
 import ActivityPill from './ActivityPill.vue'
 import ImageViewer from './ImageViewer.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
-import WorkflowEntry from './WorkflowEntry.vue'
-import PlanEntry from './PlanEntry.vue'
-import ToolEntry from './ToolEntry.vue'
-import SheetShell from './SheetShell.vue'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
-import RunInput from './RunInput.vue'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
@@ -44,6 +39,8 @@ import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
 import { folderToShow } from '../lib/show-its-folder'
 import { useEscapeStopsTheTurn } from '../composables/useEscapeStopsTheTurn'
 import ConversationMain from './ConversationMain.vue'
+import ConversationRunPopup from './ConversationRunPopup.vue'
+import DrawerDivider from './DrawerDivider.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
@@ -75,7 +72,9 @@ const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopAction
 
 const emit = defineEmits<ConversationPaneEmits>()
 
-const { paneBody, fit } = useDrawerFit()
+const away = () => props.record.meta?.liveness.state === 'disconnected'
+const { paneBody, size, remember } = useDrawerFit(away)
+const panelShown = computed(() => props.drawerOpen && !!props.record.meta)
 
 const errorWords = computed(() => recordFailureWords(props.record))
 
@@ -154,6 +153,7 @@ const {
   signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
 
+const toolRowControls = useToolRowControls(props)
 const {
   canStopBackgroundWork,
   canWatchCommands,
@@ -164,7 +164,7 @@ const {
   tailFor,
   stoppingCall,
   onStopCommand,
-} = useToolRowControls(props)
+} = toolRowControls
 
 const {
   who,
@@ -210,7 +210,7 @@ const theCardShowsTheAgent = computed(
   () =>
     props.drawerOpen &&
     props.record.meta !== null &&
-    fit.value === 'docked' &&
+    size.value.fit === 'docked' &&
     props.drawerTab === 'open',
 )
 
@@ -323,7 +323,7 @@ const messagePaths = useClientMessagePaths(
   () => props.record.sessionId,
   () => props.desktopActions !== false,
   {
-    away: () => props.record.meta?.liveness.state === 'disconnected',
+    away,
     open: (resourceId) => void openResource(resourceId),
   },
 )
@@ -446,62 +446,61 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
     :data-session-id="props.record.meta?.sessionId"
     data-chat-theme="light"
   >
-    <SessionHeader
-      :desktop-actions="props.desktopActions"
-      :compact="props.touch"
-      :go-back="props.goBack"
-      :inactive="props.inactive"
-      :agent-name="
-        props.touch
-          ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
-          : undefined
-      "
-      :session="props.record.meta"
-      :status="control.status"
-      :drawer-open="props.drawerOpen"
-      :waiting="waitingOnYou"
-      :facets="agentFacets"
-      :state="agentState"
-      :provider-limit="providerLimit"
-      :waits-on-purpose="waitsOnPurpose"
-      :own-wait="ownWait"
-      :capabilities="props.capabilities"
-      :named="props.named ?? null"
-      :identity="props.identity"
-      :fallback-title="props.fallbackTitle"
-      :open-task="props.desktopActions === false ? undefined : showTaskSection"
-      :rename="props.rename"
-      :archive="props.archive"
-      :activity="activity"
-      :last-report-at="lastReport"
-      :plate="!theCardShowsTheAgent"
-      @hand-back="emit('handBack')"
-      @delete="emit('delete')"
-      @toggle-drawer="emit('toggleDrawer')"
-      @check-status="emit('checkStatus')"
-    />
-
-    <!-- ⛔ **The shared shelf** — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans
-         the transcript AND the companion and takes no horizontal pixels from either. ⚠️ `v-if` on
-         `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
-    <SessionShelf
-      v-if="props.record.meta"
-      :facets="agentFacets"
-      :over-the-question="!props.touch && main?.tab === 'conversation'"
-      :over-the-permission="props.touch || (main?.tab ?? 'conversation') === 'conversation'"
-    />
-
     <div
-      class="pane-body"
       ref="paneBody"
-      :data-drawer="props.drawerOpen"
-      :data-fit="fit"
-      v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
+      class="pane-body"
+      :data-drawer="panelShown"
+      :style="{ '--drawer-width': size.width + 'px' }"
+      :data-fit="size.fit"
+      :data-below-header="size.belowHeader"
     >
-      <!-- Put the conversation in the main panel's slot while retaining these bindings here; the right panel is its sibling. -->
+      <div class="pane-top">
+        <SessionHeader
+          :desktop-actions="props.desktopActions"
+          :compact="props.touch"
+          :go-back="props.goBack"
+          :inactive="props.inactive"
+          :agent-name="
+            props.touch
+              ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
+              : undefined
+          "
+          :session="props.record.meta"
+          :status="control.status"
+          :drawer-open="props.drawerOpen"
+          :waiting="waitingOnYou"
+          :facets="agentFacets"
+          :state="agentState"
+          :provider-limit="providerLimit"
+          :waits-on-purpose="waitsOnPurpose"
+          :own-wait="ownWait"
+          :capabilities="props.capabilities"
+          :named="props.named ?? null"
+          :identity="props.identity"
+          :fallback-title="props.fallbackTitle"
+          :open-task="props.desktopActions === false ? undefined : showTaskSection"
+          :rename="props.rename"
+          :archive="props.archive"
+          :activity="activity"
+          :last-report-at="lastReport"
+          :plate="!theCardShowsTheAgent"
+          @hand-back="emit('handBack')"
+          @delete="emit('delete')"
+          @toggle-drawer="emit('toggleDrawer')"
+          @check-status="emit('checkStatus')"
+        />
+        <SessionShelf
+          v-if="props.record.meta"
+          :facets="agentFacets"
+          :over-the-question="!props.touch && main?.tab === 'conversation'"
+          :over-the-permission="props.touch || (main?.tab ?? 'conversation') === 'conversation'"
+        />
+      </div>
+
       <ConversationMain
         ref="main"
         class="pane-main"
+        v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
         data-cy="reading-surface"
         @dragenter="dragsOnTheConversation.dragenter"
         @dragover="dragsOnTheConversation.dragover"
@@ -807,6 +806,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
+      <DrawerDivider v-if="panelShown && size.max > size.min" :size="size" @resize="remember" />
       <!-- The drawer reads current control state so scrolling into history cannot change the
            controls that apply to the live conversation. -->
       <SessionDrawer
@@ -822,7 +822,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :work="props.work ?? null"
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
-        :fit="fit"
+        :fit="size.fit"
         @update:tab="(tab) => emit('update:drawerTab', tab)"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
@@ -847,74 +847,13 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
       />
     </OverlayHost>
 
-    <!-- Workflow documents use the same overlay chrome and Markdown and Raw views. -->
-    <OverlayHost
-      v-if="overlays.workflowFor || overlays.planFor || overlays.toolFor || overlays.backgroundFor"
-      :label="overlays.workflowFor ? 'Workflow' : overlays.planFor ? 'Checklist' : 'Run'"
-      @close="overlays.closePanelRun"
-    >
-      <SheetShell glyph="↳" style="--sheet-width: 780px" @close="overlays.closePanelRun">
-        <template #header
-          ><strong>{{
-            overlays.workflowFor ? 'Workflow' : overlays.planFor ? 'Checklist' : 'Run'
-          }}</strong></template
-        >
-        <template #body>
-          <RunInput
-            v-if="overlays.backgroundFor"
-            :pending-output="
-              !('outcome' in overlays.backgroundFor && overlays.backgroundFor.outcome) &&
-              !('unfinished' in overlays.backgroundFor && overlays.backgroundFor.unfinished) &&
-              overlays.runCopy.background.running.some(
-                (work) => work.id === overlays.backgroundFor?.id,
-              )
-            "
-            :text="overlays.backgroundFor.run?.input"
-            :progress="overlays.backgroundFor.run?.progress"
-            :result="overlays.backgroundFor.run?.result"
-          />
-          <PlanEntry v-if="overlays.planFor?.kind === 'plan'" :item="overlays.planFor" embedded />
-          <ToolEntry
-            v-if="overlays.toolFor?.kind === 'tool'"
-            :key="overlays.toolFor.callId"
-            :item="overlays.toolFor"
-            :paths="messagePaths"
-            opened
-            :tail="tailFor(overlays.toolFor.callId)"
-            :can-watch="canWatchCommands"
-            :output-capability="outputCapability"
-            :background-output-capability="backgroundOutputCapability"
-            :can-stop="canStopBackgroundWork"
-            :stopping="stoppingCall(overlays.toolFor.callId)"
-            :can-read-answer="overlays.canReadToolAnswer(overlays.toolFor.callId, overlays.runFrom)"
-            :can-open-child="!!props.onReadChildWork"
-            :can-open-output="!!props.onReadWorkflowOutput"
-            @open-child="overlays.openChildWork"
-            @open-output="overlays.openWorkflowOutput"
-            @watch="onWatchCommand"
-            @stop="onStopCommand"
-            @open-answer="
-              (callId, name) => {
-                const from = overlays.runFrom
-                overlays.closePanelRun()
-                void overlays.openToolAnswer(callId, name, from)
-              }
-            "
-          />
-          <WorkflowEntry
-            v-if="overlays.workflowFor"
-            embedded
-            :run="overlays.workflowFor"
-            :paths="messagePaths"
-            opened
-            :can-open-child="!!props.onReadChildWork"
-            :can-open-output="!!props.onReadWorkflowOutput"
-            @open-child="overlays.openChildWork"
-            @open-output="overlays.openWorkflowOutput"
-          />
-        </template>
-      </SheetShell>
-    </OverlayHost>
+    <ConversationRunPopup
+      :overlays="overlays"
+      :paths="messagePaths"
+      :tools="toolRowControls"
+      :can-open-child="!!props.onReadChildWork"
+      :can-open-output="!!props.onReadWorkflowOutput"
+    />
 
     <OverlayHost
       v-if="overlays.outputFor"
