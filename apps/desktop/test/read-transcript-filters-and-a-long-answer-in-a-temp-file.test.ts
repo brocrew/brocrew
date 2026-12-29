@@ -247,6 +247,20 @@ describe('read_transcript filters, and a long answer kept in a temp file', () =>
     )
   })
 
+  it('last_answer says when the words were written, not when they were marked as the answer', async () => {
+    const words = { type: 'assistant_message', text: 'Two halls are left.', messageId: 'm1' }
+    const time = async () =>
+      /latest words, (.+):/.exec((await read({ last_answer: true })).text)?.[1]
+    write({ type: 'user_turn', text: 'how far is the survey?' }, AT + 5 * HOUR)
+    write(words, AT + 5 * HOUR)
+    const written = await time()
+    expect(written).toBeDefined()
+    write({ ...words, phase: 'final' }, AT + 7 * HOUR)
+    expect(await time()).toBe(written)
+    write({ type: 'user_turn', text: 'and the chairs?' }, AT + 8 * HOUR)
+    expect(await time()).toBe(written)
+  })
+
   it('last_answer says where it cut a longer one, and the whole of it is in the file', async () => {
     const report = `${'x'.repeat(LAST_ANSWER_CHARACTERS)}${' and more'.repeat(100)} and the end`
     turn(AT + 5 * HOUR, { text: 'how far is the survey?' }, report)
