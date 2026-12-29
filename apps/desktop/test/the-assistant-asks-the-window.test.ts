@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentToolset, ResumeOptions, StartOptions } from '@brobot2/runtime'
 import { ConversationIdle } from '../src/main/runtime/conversation-idle'
 import { asksTheWindow } from '../src/main/ask-the-window'
@@ -12,7 +12,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { messageNamingItsSender } from '../src/main/runtime/turn-origin'
 import { waitFor } from './helpers/test-timing'
 import { whatThisAppAdded } from './lib/what-this-app-adds'
-import type { WindowDid, AsksWindow } from '../src/shared/asked-of-window'
+import type { AskedOfWindow, AsksWindow, WindowDid } from '../src/shared/asked-of-window'
 import { aPersonsOwnWords } from '../src/shared/a-persons-own-words'
 import { TURN_ATTRIBUTION_KEYS } from '../src/shared/runtime-ipc'
 import type { FakeRuntime } from '@brobot2/runtime/testing'
@@ -30,9 +30,11 @@ class ToolsHanded extends CapturingRuntime {
     this.tools.push(options.agentTools!)
     return super.start(options)
   }
-  override resume(ref: Parameters<FakeRuntime['resume']>[0], options: ResumeOptions) {
+  override async resume(ref: Parameters<FakeRuntime['resume']>[0], options: ResumeOptions) {
     this.tools.push(options.agentTools!)
-    return super.resume(ref, options)
+    const handle = await super.resume(ref, options)
+    this.issued.push(handle)
+    return handle
   }
 }
 
@@ -705,6 +707,131 @@ it('is the assistant no more once archived, and stays archived as the app starts
   expect(after.restoreConversation(chosen).done).toBe(true)
   expect(after.assistantConversation()).toBeNull()
 })
+
+describe.each(['claude', 'codex'] as const)(
+  'when a turn of the assistant is cut on %s',
+  (provider) => {
+    const SENT = 'A new conversation with Ada is open, and it is sent.'
+    /** The chosen assistant, one tool of its for each kind, and what each next input tells it. */
+    async function anAssistant(page: AsksWindow) {
+      const runtime = new ToolsHanded(provider)
+      const host = world.host({
+        createRuntime: () => runtime,
+        askWindow: page,
+        assistant: assistantKeptIn(world.dir),
+      })
+      const window = new RecordingSink('webContents:1')
+      const chosen = await opensOne(host, window, provider)
+      host.chooseAssistant(chosen)
+      await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
+      await host.resumeSession(chosen, window)
+      const { tools } = runtime.tools.at(-1)!
+      const call = (name: string, args: Record<string, unknown>) =>
+        tools.find((tool) => tool.name === name)!.call(args)
+      const ends = () =>
+        world.store
+          .events(chosen)
+          .flatMap(({ event }) => (event.type === 'turn' ? [event.state] : []))
+      const send = (text: string) =>
+        executeRuntimeCommand(host, window, { kind: 'send', sessionId: chosen, text })
+      /** Its answer repeats all it was handed; this is what this app put before the words. */
+      const isTold = async (text: string): Promise<string> => {
+        const before = ends().length
+        await send(text)
+        await waitFor(() => ends().length > before, 'the turn to end')
+        const heard = world.store
+          .events(chosen)
+          .flatMap(({ event }) => (event.type === 'assistant_message' ? [event.text] : []))
+          .at(-1)!
+        return heard.slice(0, heard.indexOf(text))
+      }
+      /** A turn that does this, and is stopped or gets to its end. */
+      const aTurn = async (does: () => unknown, how: 'interrupted' | 'completed') => {
+        const before = ends().length
+        runtime.latest().holdNextTurn()
+        await send('the words that asked for it')
+        await does()
+        if (how === 'completed') runtime.latest()['machine'].completeTurn(how)
+        else await executeRuntimeCommand(host, window, { kind: 'interrupt', sessionId: chosen })
+        await waitFor(() => ends().length > before, 'its turn to end')
+        expect(ends().at(-1)).toBe(how)
+      }
+      const isCut = (does: () => unknown) => aTurn(does, 'interrupted')
+      return { call, isTold, isCut, aTurn }
+    }
+
+    it('its next input says once what became of all it was passing on', async () => {
+      const became: Partial<Record<AskedOfWindow['kind'], WindowDid>> = {
+        start: { done: true, says: SENT },
+        write: { done: true, says: 'It waits in line in The menu.' },
+        answer: { done: false, says: 'It is not known whether it was done.' },
+        'to-do': { done: false, says: 'That to-do is not waiting for the person any more.' },
+        'create-workspace': { done: true, says: 'Harbour is open.' },
+        archive: { done: true, says: 'The menu is archived.' },
+        model: { done: false, says: 'It is not known whether it was changed.' },
+      }
+      const { call, isTold, isCut } = await anAssistant(async ({ kind }) => became[kind]!)
+      await isCut(() => {
+        void call('write_for_person', { to: 'new', agent: 'Ada', message: 'read\nthe menu' })
+        void call('write_for_person', { to: 'W1.2', message: 'a'.repeat(200) })
+        void call('answer_for_person', { question: 'req_a', answer: 'the canal one' })
+        void call('answer_for_person', { question: 'req_b', done: true })
+        void call('change_for_person', { change: 'create-workspace', name: 'Harbour' })
+        void call('press_for_person', { press: 'archive', target: 'W1.2' })
+        void call('control_for_person', { do: 'model', conversation: 'W1.2', effort: 'high' })
+      })
+      const told = await isTold('and one more thing')
+      expect(told).toContain('does not stop what you do for the person')
+      expect(told).toContain(`- New conversation with Ada, “read the menu”: ${SENT}\n`)
+      expect(told).toMatch(/- Message to W1\.2, “a{79}…”: It waits in line in The menu\.\n/)
+      expect(told).toContain('- Answer to req_a, “the canal one”: It is not known whether it was')
+      expect(told).toContain('- To-do req_b: That to-do is not waiting for the person any more.')
+      expect(told).toContain('- create-workspace, “Harbour”: Harbour is open.')
+      expect(told).toContain('- archive W1.2: The menu is archived.')
+      expect(told).toContain('- model W1.2, “high”: It is not known whether it was changed.')
+      expect(await isTold('thank you')).not.toContain('Ada')
+    })
+
+    it('says so while it is still being done, and then how it ended', async () => {
+      let end!: (did: WindowDid) => void
+      const sending = new Promise<WindowDid>((did) => (end = did))
+      const { call, isTold, isCut } = await anAssistant(() => sending)
+      await isCut(() => {
+        void call('write_for_person', { to: 'new', agent: 'Ada', message: 'read' })
+      })
+      expect(await isTold('the first line')).toContain(
+        'New conversation with Ada, “read”: Still being done.',
+      )
+      await isCut(() => {})
+      expect(await isTold('the second line')).toContain('Still being done.')
+      end({ done: true, says: SENT })
+      await sending
+      expect(await isTold('the third line')).toContain(SENT)
+      expect(await isTold('the fourth line')).not.toContain('Ada')
+    })
+
+    it('says so too of a call that comes in just after the stop, with the next turn begun', async () => {
+      const { call, isTold, isCut, aTurn } = await anAssistant(async () => OPEN)
+      await isCut(() => {})
+      await aTurn(() => call('write_for_person', { to: 'W1.2', message: 'read' }), 'completed')
+      expect(await isTold('the first line')).toContain('Message to W1.2, “read”')
+      expect(await isTold('the second line')).not.toContain('W1.2')
+    })
+
+    it('says nothing where nothing was passed on, and where its calls were answered', async () => {
+      const { call, isTold, isCut, aTurn } = await anAssistant(async () => OPEN)
+      await isCut(() => {
+        void call('open_in_window', ASKED)
+        void call('waiting_for_person', {})
+      })
+      expect(await isTold('the first line')).not.toContain('cut short')
+      await aTurn(() => call('write_for_person', { to: 'W1.2', message: 'read' }), 'completed')
+      expect(await isTold('the second line')).not.toContain('cut short')
+      await isCut(() => {})
+      expect(await isTold('the third line')).not.toContain('cut short')
+    })
+  },
+)
 
 it('ends a program at work once it has nothing left to do, not before', () => {
   let idle = false
