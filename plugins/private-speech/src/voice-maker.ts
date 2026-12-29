@@ -28,6 +28,9 @@ export class CouldNotStart extends SpeechError {
 const PART = 100
 const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
 
+/** The engine takes what stands in brackets as an instruction and leaves it unspoken. */
+const BRACKETS = /[\p{Ps}\p{Pe}]/gu
+
 /**
  * Cuts a text after sentences and lines, and puts short ones together. Each line is written out
  * only when its turn comes, so that a long text begins as soon as a short one.
@@ -35,7 +38,7 @@ const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' })
 export function* parts(text: string, writtenOut: (line: string) => string): Generator<string> {
   let part = ''
   for (const line of text.split('\n'))
-    for (const { segment } of sentences.segment(`${writtenOut(line)}\n`)) {
+    for (const { segment } of sentences.segment(`${writtenOut(line).replace(BRACKETS, '')}\n`)) {
       if (part.length + segment.length > PART && part.trim()) {
         yield part.trim()
         part = ''

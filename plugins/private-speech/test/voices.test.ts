@@ -287,6 +287,8 @@ describe('writing numbers out', () => {
 
 describe('the parts a text is made in', () => {
   it('end where sentences do, short ones together', () => {
+    const bracketed = [...parts('(I did not send it.) Saved [twice].\n()', (line) => line)]
+    expect(bracketed).toEqual(['I did not send it. Saved twice.'])
     const long =
       'This sentence is quite long, so that it stands alone, whatever comes before or after it here.'
     const made = [...parts(`Done. It is saved.\n${long} ${long}`, (line) => line)]
