@@ -288,6 +288,8 @@ interface WindowScheduleEvidence {
 }
 export interface WindowLinkState {
   readonly kind: 'link-state'
+  /** The conversation itself when a change of rules it proposed waits; null when that is unread. */
+  readonly asking: readonly string[] | null
   readonly named:
     import('./window-work-reading').WindowFact<ReturnType<SessionStore['workThatNames']>> | null
   readonly ledgers: readonly (readonly [
@@ -664,6 +666,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('link-state'),
+      asking: z.array(z.string()).nullable(),
       named: z.unknown(),
       ledgers: z.array(z.tuple([z.string(), z.unknown()])),
       given: z.unknown(),
