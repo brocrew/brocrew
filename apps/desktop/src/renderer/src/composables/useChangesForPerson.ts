@@ -15,10 +15,9 @@ import { useConversationFiles } from './useConversationFiles'
 import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
 import { useUpdates } from './useUpdates'
 
-type Change = Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>
+type Change = Extract<AskedOfWindow, { kind: keyof typeof CHANGES }>
 
-export const isAChange = (asked: AskedOfWindow): asked is Change =>
-  CHANGES.some((change) => change === asked.kind)
+export const isAChange = (asked: AskedOfWindow): asked is Change => asked.kind in CHANGES
 
 const isDownloaded = (state: UpdateState | undefined) =>
   state?.kind === 'ready' || state?.kind === 'waiting-to-restart'
