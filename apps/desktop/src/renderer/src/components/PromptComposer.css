@@ -33,11 +33,13 @@
 }
 .notice-rows > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
 }
+/* Buttons that leave the words less room than this take a row below them. */
 .notice-words {
-  flex: 1;
+  flex: 1 1 6rem;
   min-width: 0;
 }
 .notice-fix {
