@@ -569,6 +569,46 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
         await quitAndResume(id, false)
       })
 
+      it('a Close holds words through a quit when an automatic turn is handed over just after it', async () => {
+        const id = await asking()
+        const handle = handleOf(id)
+        let tookTurn!: () => void
+        const handover = new Promise<void>((resolve) => (tookTurn = resolve))
+        const send = vi.spyOn(handle, 'send').mockReturnValue(handover)
+        const close = handle.close.bind(handle)
+        let allowClose!: () => void
+        const closeGate = new Promise<void>((resolve) => (allowClose = resolve))
+        vi.spyOn(handle, 'close').mockImplementation(async (reason) => {
+          await closeGate
+          await close(reason)
+        })
+
+        let closing: Promise<void> | undefined
+        try {
+          answer()
+          await until(() => send.mock.calls.length === 1, 'the automatic turn on its way')
+          await host.pause('pause', person)
+          await waits(id)
+          host.noteUserCommand(id, 'closed', person)
+          closing = host.close(id, person)
+          tookTurn()
+          await decided(id)
+          const closeRow = store.events(id).findLast(
+            ({ event }) => event.type === 'user_command' && event.command === 'closed',
+          )
+          const turnRow = store.newestOfType(id, 'user_turn')
+          expect(closeRow).toBeDefined()
+          expect(turnRow?.event).toMatchObject({ appNotice: 'a-turn-continued-after-sign-in' })
+          expect(turnRow!.ordinal).toBeGreaterThan(closeRow!.ordinal)
+        } finally {
+          tookTurn()
+          allowClose()
+          await closing
+        }
+
+        await quitAndResume(id, false)
+      })
+
       it('once, where Stop now and Emergency stop are pressed while it starts again', async () => {
         accounts = { 'first login': ONE, 'second login': ONE }
         const { id, cut } = await working()
