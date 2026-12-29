@@ -35,7 +35,7 @@ type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store
 /** What StartupAfterRestart reaches in RuntimeHost, each read only when called. */
 interface StartupAfterRestartHost {
   aCutToContinue(conversation: string): boolean
-  aPersonEndedItSinceItsWords(conversation: string, itAlone: boolean): boolean
+  aPersonEndedItAlone(conversation: string, written: number): boolean
   aPacedStartEnded(conversation: string, noticeId: string | undefined): void
   aStoppedConversation(sessionId: string): Startable | null
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
@@ -445,8 +445,6 @@ export class StartupAfterRestart {
     if (this.host.keptStopped(conversation) || this.host.aCutToContinue(conversation)) return false
     const runnable = this.deps.store.messagesWaitingIn(conversation).filter(isRunnableHeldMessage)
     if (runnable.length === 0) return false
-    // Stop now and Emergency stop leave what waits, as Pause does: it goes after Resume.
-    if (this.host.aPersonEndedItSinceItsWords(conversation, true)) return false
     const waiting = runnable.filter(
       ({ kind, piece, authorship: { appNotice, work } }) =>
         (kind === 'work' && piece !== undefined) ||
@@ -455,6 +453,10 @@ export class StartupAfterRestart {
             appNotice === 'an-answer-to-a-question')),
     )
     if (waiting.length === 0) return false
+    // Stop now and Emergency stop leave what waits, as Pause does: it goes after Resume. So does what
+    // was written after a stop of this one, with whatever waited before it.
+    const written = Math.max(...waiting.map(({ at }) => at))
+    if (this.host.aPersonEndedItAlone(conversation, written)) return false
     const service = this.host.theServiceOf(conversation)
     if (service === 'unknown') return false
     const piece = service === null ? null : this.host.thePieceItIsOn(conversation)

@@ -332,14 +332,22 @@ export class HeldQueue {
     return !this.aPersonEndedItSinceItsWords(sessionId)
   }
 
-  /**
-   * Whether a person stopped or closed it, and no words of anybody have reached it since. With
-   * `itAlone`, not by Stop now or Emergency stop.
-   */
-  aPersonEndedItSinceItsWords(sessionId: string, itAlone = false): boolean {
+  /** Whether a person stopped or closed it, and no words of anybody have reached it since. */
+  private aPersonEndedItSinceItsWords(sessionId: string): boolean {
     return (
-      noWordsSinceAPersonsStop(this.deps.store, sessionId, itAlone ? 'of-it-alone' : undefined) ||
-      this.host.wasClosedSinceItsWords(sessionId, itAlone)
+      noWordsSinceAPersonsStop(this.deps.store, sessionId) ||
+      this.host.wasClosedSinceItsWords(sessionId)
+    )
+  }
+
+  /**
+   * Whether a person stopped or closed it alone, not by Stop now or Emergency stop, and nobody has
+   * written to it since. `written` is when the newest words that wait for it were.
+   */
+  aPersonEndedItAlone(sessionId: string, written: number): boolean {
+    return (
+      noWordsSinceAPersonsStop(this.deps.store, sessionId, 'of-it-alone', written) ||
+      this.host.wasClosedSinceItsWords(sessionId, true)
     )
   }
 
