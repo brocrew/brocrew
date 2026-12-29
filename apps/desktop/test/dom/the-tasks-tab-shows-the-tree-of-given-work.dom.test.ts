@@ -17,6 +17,8 @@ interface Made {
   readonly title: string
   readonly holder: string
   ended?: 'done' | 'closed'
+  /** When it is done; null where that was not recorded. */
+  condition?: string | null
 }
 const made = (piece: string, title: string, holder: string, ended?: Made['ended']): Made => ({
   piece,
@@ -56,7 +58,8 @@ function answer(work: Record<string, Made[]>, asked: WorkUnderAsked, unread: num
       givenToProfile: one.holder,
       holder: one.holder,
       givenAt: Date.now() - 600_000,
-      definitionOfDone: 'The page says the right hours.',
+      definitionOfDone:
+        one.condition === undefined ? 'The page says the right hours.' : one.condition,
       under: work[one.piece]?.length ?? 0,
     })),
     next: null,
@@ -246,7 +249,28 @@ describe('the Tasks tab', () => {
     expect(labels(m)).toEqual(['W1.2', 'W1.2.1', 'W1.2.2'])
   })
 
-  it('keeps a row to two lines, with the whole title on hover', async () => {
+  it('says when a piece is done, whole, on open and closed ones, and nothing where it is not known', async () => {
+    const condition = `${'A long fictional result must be recorded. '.repeat(8)}\nA separate check must pass.`
+    const work = BAKERY()
+    work['W1']!.push(
+      { ...made('W1.4', 'Order the stall', 'jo'), condition },
+      { ...made('W1.5', 'Ask about the power', 'jo'), condition: null },
+    )
+    const { m, settle } = await draw(work, 'bakery', 620)
+    m.q('task-tree-ended').click()
+    await settle()
+    const done = (piece: string) =>
+      row(m, piece).querySelector<HTMLElement>(':scope > .bb-raised-item [data-cy="work-row-done"]')
+    expect(done('W1.2')!.textContent).toMatch(/Done when:\s*The page says the right hours\./)
+    expect(done('W1.3')!.textContent).toMatch(/Done when:\s*The page says the right hours\./)
+    expect(done('W1.5')).toBeNull()
+    const long = done('W1.4')!
+    expect(long.innerText).toContain(condition.replace(/[ \t]+\n/g, '\n'))
+    expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth + 1)
+    expect(long.getBoundingClientRect().height).toBeGreaterThan(40)
+  })
+
+  it('keeps a title to one line, with the whole of it on hover', async () => {
     const work = BAKERY()
     const title = 'Order the stall, the awning and the two long tables, and ask about the power'
     work['W1']!.push(made('W1.4', title, 'jo'))
