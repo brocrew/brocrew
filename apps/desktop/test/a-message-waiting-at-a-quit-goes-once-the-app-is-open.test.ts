@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
+import { pauseKeptIn } from '../src/main/update-settings'
 import { installSessionRelease } from '../src/main/window-navigation'
 import { aServiceWorld, callAs } from './helpers/a-service-world'
 import { THE_APP_ITSELF, type RuntimeHost } from './helpers/test-host'
@@ -23,7 +24,8 @@ async function atWork(provider: Provider = 'claude', conversations = 1) {
   const world = aServiceWorld()
   worlds.push(world)
   world.anAgent('gardener', 'normal', provider)
-  const host = world.aHost()
+  const pause = pauseKeptIn(world.folder)
+  const host = world.aHost({ pause })
   let letGo!: () => void
   const works = async (id: string, words: string) => {
     world.turnsWait = new Promise((resolve) => (letGo = resolve))
@@ -46,7 +48,7 @@ async function atWork(provider: Provider = 'claude', conversations = 1) {
     await closing
     world.turnsWait = null
     world.clock += away
-    return world.aHost({ startGapMs })
+    return world.aHost({ startGapMs, pause })
   }
   const waiting = (id: string) => world.store.messagesWaitingIn(id).map(({ text }) => text)
   const times = () => world.sent.filter(({ words }) => words.includes(WAITED)).length
@@ -139,15 +141,32 @@ describe('a message that waited when the app was closed', () => {
       })
       expect(given.structured, given.text).toMatchObject({ outcome: 'ok' })
     }
-    await host.pause('stopTurns', world.window)
+    host.noteUserCommand(id, 'interrupted', world.window)
+    void host.interrupt(id, world.window)
     const opened = await closedAndOpened()
-    await opened.pause('resume', world.window)
     await settle()
     expect(times()).toBe(0)
     expect(waiting(id)).toEqual([expect.stringContaining(WAITED)])
 
     await opened.startAndSend(id, 'And the pots', world.window)
     await expect.poll(times).toBe(1)
+  })
+
+  it.each([
+    ['Stop now', 'stopTurns'],
+    ['Emergency stop', 'endProcesses'],
+  ] as const)('goes after Resume when %s was pressed', async (_name, act) => {
+    const { world, host, id, closedAndOpened, waiting, times } = await atWork()
+    await host.queueMessage(id, WAITED, world.window)
+    void host.pause(act, world.window)
+    const opened = await closedAndOpened()
+    await settle()
+    expect(times()).toBe(0)
+    await opened.pause('resume', world.window)
+    await expect.poll(times).toBe(1)
+    await settle()
+    expect(times()).toBe(1)
+    expect(waiting(id)).toEqual([])
   })
 
   it('goes by itself when the stop was earlier and the agent has worked for another since', async () => {
@@ -163,7 +182,8 @@ describe('a message that waited when the app was closed', () => {
     await expect.poll(() => world.sent.some(({ words }) => words.includes('Rake'))).toBe(true)
     await host.pause('pause', world.window)
     await host.queueMessage(id, WAITED, neighbour)
-    await closedAndOpened()
+    const opened = await closedAndOpened()
+    await opened.pause('resume', world.window)
     await expect.poll(times).toBe(1)
   })
 

@@ -42,7 +42,7 @@ interface HeldQueueHost {
   /** Emergency stop is still to close it on its server: words go to its next program. */
   isToBeClosedThere(sessionId: string): boolean
   /** Whether a close is the last thing asked of it, with no words since. */
-  wasClosedSinceItsWords(sessionId: string): boolean
+  wasClosedSinceItsWords(sessionId: string, itAlone?: boolean): boolean
   anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void
   aServiceBrief(session: HostedSession, queued: QueuedMessage): boolean
@@ -332,11 +332,14 @@ export class HeldQueue {
     return !this.aPersonEndedItSinceItsWords(sessionId)
   }
 
-  /** Whether a person stopped or closed it, and no words of anybody have reached it since. */
-  aPersonEndedItSinceItsWords(sessionId: string): boolean {
+  /**
+   * Whether a person stopped or closed it, and no words of anybody have reached it since. With
+   * `itAlone`, not by Stop now or Emergency stop.
+   */
+  aPersonEndedItSinceItsWords(sessionId: string, itAlone = false): boolean {
     return (
-      noWordsSinceAPersonsStop(this.deps.store, sessionId) ||
-      this.host.wasClosedSinceItsWords(sessionId)
+      noWordsSinceAPersonsStop(this.deps.store, sessionId, itAlone ? 'of-it-alone' : undefined) ||
+      this.host.wasClosedSinceItsWords(sessionId, itAlone)
     )
   }
 
