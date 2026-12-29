@@ -65,8 +65,6 @@ export function foldEvent(
   humanFinal?: HumanFinalContext | null,
   errorFacts?: ErrorFacts,
 ): void {
-  // From its first event on, a conversation's plans are all in what is read.
-  if (ordinal === 0) state.planCame = false
   switch (event.type) {
     case 'user_turn':
     case 'user_decision':
@@ -218,7 +216,6 @@ export function foldEvent(
     // Commands are ledger-only: the transcript already shows their effects, and the Events
     // tab retains the gesture. Keep this explicit case separate from an unhandled event.
     case 'user_command':
-      if (event.command === 'entered_plan_mode') state.planCame = false
       return
 
     // Work lifecycle rows update the cards that already describe the act.

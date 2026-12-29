@@ -6,6 +6,7 @@ import type { ErrorFacts } from '../../../shared/error-facts'
 import { startHumanAnswer } from './human-answers'
 import { endLimitWarnings, followTheTurnsErrors, resetBy } from './transcript-parts/notices'
 import { itemSeq } from './transcript-parts/lifecycle'
+import { followPlanning } from './transcript-parts/planning-answers'
 import { acceptWorkAncestry, findCard } from './transcript-parts/cards'
 import { foldEvent } from './transcript-parts/events'
 
@@ -143,6 +144,7 @@ export function applyEvent(
   const before = state.seq
   const from = state.items.length
   startHumanAnswer(state.humanAnswers, event, ordinal ?? state.seq)
+  followPlanning(state, event, ordinal)
   foldEvent(state, event, at, ordinal, humanFinal, errorFacts)
   followTheTurnsErrors(state, event, from)
   if ((at === undefined && ordinal === undefined) || state.seq === before) return

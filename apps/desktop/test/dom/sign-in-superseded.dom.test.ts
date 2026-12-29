@@ -189,10 +189,11 @@ describe('149 · the button cannot destroy live work — 148 M3', () => {
 })
 
 describe('149 · the plan go-ahead is not live on a superseded sign-in — 148 H2', () => {
-  /** A conversation waiting for a go-ahead, idle, with the sign-in either current or moved. */
+  /** A plan waiting for its go-ahead, idle, with the sign-in either current or moved. */
   const planning = (superseded: boolean) => {
-    const r = withSignIn(superseded, [{ type: 'status', state: 'idle' } as never])
-    r.meta = { ...r.meta!, planNeedsGoAhead: true }
+    const plan = { type: 'plan_update', steps: [], body: '# Sort the shelves' }
+    const r = withSignIn(superseded, [plan as never, { type: 'status', state: 'idle' } as never])
+    r.meta = { ...r.meta!, provider: 'codex', planNeedsGoAhead: true }
     return r
   }
 

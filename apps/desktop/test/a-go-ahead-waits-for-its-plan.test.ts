@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { holdProviderNames } from '../src/renderer/src/lib/held-provider-names'
 import { recordFacets } from '../src/renderer/src/lib/agent-state'
-import { planAwaitsAGoAhead } from '../src/renderer/src/lib/plan-mode'
+import { planAwaitsAGoAhead, startWordsFor } from '../src/renderer/src/lib/plan-mode'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
 import { carryForward, foldWindow } from '../src/renderer/src/lib/transcript-window'
@@ -58,8 +58,6 @@ describe('a go-ahead waits for its plan', () => {
     expect(recordFacets(unread).needing).toBe('plan')
     // Read since planning was turned on again: known.
     expect(planAwaitsAGoAhead(planning([PLANS_AGAIN, ASKED], { from: 40 }))).toBe(false)
-    // A provider that records no finished plan.
-    expect(planAwaitsAGoAhead(planning([ASKED], { provider: 'opencode' }))).toBe(true)
     // Before the providers have answered.
     holdProviderNames([])
     expect(planAwaitsAGoAhead(planning([ASKED]))).toBe(true)
@@ -79,5 +77,80 @@ describe('a go-ahead waits for its plan', () => {
     const record = planning([ASKED, PLAN])
     record.meta = { ...record.meta!, planNeedsGoAhead: false }
     expect(planAwaitsAGoAhead(record)).toBe(false)
+  })
+})
+
+describe('where no finished plan is recorded, starting work waits for an answer', () => {
+  beforeEach(holdTheCatalogue)
+
+  const SAID: TranscriptEvent = { type: 'assistant_message', text: 'Measure, then sort by size.' }
+  const DONE: TranscriptEvent = { type: 'turn', state: 'completed' }
+  const CARD: TranscriptEvent = {
+    type: 'user_input_request',
+    id: 'question-1',
+    prompt: 'Which shelf?',
+    questions: [],
+  }
+  const ASKS: TranscriptEvent = {
+    type: 'question_asked',
+    requestId: 'req_1',
+    prompt: 'Which shelf?',
+    questions: [],
+  }
+  const CUT_OFF: TranscriptEvent = {
+    type: 'error',
+    message: 'The answer reached the output limit.',
+    fatal: false,
+  }
+  const start = (events: TranscriptEvent[], from = 0): string | undefined =>
+    startWordsFor(planning(events, { from, provider: 'opencode' }))?.label
+
+  it.each<[string, TranscriptEvent[], boolean]>([
+    ['nothing has been said', [], false],
+    ['it is still answering', [ASKED, SAID], false],
+    ['it has answered', [ASKED, SAID, DONE], true],
+    ['it has answered and works on the next message', [ASKED, SAID, DONE, ASKED], true],
+    ['it says nothing', [ASKED, DONE], false],
+    ['there is only a checklist', [ASKED, CHECKLIST, DONE], false],
+    ['it was stopped', [ASKED, SAID, { type: 'turn', state: 'interrupted' }], false],
+    ['it failed', [ASKED, SAID, { type: 'turn', state: 'failed' }], false],
+    ['its answer was cut off', [ASKED, SAID, CUT_OFF, DONE], false],
+    ['it asks and waits', [ASKED, SAID, CARD], false],
+    ['its question ends the turn', [ASKED, SAID, CARD, DONE], false],
+    ['it answers after its question', [ASKED, CARD, SAID, DONE], true],
+    ['it leaves a question open', [ASKED, ASKS, SAID, DONE], false],
+    ['it answers once the question is settled', [ASKED, ASKS, SAID, DONE, ASKED, SAID, DONE], true],
+    ['only a helper spoke', [ASKED, { ...SAID, parentToolCallId: 'call-1' }, DONE], false],
+    ['the answer is from before planning', [ASKED, SAID, DONE, PLANS_AGAIN], false],
+    ['planning came while it answered', [ASKED, PLANS_AGAIN, SAID, DONE], false],
+  ])('%s', (_, events, offered) => {
+    expect(start(events)).toBe(offered ? 'Start work' : undefined)
+  })
+
+  it('never speaks of a plan', () => {
+    const record = planning([ASKED, SAID, DONE], { provider: 'opencode' })
+    const { label, message, note } = startWordsFor(record)!
+    expect([label, message, note].join(' ')).not.toMatch(/\bplan\b/i)
+    expect(note).toContain(message)
+    expect(planAwaitsAGoAhead(record)).toBe(false)
+    expect(recordFacets(record).needing).toBeUndefined()
+  })
+
+  it('stays on offer where the window cannot know, and is remembered over a release', () => {
+    expect(start([ASKED], 40)).toBe('Start work')
+    expect(start([PLANS_AGAIN, ASKED], 40)).toBeUndefined()
+    const record = planning([ASKED, SAID], { provider: 'opencode' })
+    record.control = foldWindow([], null, carryForward(record.control, []))
+    record.window.hasOlder = true
+    expect(startWordsFor(record)).toBeNull()
+    applyEvent(record.control, DONE, 2_000, 9)
+    expect(startWordsFor(record)?.label).toBe('Start work')
+  })
+
+  it('leaves a provider that records its plans to its plan', () => {
+    expect(startWordsFor(planning([ASKED, SAID, DONE]))).toBeNull()
+    expect(startWordsFor(planning([ASKED, SAID, PLAN, DONE]))?.label).toBe(
+      'Start work on this plan',
+    )
   })
 })
