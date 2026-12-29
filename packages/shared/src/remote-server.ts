@@ -119,6 +119,12 @@ export function agentHostFolder(home: string, connection: string): string {
   return `${home}/${AGENT_HOST_ROOT}/c/${connection}`
 }
 
+/**
+ * Beside `files` in that folder: the kept documents agents looked up, which Claude reads there
+ * without asking. What came with a message and what a plugin saved is in `files`.
+ */
+export const LOOKED_UP_DOCUMENTS = 'documents'
+
 export function serviceName(connection: string): string {
   return `brocrew-server-${connection}`
 }
