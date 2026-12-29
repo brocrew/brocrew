@@ -497,8 +497,11 @@ const chord = chordSaid(platformHere(), 'J')
   display: flex;
   /* Never less for want of room on one side of the button: it opens to the other. */
   width: min(380px, 100vw - 2 * var(--space-9));
-  /* Clear of its button and of the title bar. */
-  max-height: calc(100% - 2 * var(--space-9) - var(--titlebar-h));
+  /*
+   * Clear of its button and of the title bar. Never less than the larger side of the button always
+   * has: where its button moves and leaves less, it doesn't fit there and changes sides.
+   */
+  max-height: calc(max(100%, 50vh - 28px) - 2 * var(--space-9) - var(--titlebar-h));
   box-sizing: border-box;
   flex-direction: column;
   flex-shrink: 0;
