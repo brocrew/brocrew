@@ -810,6 +810,10 @@ export class RuntimeHost implements LiveHost {
   private readonly startComingAfterTheRestart = new Set<string>()
   /** Hold stalled notices until the renewed-login reopen is decided. */
   private readonly aReopenIsBeingDecidedFor = new Map<string, number>()
+  /** Those whose cut turn was kept for Resume, from Resume until it has gone on. */
+  private readonly goingOnAfterResume = new Set<string>()
+  /** Those a person stopped before their cut turn went on: it then doesn't. */
+  private readonly stoppedBeforeGoingOn = new Set<string>()
 
   /** Conversations whose reopen the person's Claude Code renewed the login for, until it launches. */
   private readonly renewedForItsReopen = new Set<string>()
@@ -5639,8 +5643,7 @@ export class RuntimeHost implements LiveHost {
     // Until its cut turn goes on, or words start another, there is nothing else to stop.
     if (
       aPersonIsAsking(by) &&
-      (this.everythingPaused.aPersonStopped(sessionId) ||
-        this.aReopenIsBeingDecidedFor.has(sessionId)) &&
+      this.aPersonStopsItsCarryOn(sessionId) &&
       !this.startsInFlight.has(sessionId) &&
       (this.slots.get(sessionId)?.session?.handle.status() ?? 'idle') === 'idle'
     )
@@ -5655,8 +5658,11 @@ export class RuntimeHost implements LiveHost {
 
   private readonly everythingPaused = new EverythingPaused(() => this.deps.pause ?? NOT_KEPT, {
     slots: () => this.slots,
-    aPersonStoppedEveryTurn: () => this.cutTurnContinuations.aPersonStoppedEveryTurn(),
-    now: () => this.now(),
+    aPersonStoppedEveryTurn: () => {
+      this.cutTurnContinuations.aPersonStoppedEveryTurn()
+      for (const id of [...this.aReopenIsBeingDecidedFor.keys(), ...this.goingOnAfterResume])
+        this.stoppedBeforeGoingOn.add(id)
+    },
     leftOnTheirServers: (): readonly string[] => this.serverConversations.leftOnTheirServers(),
     stopOnceItsServerIsBack: (...args) => this.stopAsks.stopOnceItsServerIsBack(...args),
     closesOnceItsServerIsBack: (id): Promise<boolean> | false =>
@@ -6027,7 +6033,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   close(sessionId: string, by: Caller): Promise<void> {
-    if (aPersonIsAsking(by)) this.everythingPaused.aPersonStopped(sessionId)
+    if (aPersonIsAsking(by)) this.aPersonStopsItsCarryOn(sessionId)
     return this.teardown.close(sessionId, by, this.settingAside.get(sessionId) === 'archive')
   }
 
@@ -7762,12 +7768,25 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  /** Whether its cut turn could still have gone on by itself, which this ends. */
+  private aPersonStopsItsCarryOn(sessionId: string): boolean {
+    if (this.everythingPaused.endsWhatItKeeps(sessionId)) return true
+    const pending =
+      this.aReopenIsBeingDecidedFor.has(sessionId) || this.goingOnAfterResume.has(sessionId)
+    // Once its words are on their way, a stop goes to its provider.
+    if (!pending || this.slots.get(sessionId)?.session?.itCarriedOnAfterARepair === true)
+      return false
+    this.stoppedBeforeGoingOn.add(sessionId)
+    return true
+  }
+
   private aReopenIsDecided(sessionId: string): void {
     if (!this.aReopenIsBeingDecidedFor.has(sessionId)) return
     const deciding = (this.aReopenIsBeingDecidedFor.get(sessionId) ?? 1) - 1
     if (deciding > 0) this.aReopenIsBeingDecidedFor.set(sessionId, deciding)
     else {
       this.aReopenIsBeingDecidedFor.delete(sessionId)
+      this.stoppedBeforeGoingOn.delete(sessionId)
       const session = this.slots.get(sessionId)?.session
       if (session?.compactionWhenIdle !== undefined) {
         this.compactionRequests.compactBeforeTheNextInput(session)
@@ -7818,12 +7837,17 @@ export class RuntimeHost implements LiveHost {
   private async carryOnAfterARepair(
     sessionId: string,
     decided: RefusedInputReference,
-    refusedAt: number,
     continuation?: RefusedTurnContinuation,
   ): Promise<'after-resume' | undefined> {
     const again = async (): Promise<void> => {
-      const ended = await this.carryOnAfterARepair(sessionId, decided, refusedAt, continuation)
-      if (ended !== 'after-resume') this.itNoLongerWaitsForResume(sessionId)
+      this.goingOnAfterResume.add(sessionId)
+      try {
+        const ended = await this.carryOnAfterARepair(sessionId, decided, continuation)
+        if (ended !== 'after-resume') this.itNoLongerWaitsForResume(sessionId)
+      } finally {
+        this.goingOnAfterResume.delete(sessionId)
+        this.stoppedBeforeGoingOn.delete(sessionId)
+      }
     }
     const itMay = (): HostedSession | null => {
       const slot = this.slots.get(sessionId)
@@ -7866,7 +7890,7 @@ export class RuntimeHost implements LiveHost {
       this.itNoLongerWaitsForResume(sessionId)
     }
     const stopped = (): boolean => {
-      if (!this.everythingPaused.stoppedAfter(sessionId, refusedAt)) return false
+      if (!this.stoppedBeforeGoingOn.has(sessionId)) return false
       ends()
       return true
     }

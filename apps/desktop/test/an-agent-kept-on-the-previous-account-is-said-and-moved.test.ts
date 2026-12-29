@@ -92,7 +92,7 @@ describe.each(['claude', 'codex'] as const)('%s · agents on the account before'
     checks = 0
     asked = 0
     answering = Promise.resolve()
-    organization = undefined
+    organization = 'one'
     looked = new Set()
     window = new RecordingSink()
     const sessions = new FakeProviderSessions()
@@ -230,7 +230,6 @@ describe.each(['claude', 'codex'] as const)('%s · agents on the account before'
   it.runIf(provider === 'claude')(
     'nobody is left behind where the same email is named without its organization',
     async () => {
-      organization = 'one'
       await atWork('the tests')
       login.token++
       organization = undefined

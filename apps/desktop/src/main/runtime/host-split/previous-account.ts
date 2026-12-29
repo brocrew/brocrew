@@ -154,8 +154,7 @@ export class PreviousAccount {
     if (account === null) return
     this.loginIs.set(login, account)
     for (const life of lives) {
-      const named = this.startedOn.get(life)
-      if (named !== undefined && !areTwoAccounts(named, account)) continue
+      if (saysNothingNew(account, this.startedOn.get(life))) continue
       if (await isOnTheLoginOfNow(life)) this.startedOn.set(life, account)
     }
   }
@@ -166,8 +165,10 @@ export class PreviousAccount {
       const on = this.startedOn.get(other)
       if (other === session || on === undefined || other.handle.signInSuperseded === true) continue
       if (!(await isOnTheLoginOfNow(other)) || !(await isOnTheLoginOfNow(session))) continue
+      if (!this.isStillOpen(other)) continue
       this.startedOn.set(session, on)
-      return true
+      // Named without its organization, it may be one of two: the program may say which by now.
+      if (on.organization !== undefined) return true
     }
     return false
   }
@@ -373,6 +374,10 @@ async function isOnTheLoginOfNow(session: HostedSession): Promise<boolean> {
     return false
   }
 }
+
+const saysNothingNew = (said: SessionAccount, known: SessionAccount | undefined): boolean =>
+  said.email === known?.email &&
+  (said.organization === undefined || said.organization === known.organization)
 
 /** Whether what both name differs: the program may name only one of them with its organization. */
 const areTwoAccounts = (one: SessionAccount, other: SessionAccount): boolean =>
