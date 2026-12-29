@@ -116,9 +116,7 @@ async function refresh() {
   element('status').textContent = ''
   delete element('status').dataset.tone
   window.settingsLoadState.ready()
-  if (
-    [view.speech, view.voices].some((part) => ['downloading', 'checking'].includes(part?.state))
-  )
+  if ([view.speech, view.voices].some((part) => ['downloading', 'checking'].includes(part?.state)))
     lookAgain()
 }
 

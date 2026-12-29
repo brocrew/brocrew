@@ -157,7 +157,12 @@ export async function plugin(
   const close = () => (closed ??= running.close())
   cleanup.push(close)
   const at = `http://127.0.0.1:${(running.httpServer.address() as AddressInfo).port}`
-  const headers = { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' }
+  const headers = {
+    Authorization: `Bearer ${adminToken}`,
+    'Content-Type': 'application/json',
+    // An idle connection of the test's own would hold up closing the plugin for 4 seconds.
+    Connection: 'close',
+  }
   const send = (route: string, body: unknown, signal?: AbortSignal) =>
     fetch(at + route, { method: 'POST', headers, body: JSON.stringify(body), signal })
   const view = async () => (await fetch(`${at}/v1/configuration`, { headers })).json()

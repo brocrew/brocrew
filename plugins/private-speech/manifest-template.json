@@ -17,10 +17,7 @@
     "major": 1,
     "minMinor": 0,
     "maxMinor": 0,
-    "requiredFeatures": [
-      "contributions-v1",
-      "caller-identity-v1"
-    ]
+    "requiredFeatures": ["contributions-v1", "caller-identity-v1"]
   },
   "toolApi": {
     "major": 1,
@@ -105,14 +102,10 @@
           "surface": {
             "type": "string",
             "maxLength": 14,
-            "enum": [
-              "private-speech"
-            ]
+            "enum": ["private-speech"]
           }
         },
-        "required": [
-          "surface"
-        ],
+        "required": ["surface"],
         "additionalProperties": false
       },
       "subscribe": {
@@ -121,14 +114,10 @@
           "surface": {
             "type": "string",
             "maxLength": 14,
-            "enum": [
-              "private-speech"
-            ]
+            "enum": ["private-speech"]
           }
         },
-        "required": [
-          "surface"
-        ],
+        "required": ["surface"],
         "additionalProperties": false
       },
       "unsubscribe": {
@@ -139,9 +128,7 @@
             "maxLength": 64
           }
         },
-        "required": [
-          "subscriptionId"
-        ],
+        "required": ["subscriptionId"],
         "additionalProperties": false
       },
       "proposeConfig": {
@@ -150,21 +137,12 @@
           "action": {
             "type": "string",
             "maxLength": 12,
-            "enum": [
-              "download",
-              "stop",
-              "delete",
-              "remove-voice",
-              "try-voice"
-            ]
+            "enum": ["download", "stop", "delete", "remove-voice", "try-voice"]
           },
           "part": {
             "type": "string",
             "maxLength": 6,
-            "enum": [
-              "speech",
-              "voices"
-            ]
+            "enum": ["speech", "voices"]
           },
           "slug": {
             "type": "string",
@@ -179,9 +157,7 @@
             "maxLength": 2048
           }
         },
-        "required": [
-          "action"
-        ],
+        "required": ["action"],
         "additionalProperties": false
       }
     },
@@ -225,9 +201,7 @@
     "minSchema": 1,
     "maxSchema": 1
   },
-  "authors": [
-    "brocrew"
-  ],
+  "authors": ["brocrew"],
   "executor": {
     "kind": "node",
     "entry": "server.mjs"
@@ -238,9 +212,7 @@
       "kind": "speech.transcribe",
       "api": 1,
       "optional": true,
-      "inputs": [
-        "audio"
-      ]
+      "inputs": ["audio"]
     },
     {
       "id": "read-aloud",

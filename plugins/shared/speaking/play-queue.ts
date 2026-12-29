@@ -81,7 +81,7 @@ export function playQueue(
       throw new NotPlayed('Not played: the computer’s built-in voice failed.')
     }
     /** The next part; whatever a stop does to making it, the stop is what is told. */
-    async function next(more: typeof message.more, notPlayed: string) {
+    async function next(more: (() => Promise<Buffer | undefined>) | undefined, notPlayed: string) {
       try {
         return await more?.()
       } catch (error) {

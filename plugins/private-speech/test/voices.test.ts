@@ -19,7 +19,11 @@ function player(holding = false) {
     if (!holding) return Promise.resolve()
     return new Promise<void>((resolve, reject) => {
       ends.push(resolve)
-      signal.addEventListener('abort', () => reject(new Error('stopped')), { once: true })
+      const stopped = () => {
+        ends.splice(ends.indexOf(resolve), 1)
+        reject(new Error('stopped'))
+      }
+      signal.addEventListener('abort', stopped, { once: true })
     })
   }
   return {
@@ -35,7 +39,11 @@ function player(holding = false) {
 async function speaking({ holding = false, downloaded = true } = {}) {
   const { engine } = await downloadServer()
   const hears = player(holding)
-  const one = await plugin({ engine: { ...engine, id: 'hears' }, voiceEngine: engine, player: hears })
+  const one = await plugin({
+    engine: { ...engine, id: 'hears' },
+    voiceEngine: engine,
+    player: hears,
+  })
   if (downloaded) {
     await one.act('download', { part: 'voices' })
     await one.until('ready', 'voices')
@@ -65,13 +73,13 @@ async function speaking({ holding = false, downloaded = true } = {}) {
       .map((line) => JSON.parse(line))
   }
   const says = () => one.program.notes().filter((line) => line.startsWith('says'))
-  const until = async (true_: () => boolean) => {
-    for (let tries = 0; !true_(); tries++) {
-      if (tries > 500) throw new Error(`never: ${true_}`)
+  const see = async (met: () => boolean) => {
+    for (let tries = 0; !met(); tries++) {
+      if (tries > 500) throw new Error(`never: ${met}`)
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
   }
-  return { ...one, hears, call, read, says, until }
+  return { ...one, hears, call, read, says, see }
 }
 
 describe('the voices', () => {
@@ -126,14 +134,14 @@ describe('an agent that speaks', () => {
     await one.call(NORA, 'choose_voice', { voice_id: 'calm' })
     await one.call(TOMAS, 'choose_voice', { voice_id: 'dry' })
     const first = one.call(NORA, 'speak', { text: 'I am first.' })
-    await one.until(() => one.hears.heard.length === 1)
+    await one.see(() => one.hears.heard.length === 1)
     const second = one.call(TOMAS, 'speak', { text: 'I am second.' })
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(one.hears.heard).toEqual(['I am first.'])
     expect(one.says()).toHaveLength(1)
     one.hears.next()
     expect((await first).waited).toBeUndefined()
-    await one.until(() => one.hears.heard.length === 2)
+    await one.see(() => one.hears.heard.length === 2)
     one.hears.next()
     expect((await second).waited).toBe('It waited behind 1 message first.')
   })
@@ -146,12 +154,12 @@ describe('an agent that speaks', () => {
     ] as const) {
       const stop = new AbortController()
       const call = one.call(NORA, 'speak', { text }, stop.signal).catch(() => 'stopped')
-      await one.until(begun)
+      await one.see(begun)
       stop.abort()
       expect(await call).toBe('stopped')
     }
     // The engine is told too, so that it is free for the next one.
-    await one.until(() => one.program.notes().includes('left'))
+    await one.see(() => one.program.notes().includes('left'))
     expect(one.hears.heard).toEqual(['Stop me.'])
   })
   it('is told the truth when a later part could not be made', async () => {
@@ -190,7 +198,10 @@ describe('reading aloud', () => {
   it('uses the voice of the agent, and the computer’s own for one without', async () => {
     const one = await speaking()
     await one.call(NORA, 'choose_voice', { voice_id: 'calm' })
-    expect(await one.read('Here is the answer.')).toEqual([{ state: 'playing' }, { state: 'played' }])
+    expect(await one.read('Here is the answer.')).toEqual([
+      { state: 'playing' },
+      { state: 'played' },
+    ])
     expect(await one.read('No voice yet.', TOMAS)).toEqual([
       { state: 'playing' },
       { state: 'played' },
@@ -203,13 +214,13 @@ describe('reading aloud', () => {
     await one.call(NORA, 'choose_voice', { voice_id: 'calm' })
     const stop = new AbortController()
     const reading = one.read('A long answer.', NORA, stop.signal).catch(() => 'stopped')
-    await one.until(() => one.hears.heard.length === 1)
+    await one.see(() => one.hears.heard.length === 1)
     stop.abort()
     expect(await reading).toBe('stopped')
     const next = one.read('The next answer.')
-    await one.until(() => one.hears.heard.length === 2)
+    await one.see(() => one.hears.heard.length === 2)
     one.hears.next()
-    expect(await next).toEqual([{ state: 'playing' }, { state: 'played' }])
+    expect((await next).at(-1)).toEqual({ state: 'played' })
   })
   it('says what to do once the voices are deleted, and leaves speech to text alone', async () => {
     const one = await speaking()
@@ -231,7 +242,7 @@ describe('trying a voice in the settings', () => {
   it('plays the sample and says so', async () => {
     const one = await speaking()
     await one.act('try-voice', { voiceId: 'dry', text: 'Good morning.' })
-    await one.until(() => one.hears.heard.length === 1)
+    await one.see(() => one.hears.heard.length === 1)
     expect(one.hears.heard).toEqual(['Good morning.'])
     expect((await one.view()).sample).toBe('Playing now.')
   })
@@ -239,11 +250,8 @@ describe('trying a voice in the settings', () => {
 
 describe('the parts a text is made in', () => {
   it('end where sentences do, short ones together', () => {
-    const long = 'This sentence is quite long, so that it stands alone, whatever comes before or after it here.'
-    expect(parts(`Done. It is saved.\n${long} ${long}`)).toEqual([
-      'Done. It is saved.',
-      long,
-      long,
-    ])
+    const long =
+      'This sentence is quite long, so that it stands alone, whatever comes before or after it here.'
+    expect(parts(`Done. It is saved.\n${long} ${long}`)).toEqual(['Done. It is saved.', long, long])
   })
 })

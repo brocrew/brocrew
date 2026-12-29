@@ -92,7 +92,7 @@ export function registerAdminRoutes(
         return res.json({ applied: true })
       }
       if (part !== 'speech' && part !== 'voices') return res.status(400).json({ error: 'invalid' })
-      const { store, running } = parts[part]
+      const { store, running } = parts[part as keyof typeof parts]
       switch (action) {
         case 'download':
           // It goes on behind the page, which reads how far it is.

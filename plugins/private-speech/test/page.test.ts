@@ -22,7 +22,8 @@ describe('the settings page', () => {
     expect(labels(state)).toEqual(['Stop'])
   })
   it('mentions the internet only when the connection was lost', () => {
-    const stopped = (lost: boolean) => shown('speech', view({ state: 'stopped', done: 0.9e9, lost }), false)
+    const stopped = (lost: boolean) =>
+      shown('speech', view({ state: 'stopped', done: 0.9e9, lost }), false)
     expect(stopped(true).says).toEqual([
       'The download stopped at 0.9 of 1.6 GB. Check your internet connection.',
     ])
@@ -51,7 +52,8 @@ describe('the settings page', () => {
     expect(labels(state)).toEqual(['Try again'])
   })
   it('offers a damaged download again', () => {
-    const damaged = (done: number) => labels(shown('speech', view({ state: 'damaged', done }), false))
+    const damaged = (done: number) =>
+      labels(shown('speech', view({ state: 'damaged', done }), false))
     expect(damaged(0)).toEqual(['Download again'])
     // What arrived whole is kept, and can be deleted.
     expect(damaged(1e9)).toEqual(['Download again', 'Delete download'])

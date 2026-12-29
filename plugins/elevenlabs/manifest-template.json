@@ -17,10 +17,7 @@
     "major": 1,
     "minMinor": 0,
     "maxMinor": 0,
-    "requiredFeatures": [
-      "contributions-v1",
-      "caller-identity-v1"
-    ]
+    "requiredFeatures": ["contributions-v1", "caller-identity-v1"]
   },
   "toolApi": {
     "major": 1,
@@ -101,14 +98,10 @@
           "surface": {
             "type": "string",
             "maxLength": 10,
-            "enum": [
-              "elevenlabs"
-            ]
+            "enum": ["elevenlabs"]
           }
         },
-        "required": [
-          "surface"
-        ],
+        "required": ["surface"],
         "additionalProperties": false
       },
       "subscribe": {
@@ -117,14 +110,10 @@
           "surface": {
             "type": "string",
             "maxLength": 10,
-            "enum": [
-              "elevenlabs"
-            ]
+            "enum": ["elevenlabs"]
           }
         },
-        "required": [
-          "surface"
-        ],
+        "required": ["surface"],
         "additionalProperties": false
       },
       "unsubscribe": {
@@ -135,9 +124,7 @@
             "maxLength": 64
           }
         },
-        "required": [
-          "subscriptionId"
-        ],
+        "required": ["subscriptionId"],
         "additionalProperties": false
       },
       "proposeConfig": {
@@ -180,9 +167,7 @@
             "maxLength": 2048
           }
         },
-        "required": [
-          "action"
-        ],
+        "required": ["action"],
         "additionalProperties": false
       }
     },
@@ -346,9 +331,7 @@
     "minSchema": 1,
     "maxSchema": 1
   },
-  "authors": [
-    "brocrew"
-  ],
+  "authors": ["brocrew"],
   "executor": {
     "kind": "node",
     "entry": "server.mjs"
@@ -359,9 +342,7 @@
       "kind": "speech.transcribe",
       "api": 1,
       "optional": true,
-      "inputs": [
-        "audio"
-      ]
+      "inputs": ["audio"]
     },
     {
       "id": "read-aloud",
