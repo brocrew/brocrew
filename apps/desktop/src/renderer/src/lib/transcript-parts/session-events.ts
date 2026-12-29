@@ -62,13 +62,15 @@ type SessionEvent = Extract<
   }
 >
 
-/** The agent's own words after everything it did in the turn, if it ended with any. */
+/** The agent's own words after everything it did in the turn, or else the answer it gave before. */
 function markLastWords(state: TranscriptState): void {
+  let didMore = false
   for (let at = state.items.length - 1; at >= 0; at--) {
     const item = state.items[at]!
-    if (['tool', 'user', 'relayed', 'continuation', 'appNotice', 'workReport'].includes(item.kind))
-      return
+    if (['user', 'relayed', 'continuation', 'appNotice', 'workReport'].includes(item.kind)) return
+    if (item.kind === 'tool') didMore = true
     if (item.kind !== 'assistant' || item.parentToolCallId || item.text.trim() === '') continue
+    if (didMore && !item.final) continue
     item.endsTurn = true
     return
   }

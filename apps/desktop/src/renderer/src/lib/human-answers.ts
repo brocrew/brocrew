@@ -63,6 +63,7 @@ export function finishHumanAnswer(
   ordinal ??= state.seq
   if (event.phase !== 'final' || event.parentToolCallId !== undefined || event.text.trim() === '')
     return
+  item.final = true
   const prompt = context === undefined ? answers.active : context
   if (prompt === null || ordinal <= prompt.promptOrdinal) return
   if (
