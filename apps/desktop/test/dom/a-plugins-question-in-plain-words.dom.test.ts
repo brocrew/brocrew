@@ -185,3 +185,48 @@ it('without the plugin’s words, each question is as it was', async () => {
     'every open_tab call on plugin-chrome',
   )
 })
+
+const called = (id: string, name: string, toolSaid?: string) =>
+  ({ type: 'tool_call', id, name, summary: '{}', ...(toolSaid && { toolSaid }) }) as TranscriptEvent
+const answered = (id: string) =>
+  ({ type: 'tool_result', id, summary: 'Done.', ok: true }) as TranscriptEvent
+const WORKING = { type: 'status', state: 'working' } as TranscriptEvent
+
+async function shows(events: TranscriptEvent[]) {
+  const m = mount(ConversationPane, paneProps({ record: record(events) }), {
+    width: 1000,
+    height: 900,
+  })
+  await nextTick()
+  return m
+}
+
+it('the row of the call has the same name, and the exact one inside', async () => {
+  const running = await shows([WORKING, called('c1', CLAUDES, OPEN_TAB)])
+  expect(running.q('tool-toggle-tool_1').textContent).toContain(OPEN_TAB)
+  expect(running.q('transcript-working').textContent).toContain(`running ${OPEN_TAB}`)
+  expect(running.q('tool-called').textContent).toBe(CLAUDES)
+  running.unmount()
+  const done = await shows([called('c1', CLAUDES, OPEN_TAB), answered('c1')])
+  expect(done.q('tool-run-head').textContent?.trim()).toBe(OPEN_TAB)
+  expect(done.q('transcript').textContent).not.toContain('mcp__')
+  done.q('tool-run-toggle').click()
+  await nextTick()
+  expect(done.q('tool-called').textContent).toBe(CLAUDES)
+})
+
+it('several calls on one line stay apart, and one from before the words keeps its name', async () => {
+  const names = async (events: TranscriptEvent[]) => {
+    const m = await shows(events)
+    const text = m.q('tool-run-detail').textContent?.trim()
+    m.unmount()
+    return text
+  }
+  const search = [called('c1', 'ToolSearch'), answered('c1')]
+  expect(await names([...search, called('c2', CLAUDES, OPEN_TAB), answered('c2')])).toBe(
+    `· ToolSearch; ${OPEN_TAB}`,
+  )
+  expect(await names([...search, called('c2', CLAUDES), answered('c2')])).toBe(
+    `· ToolSearch, ${CLAUDES}`,
+  )
+})

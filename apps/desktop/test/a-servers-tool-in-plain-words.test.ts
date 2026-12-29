@@ -3,10 +3,11 @@ import type { RuntimeEvent } from '@brobot2/runtime'
 import { providerRecord } from '@brobot2/shared'
 import type { KeptRules } from '../src/shared/runtime-ipc'
 import type { PluginInstructionSource } from '../src/main/plugins/instructions'
-import { askedInWords, keptInWords } from '../src/main/runtime/server-tool-words'
+import { BeingDoneTracker } from '../src/main/runtime/being-done'
+import { eventInWords, keptInWords } from '../src/main/runtime/server-tool-words'
 
 /**
- * A server's tool goes by plain words in a question and in the list of kept rules, the same in both.
+ * A server's tool goes by the same plain words in its call, a question and the list of kept rules.
  * The rule itself, which a provider matches and keeps, is never touched.
  */
 
@@ -75,7 +76,7 @@ it.each([
     said: 'Speak, with plugin-gone',
   },
 ] as const)('$provider: $asked.action is said as “$said”', ({ provider, asked, said }) => {
-  expect(saidOf(askedInWords(provider, asked, plugins))).toBe(said)
+  expect(saidOf(eventInWords(provider, asked, plugins))).toBe(said)
 })
 
 it.each([
@@ -95,7 +96,7 @@ it.each([
     asked: asks({ action: '', mcpToolCall: mcpToolCall('linear', '') }),
   },
 ] as const)('$what stays as it is', ({ provider, asked }) => {
-  expect(askedInWords(provider, asked, plugins)).toBe(asked)
+  expect(eventInWords(provider, asked, plugins)).toBe(asked)
 })
 
 it('what an answer grants is the same rule, with the words beside it', () => {
@@ -121,7 +122,7 @@ it('what an answer grants is the same rule, with the words beside it', () => {
   const asked = asks({ scope: scope(grants) })
   const before = structuredClone(asked)
   const said = 'Speak, with ElevenLabs'
-  expect(askedInWords('claude', asked, plugins)).toEqual({
+  expect(eventInWords('claude', asked, plugins)).toEqual({
     ...before,
     toolSaid: said,
     scope: {
@@ -162,4 +163,35 @@ it('the list of kept rules has the words of the question, and every rule as it i
   ) as unknown
   expect(withoutWords).toEqual(before)
   expect(kept).toEqual(before)
+})
+
+const calls = (name: string): RuntimeEvent => ({ type: 'tool_call', id: 'c1', name, summary: '{}' })
+
+it.each(['claude', 'codex'] as const)(
+  '%s: a call goes by the words of its question',
+  (provider) => {
+    const said = eventInWords(provider, calls(SPEAK), plugins)
+    expect(said).toEqual({ ...calls(SPEAK), toolSaid: 'Speak, with ElevenLabs' })
+    const doing = new BeingDoneTracker(0)
+    doing.observe(said, 1)
+    expect(doing.current.told).toMatchObject({ detail: 'Speak, with ElevenLabs' })
+  },
+)
+
+it.each(['Bash', 'mcp__brobot__update_work'])('a call to %s keeps its name', (name) => {
+  const called = calls(name)
+  expect(eventInWords('claude', called, plugins)).toBe(called)
+})
+
+it('the list of plugins is read once for a name, and again for one it lacks', () => {
+  let reads = 0
+  const counting = {
+    instructionCatalogue: () => (reads++, plugins.instructionCatalogue()),
+  }
+  for (let n = 0; n < 3; n++) eventInWords('claude', calls(SPEAK), counting)
+  expect(reads).toBe(1)
+  eventInWords('claude', calls('mcp__linear__create_issue'), counting)
+  expect(reads, 'another server is no plugin').toBe(1)
+  eventInWords('claude', calls('mcp__plugin-gone__speak'), counting)
+  expect(reads).toBe(2)
 })
