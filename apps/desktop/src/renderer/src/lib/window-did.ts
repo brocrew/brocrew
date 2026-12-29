@@ -43,6 +43,14 @@ export async function conversationCalled(resolveLink: ResolveMessageLink, target
   return { ...answer, opens: answer.opens }
 }
 
+/** The conversation this leads to, with what it is called, or why there is none. */
+export async function theConversation(resolveLink: ResolveMessageLink, target: string) {
+  const found = await conversationCalled(resolveLink, target)
+  if ('done' in found) return found
+  if (!('sessionId' in found.opens)) return not('That is an agent, not a conversation.')
+  return { sessionId: found.opens.sessionId, name: found.title ?? target }
+}
+
 /** The one agent called this, by its own name or the one it is shown with, or why there is none. */
 export function agentCalled(
   called: string,
