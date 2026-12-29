@@ -83,7 +83,6 @@ export const RESTORED_STATE_FILES = [
   'skills-conversion.json',
   'drafts.json',
   'archived.json',
-  'assistant.json',
   'profile-execution.json',
 ]
 
