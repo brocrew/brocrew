@@ -108,7 +108,8 @@ it('starts what a person said to it before it ever ran', async () => {
 it('runs on what a new conversation would start with where Claude is not signed in', async () => {
   const { host } = aHost({ signedIn: ['codex'] })
   const conversation = await started(host)
-  const { provider, model } = world.store.findLive(conversation)!
+  const { provider } = world.store.recordedOne(conversation)!
+  const { model } = world.store.findLive(conversation)!
   const { startsOn } = (await host.providerLaunchChoices('codex')).list
   expect({ provider, model }).toEqual({ provider: 'codex', model: startsOn!.model })
 })
