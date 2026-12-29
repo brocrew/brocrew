@@ -33,6 +33,7 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   let renewals: number
   let launches: ClaudeLaunch[]
   let whileStarting: () => void
+  let clock: () => number
 
   beforeEach(() => {
     store = scratch.store
@@ -43,8 +44,10 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     renewals = 0
     launches = []
     whileStarting = () => {}
+    clock = Date.now
     host = scratch.host({
       ...fixtureLaunches(() => scratch.dir),
+      now: () => clock(),
       createRuntime: () =>
         scriptedClaude(
           launches,
@@ -91,6 +94,9 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
         ).aReopenIsBeingDecidedFor.has(id),
       'the decision about its cut turn',
     )
+
+  const handleOf = (id: string) =>
+    (host as unknown as { slots: Map<string, SessionSlot> }).slots.get(id)!.session!.handle
 
   const open = async (): Promise<string> => {
     const { sessionId } = await host.createSession(
@@ -191,8 +197,8 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
 
   describe('while another conversation was told of another account', () => {
     /** A cut turn, and one opened since on the second login. */
-    async function besideAnother() {
-      accounts = { 'first login': ONE, 'second login': ANOTHER }
+    async function besideAnother(named: SessionAccount = ANOTHER) {
+      accounts = { 'first login': ONE, 'second login': named }
       const one = await working()
       login = 'second login'
       const other = await open()
@@ -212,12 +218,45 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       const { one, other } = await besideAnother()
       if (how === 'is closed') await host.close(other, person)
       else {
-        const { slots } = host as unknown as { slots: Map<string, SessionSlot> }
-        slots.get(other)!.session!.handle.checkSignIn = () => Promise.reject(new Error('it closed'))
+        handleOf(other).checkSignIn = () => Promise.reject(new Error('it closed'))
       }
       await waitsForAPerson(one.id, await refuse(one))
       expect(asked).toEqual(['first login', 'second login', 'second login'])
     })
+
+    it('goes on where that one closes while it is asked, and no answer comes', async () => {
+      const { one, other } = await besideAnother()
+      accounts = {}
+      handleOf(other).checkSignIn = async () => {
+        await host.close(other, person)
+        return false
+      }
+      const { fq } = await refuse(one)
+      await until(() => fq.sent.length === 1, 'the turn going on')
+      expect(asked).toEqual(['first login', 'second login', 'second login'])
+    })
+
+    it('waits where that one was named by another email alone, and no answer comes now', async () => {
+      const { one } = await besideAnother({ email: 'another' })
+      accounts = {}
+      await waitsForAPerson(one.id, await refuse(one))
+    })
+
+    it.each(['when asked for it', 'when asked for a third'])(
+      'waits where another organization is named only later, %s',
+      async (when) => {
+        const { one } = await besideAnother({ email: 'one' })
+        accounts['second login'] = { email: 'one', organization: 'second' }
+        if (when === 'when asked for a third') {
+          const third = await open()
+          await until(() => asked.length === 3, 'the question asked again')
+          await settle()
+          await host.close(third, person)
+          accounts = {}
+        }
+        await waitsForAPerson(one.id, await refuse(one))
+      },
+    )
 
     it('goes on where the login is replaced again and no answer comes', async () => {
       const { one, other } = await besideAnother()
@@ -292,6 +331,32 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       if (what !== 'quitting') await host.pause('resume', person)
       await settle()
       expect(launches.filter(saysItWasCut)).toEqual([])
+    })
+
+    it.each([
+      ['a Stop of that conversation', (id: string) => host.interrupt(id, person)],
+      ['Stop now', () => host.pause('stopTurns', person)],
+    ])('%s ends it also where the clock was set back', async (_what, stop) => {
+      const id = await asking()
+      clock = () => Date.now() - 3_600_000
+      await stop(id)
+      await host.pause('resume', person)
+      answer()
+      await decided(id)
+      await settle()
+      expect(launches.filter(saysItWasCut)).toEqual([])
+    })
+
+    it('a Stop goes to Claude Code once the turn is on its way there', async () => {
+      const id = await asking()
+      const handle = handleOf(id)
+      const send = vi.spyOn(handle, 'send').mockReturnValue(new Promise(() => {}))
+      const interrupt = vi.spyOn(handle, 'interrupt').mockResolvedValue(undefined)
+      answer()
+      await until(() => send.mock.calls.length === 1, 'the turn on its way')
+      expect(handle.status()).toBe('idle')
+      await host.interrupt(id, person)
+      expect(interrupt).toHaveBeenCalledOnce()
     })
 
     it('a Stop of that conversation says that a person ended it', async () => {

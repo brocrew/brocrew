@@ -32,22 +32,8 @@ describe('a carry-on kept for Resume', () => {
     },
   )
 
-  it.each(['stopTurns', 'endProcesses'] as const)(
-    '%s also ends one whose turn was refused before it and is kept after Resume',
-    async (stop) => {
-      let at = 1_000
-      const pause = aPauseOverAStandIn({ now: () => at })
-      await pause.act('pause', THE_APP_ITSELF)
-      at = 2_000
-      await pause.act(stop, THE_APP_ITSELF)
-      await pause.act('resume', THE_APP_ITSELF)
-      expect(pause.stoppedAfter('one', 1_500)).toBe(true)
-      expect(pause.stoppedAfter('one', 2_001)).toBe(false)
-    },
-  )
-
   it('is ended by a stop of its conversation alone, and the others go on at Resume', async () => {
-    const pause = aPauseOverAStandIn({ now: () => 2_000 })
+    const pause = aPauseOverAStandIn()
     const said: string[] = []
     await pause.act('pause', THE_APP_ITSELF)
     for (const one of ['one', 'another']) {
@@ -57,16 +43,9 @@ describe('a carry-on kept for Resume', () => {
         () => said.push(`${one} started`),
       )
     }
-    expect(pause.aPersonStopped('one')).toBe(true)
-    expect(pause.aPersonStopped('one')).toBe(false)
+    expect(pause.endsWhatItKeeps('one')).toBe(true)
+    expect(pause.endsWhatItKeeps('one')).toBe(false)
     await pause.act('resume', THE_APP_ITSELF)
     expect(said).toEqual(['one ended', 'another started'])
-    expect(pause.stoppedAfter('one', 1_500)).toBe(true)
-    expect(pause.stoppedAfter('one', 2_001)).toBe(false)
-    expect(pause.stoppedAfter('another', 1_500)).toBe(false)
-  })
-
-  it('is not ended by a stop that came before its turn was refused', () => {
-    expect(aPauseOverAStandIn().stoppedAfter('one', 0)).toBe(false)
   })
 })
