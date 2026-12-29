@@ -1,3 +1,5 @@
+import type { Provider } from '@brobot2/shared'
+
 /** Main asks its window to do something for the assistant, and the window says how that ended. */
 export const ASKED_OF_WINDOW_CHANNEL = 'app:asked-of-window'
 export const WINDOW_DID_CHANNEL = 'app:window-did'
@@ -26,6 +28,10 @@ export const CHANGES = [
   'update-when-quiet',
   'update-now',
   'cancel-update',
+  'add-server',
+  'rename-connection',
+  'remove-server',
+  'add-key-connection',
 ] as const
 
 export type AskedOfWindow =
@@ -70,6 +76,8 @@ export type AskedOfWindow =
       readonly target: string
       /** Its new name, for a kind that gives one; otherwise empty. */
       readonly name: string
+      /** The provider a server or a connection belongs to, if said; otherwise empty. */
+      readonly provider: Provider | ''
     }
 
 export interface WindowDid {

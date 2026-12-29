@@ -295,10 +295,10 @@ const { addingAs, addingKind, addBusy, addSaid, checksAKey, openSheet, saveNew }
   },
 )
 /** The sheet asks for what the key's kind takes, so it waits for kinds still being read. */
-function openKeySheet(): void {
-  const open = () => openSheet(keyKind.value)
-  if (connectionKinds.of(props.provider) !== null) open()
-  else void connectionKinds.read(props.provider).then(open, open)
+async function openKeySheet(): Promise<void> {
+  if (connectionKinds.of(props.provider) === null)
+    await connectionKinds.read(props.provider).catch(() => {})
+  openSheet(keyKind.value)
 }
 /** Shows the connection just added, whose row the list's own first check starts from. */
 async function showAdded(id: string): Promise<void> {

@@ -15,6 +15,7 @@ import {
   documentedToolEnum,
   OPENS_IN_WINDOW_INPUT,
   PRESSES_INPUT,
+  PROVIDER_OF_INPUT,
   SIDE_PANELS_INPUT,
 } from './catalog'
 import { refuseTool } from './refusals'
@@ -59,21 +60,42 @@ const toPress = z
     message: 'only cancel-scheduled takes one',
   })
 
-const TAKES_A_NAME = new Set<(typeof CHANGES)[number]>(['create-workspace', 'rename-workspace'])
+type Change = (typeof CHANGES)[number]
+const TAKES_A_NAME = new Set<Change>(['create-workspace', 'rename-workspace', 'rename-connection'])
+const SAYS_WHICH = new Set<Change>([
+  'open-workspace',
+  'add-server',
+  'rename-connection',
+  'remove-server',
+])
+const OF_A_PROVIDER = new Set<Change>([
+  'add-server',
+  'rename-connection',
+  'remove-server',
+  'add-key-connection',
+])
 
 const toChange = z
   .object({
     change: z.enum(CHANGES),
     target: z.string().trim().max(4096).default(''),
     name: z.string().trim().default(''),
+    provider: z.enum(PROVIDER_OF_INPUT.members).optional(),
   })
-  .refine(({ change, target: what }) => change !== 'open-workspace' || what !== '', {
+  .refine(({ change, target: what }) => !SAYS_WHICH.has(change) || what !== '', {
     path: ['target'],
-    message: 'say which workspace',
+    message: 'say which one it is about',
   })
-  .refine(({ change, name }) => TAKES_A_NAME.has(change) === (name !== ''), {
-    path: ['name'],
-    message: 'give the new name with create-workspace and rename-workspace, and only then',
+  .refine(
+    ({ change, name }) => change === 'add-server' || TAKES_A_NAME.has(change) === (name !== ''),
+    {
+      path: ['name'],
+      message: 'give the new name where something is made or renamed, and only then',
+    },
+  )
+  .refine(({ change, provider }) => provider === undefined || OF_A_PROVIDER.has(change), {
+    path: ['provider'],
+    message: 'only servers and connections have one',
   })
 
 async function asksOf<Asked>(
@@ -212,25 +234,32 @@ export function createChangeForPersonTool(
   return {
     name: 'change_for_person',
     description:
-      'Open, make or rename a workspace, or update BroCrew, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
+      'Open, make or rename a workspace, update BroCrew, or add, rename or remove a server or connection, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
     input: {
       change: documentedToolEnum(CHANGES_INPUT, 'What to do.'),
       target: z
         .string()
         .optional()
         .describe(
-          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it.',
+          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address.',
         ),
       name: z
         .string()
         .optional()
-        .describe('For create-workspace and rename-workspace only: the new name.'),
+        .describe(
+          'The new name, for create-workspace, rename-workspace and rename-connection only; for add-server, a name if they said one.',
+        ),
+      provider: documentedToolEnum(
+        PROVIDER_OF_INPUT,
+        'For servers and connections only: whose agents it is for. Ask them if it is not clear.',
+      ).optional(),
     },
     call: (args) =>
-      asksOf(askWindow, toChange, args, ({ change, target: what, name }) => ({
+      asksOf(askWindow, toChange, args, ({ change, target: what, name, provider }) => ({
         kind: change,
         target: what,
         name,
+        provider: provider ?? '',
       })),
   }
 }
