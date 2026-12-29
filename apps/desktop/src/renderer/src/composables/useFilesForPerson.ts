@@ -31,8 +31,8 @@ export function useFilesForPerson({
       return filesPage.value ? filesPage.value.open(file) : SHOWN_FAILURE_SAYS.failed
     },
     async keptName(id: string): Promise<string | null> {
-      const reading = await read(id).catch(() => null)
-      return reading?.ok ? reading.name : null
+      const reading = await read(id)
+      return reading.ok ? reading.name : null
     },
     async openKept(id: string): Promise<boolean> {
       await keptFile.value?.open(id)

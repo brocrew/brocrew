@@ -1,13 +1,12 @@
 import type { Ref } from 'vue'
 import { leaveEverySheet } from '../components/OverlayHost.vue'
 import type { DrawerTab } from '../lib/drawer'
-import { linkFailureReason, type ResolveMessageLink } from '../lib/message-links'
+import type { ResolveMessageLink } from '../lib/message-links'
 import { answeredHere } from '../lib/owed-here'
 import type { PersonsQueue } from '../lib/persons-queue'
 import type { PersonsQueueRow } from '../lib/persons-queue'
 import type { WaitingLine } from '../lib/waiting-lines'
 import type { PersonDocument } from '../../../shared/person-documents'
-import { parseLinkTarget } from '../../../shared/link-resolution'
 import type {
   AskedOfWindow,
   AsksWindow,
@@ -18,9 +17,9 @@ import { agentName, type AgentIdentityName, type LinkResolution } from '../../..
 import type { QueueOutcome, SendInput } from '../../../shared/runtime-ipc-parts/sessions'
 import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-command'
 import { readableError } from '../lib/session-record'
-import { did, keepingTheKeyboard, not } from '../lib/window-did'
+import { conversationCalled, did, keepingTheKeyboard, not } from '../lib/window-did'
 import type { StartEnded } from './useRuntimeConversations'
-import { isAPress, usePressesForPerson } from './usePressesForPerson'
+import { isAPress, usePressesForPerson, type ConversationPresses } from './usePressesForPerson'
 import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 
@@ -81,6 +80,7 @@ export function useAskedOfWindow({
   agents,
   queueMessage,
   startAs,
+  conversations,
 }: {
   persons: PersonsQueue
   /** What Waiting on you lists, one line each. */
@@ -109,8 +109,9 @@ export function useAskedOfWindow({
   queueMessage: (input: SendInput) => Promise<QueueOutcome>
   /** A new conversation with this agent, as its own form starts it. */
   startAs: (profileId: string, words: string) => Promise<StartEnded>
+  conversations: ConversationPresses
 }): AsksWindow {
-  const press = usePressesForPerson()
+  const press = usePressesForPerson({ resolveLink, ...conversations })
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
   const questionOf = (id: string): PersonsQueueRow | undefined =>
@@ -155,18 +156,6 @@ export function useAskedOfWindow({
       return did(lines.length === 0 ? 'Nothing waits for the person.' : lines.join('\n'))
     const short = 'Not everything that waits could be read. Ask again in a moment.'
     return lines.length === 0 ? not(short) : did([...lines, short].join('\n'))
-  }
-
-  /** What this address, id or link leads to, or why nowhere. */
-  async function conversationCalled(target: string) {
-    const link =
-      parseLinkTarget(target) === null
-        ? `brocrew://conversation/${encodeURIComponent(target)}`
-        : target
-    const answer = await resolveLink(link)
-    if (answer.state === 'none') return not(`Nothing is called ${target}.`)
-    if (answer.opens === null) return not(linkFailureReason(answer))
-    return { ...answer, opens: answer.opens }
   }
 
   function toPage(target: string): WayThere {
@@ -243,7 +232,7 @@ export function useAskedOfWindow({
   }
 
   async function toConversation({ target, panel }: Asked<'conversation'>): Promise<WayThere> {
-    const answer = await conversationCalled(target)
+    const answer = await conversationCalled(resolveLink, target)
     if ('done' in answer) return answer
     const name = answer.title ?? target
     return async () => {
@@ -326,7 +315,7 @@ export function useAskedOfWindow({
   }
 
   async function writeInto(target: string, text: string): Promise<WindowDid> {
-    const found = await conversationCalled(target)
+    const found = await conversationCalled(resolveLink, target)
     if ('done' in found) return agentsCalled(target, agents() ?? []).length ? not(AN_AGENT) : found
     if (!('sessionId' in found.opens)) return not(AN_AGENT)
     const { sessionId } = found.opens

@@ -169,7 +169,7 @@ export function createPressForPersonTool(
       target: z
         .string()
         .describe(
-          'The whole id from list_schedules; one due time of a reminder has its time after @.',
+          'For something scheduled, the whole id from list_schedules; one due time of a reminder has its time after @. For a conversation, its address (W1.2), id or link.',
         ),
       reason: z
         .string()

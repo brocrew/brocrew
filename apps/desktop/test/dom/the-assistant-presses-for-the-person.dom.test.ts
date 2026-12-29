@@ -1,12 +1,13 @@
 import {
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
+  runtime,
   sessions,
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { forgetScheduledWork } from '../../src/renderer/src/composables/useScheduledWork'
-import type { AskedOfWindow, AsksWindow } from '../../src/shared/asked-of-window'
+import type { AskedOfWindow, AsksWindow, PRESSES } from '../../src/shared/asked-of-window'
 import type { ScheduledWorkRow } from '../../src/shared/scheduled-work-contract'
 import { dueReminderId } from '../../src/shared/scheduled-work-words'
 import { mount, windowCleanup, type Mounted } from './harness'
@@ -39,14 +40,22 @@ const PLANTS: ScheduledWorkRow = {
 let ask: AsksWindow | undefined
 const cancelScheduledWork = vi.fn()
 const dismissScheduledReminder = vi.fn()
+const archiveConversation = vi.fn()
+const restoreConversation = vi.fn()
+const setStarredConversation = vi.fn()
 beforeEach(() => {
   installRuntimeScreenFixture()
   for (const door of [cancelScheduledWork, dismissScheduledReminder])
     door.mockReset().mockResolvedValue(true)
+  for (const door of [archiveConversation, restoreConversation, setStarredConversation])
+    door.mockReset()
   Object.assign(window.api.runtime, {
     readScheduledWork: async () => [PLANTS],
     cancelScheduledWork,
     dismissScheduledReminder,
+    archiveConversation,
+    restoreConversation,
+    setStarredConversation,
   })
   window.api = {
     ...window.api,
@@ -72,7 +81,7 @@ async function screen(): Promise<Mounted> {
   return m
 }
 
-const press = (kind: 'cancel-scheduled' | 'dismiss-reminder', target: string, words = '') =>
+const press = (kind: (typeof PRESSES)[number], target: string, words = '') =>
   ask!({ kind, target, words } satisfies AskedOfWindow)
 
 it('cancels what is scheduled as the button does, with the person’s reason or none', async () => {
@@ -122,5 +131,77 @@ it.each([
   ).resolves.toMatchObject({
     done: false,
     says: expect.stringContaining('Nothing was dismissed'),
+  })
+})
+
+const HARBOUR = 'fictional-harbour'
+const harbour = () =>
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'conversation',
+    title: 'Harbour log',
+    status: 'Idle',
+    opens: { sessionId: HARBOUR },
+  })
+const itsBox = (m: Mounted) =>
+  m.q('composer-band').querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
+
+it('archives a conversation with its helpers, keeps its unsent words, and brings it back', async () => {
+  const m = await screen()
+  harbour()
+  await ask!({ kind: 'conversation', target: HARBOUR })
+  await userEvent.fill(itsBox(m), 'half a thought')
+  archiveConversation.mockResolvedValue({ done: true, conversations: [HARBOUR, 'one', 'two'] })
+  await expect(press('archive', 'W3')).resolves.toEqual({
+    done: true,
+    says: 'Archived: Harbour log, with 2 helpers below it.',
+  })
+  expect(archiveConversation.mock.calls).toEqual([[{ sessionId: HARBOUR }]])
+  await expect.poll(() => m.all('session-drawer').length, { message: 'its view closed' }).toBe(0)
+
+  restoreConversation.mockResolvedValue({ done: true, conversations: [HARBOUR] })
+  await expect(press('restore', 'W3')).resolves.toEqual({
+    done: true,
+    says: 'Brought back: Harbour log.',
+  })
+  expect(restoreConversation.mock.calls).toEqual([[{ sessionId: HARBOUR }]])
+  await ask!({ kind: 'conversation', target: HARBOUR })
+  await expect.poll(() => itsBox(m)?.value).toBe('half a thought')
+})
+
+it('says why a conversation was not archived or brought back, and leaves its view', async () => {
+  const m = await screen()
+  harbour()
+  await ask!({ kind: 'conversation', target: HARBOUR })
+  const refusal = 'a fictional reason'
+  archiveConversation.mockResolvedValue({ done: false, refusal })
+  restoreConversation.mockRejectedValue(new Error(refusal))
+  for (const kind of ['archive', 'restore'] as const)
+    await expect(press(kind, 'W3')).resolves.toEqual({ done: false, says: refusal })
+  expect(m.all('session-drawer')).toHaveLength(1)
+
+  const gone = { kind: 'piece', title: null, status: null, opens: null, state: 'none' } as const
+  runtime.resolveLink.mockResolvedValue(gone)
+  archiveConversation.mockClear()
+  await expect(press('archive', 'W99')).resolves.toEqual({
+    done: false,
+    says: 'Nothing is called W99.',
+  })
+  expect(archiveConversation).not.toHaveBeenCalled()
+})
+
+it('stars a conversation, and does not call a refused star done', async () => {
+  await screen()
+  harbour()
+  await expect(press('star', 'W3')).resolves.toEqual({ done: true, says: 'Starred: Harbour log.' })
+  await expect(press('unstar', 'W3')).resolves.toMatchObject({ done: true })
+  expect(setStarredConversation.mock.calls).toEqual([
+    [{ target: { recordId: HARBOUR }, starred: true }],
+    [{ target: { recordId: HARBOUR }, starred: false }],
+  ])
+  setStarredConversation.mockRejectedValue(new Error('a fictional fault'))
+  await expect(press('star', 'W3')).resolves.toEqual({
+    done: false,
+    says: 'The star of Harbour log was not changed.',
   })
 })
