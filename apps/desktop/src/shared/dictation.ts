@@ -21,8 +21,11 @@ export interface DictationClient {
   onChanged(listener: () => void): () => void
   /** Whether the person allows the microphone; macOS asks them the first time. */
   microphone(): Promise<boolean>
-  /** One WebM file with Opus sound, for the plugin named. */
-  transcribe(id: string, plugin: string, recording: ArrayBuffer): Promise<DictationResult>
+  /**
+   * One WebM file with Opus sound, for the plugin named, or a WAV file for null, this computer's own
+   * way.
+   */
+  transcribe(id: string, plugin: string | null, recording: ArrayBuffer): Promise<DictationResult>
   cancel(id: string): Promise<void>
 }
 export const DICTATION_CHANNELS = {

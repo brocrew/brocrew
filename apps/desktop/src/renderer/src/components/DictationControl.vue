@@ -15,7 +15,7 @@ const props = defineProps<{
   own: boolean
   listening: boolean
   disabled: boolean
-  /** A recording is made, on its way or kept: it stays with the one it began with. */
+  /** A recording is made or on its way: it stays with the one it began with. */
   locked: boolean
 }>()
 const emit = defineEmits<{ press: []; look: []; choose: [plugin: string | null] }>()
@@ -37,6 +37,7 @@ function choose(id: string | null): void {
   menu.value?.hidePopover()
   emit('choose', id)
 }
+defineExpose({ openMenu: () => menu.value?.showPopover() })
 function openPlugins(): void {
   menu.value?.hidePopover()
   navigator?.openPlugins()

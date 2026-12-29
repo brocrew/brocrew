@@ -29,7 +29,11 @@ export function registerDictationIpc(
     DICTATION_CHANNELS.transcribe,
     (event, id: unknown, plugin: unknown, recording: unknown): Promise<DictationResult> => {
       only(event)
-      if (!isDictationId(id) || typeof plugin !== 'string' || !(recording instanceof ArrayBuffer))
+      if (
+        !isDictationId(id) ||
+        (plugin !== null && typeof plugin !== 'string') ||
+        !(recording instanceof ArrayBuffer)
+      )
         throw new Error('Invalid recording.')
       // The recording is kept in that window: without it nobody can use the text or cancel.
       return whileTheWindowLasts(
