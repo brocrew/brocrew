@@ -27,6 +27,7 @@ const draft = ref('')
 const saving = ref(false)
 const refused = ref<string | null>(null)
 const titleInput = ref<HTMLInputElement | null>(null)
+const titlePress = ref<HTMLButtonElement | null>(null)
 let edit = 0
 
 function startRenaming(): void {
@@ -46,6 +47,19 @@ function stopRenaming(): void {
   refused.value = null
 }
 
+/** The key that ended the renaming carries on from the title, not from the top of the window. */
+function backToTheTitle(): void {
+  void nextTick(() => {
+    const at = document.activeElement
+    if (at === null || at === document.body) titlePress.value?.focus()
+  })
+}
+
+function leaveTheName(): void {
+  stopRenaming()
+  backToTheTitle()
+}
+
 function stopRenamingUnlessSaving(): void {
   if (!saving.value) stopRenaming()
 }
@@ -59,7 +73,7 @@ async function save(): Promise<void> {
   try {
     const result = await props.rename({ conversation: id, title: draft.value })
     if (currentEdit !== edit) return
-    if (result.ok) stopRenaming()
+    if (result.ok) leaveTheName()
     else refused.value = result.reason
   } catch (cause) {
     if (currentEdit === edit) refused.value = readableError(cause)
@@ -85,6 +99,7 @@ watch(renamable, stopRenaming, { flush: 'sync' })
           ? [title, props.session?.cwd].filter(Boolean).join(' · ')
           : props.session?.cwd
       "
+      :aria-label="renamable && !renaming ? title : undefined"
       data-cy="conversation-title"
     >
       <template v-if="renamable && renaming">
@@ -98,12 +113,13 @@ watch(renamable, stopRenaming, { flush: 'sync' })
           aria-label="Conversation title"
           aria-describedby="conversation-title-help"
           @keydown.enter.prevent="save"
-          @keydown.esc.stop.prevent="stopRenaming"
+          @keydown.esc.stop.prevent="leaveTheName"
           @blur="stopRenamingUnlessSaving"
         />
       </template>
       <button
         v-else-if="renamable"
+        ref="titlePress"
         type="button"
         class="title-press"
         data-cy="conversation-title-rename"
@@ -283,7 +299,14 @@ h1 {
 
   /* Reached with the keyboard, the task is in view, whatever the name leaves it. */
   .single .title-detail:has(:focus-visible) {
+    max-width: 100%;
     flex-shrink: 0;
+  }
+
+  /* On a line too short for both, the address makes way, so the task doesn't run on under the
+     header's buttons. */
+  .single .title-detail:has(:focus-visible) .title-address {
+    display: none;
   }
 
   .single .title-press {

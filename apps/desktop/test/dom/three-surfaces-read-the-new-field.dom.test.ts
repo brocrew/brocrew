@@ -233,7 +233,7 @@ describe('645 §3 · the PLATE is the third surface, on two call sites and two p
     // ⛔ **Anchored at the END**, which pins the ORDER and not just the presence: `accessibleName`
     // puts the wait after BEING and before NEEDING, and a clause that drifted to the front would
     // pass a `toContain`.
-    expect(plate.getAttribute('aria-label')).toMatch(/ — idle, live, waiting on a worker$/)
+    expect(plate.getAttribute('aria-label')).toMatch(/^idle, live, waiting on a worker$/)
     // ⚑ **THE DOM FACT this dispatch exists for** — the facet is a declared prop now, so it is
     // absorbed instead of landing on the root element. ⚠️ A real DOM, not a string: `hasAttribute`
     // cannot be satisfied by a substring.

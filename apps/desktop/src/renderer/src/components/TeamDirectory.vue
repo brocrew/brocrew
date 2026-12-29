@@ -234,7 +234,7 @@ const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
           :data-cy="`team-card-${member.identity.slug}`"
         >
           <div class="card-head">
-            <AgentState size="card" v-bind="member.facets" :label="member.heading" />
+            <AgentState size="card" v-bind="member.facets" :label="member.heading" name-beside />
             <div class="card-who">
               <button
                 class="team-card-heading"
