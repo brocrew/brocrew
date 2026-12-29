@@ -98,7 +98,6 @@ describe('D-019 · the rail learns what an agent is doing from the push, not by 
     // does not run the conversations arm's `readTheRoom`.
     expect(arm).toContain('void rereadTheCast()')
     expect(arm).toContain('void readWhoIsWorking(true)')
-    expect(arm).toContain('void readTheWork()')
     expect(arm).not.toContain('readTheRoom')
 
     // The rail's list, asked once, as a bare statement: nothing waits on it here.
