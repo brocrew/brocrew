@@ -20,6 +20,7 @@ export const STATE_FILES = [
   'profile-execution.json',
   'pause.json',
   'left-on-servers.json',
+  'speaking.json',
   'logging.json',
   'workspace.json',
   'update-settings.json',

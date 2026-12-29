@@ -25,10 +25,12 @@ function computer(
   there: SpeakingPlugin[],
   speak?: PluginSettingsController['speak'],
   silentOnes: string[] = [],
+  beside?: { readonly home: string },
 ) {
   const home = mkdtempSync(join(tmpdir(), 'who-speaks-'))
   homes.push(home)
-  const settings = join(home, 'settings.json')
+  // Two workspaces of one computer share its settings.
+  const settings = join(beside?.home ?? home, 'settings.json')
   const folder = join(home, 'on-its-way')
   const plugins = { there }
   const open = () => {
@@ -42,6 +44,7 @@ function computer(
     const service = new SpeakingService(
       new SpeechFiles(folder),
       settings,
+      join(home, 'speaking.json'),
       { speakingPlugins: list, speak },
       () => {},
     )
@@ -53,7 +56,7 @@ function computer(
     await vi.waitFor(() => expect(service.state().plugins).not.toBeNull())
     return service
   }
-  return { settings, folder, plugins, started }
+  return { home, settings, folder, plugins, started }
 }
 
 it('keeps a plugin that agents already spoke through', async () => {
@@ -135,6 +138,31 @@ it('knows at once what was chosen in another BroCrew on this computer', async ()
   expect(two.state()).toMatchObject({ chosen: null, decided: true })
   expect(two.silent()).toEqual(['aster', 'zinnia'])
 })
+
+it.each(['first', 'last'])(
+  'keeps a plugin in use where it is, also when a workspace without it starts %s',
+  async (when) => {
+    const c = computer([plugin('aster', true), plugin('zinnia', false)])
+    const other = computer([plugin('zinnia', false)], undefined, [], c)
+    if (when === 'last') await c.started()
+    expect((await other.started()).state()).toMatchObject({ chosen: null, decided: false })
+    expect((await c.started()).state()).toMatchObject({ chosen: { id: 'aster' }, decided: true })
+    // Nobody chose for the whole computer yet.
+    const there = await other.started()
+    expect(there.state()).toMatchObject({ chosen: null, decided: false })
+    expect(there.silent()).toEqual([])
+    expect(existsSync(c.settings)).toBe(false)
+    const here = await c.started()
+    expect(here.state().chosen?.id).toBe('aster')
+    // A person's choice counts in both.
+    there.choose('zinnia')
+    expect(here.state()).toMatchObject({ chosen: { id: 'zinnia' }, decided: true })
+    expect(here.silent()).toEqual(['aster'])
+    here.choose('aster')
+    expect(there.state()).toMatchObject({ chosen: null, decided: true })
+    expect(there.silent()).toEqual(['zinnia'])
+  },
+)
 
 it('asks a plugin again for the next message of an agent, until it can speak', async () => {
   const c = computer([plugin('aster', false, false)])
