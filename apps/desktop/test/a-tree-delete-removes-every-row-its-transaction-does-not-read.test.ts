@@ -356,7 +356,7 @@ describe('a tree delete', () => {
       .filter((request) => REQUEST_IS_OPEN[request.state])
       .map((request) => request.requestId)
 
-  describe.each([
+  const cuts = [
     // About eight batches in all without a file, four with one (the rest stays until the end).
     { files: false, stopAfter: 1 },
     { files: false, stopAfter: 4 },
@@ -364,49 +364,74 @@ describe('a tree delete', () => {
     { files: true, stopAfter: 1 },
     { files: true, stopAfter: 2 },
     { files: true, stopAfter: 3 },
-  ])('a quit after $stopAfter batches, with files kept: $files', ({ files, stopAfter }) => {
-    it('starts nothing, sends no delivered message again and tells no one anything false, and deleting again finishes', async () => {
-      const { pm, helper, helperLabel, piece, workerProfile } = await aGroup()
-      const giver = await world.personOpens('outside-giver')
-      await gives(giver, workerProfile, helperLabel, 'the index')
-      const other = await world.personOpens('bystander')
-      for (const id of [pm, helper]) {
-        streamed(id)
-        statuses(id)
-        delivered(id, 40)
-        answeredQuestions(id, 20)
-        moreRows(
-          id,
-          'message_queued',
-          '{"type":"message_queued","messageId":"m-1","text":"A held note.","kind":"work"}',
-          3,
-        )
-      }
-      if (files)
-        world.db
-          .prepare(
-            `INSERT INTO work_resource (id, work_id, role, name, sha256, bytes, created_at)
-             VALUES ('res_${'c'.repeat(32)}', ?, 'input', 'notes.md', '${'d'.repeat(64)}', 1, 9000000)`,
-          )
-          .run(piece)
-      const waiting = (id: string) => world.store.messagesWaitingIn(id).map((row) => row.text)
-      const waitingBefore = { pm: waiting(pm), helper: waiting(helper) }
-      const openBefore = { pm: openQuestions(pm), helper: openQuestions(helper) }
-      expect(waitingBefore.pm.every((text) => text.includes('held note'))).toBe(true)
+  ]
 
-      // The app stops after some of the batches.
-      const removing = world.store.removeRowsBeforeTheDelete.bind(world.store)
-      let removed = 0
-      vi.spyOn(world.store, 'removeRowsBeforeTheDelete').mockImplementation((...args) => {
-        if (removed >= stopAfter) throw new Error('the app quit')
-        const went = removing(...args)
-        if (went > 0) removed++
-        return went
-      })
-      const first = await deletes(pm)
-      vi.restoreAllMocks()
-      expect(first, JSON.stringify(first)).toMatchObject({ done: true })
-      expect(first.done && first.recordsKept).toBe(PARTLY_GONE)
+  const kindsOf = (id: string) =>
+    Object.fromEntries(
+      (
+        world.db
+          .prepare(`SELECT type, count(*) AS n FROM events WHERE session_id = ? GROUP BY type`)
+          .all(id) as { type: string; n: number }[]
+      ).map(({ type, n }) => [type, n]),
+    )
+
+  /**
+   * A tree with history, a stopped turn and messages waiting, whose delete ends after `stopAfter`
+   * batches: because the app quits while it runs, or because it fails there.
+   */
+  const aCutDelete = async ({ files, stopAfter }: (typeof cuts)[number], quits: boolean) => {
+    const { pm, helper, helperLabel, piece, workerProfile } = await aGroup()
+    const giver = await world.personOpens('outside-giver')
+    await gives(giver, workerProfile, helperLabel, 'the index')
+    const other = await world.personOpens('bystander')
+    for (const id of [pm, helper]) {
+      streamed(id)
+      statuses(id)
+      delivered(id, 40)
+      answeredQuestions(id, 20)
+      moreRows(
+        id,
+        'message_queued',
+        '{"type":"message_queued","messageId":"m-1","text":"A held note.","kind":"work"}',
+        3,
+      )
+    }
+    if (files)
+      world.db
+        .prepare(
+          `INSERT INTO work_resource (id, work_id, role, name, sha256, bytes, created_at)
+           VALUES ('res_${'c'.repeat(32)}', ?, 'input', 'notes.md', '${'d'.repeat(64)}', 1, 9000000)`,
+        )
+        .run(piece)
+    const waiting = (id: string) => world.store.messagesWaitingIn(id).map((row) => row.text)
+    const waitingBefore = { pm: waiting(pm), helper: waiting(helper) }
+    const openBefore = { pm: openQuestions(pm), helper: openQuestions(helper) }
+    expect(waitingBefore.pm.every((text) => text.includes('held note'))).toBe(true)
+
+    const removing = world.store.removeRowsBeforeTheDelete.bind(world.store)
+    let removed = 0
+    let before: Record<string, number>[] = []
+    vi.spyOn(world.store, 'removeRowsBeforeTheDelete').mockImplementation((...args) => {
+      if (removed >= stopAfter) {
+        before = [pm, helper, giver, other].map(kindsOf)
+        if (quits) void world.host.closeAll()
+        throw new Error('no more rows go')
+      }
+      const went = removing(...args)
+      if (went > 0) removed++
+      return went
+    })
+    const first = await deletes(pm)
+    vi.restoreAllMocks()
+    expect(first, JSON.stringify(first)).toMatchObject({ done: true })
+    expect(first.done && first.recordsKept).toBe(PARTLY_GONE)
+    return { pm, helper, giver, other, before, waiting, waitingBefore, openBefore }
+  }
+
+  describe.each(cuts)('a quit after $stopAfter batches, with files kept: $files', (cut) => {
+    it('starts nothing, sends no delivered message again and tells no one anything false, and deleting again finishes', async () => {
+      const { pm, helper, giver, other, before, waiting, waitingBefore, openBefore } =
+        await aCutDelete(cut, true)
 
       const noneNewlyWaiting = () => {
         for (const [id, before, open] of [
@@ -420,20 +445,11 @@ describe('a tree delete', () => {
       }
       noneNewlyWaiting()
 
-      const kindsOf = (id: string) =>
-        Object.fromEntries(
-          (
-            world.db
-              .prepare(`SELECT type, count(*) AS n FROM events WHERE session_id = ? GROUP BY type`)
-              .all(id) as { type: string; n: number }[]
-          ).map(({ type, n }) => [type, n]),
-        )
       const ledgers = [pm, helper, giver, other]
-      const before = ledgers.map(kindsOf)
       await world.host.closeAll()
       world.store = createSessionStore(world.db, world.tick)
       world.host = world.buildHost()
-      /** What opening the app again wrote into each ledger, by kind. */
+      /** What the quit and opening the app again wrote into each ledger, by kind. */
       const written = ledgers.map((id, at) =>
         Object.fromEntries(
           Object.entries(kindsOf(id)).flatMap(([type, n]) =>
@@ -458,4 +474,35 @@ describe('a tree delete', () => {
       await waitFor(() => toldItsPieceEnded(giver), 'the giver to be told its piece ended')
     })
   })
+
+  describe.each(cuts)(
+    'a delete that fails after $stopAfter batches, then a quit, with files kept: $files',
+    (cut) => {
+      it('goes on after opening as it does without a quit: what waits goes once, and deleting again finishes', async () => {
+        const { pm, helper, giver, waiting, waitingBefore, openBefore } = await aCutDelete(
+          cut,
+          false,
+        )
+        // The failed delete lets the helper start again for what waits, and the quit cuts that start.
+        await world.host.closeAll()
+        expect({ pm: waiting(pm), helper: waiting(helper) }).toEqual(waitingBefore)
+        world.store = createSessionStore(world.db, world.tick)
+        world.host = world.buildHost()
+        // The delete had removed the row that closed its question, so it still reads as open.
+        expect(openQuestions(helper)).toEqual(openBefore.helper)
+
+        const words = new Set(waitingBefore.helper)
+        expect(words.size).toBe(2)
+        await waitFor(() => waiting(helper).length === 0, 'what waits to go')
+        const turns = world.rowsOf(helper, 'user_turn').map(({ event }) => event.text)
+        for (const text of words)
+          expect(turns.filter((turn) => turn.includes(text))).toHaveLength(1)
+        expect(toldItsPieceEnded(giver)).toBe(false)
+
+        expect(await deletes(pm)).toMatchObject({ done: true, recordsKept: null })
+        expect(world.store.recordedOne(helper)).toBeNull()
+        await waitFor(() => toldItsPieceEnded(giver), 'the giver to be told its piece ended')
+      })
+    },
+  )
 })
