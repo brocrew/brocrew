@@ -1,8 +1,8 @@
 import { openCheckpointForRead } from './lib/recovery-files'
 import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   checkpointNeeded,
@@ -97,13 +97,20 @@ describe('recovery copy retention and Settings', () => {
   it('shows total copied bytes; Delete now removes the selected copy', async () => {
     const userData = aLiveWorkspace()
     writeFileSync(join(userData, 'drafts.json'), '{"draft":"fictional"}')
+    writeFileSync(join(userData, 'workspace.json'), '{"name":"fictional"}')
     const copy = await make(userData)
+    // The record names only what a restore puts back; the size is of all the folder holds.
+    expect(copy.manifest.files.map((file) => file.name)).not.toContain('workspace.json')
+    const folder = dirname(manifestPath(userData, copy.manifest.id))
+    const held = readdirSync(folder)
+      .map((name) => statSync(join(folder, name)).size)
+      .reduce((sum, size) => sum + size, 0)
     const options = { ...SOLE, currentAppVersion: copy.manifest.madeBy.appVersion }
     await recordSuccessfulStart(userData, LINEAGE, options)
     const info = await retainedCopyInfo(userData, LINEAGE, options)
     expect(info).toMatchObject({
       id: copy.manifest.id,
-      bytes: copy.manifest.database.bytes + Buffer.byteLength('{"draft":"fictional"}'),
+      bytes: held,
     })
     expect(await deleteRetainedCopy(userData, LINEAGE, copy.manifest.id, options)).toBe(true)
     expect(await retainedCopyInfo(userData, LINEAGE, options)).toBeNull()
