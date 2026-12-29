@@ -56,7 +56,7 @@ describe('ConversationRow', () => {
     expect(words(m.host.querySelector('#row-state-sess_sample'))).toBe(
       'Ada · working · sample-site · Status: open',
     )
-    expect(m.host.textContent).toContain('Conversation W1.2 · Named by you')
+    expect(m.host.textContent).toContain('W1.2 · Named by you')
     expect(m.host.textContent).not.toContain(PROVIDER_DESCRIPTORS[0]!.id)
   })
 
@@ -77,7 +77,7 @@ describe('ConversationRow', () => {
     )
     expect(words(m.q('sample-word'))).toBe('working')
     expect(words(m.q('sample-tail'))).toBe('Status: open')
-    expect(m.host.textContent).toContain(`Conversation W1.2 · ${supplied} · Named by you`)
+    expect(m.host.textContent).toContain(`W1.2 · ${supplied} · Named by you`)
     expect(words(m.q('sample-piece'))).toBe('Header copy')
   })
 
@@ -100,7 +100,7 @@ describe('ConversationRow', () => {
     expect(Math.abs(title.top + title.height / 2 - (status.top + status.height / 2))).toBeLessThan(
       4,
     )
-    expect(m.host.textContent).not.toContain('Conversation W1.2')
+    expect(m.host.querySelector('.row-address')).toBeNull()
     expect(m.host.querySelector('[data-cy="sample-piece"]')).toBeNull()
   })
 
