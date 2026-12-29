@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 
 async function waitFor(what, read, budgetMs, pollMs) {
@@ -14,25 +13,6 @@ async function waitFor(what, read, budgetMs, pollMs) {
     await new Promise((resolve) => setTimeout(resolve, pollMs))
   }
   throw new Error(`timed out after ${String(budgetMs)}ms waiting for ${what}`)
-}
-
-/**
- * ⛔ **Three states, not two** — who is listening on this port, or *we could not ask*.
- *
- * `lsof -t` exits **1** when nothing matches, so a bare `catch { return [] }` would make *"nothing
- * is there"* and *"the question could not be put"* the same answer.
- */
-export function listenersOn(port) {
-  try {
-    const out = execFileSync('lsof', ['-t', `-iTCP:${String(port)}`, '-sTCP:LISTEN'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    return { asked: true, pids: out.trim().split('\n').filter(Boolean).map(Number) }
-  } catch (error) {
-    if (error?.status === 1) return { asked: true, pids: [] }
-    return { asked: false, pids: [], why: error?.message ?? String(error) }
-  }
 }
 
 /** One CDP connection to the renderer. */

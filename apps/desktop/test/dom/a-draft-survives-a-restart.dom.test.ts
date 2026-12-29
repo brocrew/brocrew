@@ -15,9 +15,8 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
  *
  * ⚑ **R100:** *"restored on launch into the same slot, with the cursor at the end … an attached path
  * that no longer exists is shown as missing, not silently dropped … a draft is cleared when it is
- * sent."* ⚠️ `a-draft-survives-a-restart.test.ts` holds the rules and
- * `scripts/draft-survives-a-restart-probe.mjs` the restart itself, on the built app; this file is the
- * three things only a real engine can show: the chip a person reads, where the caret sits, and the
+ * sent."* ⚠️ `a-draft-survives-a-restart.test.ts` holds the rules. This file checks the chip a
+ * person reads, where the caret sits, and the
  * real composer's Send emptying the slot the file is written from.
  *
  * ⚠️ **The caret is a PIN, not a measurement of product code.** No line of BroBot places it: the

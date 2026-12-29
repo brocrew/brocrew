@@ -47,9 +47,7 @@ import { createAppLifetime } from '../src/main/app-lifetime'
  * ⚠️ **What each half can prove.** This file holds the RULES — the book copied out and put back
  * (§1), the sweep that would have thrown a restored draft away (§2), the bounded read before the
  * window draws and the one handoff (§3), main's file (§4), the wiring nothing mounts (§5), a
- * missing path attached again (§6), and the quit's own step and the file's reads (§7). 🔴 **The restart itself —
- * and the KILL R100 names — is measured on the built app** by `scripts/draft-survives-a-restart-probe.mjs`:
- * on `main` every arm comes back empty; on this branch every arm comes back with the caret at the end.
+ * missing path attached again (§6), and the quit's own step and the file's reads (§7).
  * The caret, the chip that says *missing*, and a real send clearing the slot are in
  * `test/dom/a-draft-survives-a-restart.dom.test.ts`.
  */

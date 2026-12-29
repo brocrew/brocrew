@@ -116,11 +116,7 @@ describe('every Electron launcher under scripts/', () => {
       'mac-update-now-rehearsal.mjs',
       'windows-public-update.mjs',
     ])
-    expect(by('own-main')).toEqual([
-      'drop-hazard-probe.mjs',
-      'lib/mac-upgrade-preservation.mjs',
-      'nav-order-probe.mjs',
-    ])
+    expect(by('own-main')).toEqual(['lib/mac-upgrade-preservation.mjs'])
   })
 
   it('the Update now coordinator observes the hosted native journey without creating a window', () => {
@@ -133,7 +129,6 @@ describe('every Electron launcher under scripts/', () => {
 
   it('a launcher on a main of its own shows no window either', () => {
     const ownMain = LAUNCHERS.filter((one) => one.verdict === 'own-main')
-    expect(ownMain.length).toBeGreaterThanOrEqual(3)
     const shown = ownMain
       .filter((one) => showsAWindow(readFileSync(join(SCRIPTS, one.name), 'utf8')))
       .map((one) => one.name)

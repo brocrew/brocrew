@@ -99,7 +99,6 @@ describe('665 · every field a script reads off the bridge exists on the type th
   it('⛔ covers the scripts that drive the bridge, and cannot go quiet on a page it could not read', () => {
     for (const script of [
       'scripts/app-closes-check.mjs',
-      'scripts/draft-survives-a-restart-probe.mjs',
       'scripts/upgrade-path.mjs',
     ]) {
       expect(files).toContain(script)
