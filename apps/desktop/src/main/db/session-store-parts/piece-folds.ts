@@ -34,7 +34,7 @@ import {
   theQuestionItAsks,
   toPersistedEvents,
 } from '../stored-event-codec'
-import type { SessionStore } from './session-store-contract'
+import type { SessionStore, StillGoes } from './session-store-contract'
 import type {
   GivenWorkRow,
   RaisedQuestionRow,
@@ -268,6 +268,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
 
   function* strandedMessageSteps(
     owners?: ReadonlySet<string>,
+    stillGoes?: StillGoes,
   ): Generator<() => void, StrandedMessages> {
     const stranded: {
       row: number
@@ -309,6 +310,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           } else if (one.type === 'message_unqueued') ended.set(one.message_id, one.ordinal)
           else lastQueued.set(one.message_id, one)
         }
+        if ([...lastQueued].some(([id, { ordinal }]) => (ended.get(id) ?? -1) < ordinal))
+          stillGoes?.aMessageWaitsIn(conversation.id)
         if (conversation.status === 'ended' || conversation.status === 'errored') {
           torn.push(...tornHere)
           return
@@ -370,8 +373,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     }
   }
 
-  function strandedMessages(owners?: ReadonlySet<string>): StrandedMessages {
-    const steps = strandedMessageSteps(owners)
+  function strandedMessages(owners?: ReadonlySet<string>, stillGoes?: StillGoes): StrandedMessages {
+    const steps = strandedMessageSteps(owners, stillGoes)
     let next = steps.next()
     while (!next.done) {
       next.value()

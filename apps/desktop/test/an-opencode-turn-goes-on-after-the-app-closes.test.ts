@@ -5,7 +5,6 @@ import { ScriptedAcp } from '../../../packages/runtime/test/helpers/scripted-ope
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
 import { aTurnTheAppCutText } from '../src/main/runtime/host-split/wakes-and-restarts'
 import { removeProviderConnection } from '../src/main/connections/records'
-import { A_RESTART_LEFT_THE_MESSAGE_WAITING } from '../src/main/restart-disposition'
 import { createSessionStore } from '../src/main/db/session-store'
 import { theFirstFreeName } from './lib/the-first-free-name'
 import { RecordingSink } from './lib/host-fixture'
@@ -170,31 +169,15 @@ describe('an OpenCode turn after the app closes', () => {
       second.prompt!.resolve({ stopReason: 'end_turn' })
       await expect
         .poll(() => turnsTheAppCutIn(scratch.db).read().cuts[id]?.state)
-        .toEqual(waiting && how === 'quit' ? { ended: 'overtaken' } : 'sent')
+        .toEqual(waiting ? { ended: 'overtaken' } : 'sent')
       await expect.poll(() => scratch.store.messagesWaitingIn(id)).toEqual([])
       const words = prompts(second).map((one) => JSON.stringify(one.params))
       const cut = turnsTheAppCutIn(scratch.db).read().cuts[id]!
       const continueNotice = aTurnTheAppCutText(cut.kind, cut.cutAt, clock, 'opencode')
       expect(words.join('\n').split(continueNotice)).toHaveLength(2)
-      if (waiting && how === 'quit') {
+      if (waiting) {
         expect(words.join('\n')).toContain('Then count the oats.')
         expect(words.join('\n').split('Then count the oats.')).toHaveLength(2)
-      } else if (waiting) {
-        expect(words.join('\n')).not.toContain('Then count the oats.')
-        expect(
-          scratch.store
-            .events(id)
-            .filter(
-              ({ event }) =>
-                event.type === 'message_unqueued' && event.text === 'Then count the oats.',
-            )
-            .map(({ event }) => event),
-        ).toEqual([
-          expect.objectContaining({
-            reason: 'abandoned',
-            detail: A_RESTART_LEFT_THE_MESSAGE_WAITING,
-          }),
-        ])
       }
       expect(
         scratch.store

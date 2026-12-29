@@ -20,6 +20,7 @@ import type { QueuedMessageDisclosure } from '../src/shared/runtime-ipc'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 /**
  * # 687 — what the cards cannot say yet
@@ -684,6 +685,7 @@ describe('687 · what the cards cannot say yet', () => {
       expect((await world.host.queueMessage(pm, 'mine, held', world.window)).outcome).toBe('queued')
 
       // ⚑ **The next launch** — a second host over a SECOND store object (see `buildHost`).
+      world.clock += MORE_THAN_A_WEEK
       buildHost(createSessionStore(world.db, tick))
 
       const theirs = endingSaying(worker, 'now build it')
