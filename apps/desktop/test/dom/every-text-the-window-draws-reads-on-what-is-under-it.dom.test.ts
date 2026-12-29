@@ -99,6 +99,8 @@ async function aChangedFileOpen(): Promise<HTMLElement> {
     { width: 1200, height: 820 },
   )
   await settle()
+  await mustPress(m.host, '[data-cy="files-changes"] .fold')
+  await settle()
   await mustPress(m.host, '[data-cy="changes-row-pages/hours.md"]')
   await pause(300)
   return m.host
@@ -183,7 +185,7 @@ const STATES: readonly [string, () => Promise<Element>][] = [
     'a dialog open',
     async () => {
       const m = await stackingWindow()
-      await mustPress(m.host, '.files-all')
+      await mustPress(m.host, '.card-section .text-action')
       await pause()
       // The dialog is drawn in the overlay, outside the window's own element.
       return document.body
@@ -600,7 +602,8 @@ describe('a state the sweep cannot bring about fails, rather than reading the wi
   it('⛔ a faded turn that is there but out of view', async () => {
     await expect(
       brought('turns before the last compaction, scrolled into view', async () => {
-        const m = await stackingWindow()
+        const long = { type: 'assistant_message', text: 'One more line.\n\n'.repeat(30) }
+        const m = await stackingWindow(1180, [[long, Date.now()]])
         expect(
           m.host.querySelector('.summarised-out'),
           'the window holds a faded turn',

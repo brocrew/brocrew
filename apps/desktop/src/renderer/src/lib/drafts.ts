@@ -1,12 +1,15 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
   conversationOfSlot,
+  goalDraftSlot,
   profileOfNewAgentSlot,
   type SavedDraft,
 } from '../../../shared/saved-drafts'
 import { reactive, shallowReactive, watch, type WatchStopHandle } from 'vue'
 import { alreadyStagedAs, type DroppedPathVerdict } from '../../../shared/runtime-ipc'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
+import { appendDictation } from '../../../shared/voice'
+import { createKeptRecordings, type KeptRecording } from './kept-recording'
 
 export type DraftAttachmentVerdict = DroppedPathVerdict & { readonly summary?: string }
 
@@ -143,6 +146,8 @@ export interface DraftHanding {
   acquire(work: () => Promise<readonly DraftAttachmentVerdict[] | null>): Promise<void>
   /** Whether anything is on its way into this draft. */
   readonly acquiring: boolean
+  /** What was said into this draft and is not its text yet. */
+  readonly recording: KeptRecording
   /**
    * Resolve once nothing is, with whether everything waited for was attached: `false` when a file
    * was refused or a bridge call failed.
@@ -178,6 +183,8 @@ export interface AttachmentBook {
   keepOnly(live: Iterable<string>): void
   /** The slots currently holding something, for the same reason {@link DraftBook.keys} exists. */
   keys(): string[]
+  /** The slots holding a recording, which is never saved: it ends with the app. */
+  recorded(): string[]
   /**
    * ⛔ **This draft's transaction** (292 §2) — the handle a composer is given instead of owning one.
    *
@@ -186,10 +193,14 @@ export interface AttachmentBook {
    */
   handing(key: string): DraftHanding
   /** Hide submitted chips while their paths remain kept and count toward the draft's capacity. */
-  hideSubmitted(key: string): (accepted: boolean) => void
+  hideSubmitted(key: string, submitted: HandedPath[]): (accepted: boolean) => void
 }
 
-export function createAttachmentBook(): AttachmentBook {
+/** `say` puts words into a draft: a recording's text can come after its message box is gone. */
+export function createAttachmentBook(
+  say: (key: string, text: string) => void = () => {},
+): AttachmentBook {
+  const recordings = createKeptRecordings(say)
   const attached = reactive(new Map<string, HandedPath[]>())
   /**
    * ⚠️ **`shallowReactive`, because the values are PROMISES.** A deep `reactive` would wrap each
@@ -220,6 +231,7 @@ export function createAttachmentBook(): AttachmentBook {
     if (already) return already
     const handle: DraftHanding = {
       key,
+      recording: recordings.of(key),
       get staged() {
         const submitted = hidden.get(key) ?? []
         return read(key).filter((path) => !submitted.includes(path))
@@ -311,8 +323,7 @@ export function createAttachmentBook(): AttachmentBook {
     // has to be fresh too, or every conversation with nothing attached would share one array.
     read,
 
-    hideSubmitted(key) {
-      const submitted = read(key)
+    hideSubmitted(key, submitted) {
       hidden.set(key, submitted)
       return (accepted) => {
         if (accepted)
@@ -337,13 +348,28 @@ export function createAttachmentBook(): AttachmentBook {
       for (const key of [...refusals.keys()]) if (!keep.has(key)) refusals.delete(key)
       for (const key of [...open.keys()]) if (!keep.has(key)) open.delete(key)
       for (const key of [...handles.keys()]) if (!keep.has(key)) handles.delete(key)
+      recordings.keepOnly(keep)
     },
 
     keys: () => [...attached.keys()],
+    recorded: recordings.keys,
 
     handing,
   }
 }
+
+/** A conversation's goal as a person has typed it and not saved, `''` when there is none. */
+export interface GoalDraft {
+  readonly text: string
+  keep(text: string): void
+}
+
+export const goalDraft = (book: DraftBook, sessionId: string): GoalDraft => ({
+  get text() {
+    return book.read(goalDraftSlot(sessionId))
+  },
+  keep: (text) => book.write(goalDraftSlot(sessionId), text),
+})
 
 /** What a start page sent, shown in its conversation until the provider has taken it. */
 export interface FirstMessage {
@@ -359,8 +385,15 @@ export interface DraftBook {
   write(key: string, text: string): void
   /** Coalesce a submitted gesture for this slot until runtime settles, across composer mounts. */
   send(key: string, send: () => Promise<boolean>, queued?: boolean): Promise<void>
-  /** Whether this slot still shows a draft awaiting acceptance. */
+  /** Whether a message from this slot awaits acceptance, one that was queued left out. */
   awaitingSend(key: string): boolean
+  /** Holds this slot's sends until `settled`, for messages that were on their way at a reload. */
+  holdFor(key: string, settled: Promise<unknown>): void
+  /**
+   * Sends words at once, whatever else is on its way, and leaves what is typed in the box. They are
+   * saved until they are accepted, and join the box if they did not go.
+   */
+  sendPastTheBox(key: string, text: string, send: () => Promise<boolean>): Promise<void>
   /**
    * Sends a start page's message. The page is held only until a conversation opens for it: from then
    * on the message is saved with that conversation, and the page takes the next one.
@@ -495,6 +528,15 @@ export interface DraftSweep {
   stop: WatchStopHandle
 }
 
+/** The conversations with words, files or a recording that were not sent. */
+export const draftedConversations = (drafts: DraftBook): string[] => [
+  ...new Set(
+    [...drafts.keys(), ...drafts.paths.keys(), ...drafts.paths.recorded()]
+      .map(conversationOfSlot)
+      .filter((id): id is string => typeof id === 'string'),
+  ),
+]
+
 export function sweepDrafts(
   drafts: DraftBook,
   open: () => readonly { sessionId: string }[],
@@ -542,7 +584,7 @@ export function sweepDrafts(
       if (closing()) return
       const listedNow = new Set(inTheList)
       const liveIds = new Set(live.map((each) => each.sessionId))
-      const wordsFor = new Set([...drafts.keys(), ...drafts.paths.keys()].map(conversationOfSlot))
+      const wordsFor = new Set(draftedConversations(drafts))
       for (const sessionId of wasListed) {
         if (!listedNow.has(sessionId) && !liveIds.has(sessionId) && wordsFor.has(sessionId)) {
           untilOpen.add(sessionId)
@@ -553,13 +595,21 @@ export function sweepDrafts(
       for (const sessionId of waiting) {
         if (liveIds.has(sessionId)) untilOpen.delete(sessionId)
       }
-      drafts.keepOnly([
+      const kept = new Set([
         ...liveDraftSlots(live, shown),
-        ...holding.map(draftKey),
-        ...waiting.map(draftKey),
-        ...inTheList.map(draftKey),
+        ...[...holding, ...waiting, ...inTheList].map(draftKey),
+      ])
+      // A goal being edited stays as long as its conversation's message does.
+      const goals = drafts.keys().filter((slot) => {
+        const sessionId = conversationOfSlot(slot)
+        return typeof sessionId === 'string' && kept.has(draftKey(sessionId))
+      })
+      drafts.keepOnly([
+        ...kept,
+        ...goals,
         ...drafts.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.keys().filter(isAKeptProfileSlot),
+        ...drafts.paths.recorded().filter(isAKeptProfileSlot),
       ])
     },
     { immediate: true },
@@ -588,11 +638,17 @@ export function sweepDrafts(
 
 export function createDraftBook(): DraftBook {
   const drafts = reactive(new Map<string, string>())
-  const paths = createAttachmentBook()
+  const paths = createAttachmentBook((key, text) =>
+    book.write(key, appendDictation(book.read(key), text)),
+  )
   const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
   const queued = shallowReactive(new Map<string, SavedDraft>())
+  /** What the box holds once the person writes while its message is on its way, by its slot. */
+  const onTheirWay = new Map<string, (now: string) => string>()
   /** First messages on their way to the conversation that opened for them, by its slot. */
   const starting = shallowReactive(new Map<string, FirstMessage>())
+  /** Words sent past the box that are not accepted yet, oldest first. */
+  const pastTheBox = shallowReactive(new Map<string, readonly { readonly text: string }[]>())
 
   const savedSlot = (key: string): SavedDraft => {
     const held = queued.get(key)
@@ -611,6 +667,11 @@ export function createDraftBook(): DraftBook {
 
     awaitingSend: (key) => sending.get(key)?.keepsDraft === true,
 
+    holdFor(key, settled) {
+      const run = settled.then(() => void sending.delete(key))
+      sending.set(key, { run, keepsDraft: true })
+    },
+
     send(key, send, hideQueued = false) {
       const pending = sending.get(key)
       if (pending) {
@@ -623,11 +684,23 @@ export function createDraftBook(): DraftBook {
           book.read(key) === words ? book.send(key, send, true) : undefined
         return pending.run.then(after, after)
       }
-      const run = (
-        hideQueued ? sendQueuedDraft(key, send) : sendKeptDraftOnce(book, key, send)
-      ).finally(() => sending.delete(key))
+      const run = sendDraft(key, send, hideQueued).finally(() => sending.delete(key))
       sending.set(key, { run, keepsDraft: !hideQueued })
       return run
+    },
+
+    async sendPastTheBox(key, text, send) {
+      const sent = { text }
+      pastTheBox.set(key, [...(pastTheBox.get(key) ?? []), sent])
+      let accepted = false
+      try {
+        accepted = await send()
+      } finally {
+        const others = pastTheBox.get(key)!.filter((each) => each !== sent)
+        if (others.length === 0) pastTheBox.delete(key)
+        else pastTheBox.set(key, others)
+        if (!accepted) handRefusedBack(book, key, text, [])
+      }
     },
 
     sendFromPage: (key, start) =>
@@ -649,21 +722,33 @@ export function createDraftBook(): DraftBook {
       ),
 
     saved: () =>
-      [...new Set([...drafts.keys(), ...paths.keys(), ...queued.keys(), ...starting.keys()])].map(
-        (key) => {
-          const now = savedSlot(key)
-          const first = starting.get(key)
-          return first === undefined
-            ? now
-            : {
-                ...now,
-                text: puttingItBack(first.text, now.text),
-                attached: [...first.attached, ...now.attached],
-              }
-        },
-      ),
+      [
+        ...new Set([
+          ...drafts.keys(),
+          ...paths.keys(),
+          ...queued.keys(),
+          ...starting.keys(),
+          ...pastTheBox.keys(),
+        ]),
+      ].map((key) => {
+        const inTheBox = savedSlot(key)
+        const sent = pastTheBox.get(key) ?? []
+        const now = {
+          ...inTheBox,
+          text: sent.reduce((words, { text }) => joiningTheBox(words, text), inTheBox.text),
+        }
+        const first = starting.get(key)
+        return first === undefined
+          ? now
+          : {
+              ...now,
+              text: puttingItBack(first.text, now.text),
+              attached: [...first.attached, ...now.attached],
+            }
+      }),
 
-    write: (key, text) => {
+    write: (key, words) => {
+      const text = onTheirWay.get(key)?.(words) ?? words
       // An empty draft is the absence of one. Storing '' would leave a slot behind for every
       // conversation ever typed in, and make `keys()` a poor answer to "what is unsent".
       if (text === '') drafts.delete(key)
@@ -704,22 +789,53 @@ export function createDraftBook(): DraftBook {
   }
   return book
 
-  async function sendQueuedDraft(key: string, send: () => Promise<boolean>): Promise<void> {
-    queued.set(key, savedSlot(key))
-    book.write(key, '')
-    const revealPaths = paths.hideSubmitted(key)
+  /**
+   * Sends what the box holds. A queued message leaves the box at once; any other stays in sight
+   * until it is accepted or the person writes on. One that left comes back if it is refused.
+   */
+  async function sendDraft(
+    key: string,
+    send: () => Promise<boolean>,
+    leavesAtOnce: boolean,
+  ): Promise<void> {
+    const text = book.read(key)
+    const attached = paths.read(key)
+    const left: { reveal?: (accepted: boolean) => void } = {}
+    const leave = (): void => {
+      onTheirWay.delete(key)
+      queued.set(key, { slot: key, text, attached })
+      left.reveal = paths.hideSubmitted(key, attached)
+    }
+    if (leavesAtOnce) {
+      leave()
+      book.write(key, '')
+    } else {
+      onTheirWay.set(key, (now) => {
+        const rest = restOnceItLeft(text, now)
+        if (rest === null) return now
+        leave()
+        return rest
+      })
+    }
     const handing = paths.handing(key)
     const refusal = handing.refusal
     let accepted = false
     try {
       accepted = await send()
     } finally {
+      onTheirWay.delete(key)
       const retained = savedSlot(key)
       queued.delete(key)
       if (!accepted) {
-        book.write(key, retained.text)
-      } else if (handing.refusal === refusal) handing.refuse(null)
-      revealPaths(accepted)
+        if (left.reveal) book.write(key, retained.text)
+      } else {
+        if (!left.reveal) {
+          book.write(key, withoutTheSent(book.read(key), text))
+          left.reveal = paths.hideSubmitted(key, attached)
+        }
+        if (handing.refusal === refusal) handing.refuse(null)
+      }
+      left.reveal?.(accepted)
     }
   }
 }
@@ -776,19 +892,6 @@ export function handRefusedBack(
 }
 
 /**
- * Sends a suggested answer that was pressed under a message. It goes past the box, which keeps
- * what is typed there; one that did not go joins the box, so its words are not lost.
- */
-export async function sendPastTheBox(
-  book: DraftBook,
-  key: string,
-  text: string,
-  send: () => Promise<boolean>,
-): Promise<void> {
-  if (!(await send())) handRefusedBack(book, key, text, [])
-}
-
-/**
  * ⚑ **D-010 · and its files JOIN what is staged** — `restore`'s own rule (236 §5): what is staged
  * stays, the returned paths join it, one already there is not added twice, and the ceiling binds —
  * with how many did not fit returned, so the composer can say so ({@link attachmentsNotRestored}).
@@ -810,12 +913,45 @@ export function withTheseToo(
   return { staged: merged, didNotFit }
 }
 
-/** What the box holds once `sent` went: words added below or after it stay, and it does not. */
-function withoutTheSent(draft: string, sent: string): string {
-  // A phone's keyboard ends a word with a space, which more typing then follows directly.
+/** How many letters two texts share from their beginning. */
+function sharedStart(one: string, other: string): number {
+  let at = 0
+  while (at < one.length && one[at] === other[at]) at += 1
+  return at
+}
+
+/**
+ * What was written into a sent message since: after it, before it or in its midst. Null when the
+ * message itself was changed. The space a phone's keyboard puts behind a word is not part of it.
+ */
+function writtenInto(sent: string, draft: string): string | null {
   const words = sent.trimEnd()
-  const added = draft.startsWith(words) ? draft.slice(words.length) : null
-  return added !== null && /^(?:\s|$)/.test(added) ? added.trimStart() : draft
+  const at = sharedStart(words, draft)
+  if (at === words.length) return draft.slice(at)
+  const rest = words.slice(at)
+  const held = draft.trimEnd()
+  const end = held.length - rest.length
+  return end >= at && held.endsWith(rest) ? held.slice(at, end) : null
+}
+
+/**
+ * What stays in the box when the sent message leaves it: the words written since, or all of it once
+ * the message was deleted or typed over. Null while the message still stands there, corrected or
+ * not. Less than half of it left counts as gone, since new words can begin like the old ones.
+ */
+function restOnceItLeft(sent: string, draft: string): string | null {
+  const added = writtenInto(sent, draft)
+  if (added !== null) return added.trimStart() || null
+  const words = sent.trimEnd()
+  const start = sharedStart(words, draft)
+  const backwards = (text: string): string => [...text].reverse().join('')
+  const end = sharedStart(backwards(words.slice(start)), backwards(draft.slice(start).trimEnd()))
+  return (start + end) * 2 < words.length ? draft : null
+}
+
+/** What the box holds once `sent` went: words written since stay, and it does not. */
+export function withoutTheSent(draft: string, sent: string): string {
+  return writtenInto(sent, draft)?.trimStart() ?? draft
 }
 
 /**
@@ -828,25 +964,4 @@ export function takenOutOfTheBox(draft: string, sent: string): string {
   const at = paragraphs.indexOf(message)
   if (at === -1) return withoutTheSent(draft, sent)
   return puttingItBack(paragraphs.slice(0, at).trim(), paragraphs.slice(at + message.length).trim())
-}
-
-/**
- * Keep the persisted draft until acceptance; edits made during the send stay in their slot. An
- * accepted send takes exactly the attachments it sent, and keeps the ones added since (746).
- */
-async function sendKeptDraftOnce(
-  book: DraftBook,
-  key: string,
-  send: () => Promise<boolean>,
-): Promise<void> {
-  const text = book.read(key)
-  const sent = [...book.paths.read(key)]
-  const handing = book.paths.handing(key)
-  const refusal = handing.refusal
-  if (!(await send())) return
-  if (handing.refusal === refusal) handing.refuse(null)
-  book.write(key, withoutTheSent(book.read(key), text))
-  const now = book.paths.read(key)
-  const kept = now.filter((path) => !sent.includes(path))
-  if (kept.length !== now.length) book.paths.write(key, kept)
 }

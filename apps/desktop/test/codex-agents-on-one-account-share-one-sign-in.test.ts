@@ -199,7 +199,7 @@ describe('Codex agents in a workspace share its one sign-in', () => {
       ['a start', (profileId) => prepare(profileId)],
       [
         'a re-copy',
-        async (profileId) => ops.reprovision('codex', profileId, undefined, aSignInRecord('codex')),
+        async (profileId) => ops.reprovision('codex', profileId, aSignInRecord('codex')),
       ],
     ]
     for (const [what, step] of steps) {

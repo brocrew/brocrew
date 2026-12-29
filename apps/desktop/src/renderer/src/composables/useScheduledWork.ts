@@ -1,5 +1,9 @@
 import { shallowRef, type ShallowRef } from 'vue'
-import type { ScheduledWorkClient, ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
+import type {
+  ScheduledOccurrence,
+  ScheduledWorkClient,
+  ScheduledWorkRow,
+} from '../../../shared/scheduled-work-contract'
 import { useClientApi } from '../client-provider/injection'
 import { useOverlays } from '../lib/overlay-store'
 import { dueToastWords } from '../lib/scheduled-list'
@@ -16,7 +20,7 @@ export interface ScheduledWork {
   readonly rows: ShallowRef<readonly ScheduledWorkRow[] | null>
   /** The last read failed. */
   readonly failed: ShallowRef<boolean>
-  refresh(): Promise<void>
+  refresh(): Promise<boolean>
   cancel(id: string, reason: string): Promise<boolean>
   dismiss(id: string, dueAt: number): Promise<boolean>
 }
@@ -29,10 +33,15 @@ interface Holder {
 const holders = new Map<ScheduledWorkClient, Holder>()
 
 export function useScheduledWork(): ScheduledWork {
-  const client = useClientApi().scheduledWork
+  const api = useClientApi()
+  const client = api.scheduledWork
   let holder = holders.get(client)
   if (holder === undefined) {
-    holder = scheduledWorkOver(client, (text) => useOverlays().notify(text))
+    holder = scheduledWorkOver(
+      client,
+      (text) => useOverlays().notify(text),
+      api.desktop?.claimDesktopReminderToast,
+    )
     holders.set(client, holder)
   }
   return holder.work
@@ -46,7 +55,11 @@ export function forgetScheduledWork(): void {
 
 import.meta.hot?.dispose(forgetScheduledWork)
 
-function scheduledWorkOver(client: ScheduledWorkClient, notify: (text: string) => void): Holder {
+function scheduledWorkOver(
+  client: ScheduledWorkClient,
+  notify: (text: string) => void,
+  claimDesktopToast?: (occurrence: ScheduledOccurrence) => Promise<boolean>,
+): Holder {
   const rows = shallowRef<readonly ScheduledWorkRow[] | null>(null)
   const failed = shallowRef(false)
   let reads = 0
@@ -56,7 +69,10 @@ function scheduledWorkOver(client: ScheduledWorkClient, notify: (text: string) =
       for (const due of row.reminderOccurrences) {
         if (!due.needsToast) continue
         // The claim is atomic, so a window or read that asks again after the winner gets false.
-        client.claimScheduledReminderToast({ id: row.id, dueAt: due.dueAt }).then(
+        const occurrence = { id: row.id, dueAt: due.dueAt }
+        const claim =
+          claimDesktopToast?.(occurrence) ?? client.claimScheduledReminderToast(occurrence)
+        claim.then(
           (won) => {
             if (won) notify(dueToastWords(row))
           },
@@ -67,16 +83,18 @@ function scheduledWorkOver(client: ScheduledWorkClient, notify: (text: string) =
   }
 
   // Async so a client that throws as it is called fails the read like one that rejects.
-  async function refresh(): Promise<void> {
+  async function refresh(): Promise<boolean> {
     const asked = ++reads
     try {
       const list = await client.readScheduledWork()
-      if (asked !== reads) return
+      if (asked !== reads) return false
       rows.value = list
       failed.value = false
       claimToasts(list)
+      return true
     } catch {
       if (asked === reads) failed.value = true
+      return false
     }
   }
 
@@ -96,6 +114,8 @@ function scheduledWorkOver(client: ScheduledWorkClient, notify: (text: string) =
   } catch {
     // A window without the domain still draws the rest of the app.
   }
+  const focus = () => void refresh()
+  if (claimDesktopToast !== undefined) window.addEventListener('focus', focus)
   void refresh()
 
   return {
@@ -107,6 +127,9 @@ function scheduledWorkOver(client: ScheduledWorkClient, notify: (text: string) =
         settle(() => client.cancelScheduledWork(reason.trim() === '' ? { id } : { id, reason })),
       dismiss: (id, dueAt) => settle(() => client.dismissScheduledReminder({ id, dueAt })),
     },
-    stop: () => stop(),
+    stop: () => {
+      stop()
+      if (claimDesktopToast !== undefined) window.removeEventListener('focus', focus)
+    },
   }
 }

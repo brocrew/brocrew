@@ -51,6 +51,11 @@ export const APP_STATE_FILES: readonly AppStateFile[] = [
     why: 'The conversations a person archived, named by their rows in the database.',
   },
   {
+    name: 'assistant.json',
+    restore: 'with-the-database',
+    why: 'The conversation the person chose as their assistant, named by its row in the database.',
+  },
+  {
     name: 'sign-in-changes.json',
     restore: 'kept-current',
     why:
@@ -92,6 +97,13 @@ export const APP_STATE_FILES: readonly AppStateFile[] = [
     why:
       'Where a deleted conversation may still run on a server that is away; an older copy would ' +
       'forget one that is still to be closed there.',
+  },
+  {
+    name: 'speaking.json',
+    restore: 'kept-current',
+    why:
+      'Which of the plugins installed here speak, and which agents spoke through before there was ' +
+      'a choice, are facts about now.',
   },
   {
     name: 'logging.json',

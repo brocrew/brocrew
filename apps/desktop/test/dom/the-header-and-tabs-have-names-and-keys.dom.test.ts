@@ -58,6 +58,7 @@ const workRow = (): WorkGivenOut => ({
   title: 'read the brief',
   state: 'working',
   givenToProfile: 'worker',
+  holder: 'sess_worker',
   givenAt: 8_000_000,
 })
 
@@ -119,15 +120,15 @@ describe('the drawer tab strip follows the tabs pattern', () => {
     // The Agent label replaces Open; waiting state and hidden count semantics stay.
     expect(name('open')).toBe('Agent, waiting on you')
     expect(name('info')).toBe('Info')
-    expect(name('changes')).toBe('Changes, 2 files')
+    expect(name('changes')).toBe('Files here')
     expect(name('work')).toBe('Work, 1 open')
-    for (const hook of ['drawer-tab-attention', 'drawer-tab-count', 'drawer-tab-work-count']) {
+    for (const hook of ['drawer-tab-attention', 'drawer-tab-work-count']) {
       expect(m.q(hook).getAttribute('aria-hidden'), hook).toBe('true')
     }
     // Control: with nothing drawn on them the names are the bare words.
     const quiet = mount(Harness, { start: 'info' }, { width: 380, height: 700 })
     expect(quiet.q('drawer-tab-open').getAttribute('aria-label')).toBe('Agent')
-    expect(quiet.q('drawer-tab-changes').getAttribute('aria-label')).toBe('Changes')
+    expect(quiet.q('drawer-tab-changes').getAttribute('aria-label')).toBe('Files here')
     expect(quiet.q('drawer-tab-work').getAttribute('aria-label')).toBe('Work')
   })
 

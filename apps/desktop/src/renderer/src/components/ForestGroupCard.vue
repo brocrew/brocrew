@@ -4,7 +4,7 @@ import { localFormat } from '../../../shared/local-time'
 import ForestCard from './ForestCard.vue'
 import type { GraphNode } from '../lib/forest-graph'
 import type { ForestRow } from '../lib/the-forest'
-import type { RootFiles } from '../lib/files-kept'
+import type { FilesOnWork } from '../lib/files-kept'
 
 const props = defineProps<{
   node: GraphNode
@@ -12,14 +12,13 @@ const props = defineProps<{
   opened: boolean
   current?: string | null
   openedMembers: ReadonlySet<string>
-  fileCounts?: ReadonlyMap<string, number>
-  rootFiles?: RootFiles | null
+  countsFiles?: boolean
 }>()
 const emit = defineEmits<{
   toggle: []
   toggleMember: [conversation: string]
   press: [row: ForestRow]
-  files: [piece: string]
+  files: [on: FilesOnWork]
 }>()
 const members = computed(() => props.node.members ?? [])
 const summary = computed(() => ({
@@ -85,12 +84,9 @@ const latest = computed(() => [props.node.row.says, dateOf(props.node)].filter(B
             :node="member"
             :here="member.row.conversation === props.current"
             :opened="props.openedMembers.has(member.row.conversation)"
-            :file-counts="props.fileCounts"
-            :root-files="
-              props.rootFiles?.conversation === member.row.conversation ? props.rootFiles : null
-            "
+            :counts-files="props.countsFiles"
             @toggle="emit('toggleMember', member.row.conversation)"
-            @files="(piece) => emit('files', piece)"
+            @files="(on) => emit('files', on)"
           />
         </div>
       </div>

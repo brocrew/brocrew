@@ -46,6 +46,7 @@ import type {
 import type { SkillsReply } from '../skills-window'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
 import type { ForestNodesPage, ForestReading } from '../the-whole-forest'
+import type { WorkUnder } from '../work-under'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
 import type { HeldMessageFate } from '../held-messages'
@@ -70,10 +71,10 @@ import type {
   KeptRules,
   ProviderCapabilityMap,
   ProviderConfigInfo,
-  ProviderHomesReprovision,
   ProviderProgramNow,
   ProviderResources,
   ProviderSignInResult,
+  KeptOnThePreviousAccount,
   ProviderUsageReading,
 } from './providers'
 import type {
@@ -146,6 +147,9 @@ export interface RuntimeCommandResults {
   interrupt: void
   /** Whether the pause is on after the act. */
   pause: boolean
+  assistantConversation: string | null
+  /** The choice that stands after it. */
+  chooseAssistant: string | null
   /**
    * True when the stop request went out, not when the work ended: that arrives as
    * `background_work.ended`. `false`, not a rejection, when the adapter has no stop or cannot send
@@ -219,6 +223,7 @@ export interface RuntimeCommandResults {
   whatEachConversationIsWaitingOn: WhatEachConversationIsWaitingOn
   forestReading: ForestReading
   forestNodes: ForestNodesPage
+  workUnder: WorkUnder
   processMemory: ProcessMemory
   /** One page of the library: our sessions and the user's own, merged. */
   listLibrary: LibraryPage
@@ -246,6 +251,12 @@ export interface RuntimeCommandResults {
   drawResource: ResourceDrawing
   /** A kept file shown in the file manager by its id, or why not. */
   revealResource: ResourceReveal
+  /** The documents in the person's Files that are there now. */
+  documents: readonly import('../person-documents').PersonDocument[]
+  /** A page opened in the browser, or why not. */
+  openDocument: import('../person-documents').DocumentOpened
+  /** How an open document stands now, or why that can't be said. */
+  documentNow: import('../person-documents').DocumentNow
   /** The files kept in one scope, or the word for a scope that names nothing. */
   filesKept: FilesKeptForWindow
   filesLibrary: import('../files-library').FilesLibraryResult
@@ -334,6 +345,8 @@ export interface RuntimeCommandResults {
   removeKeptRule: KeptRuleRemoved
   providerSetup: Readonly<Record<Provider, ProviderSetup | null>>
   providerUsage: Readonly<Record<Provider, readonly ProviderUsageReading[]>>
+  keptOnThePreviousAccount: readonly KeptOnThePreviousAccount[]
+  moveToTheCurrentAccount: number
   providerResources: Readonly<Record<Provider, ProviderResources>>
   /** The instructions as now stored, read back, or null when there was no row. */
   instructAgent: AgentInstructionsReading | null
@@ -381,7 +394,6 @@ export interface RuntimeCommandResults {
   /** Whether this profile's credential can still run a turn. */
   checkProviderAuth: AuthState
   reprovisionProviderAuth: ReprovisionOutcome
-  reprovisionProviderHomes: ProviderHomesReprovision
   /** How the sign-in ended, INCLUDING what the credential looks like afterwards. */
   signInProvider: ProviderSignInResult
   /** Nothing — cancelling is an acknowledgement, and cancelling nothing is still success. */

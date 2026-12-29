@@ -20,8 +20,6 @@ type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen' |
 /** When this app was opened: a line written before then may promise only what outlives a restart. */
 const OPENED_AT = Date.now()
 
-const AUTH_ERROR_NOTICE =
-  'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.'
 const GENERIC_STALE_NOTICE =
   'The sign-in this conversation was launched with is no longer valid. Its transcript is kept. ' +
   'Check the provider’s sign-in in Providers before continuing.'
@@ -47,6 +45,10 @@ export function billingNotice(name: string | undefined, onAServer = false): stri
 /** The first sentence is the one its row in Settings and the box in the conversation say. */
 const REFUSED_ON_A_SERVER =
   'The sign-in on this server was refused. Settings → Providers shows how to sign in again.'
+
+function refusedSignInNotice(name = 'The provider'): string {
+  return `${name} refused this sign-in. Sign in again in Settings → Providers.`
+}
 
 export function replacedSignInNotice(name: string): string {
   return (
@@ -110,6 +112,9 @@ const withDetails = (details: string | undefined): Pick<Display, 'details'> =>
 
 /** Said where a turn ended and nothing goes on by itself. */
 export const SEND_A_MESSAGE_TO_CARRY_ON = 'Send a message to carry on.'
+
+/** Said where the app does not go on by itself with a turn it cut off several times in a row. */
+export const CUT_OFF_IN_A_ROW = 'Cut off several times in a row. Send a message to go on.'
 
 /** Said where BroCrew closed over a question to the person, and the agent doesn't ask it again. */
 export const CLOSED_BEFORE_YOU_ANSWERED =
@@ -205,12 +210,12 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
     const message =
       observed.replacesRefusedSignIn === true && name !== undefined
         ? replacedSignInNotice(name)
-        : AUTH_ERROR_NOTICE
+        : refusedSignInNotice(name)
     return presented(observed, {
       message,
       level: 'error',
       terminal: observed.fatal,
-      repeat: 'each',
+      repeat: 'same-message-once',
     })
   }
   if (observed.cause !== undefined)

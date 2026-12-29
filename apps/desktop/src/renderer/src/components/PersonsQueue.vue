@@ -295,7 +295,16 @@ function workWords(row: PersonsQueueRow): string {
 const cast = useWhoCalledWhom()
 /** The number of the conversation that asks, as the list of conversations shows it. */
 function numberOf(row: PersonsQueueRow): string | undefined {
-  return addressOf(cast.listedConversations.value?.find((one) => one.sessionId === row.sessionId))
+  return addressOf(listed(row))
+}
+
+/** The computer a card's command or file is on, named where it is not this one. */
+function serverOf(row: PersonsQueueRow): string | undefined {
+  return listed(row)?.server
+}
+
+function listed(row: PersonsQueueRow) {
+  return cast.listedConversations.value?.find((one) => one.sessionId === row.sessionId)
 }
 
 function hasDetails(row: PersonsQueueRow): boolean {
@@ -605,6 +614,12 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
                 class="pq-of"
                 :data-cy="`persons-queue-of-${row.key}`"
                 >{{ numberOf(row) }}</strong
+              >
+              <span
+                v-if="index === row.chain.length - 1 && serverOf(row)"
+                class="pq-server"
+                data-cy="persons-queue-server"
+                >· {{ serverOf(row) }}</span
               >
             </li>
           </ol>

@@ -9,8 +9,7 @@ export interface WorkingLine {
 /**
  * The line at the end of a conversation for as long as a turn runs, whatever started it — or `null`
  * when the end already shows the turn at work: the model's thinking or its reply, still arriving.
- * One of this app's own reads in plain words; any other by the adapter's display name when supplied,
- * otherwise the recorded name.
+ * It goes by the words its row has; without any, by the adapter's display name when supplied.
  */
 export function workingLine(
   turnRunning: boolean,
@@ -23,7 +22,8 @@ export function workingLine(
     const item = shown[at]
     if (item?.kind !== 'tool') continue
     if (item.result === null && item.unfinished !== true) {
-      return { tool: item.own === undefined ? (item.displayName ?? item.name) : callWords(item) }
+      const named = item.own !== undefined || item.toolSaid !== undefined
+      return { tool: named ? callWords(item) : (item.displayName ?? item.name) }
     }
     break
   }

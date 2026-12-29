@@ -61,7 +61,7 @@ export type PickNamed =
 export type ALaunch =
   | {
       readonly kind: 'conversation'
-      readonly asked: { readonly model?: string }
+      readonly asked: { readonly model?: string; readonly viaAssistant?: true }
       readonly started: {
         readonly provider: Provider
         readonly profileId: string
@@ -90,13 +90,14 @@ export interface LaunchPick {
 
 /**
  * A launch's pick is kept only when a person launched it and named the model: a new conversation,
- * or a new service with its connection.
+ * or a new service with its connection. What the person's assistant starts is not their pick.
  */
 export function whatALaunchKeeps(aPerson: boolean, launch: ALaunch): LaunchPick | null {
   if (!aPerson) return null
   if (launch.kind === 'conversation') {
     const { asked, started } = launch
-    if (asked.model === undefined || started.settings.model === null) return null
+    if (asked.viaAssistant || asked.model === undefined || started.settings.model === null)
+      return null
     return {
       provider: started.provider,
       profileId: started.profileId,

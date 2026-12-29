@@ -138,6 +138,7 @@ class AWindow {
       look: (input) => run({ kind: 'look', ...input }),
       release: (input) => run({ kind: 'release', ...input }),
       stopLooking: (input) => run({ kind: 'stopLooking', ...input }),
+      setApprovalMode: (input) => run({ kind: 'setApprovalMode', ...input }),
       listResumable: () => run({ kind: 'listResumable' }),
       listUnresumable: () => run({ kind: 'listUnresumable' }),
       onEvent: (fn) => {
@@ -591,6 +592,44 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
         stops.push(() => windowStore.dispose())
         return windowStore
       }
+
+      it('an agent that goes to rest in an open window leaves its approval mode open to change, for its next start', async () => {
+        const win = new AWindow(host)
+        const windowStore = aStoreOver(win)
+        const sessionId = await openAgentBorn()
+        await windowStore.look(sessionId)
+        const handle = handleOf(sessionId)
+        const close = handle.close.bind(handle)
+        let letItGo = (): void => {}
+        const itsProgramIsGone = new Promise<void>((resolve) => (letItGo = resolve))
+        vi.spyOn(handle, 'close').mockImplementation(async () => {
+          await close()
+          await itsProgramIsGone
+        })
+        const before = win.looks.length
+
+        // It said that it is over, and the window looks again while its program is still stopping.
+        const resting = host.close(sessionId, win.sink)
+        await waitFor(() => win.looks.length > before, 'the look again to reach the host')
+        await waitFor(
+          () => windowStore.get(sessionId)?.handover === 0,
+          'the look again to be answered',
+        )
+        expect(host.sessionIds).toContain(sessionId)
+        expect(windowStore.get(sessionId)?.phase).toBe('recorded')
+        expect(windowStore.get(sessionId)?.meta).toMatchObject({ settingsFixed: false })
+
+        await windowStore.setApprovalMode(sessionId, 'auto')
+        letItGo()
+        await resting
+        await letItSettle()
+        expect(windowStore.get(sessionId)?.meta).toMatchObject({
+          approvalMode: 'auto',
+          settingsFixed: false,
+        })
+        expect((await host.resumeSession(sessionId, win.sink)).approvalMode).toBe('auto')
+      })
+
       /** The app starts it with no window, as after a restart or for another agent's message. */
       const startsWithNoWindow = async (sessionId: string): Promise<void> => {
         await host.resumeSession(sessionId, null)

@@ -22,9 +22,11 @@ import {
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { SavedDraft, SavedDrafts } from '../../src/shared/saved-drafts'
 import { draftsKeptBy } from './draft-saves.fixture'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type {
   AgentIdentities,
   RuntimeBridge,
+  RuntimeEventMessage,
   ResumedSession,
   CreatedSession,
   RefusedLaunch,
@@ -54,6 +56,16 @@ export let agentStore: ReturnType<typeof createAgentStore>
 const changeListeners = new Set<Parameters<RuntimeBridge['onChanged']>[0]>()
 export const changed: Parameters<RuntimeBridge['onChanged']>[0] = (change) => {
   for (const listener of [...changeListeners]) listener(change)
+}
+/** Changes the agents made, and the second after which the graph is read again for them. */
+export async function changedInItsTurn(...changes: Parameters<typeof changed>[0][]): Promise<void> {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    for (const change of changes) changed(change)
+    await vi.advanceTimersByTimeAsync(1_000)
+  } finally {
+    vi.useRealTimers()
+  }
 }
 vi.mock('../../src/renderer/src/composables/useSessionStore', () => ({
   useSessionStore: () => sessions,
@@ -170,6 +182,8 @@ export const runtime = {
   send: vi.fn(),
   resume: vi.fn(),
   interrupt: vi.fn<RuntimeBridge['interrupt']>(async () => {}),
+  assistantConversation: vi.fn<RuntimeBridge['assistantConversation']>(async () => null),
+  chooseAssistant: vi.fn<RuntimeBridge['chooseAssistant']>(async ({ sessionId }) => sessionId),
   listResumable: vi.fn(async () => []),
   listUnresumable: vi.fn(async () => []),
   listConversations: vi.fn<RuntimeBridge['listConversations']>(
@@ -202,6 +216,12 @@ export const runtime = {
   mcpServerRequestsForAPerson: vi.fn(async () => []),
   readLimitsDisplay: vi.fn(async () => null),
   readWorkspace: vi.fn(async () => null),
+  documents: vi.fn<RuntimeBridge['documents']>(async () => []),
+  documentNow: vi.fn<RuntimeBridge['documentNow']>(async () => ({
+    ok: false,
+    reason: 'no-such-resource',
+    at: 0,
+  })),
   filesKept: vi.fn<RuntimeBridge['filesKept']>(async () => ({ ok: true, files: [], added: [] })),
   whatEachConversationIsWaitingOn: vi.fn(async () => null),
   whoCalledWhom: vi.fn<RuntimeBridge['whoCalledWhom']>(),
@@ -234,6 +254,7 @@ export function installRuntimeScreenFixture(): void {
   runtime.forestReading.mockReset().mockImplementation(async (scope) => readingOf([], scope))
   runtime.forestNodes.mockReset().mockResolvedValue({ nodes: forestWalk(), gone: [], readAt: 1 })
   runtime.createSession.mockReset()
+  runtime.assistantConversation.mockReset().mockResolvedValue(null)
   runtime.cancelLaunch.mockReset().mockResolvedValue(true)
   runtime.profiles.mockReset().mockResolvedValue([DEFAULT_PROFILE_ID])
   runtime.resolveLink.mockReset()
@@ -275,6 +296,42 @@ export function installRuntimeScreenFixture(): void {
   fixtureLists = createModelLists(() => window.api.runtime)
   sessions = createSessionStore(window.api.runtime as RuntimeBridge)
   agentStore = createAgentStore(window.api.runtime)
+}
+
+/** The person's assistant, whose program starts as the window opens. Answers how its events come. */
+export function anAssistant(sessionId: string, before: readonly TranscriptEvent[] = []) {
+  runtime.assistantConversation.mockResolvedValue(sessionId)
+  runtime.resume.mockImplementationOnce(async () => ({
+    ...META,
+    sessionId,
+    handover: 'resumed',
+    history: {
+      entries: before.map((event, at) => ({ ordinal: at + 1, at: at + 1, event })),
+      from: 0,
+      hasOlder: false,
+      turnAligned: true,
+    },
+  }))
+  const [hear] = runtime.onEvent.mock.lastCall as unknown as [
+    (message: RuntimeEventMessage) => void,
+  ]
+  let ordinal = before.length
+  return (...events: TranscriptEvent[]): void => {
+    for (const event of events) hear({ sessionId, ordinal: ++ordinal, at: ordinal, event })
+  }
+}
+
+/** One conversation without a line in it, open as the window starts. */
+export async function openTheFictionalSource(): Promise<void> {
+  runtime.attachOpen.mockResolvedValueOnce([
+    {
+      ...META,
+      sessionId: 'fictional-source',
+      handover: 'attached',
+      history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
+    },
+  ])
+  await sessions.attachOpen()
 }
 
 export function disposeRuntimeScreenFixture(): void {

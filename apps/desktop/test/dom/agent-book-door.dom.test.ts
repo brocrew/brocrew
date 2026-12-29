@@ -9,10 +9,9 @@ import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
 describe('the agent card book door', () => {
-  it('opens the current profile book while the launch input door still opens its own record', async () => {
+  it('opens the current profile book without duplicating the instructions link', async () => {
     const state = createTranscript()
     const book = vi.fn()
-    const inputs = vi.fn()
     const wrapper = defineComponent({
       setup: () => () =>
         h('section', { style: 'width:100%;height:100%' }, [
@@ -26,9 +25,7 @@ describe('the agent card book door', () => {
             tasks: [],
             canOpen: false,
 
-            fromPane: { canOpenInputs: true },
             onOpenBook: book,
-            onOpenInputs: inputs,
           }),
         ]),
     })
@@ -36,9 +33,7 @@ describe('the agent card book door', () => {
     expect(view.q('agent-book-button').getAttribute('aria-label')).toBe('Open agent knowledge')
     view.q('agent-book-button').click()
     expect(book).toHaveBeenCalledExactlyOnceWith('quill')
-    expect(inputs).not.toHaveBeenCalled()
-    view.q('card-open-inputs').click()
-    expect(inputs).toHaveBeenCalledOnce()
+    expect(view.all('told-index')).toHaveLength(0)
     expect(book).toHaveBeenCalledTimes(1)
     await document.fonts.ready
     const glyph = view.q('agent-book-button').querySelector('svg') as SVGSVGElement

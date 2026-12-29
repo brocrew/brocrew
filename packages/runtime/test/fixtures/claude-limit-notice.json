@@ -1,6 +1,6 @@
 {
   "_about": "695 F4 — the SDK frames the bundled CLI sent for a usage wall (usage-limit), a bare 429 (bare-429) and a warning (warning), captured by probe:claude-limit-notice against a loopback endpoint. Paths written <root>.",
-  "cli": "2.1.337",
+  "cli": "2.1.358",
   "arms": {
     "usage-limit": {
       "frames": [
@@ -10,7 +10,7 @@
           "state": "queued",
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:43.336Z"
+          "written_at": "2026-12-28T08:09:05.297Z"
         },
         {
           "type": "command_lifecycle",
@@ -18,7 +18,7 @@
           "state": "started",
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:43.337Z"
+          "written_at": "2026-12-28T08:09:05.297Z"
         },
         {
           "type": "system",
@@ -62,17 +62,23 @@
           "model": "claude-haiku-4-5",
           "permissionMode": "default",
           "slash_commands": [
+            "compact",
+            "clear",
+            "goal",
+            "usage",
+            "code-review",
+            "context",
+            "loop",
+            "reload-skills",
             "deep-research",
             "dataviz",
             "update-config",
             "verify",
             "debug",
-            "code-review",
             "simplify",
             "batch",
             "fewer-permission-prompts",
             "doctor",
-            "loop",
             "schedule",
             "claude-api",
             "workflow-authoring",
@@ -82,12 +88,9 @@
             "agents",
             "auto-mode-setup",
             "autocompact",
-            "clear",
             "color",
-            "compact",
             "config",
             "output-style",
-            "context",
             "effort",
             "fast",
             "focus",
@@ -98,19 +101,16 @@
             "__remote-workflow",
             "workflow-launch-exec",
             "reload-plugins",
-            "reload-skills",
             "rename",
             "security-review",
-            "usage",
             "insights",
             "recap",
-            "goal",
             "list-agents",
             "team-onboarding"
           ],
           "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
           "apiKeySource": "none",
-          "claude_code_version": "2.1.337",
+          "claude_code_version": "2.1.358",
           "output_style": "default",
           "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
           "skills": [
@@ -149,6 +149,16 @@
               "source": "cc-plugin-plugin-authoring@builtin"
             },
             {
+              "name": "cc-plugin-flag-gate",
+              "path": "builtin",
+              "source": "cc-plugin-flag-gate@builtin"
+            },
+            {
+              "name": "cc-plugin-flag",
+              "path": "builtin",
+              "source": "cc-plugin-flag@builtin"
+            },
+            {
               "name": "cc-plugin-verbs",
               "path": "builtin",
               "source": "cc-plugin-verbs@builtin"
@@ -172,14 +182,23 @@
             "mcp_call_soft_error_result_v1",
             "mcp_call_check_permissions_v1",
             "voice_call_talk_line_v1",
+            "voice_call_talk_line_v1:next",
             "withdrawn_files_note_v2",
             "withdrawn_tools_v1",
             "file_attachments_keep_existing_v1",
             "ui_pane_widget_v1",
             "reload_plugins_refuse_if_busy_v1",
             "get_usage_detached_v1",
+            "ask_remote_control_permission_v1",
+            "mcp_set_servers_starts_in_v1",
+            "rewind_replaces_restart_v1",
+            "rewind_replaces_restart_v2",
+            "rewind_refuse_if_open_elsewhere_v1",
+            "draft_activity_no_model_request_v1",
+            "notification_turn_card_host_v1",
             "lifecycle_idle_v1",
-            "comment_images_v1"
+            "comment_images_v1",
+            "rewind_if_unanswered_v1"
           ],
           "analytics_disabled": true,
           "product_feedback_disabled": true,
@@ -191,7 +210,7 @@
           },
           "original_cwd": "<root>/cwd",
           "additional_directories": [],
-          "messaging_socket_path": "<socket>",
+          "messaging_socket_path": "/run/user/1001/cc-socks/2572.sock",
           "fast_mode_state": "off",
           "fast_mode_disabled_reason": "sdk_opt_in_required",
           "per_turn_effort_active": false,
@@ -199,7 +218,7 @@
           "ultrathink_typed_raises": false,
           "view_mode": "default",
           "user_message_uuids": ["<uuid>"],
-          "written_at": "2026-12-10T09:08:43.357Z"
+          "written_at": "2026-12-28T08:09:05.309Z"
         },
         {
           "type": "system",
@@ -208,26 +227,26 @@
           "session_id": "<uuid>",
           "uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"],
-          "written_at": "2026-12-10T09:08:43.361Z"
+          "written_at": "2026-12-28T08:09:05.310Z"
         },
         {
           "type": "rate_limit_event",
           "rate_limit_info": {
             "status": "rejected",
-            "resetsAt": 1796899123,
+            "resetsAt": 1798450745,
             "rateLimitType": "five_hour",
             "isUsingOverage": false,
             "unifiedWindows": {
               "five_hour": {
                 "utilization": 1,
-                "resetsAt": 1796899123,
+                "resetsAt": 1798450745,
                 "status": "rejected"
               }
             }
           },
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:43.387Z"
+          "written_at": "2026-12-28T08:09:05.328Z"
         },
         {
           "type": "assistant",
@@ -264,7 +283,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "You've hit your 5-hour limit · resets 10:38am (<tz>)"
+                "text": "You've hit your 5-hour limit · resets 9:39am (<tz>)"
               }
             ],
             "context_management": null
@@ -272,7 +291,7 @@
           "parent_tool_use_id": null,
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "timestamp": "2026-12-10T09:08:43.386Z",
+          "timestamp": "2026-12-28T08:09:05.328Z",
           "error": "rate_limit",
           "is_api_error_message": true,
           "api_error_status": 429,
@@ -280,11 +299,12 @@
           "api_error_params": {
             "rate_limit_info": {
               "status": "rejected",
-              "resetsAt": 1796899123,
+              "resetsAt": 1798450745,
               "rateLimitType": "five_hour",
               "isUsingOverage": false
             },
-            "plan_limit_line": "You've hit your 5-hour limit · resets 10:38am (<tz>)"
+            "limit_kind": "session",
+            "plan_limit_line": "You've hit your 5-hour limit · resets 9:39am (<tz>)"
           },
           "api_error_type": "rate_limit_error",
           "user_message_uuid": "<uuid>",
@@ -353,9 +373,9 @@
           "api_error_status": 429,
           "api_error_type": "rate_limit_error",
           "api_error": "usage_limit_reached",
-          "result": "You've hit your 5-hour limit · resets 10:38am (<tz>)",
+          "result": "You've hit your 5-hour limit · resets 9:39am (<tz>)",
           "type": "result",
-          "duration_ms": 50,
+          "duration_ms": 31,
           "uuid": "<uuid>",
           "begun_message_ids": [],
           "user_message_uuid": "<uuid>",
@@ -363,7 +383,7 @@
           "queued_turn_count": 0,
           "result_index": 0,
           "model_usage_since_last_result": {},
-          "written_at": "2026-12-10T09:08:43.390Z"
+          "written_at": "2026-12-28T08:09:05.331Z"
         },
         {
           "type": "command_lifecycle",
@@ -372,7 +392,7 @@
           "idle": true,
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:43.392Z"
+          "written_at": "2026-12-28T08:09:05.332Z"
         }
       ]
     },
@@ -384,7 +404,7 @@
           "state": "queued",
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:45.220Z"
+          "written_at": "2026-12-28T08:09:06.929Z"
         },
         {
           "type": "command_lifecycle",
@@ -392,7 +412,7 @@
           "state": "started",
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:45.222Z"
+          "written_at": "2026-12-28T08:09:06.929Z"
         },
         {
           "type": "system",
@@ -436,17 +456,23 @@
           "model": "claude-haiku-4-5",
           "permissionMode": "default",
           "slash_commands": [
+            "compact",
+            "clear",
+            "goal",
+            "usage",
+            "code-review",
+            "context",
+            "loop",
+            "reload-skills",
             "deep-research",
             "dataviz",
             "update-config",
             "verify",
             "debug",
-            "code-review",
             "simplify",
             "batch",
             "fewer-permission-prompts",
             "doctor",
-            "loop",
             "schedule",
             "claude-api",
             "workflow-authoring",
@@ -456,12 +482,9 @@
             "agents",
             "auto-mode-setup",
             "autocompact",
-            "clear",
             "color",
-            "compact",
             "config",
             "output-style",
-            "context",
             "effort",
             "fast",
             "focus",
@@ -472,19 +495,16 @@
             "__remote-workflow",
             "workflow-launch-exec",
             "reload-plugins",
-            "reload-skills",
             "rename",
             "security-review",
-            "usage",
             "insights",
             "recap",
-            "goal",
             "list-agents",
             "team-onboarding"
           ],
           "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
           "apiKeySource": "none",
-          "claude_code_version": "2.1.337",
+          "claude_code_version": "2.1.358",
           "output_style": "default",
           "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
           "skills": [
@@ -523,6 +543,16 @@
               "source": "cc-plugin-plugin-authoring@builtin"
             },
             {
+              "name": "cc-plugin-flag-gate",
+              "path": "builtin",
+              "source": "cc-plugin-flag-gate@builtin"
+            },
+            {
+              "name": "cc-plugin-flag",
+              "path": "builtin",
+              "source": "cc-plugin-flag@builtin"
+            },
+            {
               "name": "cc-plugin-verbs",
               "path": "builtin",
               "source": "cc-plugin-verbs@builtin"
@@ -546,14 +576,23 @@
             "mcp_call_soft_error_result_v1",
             "mcp_call_check_permissions_v1",
             "voice_call_talk_line_v1",
+            "voice_call_talk_line_v1:next",
             "withdrawn_files_note_v2",
             "withdrawn_tools_v1",
             "file_attachments_keep_existing_v1",
             "ui_pane_widget_v1",
             "reload_plugins_refuse_if_busy_v1",
             "get_usage_detached_v1",
+            "ask_remote_control_permission_v1",
+            "mcp_set_servers_starts_in_v1",
+            "rewind_replaces_restart_v1",
+            "rewind_replaces_restart_v2",
+            "rewind_refuse_if_open_elsewhere_v1",
+            "draft_activity_no_model_request_v1",
+            "notification_turn_card_host_v1",
             "lifecycle_idle_v1",
-            "comment_images_v1"
+            "comment_images_v1",
+            "rewind_if_unanswered_v1"
           ],
           "analytics_disabled": true,
           "product_feedback_disabled": true,
@@ -565,7 +604,7 @@
           },
           "original_cwd": "<root>/cwd",
           "additional_directories": [],
-          "messaging_socket_path": "<socket>",
+          "messaging_socket_path": "/run/user/1001/cc-socks/2642.sock",
           "fast_mode_state": "off",
           "fast_mode_disabled_reason": "sdk_opt_in_required",
           "per_turn_effort_active": false,
@@ -573,7 +612,7 @@
           "ultrathink_typed_raises": false,
           "view_mode": "default",
           "user_message_uuids": ["<uuid>"],
-          "written_at": "2026-12-10T09:08:45.245Z"
+          "written_at": "2026-12-28T08:09:06.937Z"
         },
         {
           "type": "system",
@@ -582,7 +621,7 @@
           "session_id": "<uuid>",
           "uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"],
-          "written_at": "2026-12-10T09:08:45.250Z"
+          "written_at": "2026-12-28T08:09:06.938Z"
         },
         {
           "type": "rate_limit_event",
@@ -592,7 +631,7 @@
           },
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:45.276Z"
+          "written_at": "2026-12-28T08:09:06.951Z"
         },
         {
           "type": "assistant",
@@ -637,10 +676,14 @@
           "parent_tool_use_id": null,
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "timestamp": "2026-12-10T09:08:45.275Z",
+          "timestamp": "2026-12-28T08:09:06.951Z",
           "error": "rate_limit",
           "is_api_error_message": true,
           "api_error_status": 429,
+          "api_error_params": {
+            "own_words": "API Error: Server is temporarily limiting requests (not your usage limit)",
+            "server_message": "This request would exceed your rate limit."
+          },
           "api_error_type": "rate_limit_error",
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"]
@@ -709,7 +752,7 @@
           "api_error_type": "rate_limit_error",
           "result": "API Error: Server is temporarily limiting requests (not your usage limit) · This request would exceed your rate limit.",
           "type": "result",
-          "duration_ms": 54,
+          "duration_ms": 21,
           "uuid": "<uuid>",
           "begun_message_ids": [],
           "user_message_uuid": "<uuid>",
@@ -717,7 +760,7 @@
           "queued_turn_count": 0,
           "result_index": 0,
           "model_usage_since_last_result": {},
-          "written_at": "2026-12-10T09:08:45.282Z"
+          "written_at": "2026-12-28T08:09:06.953Z"
         },
         {
           "type": "command_lifecycle",
@@ -726,7 +769,7 @@
           "idle": true,
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:45.283Z"
+          "written_at": "2026-12-28T08:09:06.954Z"
         }
       ]
     },
@@ -738,7 +781,7 @@
           "state": "queued",
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:47.061Z"
+          "written_at": "2026-12-28T08:09:08.547Z"
         },
         {
           "type": "command_lifecycle",
@@ -746,7 +789,7 @@
           "state": "started",
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:47.063Z"
+          "written_at": "2026-12-28T08:09:08.547Z"
         },
         {
           "type": "system",
@@ -790,17 +833,23 @@
           "model": "claude-haiku-4-5",
           "permissionMode": "default",
           "slash_commands": [
+            "compact",
+            "clear",
+            "goal",
+            "usage",
+            "code-review",
+            "context",
+            "loop",
+            "reload-skills",
             "deep-research",
             "dataviz",
             "update-config",
             "verify",
             "debug",
-            "code-review",
             "simplify",
             "batch",
             "fewer-permission-prompts",
             "doctor",
-            "loop",
             "schedule",
             "claude-api",
             "workflow-authoring",
@@ -810,12 +859,9 @@
             "agents",
             "auto-mode-setup",
             "autocompact",
-            "clear",
             "color",
-            "compact",
             "config",
             "output-style",
-            "context",
             "effort",
             "fast",
             "focus",
@@ -826,19 +872,16 @@
             "__remote-workflow",
             "workflow-launch-exec",
             "reload-plugins",
-            "reload-skills",
             "rename",
             "security-review",
-            "usage",
             "insights",
             "recap",
-            "goal",
             "list-agents",
             "team-onboarding"
           ],
           "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
           "apiKeySource": "none",
-          "claude_code_version": "2.1.337",
+          "claude_code_version": "2.1.358",
           "output_style": "default",
           "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
           "skills": [
@@ -877,6 +920,16 @@
               "source": "cc-plugin-plugin-authoring@builtin"
             },
             {
+              "name": "cc-plugin-flag-gate",
+              "path": "builtin",
+              "source": "cc-plugin-flag-gate@builtin"
+            },
+            {
+              "name": "cc-plugin-flag",
+              "path": "builtin",
+              "source": "cc-plugin-flag@builtin"
+            },
+            {
               "name": "cc-plugin-verbs",
               "path": "builtin",
               "source": "cc-plugin-verbs@builtin"
@@ -900,14 +953,23 @@
             "mcp_call_soft_error_result_v1",
             "mcp_call_check_permissions_v1",
             "voice_call_talk_line_v1",
+            "voice_call_talk_line_v1:next",
             "withdrawn_files_note_v2",
             "withdrawn_tools_v1",
             "file_attachments_keep_existing_v1",
             "ui_pane_widget_v1",
             "reload_plugins_refuse_if_busy_v1",
             "get_usage_detached_v1",
+            "ask_remote_control_permission_v1",
+            "mcp_set_servers_starts_in_v1",
+            "rewind_replaces_restart_v1",
+            "rewind_replaces_restart_v2",
+            "rewind_refuse_if_open_elsewhere_v1",
+            "draft_activity_no_model_request_v1",
+            "notification_turn_card_host_v1",
             "lifecycle_idle_v1",
-            "comment_images_v1"
+            "comment_images_v1",
+            "rewind_if_unanswered_v1"
           ],
           "analytics_disabled": true,
           "product_feedback_disabled": true,
@@ -919,7 +981,7 @@
           },
           "original_cwd": "<root>/cwd",
           "additional_directories": [],
-          "messaging_socket_path": "<socket>",
+          "messaging_socket_path": "/run/user/1001/cc-socks/2652.sock",
           "fast_mode_state": "off",
           "fast_mode_disabled_reason": "sdk_opt_in_required",
           "per_turn_effort_active": false,
@@ -927,7 +989,7 @@
           "ultrathink_typed_raises": false,
           "view_mode": "default",
           "user_message_uuids": ["<uuid>"],
-          "written_at": "2026-12-10T09:08:47.090Z"
+          "written_at": "2026-12-28T08:09:08.555Z"
         },
         {
           "type": "system",
@@ -936,7 +998,7 @@
           "session_id": "<uuid>",
           "uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"],
-          "written_at": "2026-12-10T09:08:47.094Z"
+          "written_at": "2026-12-28T08:09:08.556Z"
         },
         {
           "type": "stream_event",
@@ -961,7 +1023,7 @@
           "session_id": "<uuid>",
           "parent_tool_use_id": null,
           "uuid": "<uuid>",
-          "ttft_ms": 5,
+          "ttft_ms": 6,
           "thinking_display": "updates",
           "api_message_id": "msg_695",
           "user_message_uuid": "<uuid>",
@@ -1024,7 +1086,7 @@
           "parent_tool_use_id": null,
           "session_id": "<uuid>",
           "uuid": "<uuid>",
-          "timestamp": "2026-12-10T09:08:47.114Z",
+          "timestamp": "2026-12-28T08:09:08.569Z",
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"]
         },
@@ -1070,7 +1132,7 @@
           "type": "rate_limit_event",
           "rate_limit_info": {
             "status": "allowed_warning",
-            "resetsAt": 1796899123,
+            "resetsAt": 1798450745,
             "rateLimitType": "five_hour",
             "utilization": 0.92,
             "isUsingOverage": false,
@@ -1078,7 +1140,7 @@
             "unifiedWindows": {
               "five_hour": {
                 "utilization": 0.92,
-                "resetsAt": 1796899123,
+                "resetsAt": 1798450745,
                 "status": "allowed_warning",
                 "surpassedThreshold": 0.9
               }
@@ -1086,10 +1148,10 @@
           },
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:47.116Z"
+          "written_at": "2026-12-28T08:09:08.570Z"
         },
         {
-          "duration_api_ms": 10,
+          "duration_api_ms": 9,
           "stop_reason": "end_turn",
           "session_id": "<uuid>",
           "total_cost_usd": 0.000016,
@@ -1167,17 +1229,17 @@
           "subtype": "success",
           "api_error_status": null,
           "result": "ok",
-          "ttft_ms": 49,
+          "ttft_ms": 22,
           "type": "result",
-          "duration_ms": 56,
+          "duration_ms": 26,
           "uuid": "<uuid>",
           "begun_message_ids": ["msg_695"],
-          "ttft_stream_ms": 48,
-          "time_to_request_ms": 44,
-          "first_content_frame_ms": 48,
+          "ttft_stream_ms": 21,
+          "time_to_request_ms": 15,
+          "first_content_frame_ms": 22,
           "user_message_uuid": "<uuid>",
           "user_message_uuids": ["<uuid>"],
-          "request_sent_wall_ms": 1796893727109,
+          "request_sent_wall_ms": 1798445348563,
           "first_request_input_tokens": 11,
           "first_request_cache_read_input_tokens": 0,
           "queued_turn_count": 0,
@@ -1200,7 +1262,7 @@
               "costBasis": "list"
             }
           },
-          "written_at": "2026-12-10T09:08:47.126Z"
+          "written_at": "2026-12-28T08:09:08.577Z"
         },
         {
           "type": "command_lifecycle",
@@ -1208,7 +1270,7 @@
           "state": "completed",
           "uuid": "<uuid>",
           "session_id": "<uuid>",
-          "written_at": "2026-12-10T09:08:47.127Z"
+          "written_at": "2026-12-28T08:09:08.577Z"
         }
       ]
     }

@@ -551,9 +551,8 @@ it('adds recorded metadata only to opted-in conversation pages on the existing w
   const profile = 'search-metadata'
   const older = 'fictional_metadata_older'
   const newer = 'fictional_metadata_newer'
-  expect(
-    store.createAgentIdentity({ slug: profile, displayName: 'Metadata', provider: 'claude' }, null),
-  ).not.toBeNull()
+  expect(store.createAgentIdentity({ slug: profile, provider: 'claude' }, null)).not.toBeNull()
+  expect(store.setAgentDisplayName(profile, 'Metadata')).toBe(true)
   for (const id of [older, newer]) {
     store.create({
       id,

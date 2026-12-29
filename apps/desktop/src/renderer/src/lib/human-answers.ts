@@ -1,4 +1,8 @@
-import type { HumanAnswers, HumanFinalContext } from '../../../shared/human-answer-contracts'
+import type {
+  HumanAnswers,
+  HumanFinalContext,
+  HumanTurnAnswer,
+} from '../../../shared/human-answer-contracts'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 
 import { humanPromptOf } from '../../../shared/human-turn-answer'
@@ -34,6 +38,15 @@ export function startHumanAnswer(
     (event.type === 'status' && (event.state === 'ended' || event.state === 'errored'))
   ) {
     answers.active = null
+  } else if (
+    event.type === 'turn' &&
+    event.state === 'completed' &&
+    answers.active !== null &&
+    ordinal > answers.active.promptOrdinal &&
+    answers.latest?.promptOrdinal === answers.active.promptOrdinal &&
+    answers.latest.final === null
+  ) {
+    answers.latest.unanswered = true
   }
 }
 
@@ -68,19 +81,30 @@ export function finishHumanAnswer(
   }
   item.humanFinal = true
   item.humanFinalPromptOrdinal = prompt.promptOrdinal
+  // A window that begins between the words and their mark knows the time only from the history.
+  const told = [answers.latest, answers.lastFinal].find((one) => one?.final?.ordinal === ordinal)
+  const final = { text: event.text, ordinal, at: told?.final?.at ?? at ?? null }
+  if ((answers.lastFinal?.final?.ordinal ?? -1) <= ordinal)
+    answers.lastFinal = { promptOrdinal: prompt.promptOrdinal, prompt: prompt.prompt, final }
   if (answers.latest?.promptOrdinal !== prompt.promptOrdinal) return
-  answers.latest.final = { text: event.text, ordinal, at: at ?? null }
+  answers.latest.final = final
 }
 
-export function copyHumanAnswers(answers: HumanAnswers): HumanAnswers {
+const copyAnswer = (answer: HumanTurnAnswer | null | undefined): HumanTurnAnswer | null =>
+  answer == null ? null : { ...answer, final: answer.final === null ? null : { ...answer.final } }
+
+/** `kept`: the last final answer known here. The newest of those told and known counts. */
+export function copyHumanAnswers(
+  answers: HumanAnswers,
+  kept?: HumanTurnAnswer | null,
+): HumanAnswers {
+  const { active, latest } = answers
+  const lastFinal = [answers.lastFinal, latest, kept].reduce((one, other) =>
+    (other?.final?.ordinal ?? -1) > (one?.final?.ordinal ?? -1) ? other : one,
+  )
   return {
-    active: answers.active === null ? null : { ...answers.active },
-    latest:
-      answers.latest === null
-        ? null
-        : {
-            ...answers.latest,
-            final: answers.latest.final === null ? null : { ...answers.latest.final },
-          },
+    active: active === null ? null : { ...active },
+    latest: copyAnswer(latest),
+    lastFinal: copyAnswer(lastFinal),
   }
 }

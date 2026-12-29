@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { tabDestination } from '../lib/tab-destination'
-import { computed, ref } from 'vue'
+import TabStrip from './TabStrip.vue'
+import { computed, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { WhatIsBeingDone } from '../../../shared/what-is-being-done'
 import type { AgentStore } from '../lib/agent-store'
@@ -11,6 +11,7 @@ import ForestWindows from './ForestWindows.vue'
 import TeamProfileGraph from './TeamProfileGraph.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
+import { useTeamTab, type TeamTab } from '../composables/useMainTab'
 import { NEW_AGENT } from '../lib/where-agents-are-created'
 
 const props = withDefaults(
@@ -79,14 +80,20 @@ const emit = defineEmits<{
  * opposite of what `641` §4.3 asked for: *"A tab, not a replacement. The existing Team list
  * stays."*
  */
-const TEAM_VIEWS = [
-  { key: 'roster' as const, label: 'Directory' },
-  { key: 'forest' as const, label: 'Who called whom' },
-  { key: 'profile-graph' as const, label: 'Profile graph' },
+const TEAM_VIEWS: readonly { id: TeamTab; label: string }[] = [
+  { id: 'roster', label: 'Directory' },
+  { id: 'forest', label: 'Who called whom' },
+  { id: 'profile-graph', label: 'Profile graph' },
 ]
-type TeamView = (typeof TEAM_VIEWS)[number]['key']
-const showing = ref<TeamView>('roster')
-const strip = ref<HTMLElement | null>(null)
+const showing = useTeamTab()
+// A link to a profile leads to the Directory, whichever tab was shown last.
+watch(
+  () => props.focusedIdentity,
+  (identity) => {
+    if (identity) showing.value = 'roster'
+  },
+  { immediate: true },
+)
 
 /**
  * What each tab is drawn from. A tab that is not shown keeps the last it was given, so nothing is
@@ -111,29 +118,14 @@ const forestTab = computed<ForestTab>((was) =>
   was && showing.value !== 'forest'
     ? was
     : {
-        drawn: { view: props.forest, pending: props.forestPending, error: props.forestError },
+        // Before it is first shown it is given nothing, so a kept graph isn't drawn behind a list.
+        drawn:
+          showing.value === 'forest'
+            ? { view: props.forest, pending: props.forestPending, error: props.forestError }
+            : { view: null, pending: true },
         filter: { window: props.forestWindow, counts: props.forestCounts },
       },
 )
-
-/**
- * ⛔ **A `role="tablist"` PROMISES arrow keys** — `SessionInstructions.vue`'s own rule, copied with
- * its behaviour rather than with its look: *"a promise a control does not keep is worse than a
- * plainer control"*. ⚑ Roving tabindex with it, so the strip is ONE stop in the page's tab order.
- */
-function steer(event: KeyboardEvent, at: number): void {
-  const keys = TEAM_VIEWS.map((one) => one.key)
-  const keyPressed =
-    event.key === 'ArrowDown' ? 'ArrowRight' : event.key === 'ArrowUp' ? 'ArrowLeft' : event.key
-  const to = tabDestination(keyPressed, at, keys.length)
-  if (to === null || to < 0) return
-  event.preventDefault()
-  const key = keys[to]
-  if (key === undefined) return
-  showing.value = key
-  // Focus follows the selected tab. The profile graph reads on its first entry.
-  strip.value?.querySelector<HTMLButtonElement>(`[data-cy="team-tab-${key}"]`)?.focus()
-}
 
 /**
  * Open a pressed forest node in its full conversation view, whatever its current state.
@@ -162,31 +154,16 @@ function pressForest(row: ForestRow): void {
       </button>
     </header>
 
-    <div
-      ref="strip"
+    <TabStrip
+      v-model="showing"
       class="team-tabs"
-      role="tablist"
-      aria-label="How to read the team"
+      :tabs="TEAM_VIEWS"
+      label="How to read the team"
+      :tab-id="(one) => `team-tab-${one}`"
+      :panel-id="(one) => `team-panel-${one}`"
+      cy="team-tab-"
       data-cy="team-tabs"
-    >
-      <button
-        v-for="(one, at) in TEAM_VIEWS"
-        :key="one.key"
-        type="button"
-        role="tab"
-        class="team-tab"
-        :class="{ on: one.key === showing }"
-        :id="`team-tab-${one.key}`"
-        :aria-selected="one.key === showing"
-        :aria-controls="`team-panel-${one.key}`"
-        :tabindex="one.key === showing ? 0 : -1"
-        :data-cy="`team-tab-${one.key}`"
-        @click="showing = one.key"
-        @keydown="steer($event, at)"
-      >
-        {{ one.label }}
-      </button>
-    </div>
+    />
 
     <div
       v-show="showing === 'forest'"

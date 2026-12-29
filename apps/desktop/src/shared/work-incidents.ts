@@ -49,7 +49,7 @@ export interface WorkIncident {
   readonly kind: WorkIncidentKind
   /** Since when, epoch ms: the row that put the piece in this state. */
   readonly since: number
-  /** For `stopped`: what stopped driving it. */
+  /** What stopped driving it, where that is known. */
   readonly cause?: TaskStallCause
   /** For `wait-circular`: the label of the piece it waits on that waits back on it. */
   readonly other?: string

@@ -332,6 +332,8 @@ function fakeBridge() {
       return { outcome: 'taken' as const }
     },
     interrupt: async ({ sessionId }) => void calls.push(`interrupt:${sessionId}`),
+    assistantConversation: async () => null,
+    chooseAssistant: async ({ sessionId }) => sessionId,
     pause: async (act) => {
       calls.push(`pause:${act}`)
       return false
@@ -539,6 +541,8 @@ function fakeBridge() {
     keptRules: async () => ({ claude: [], codex: [], opencode: [] }),
     removeKeptRule: async () => ({ removed: false, why: 'this test bridge keeps no rules' }),
     providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
+    keptOnThePreviousAccount: async () => [],
+    moveToTheCurrentAccount: async () => 0,
     providerResources: async () => ({
       claude: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
       codex: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
@@ -657,13 +661,6 @@ function fakeBridge() {
       login: 'account' as const,
       expiresAt: null,
     }),
-    reprovisionProviderHomes: async () => ({
-      replaced: 0,
-      pending: 0,
-      skipped: 0,
-      failed: 0,
-      profiles: [],
-    }),
     reprovisionProviderAuth: async () => 'unchanged' as const,
     signInProvider: async () => ({
       success: false,
@@ -686,6 +683,9 @@ function fakeBridge() {
     teamProfileGraph: async () => ({ type: 'released' }),
     drawResource: async () => ({ ok: false, reason: 'no-store' }),
     revealResource: async () => ({ ok: false, reason: 'no-store' }),
+    documents: async () => [],
+    openDocument: async () => ({ ok: false, reason: 'gone' }),
+    documentNow: async () => ({ ok: false, reason: 'no-such-resource', at: 0 }),
     resolveMessagePaths: async () => [],
     openMessagePath: async () => ({ ok: false, reason: 'no-path' }),
     revealMessagePath: async () => ({ ok: false, reason: 'no-path' }),

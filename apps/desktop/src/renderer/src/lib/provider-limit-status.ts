@@ -3,6 +3,7 @@ import type {
   ConversationProviderBlock,
   LastKnownProviderBlock,
   QueuedMessageDisclosure,
+  SignInWait,
 } from '../../../shared/runtime-ipc'
 
 import { waitingForAPick } from '../../../shared/agent-state'
@@ -134,35 +135,51 @@ export function mergeHeldMessages(
   })
 }
 
-/** Reasons belong to live message IDs, never to every message in a stopped conversation. */
+/** What a message held for a changed sign-in waits for. A running turn's end is said as ever. */
+const SIGN_IN_WAIT_WORD: Readonly<Record<Exclude<SignInWait, 'its-turn'>, string>> = {
+  'a-person': 'waiting for your answer',
+  'its-background-work': 'waiting for background work',
+  'its-planning': 'waiting for planning',
+  nothing: 'reopening',
+  'a-person-to-reopen-it': 'waiting for you to reopen it',
+}
+
+const heldFor = (
+  heldShort: string,
+  detail?: string,
+  heldWord = heldShort,
+): MessageLimitDisplay => ({
+  word: `not sent · ${heldWord}`,
+  short: `not sent · ${heldShort}`,
+  heldWord,
+  heldShort,
+  detail: detail ?? `not sent · ${heldWord}`,
+})
+
+/**
+ * Reasons belong to live message IDs, never to every message in a stopped conversation. A limit
+ * that could not be read holds nothing, so it is no reason.
+ */
 export function messageLimitDisplay(
   disclosure: QueuedMessageDisclosure | null | undefined,
   now: number,
-  names?: UsageProviderNames,
 ): MessageLimitDisplay | null {
-  if (disclosure?.waitsForAPick !== undefined) {
-    const heldWord = waitingForAPick(disclosure.waitsForAPick)
-    const word = `not sent · ${heldWord}`
-    return { word, short: word, heldWord, heldShort: heldWord, detail: word }
-  }
-  if (disclosure?.holdReasonStatus === 'unavailable') {
-    return {
-      word: 'not sent · limit status unavailable',
-      short: 'not sent · limit unavailable',
-      detail: 'The current limit status for this message could not be read.',
-      heldWord: 'limit status unavailable',
-      heldShort: 'limit unavailable',
-    }
-  }
+  if (disclosure?.waitsForAPick !== undefined)
+    return heldFor(waitingForAPick(disclosure.waitsForAPick))
+  const signIn = disclosure?.waitsForItsSignIn
+  if (signIn === 'its-turn') return null
+  if (signIn !== undefined)
+    return heldFor(
+      SIGN_IN_WAIT_WORD[signIn],
+      'The sign-in changed. This goes in once the conversation is reopened on the current one.',
+    )
   const reason = disclosure?.holdReason
   if (disclosure?.holdReasonStatus !== 'current' || reason == null) return null
-  const wait = `not sent · waiting for ${usageProviderName(reason.provider, names, 'the provider')}’s limit to reset`
+  const wait = 'waiting for the limit to reset'
   const reset = countdown(reason, now)
-  return {
-    word: reset === null ? wait : `${wait} · ${reset}`,
-    short: `not sent · ${usageProviderName(reason.provider, names, 'Provider')} limit`,
-    heldWord: `waiting for ${usageProviderName(reason.provider, names, 'the provider')}’s limit to reset${reset === null ? '' : ` · ${reset}`}`,
-    heldShort: `${usageProviderName(reason.provider, names, 'Provider')} limit`,
-    detail: [wait, resetDetail(reason, now)].filter(Boolean).join(' · '),
-  }
+  return heldFor(
+    wait,
+    [`not sent · ${wait}`, resetDetail(reason, now)].filter(Boolean).join(' · '),
+    reset === null ? wait : `${wait} · ${reset}`,
+  )
 }

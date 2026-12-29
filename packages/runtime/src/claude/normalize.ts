@@ -341,8 +341,10 @@ export function normalizeMessage(
       return [...background_, wrapUnknown('claude', message, category, message.subtype)]
     }
 
-    case 'result':
-      return []
+    case 'result': {
+      const reading = context.learn(readField(message, 'modelUsage'))
+      return reading === null ? [] : [{ type: 'context_reading', reading, source: 'result' }]
+    }
 
     case 'rate_limit_event': {
       const notice = limitFrame === null ? null : rateLimitNotice(limitFrame)

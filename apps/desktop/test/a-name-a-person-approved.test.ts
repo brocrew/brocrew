@@ -58,7 +58,6 @@ describe('639 · a name a person creates, and what creating it writes', () => {
       // `SessionStore.createAgentIdentity` underneath.
       const created = await host.createAgent({
         slug: 'ana',
-        displayName: null,
         provider: null,
       })
       expect(created).not.toBeNull()

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { CONVERSATIONS_LISTED, agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
-import { callOn } from './helpers/call-tool'
+import { answerOn, callOn } from './helpers/call-tool'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 
 describe('the conversations a caller can list', () => {
@@ -84,6 +84,51 @@ describe('the conversations a caller can list', () => {
     const visible = await host.agentsVisibleTo({ ownerId: agentCallerId(brobot) }, brobot)
     expect(visible.agents.map((card) => card.agent)).toEqual(ids)
     expect(visible.notListed).toBe(2)
+  })
+
+  it('lists as few as asked for, page after page, each once', async () => {
+    const host = world.aHost()
+    const tools = agentToolsFor(host, 'unrecorded-test-caller')
+    const stopped = await openAndStopWorkers(host)
+    const listed: string[] = []
+    let cursor: string | undefined
+    do {
+      const page = (await callOn(tools, 'list_agents', {
+        limit: 15,
+        ...(cursor === undefined ? {} : { cursor }),
+      })) as { agents: { agent: string }[]; notListed: number; next?: string }
+      expect(page.agents.length).toBeLessThanOrEqual(15)
+      listed.push(...page.agents.map(({ agent }) => agent))
+      expect(page.notListed).toBe(stopped.length - listed.length)
+      cursor = page.next
+    } while (cursor !== undefined)
+    expect(listed).toEqual([...stopped].reverse())
+    const tooMany = await callOn(tools, 'list_agents', { limit: CONVERSATIONS_LISTED + 1 })
+    expect(tooMany.outcome).toBe('refused')
+  })
+
+  it('takes the name an agent goes by for its profile, and asks which when two share it', async () => {
+    const host = world.aHost()
+    const named = (slug: string, displayName: string) => {
+      world.anAgent(slug, 'normal')
+      world.store.setAgentDisplayName(slug, displayName)
+    }
+    named('hall-surveyor', 'Zoé')
+    named('chair-counter', 'Ada')
+    const surveying = await world.aPersonOpens(host, 'hall-surveyor')
+    await world.aPersonOpens(host, 'chair-counter')
+    const tools = agentToolsFor(host, 'unrecorded-test-caller')
+    for (const profile of ['Zoé', 'zoe', 'hall-surveyor']) {
+      expect(await callOn(tools, 'list_agents', { profile })).toMatchObject({
+        agents: [{ agent: surveying }],
+        count: 1,
+      })
+    }
+    expect(await callOn(tools, 'list_agents', { profile: 'Zo' })).toMatchObject({ count: 0 })
+    named('light-reader', 'Ada')
+    const shared = await answerOn(tools, 'list_agents', { profile: 'Ada' })
+    expect(shared.structured).toMatchObject({ outcome: 'refused' })
+    expect(shared.text).toContain('chair-counter, light-reader')
   })
 
   it('a conversation that becomes active between pages is still listed on one of them', async () => {

@@ -13,7 +13,6 @@ import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { transcripts as codexTranscripts } from '../src/main/providers/codex/transcripts'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
-import { panelWords } from '../src/renderer/src/lib/latest-words'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 
 function fold(events: TranscriptEvent[]) {
@@ -49,7 +48,6 @@ describe('empty authoritative assistant messages', () => {
     expect(visibleItems(state.items).filter((item) => item.kind === 'assistant')).toEqual([])
     expect(state.streamingId).toBeNull()
     expect(state.humanAnswers.latest?.final).toBeNull()
-    expect(panelWords(state)).toBeNull()
   })
 
   it('keeps the genuine final exactly once after another empty or whitespace final', () => {
@@ -68,7 +66,7 @@ describe('empty authoritative assistant messages', () => {
     expect(state.items.filter((item) => item.kind === 'assistant' && item.humanFinal)).toHaveLength(
       1,
     )
-    expect(panelWords(state)?.text).toBe('Actual answer')
+    expect(state.humanAnswers.latest?.final?.text).toBe('Actual answer')
   })
 
   it('drops provisional delta prose after a tool boundary when the authoritative message is empty', () => {
@@ -95,7 +93,9 @@ describe('empty authoritative assistant messages', () => {
       { type: 'turn', state: 'completed' },
     ])
     expect(state.humanAnswers.latest).toMatchObject({ prompt: 'New question', final: null })
-    expect(panelWords(state)?.text).toBe('Earlier answer')
+    expect(state.items).toContainEqual(
+      expect.objectContaining({ kind: 'assistant', text: 'Earlier answer' }),
+    )
     expect(visibleItems(state.items).filter((item) => item.kind === 'assistant')).toHaveLength(1)
   })
 

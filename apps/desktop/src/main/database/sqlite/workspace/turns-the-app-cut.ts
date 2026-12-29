@@ -86,7 +86,8 @@ export interface CutRecord {
 interface LifeRecord {
   /** When the life began, epoch ms. */
   readonly since: number
-  readonly identity: string
+  /** Null only when the provider explicitly has no accounts. */
+  readonly identity: string | null
   /** The generation and ordinal of the life's own `launched` row, as it was recorded. */
   readonly generation: number
   readonly launched: number

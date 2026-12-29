@@ -407,7 +407,7 @@ describe('bound provider home modules', () => {
   it('preserves the current refusal results for operations without a profile credential', async () => {
     const state = fixture()
     const auth = providerAuthFromModules(state.modules)
-    expect(() => auth.reprovision('claude', 'willow', undefined, aSignInRecord('claude'))).toThrow(
+    expect(() => auth.reprovision('claude', 'willow', aSignInRecord('claude'))).toThrow(
       'there is no profile credential to re-copy',
     )
     await expect(

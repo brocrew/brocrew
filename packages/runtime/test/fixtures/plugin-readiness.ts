@@ -94,7 +94,11 @@ export class Wire implements CodexTransport {
   incoming(): AsyncIterable<CodexIncoming> {
     return this.queue
   }
-  close(error = new Error('fictional transport closed')): void {
+  close(): void {
+    this.end(new Error('fictional transport closed'))
+  }
+  /** Its program ends by itself, with this. */
+  end(error: Error): void {
     this.terminal.abort(error)
     this.queue.close()
   }

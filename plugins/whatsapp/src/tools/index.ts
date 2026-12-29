@@ -8,8 +8,9 @@ import { createRefusal, NO_GROUP, REFUSALS, type RefusalCode } from '../refusals
 import { canReadChat, GROUP_ID, type SettingsStore } from '../settings.js'
 import { currentRequestSignal } from '../shared/requestSignal.js'
 import { PublicToolError, type ToolHandler, type ToolResult } from '../shared/toolServer.js'
-import { fileFieldsMeta } from '../../../shared/tool-dispatch.js'
+import { notesForTheApp } from '../../../shared/tool-dispatch.js'
 import { jsonSchemaOf, parseArgs, type PropSpec, type ToolSpec } from './schema.js'
+import { WANTS_TO } from './wants-to.js'
 
 /** What begins every message an agent sends while the 🤖 option is on. */
 const MARK = '🤖'
@@ -527,7 +528,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
       name: spec.name,
       description: spec.description,
       inputSchema: jsonSchemaOf(spec),
-      ...fileFieldsMeta(spec.files),
+      ...notesForTheApp(WANTS_TO[spec.name], spec.files),
     },
     execute: (raw, signal, caller) => run(parseArgs(spec, raw), signal, caller),
   }))

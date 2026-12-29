@@ -1,5 +1,13 @@
 <script setup lang="ts">
 import CloseOverlayButton from './CloseOverlayButton.vue'
+
+/** A line under the head, with what can be done about it. */
+interface ViewerNote {
+  text: string
+  cy: string
+  press?: { says: string; act: () => void }
+}
+
 /**
  * The panel a document opens in over the conversation: a kept file, a workflow's output, a
  * sub-agent's record and a tool's whole answer all sit in this one frame, so they read as the same
@@ -12,13 +20,14 @@ import CloseOverlayButton from './CloseOverlayButton.vue'
  *
  * `fill` takes the whole allowed width, for a body whose content would shrink-wrap the panel.
  *
- * Esc, the backdrop, the focus trap and returning focus belong to `OverlayHost`, which wraps this.
+ * The host handles Escape and focus. Only a modal host supplies a backdrop and traps focus.
  */
 withDefaults(
   defineProps<{
-    notes?: readonly { text: string; cy: string }[]
+    notes?: readonly ViewerNote[]
     refusal?: { text: string; cy: string } | null
     fill?: boolean
+    fillContainer?: boolean
   }>(),
   { notes: () => [], refusal: null, fill: false },
 )
@@ -27,15 +36,20 @@ const emit = defineEmits<{ close: [] }>()
 </script>
 
 <template>
-  <div class="viewer-frame" :class="{ fill }">
+  <div class="viewer-frame" :class="{ fill, 'fill-container': fillContainer }">
     <header class="viewer-head">
       <slot name="head" />
-      <div class="head-end">
+      <div class="head-end" :class="{ 'panel-actions': fillContainer }">
         <slot name="actions" />
-        <CloseOverlayButton class="icon-button" @click="emit('close')" />
+        <CloseOverlayButton class="icon-button panel-action" @click="emit('close')" />
       </div>
     </header>
-    <p v-for="note in notes" :key="note.cy" class="note" :data-cy="note.cy">{{ note.text }}</p>
+    <p v-for="note in notes" :key="note.cy" class="note" :data-cy="note.cy">
+      <span>{{ note.text }}</span
+      ><button v-if="note.press" type="button" class="note-press" @click="note.press.act">
+        {{ note.press.says }}
+      </button>
+    </p>
     <slot />
     <p v-if="refusal" class="refusal" :data-cy="refusal.cy">{{ refusal.text }}</p>
   </div>
@@ -68,6 +82,19 @@ const emit = defineEmits<{ close: [] }>()
     max-width: calc(100% - var(--lane-clear) - var(--space-5));
     margin-left: var(--lane-clear);
   }
+}
+
+/* A panel supplies its own bounds. The overlay's viewport and corner are irrelevant here. */
+.fill-container {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  margin-left: 0;
 }
 
 .viewer-head {
@@ -105,6 +132,18 @@ const emit = defineEmits<{ close: [] }>()
   font-size: var(--type-caption);
 }
 
+.note-press {
+  margin-left: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--fw-bold);
+  text-decoration: underline;
+}
+
 :slotted(.stage) {
   min-height: 0;
   padding: var(--space-5);
@@ -118,3 +157,5 @@ const emit = defineEmits<{ close: [] }>()
   font-size: var(--type-caption);
 }
 </style>
+
+<style scoped src="./PanelActions.css"></style>

@@ -625,6 +625,8 @@ describe('624 · a message says who wrote it', () => {
           )
         } else if (notice === 'a-scheduled-reminder') {
           expect(sentence).toBe('BroCrew delivered a scheduled reminder to this conversation.')
+        } else if (notice === 'what-was-passed-on-was-answered') {
+          expect(sentence).toBe('BroCrew passed on an agent’s answer to what you said.')
         } else if (notice === 'a-plugin-message') {
           expect(sentence).toBe('A plugin sent these words to this conversation through the app.')
         } else {
@@ -712,6 +714,42 @@ describe('624 · a message says who wrote it', () => {
         // ⚑ And no stop ended anything.
         [],
       )
+
+    it.each([
+      {
+        cause: 'app_restarted',
+        brief: { messageId: 'opening-brief' },
+        firstLine:
+          'W1.2 · plan the world-clock page is held after the restart. Send Ada a message to start it.',
+      },
+      {
+        cause: 'app_restarted',
+        brief: { messageId: 'opening-brief', briefHandedOver: true },
+        firstLine: 'the app restarted while it was open.',
+      },
+      {
+        cause: 'message_never_sent',
+        brief: { messageId: 'opening-brief' },
+        firstLine: UNDRIVEN_SENTENCES.message_never_sent,
+      },
+    ] as const)(
+      'describes an opening brief only while it is still held ($cause, $brief)',
+      ({ cause, brief, firstLine }) => {
+        const said = undrivenWorkText(
+          { ...aPiece, ...brief },
+          cause,
+          theLastExchange,
+          'Ada',
+          null,
+          () => 'Pam',
+          false,
+          true,
+          [],
+          [],
+        )
+        expect(said.split('\n')[0]).toContain(firstLine)
+      },
+    )
 
     it('🔴 the turn ended with the work open, and here is the last thing it said', () => {
       const said = notice('Ada')

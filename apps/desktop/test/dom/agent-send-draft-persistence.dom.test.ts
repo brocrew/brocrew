@@ -7,10 +7,11 @@ import {
   agentBookAnswers,
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import { newAgentDraftSlot } from '../../src/shared/saved-drafts'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
-import { mount, META } from './harness'
+import { mount, META, windowCleanup } from './harness'
 import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
@@ -28,6 +29,7 @@ beforeEach(() => {
   installRuntimeScreenFixture()
 })
 afterEach(disposeRuntimeScreenFixture)
+afterEach(windowCleanup())
 
 async function open() {
   const { saves, onFile, lastSave } = recordDraftSaves()
@@ -134,7 +136,7 @@ function recent(profileId: string): ResumableSessionInfo {
   }
 }
 
-async function launcherFrom(entry: 'front' | 'team', folder?: string) {
+async function launcherFrom(entry: 'front' | 'team', folder?: string, width = 1200) {
   window.api = {
     ...window.api,
     chooseCwd: async () => (folder === undefined ? null : { path: folder }),
@@ -152,7 +154,7 @@ async function launcherFrom(entry: 'front' | 'team', folder?: string) {
       }),
     },
   }
-  const view = mount(RuntimeScreen, {}, { width: 1200, height: 900 })
+  const view = mount(RuntimeScreen, {}, { width, height: 900 })
   if (entry === 'team') {
     view.q('rail-team').click()
     await expect.poll(() => view.all('team-tab-roster').length).toBe(1)
@@ -214,37 +216,87 @@ it.each([
       expect(input.profileId).toBe(profileId)
       if (folder === undefined) expect(input).not.toHaveProperty('cwd')
       else expect(input.cwd).toBe(folder)
-      expect(send).toHaveBeenCalledWith(sessionId, words, 'now', [])
+      expect(send).toHaveBeenCalledWith(sessionId, words, 'now', [], undefined, undefined)
     } finally {
       send.mockRestore()
     }
   },
 )
 
-it('the caret goes on from the new-conversation box into the box of the conversation it started', async () => {
-  const view = await launcherFrom('front')
-  await expect.poll(() => view.all('prompt-input').length).toBe(1)
-  const box = view.q('prompt-input') as HTMLTextAreaElement
-  // The person is typing in the new-conversation box.
-  box.focus()
-  expect(document.activeElement).toBe(box)
-  box.value = 'A fictional first message.'
-  box.dispatchEvent(new Event('input', { bubbles: true }))
+it('keeps the floating panel when opening an existing conversation', async () => {
+  await page.viewport(800, 900)
+  const view = await launcherFrom('front', undefined, 800)
+  const recentRow = `recent-conversation-recent-${DEFAULT_PROFILE_ID}`
+  await expect.poll(() => view.all(recentRow).length).toBe(1)
+  view.q(recentRow).click()
+  await expect.poll(() => view.all('session-drawer').length).toBe(1)
+  expect(view.q('session-drawer').dataset.fit).toBe('overlay')
+})
+
+it('uncovers the message box after starting from an agent’s profile at 800 px', async () => {
+  await page.viewport(800, 900)
+  const { view, sheet } = await open()
+  runtime.createSession.mockResolvedValueOnce({
+    ...META,
+    sessionId: 'new-sheet',
+    profileId: 'editor',
+  })
   const send = vi.spyOn(sessions, 'send').mockResolvedValue(true)
   try {
-    runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'fresh-start' })
-    await expect.poll(() => (view.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
-    box.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
-    )
-    await expect.poll(() => send.mock.calls.length).toBe(1)
-    await expect.poll(() => view.all('new-conversation-surface').length).toBe(0)
-    await expect.poll(() => view.all('prompt-input')[0]).toBeTruthy()
+    const button = sheet.querySelector<HTMLButtonElement>('[data-cy="send-prompt"]')!
+    await expect.poll(() => button.disabled).toBe(false)
+    button.click()
+    await expect.poll(() => view.all('conversation-pane').length).toBe(1)
+    expect(view.all('session-drawer')).toHaveLength(0)
     await expect.poll(() => document.activeElement).toBe(view.q('prompt-input'))
+    await page.viewport(1400, 900)
+    await expect.poll(() => view.all('session-drawer')[0]?.dataset.fit).toBe('docked')
+    expect(document.activeElement).toBe(view.q('prompt-input'))
   } finally {
     send.mockRestore()
   }
 })
+
+it.each([1200, 800])(
+  'the new conversation takes the caret in an uncovered message box at %i px',
+  async (width) => {
+    await page.viewport(width, 900)
+    const view = await launcherFrom('front', undefined, width)
+    await expect.poll(() => view.all('prompt-input').length).toBe(1)
+    const box = view.q('prompt-input') as HTMLTextAreaElement
+    // The person is typing in the new-conversation box.
+    box.focus()
+    expect(document.activeElement).toBe(box)
+    box.value = 'A fictional first message.'
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+    const send = vi.spyOn(sessions, 'send').mockResolvedValue(true)
+    try {
+      runtime.createSession.mockResolvedValueOnce({ ...META, sessionId: 'fresh-start' })
+      await expect.poll(() => (view.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+      box.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
+      )
+      await expect.poll(() => send.mock.calls.length).toBe(1)
+      await expect.poll(() => view.all('new-conversation-surface').length).toBe(0)
+      await expect.poll(() => view.all('prompt-input')[0]).toBeTruthy()
+      await expect.poll(() => document.activeElement).toBe(view.q('prompt-input'))
+      if (width === 1200) {
+        expect(view.q('session-drawer').dataset.fit).toBe('docked')
+        return
+      }
+      expect(view.all('session-drawer')).toHaveLength(0)
+      await userEvent.keyboard('Half a sentence')
+      view.q('toggle-session-panel').click()
+      await nextTick()
+      expect(view.q('session-drawer').dataset.fit).toBe('overlay')
+      view.q('toggle-session-panel').click()
+      await nextTick()
+      expect((view.q('prompt-input') as HTMLTextAreaElement).value).toBe('Half a sentence')
+    } finally {
+      send.mockRestore()
+    }
+  },
+)
 
 /** Sends from `entry` and holds the launch, with every sign-in check answering signed out. */
 async function heldSignedOutLaunch(entry: 'front' | 'team') {

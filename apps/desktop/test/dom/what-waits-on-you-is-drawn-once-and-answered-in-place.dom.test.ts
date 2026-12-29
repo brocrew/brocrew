@@ -571,6 +571,14 @@ describe('picking work back up', () => {
       'W4.1 with Ali was not picked back up after BroCrew restarted. Look, or take it back for BroBot.',
     ],
     [
+      {
+        kind: 'recovery-declined',
+        cause: 'cut_off_in_a_row',
+        recovery: { because: 'app-restart', resumesAt: null },
+      },
+      'W4.1 with Ali stopped: it was cut off several times in a row, and a message lets it go on. Look, or take it back for BroBot.',
+    ],
+    [
       { kind: 'recovery-failed', recovery: { because: 'app-restart', resumesAt: null } },
       'W4.1 with Ali could not be picked back up after BroCrew restarted. Look, or take it back for BroBot.',
     ],

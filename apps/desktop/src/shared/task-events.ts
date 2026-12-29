@@ -221,6 +221,8 @@ export interface WorkRestartedEvent {
    * Only these pieces stall, so a piece given later is untouched; a row without it stalls nothing.
    */
   pieces?: readonly string[]
+  /** Its turn was cut off several times in a row, so the app does not go on with it by itself. */
+  inARow?: true
 }
 
 /**

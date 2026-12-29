@@ -36,6 +36,8 @@ class ScriptedServer implements CodexTransport {
   /** What reached the server, in order: `ask <method>`, `tell <method>`, `close`. */
   readonly log: string[] = []
   closed = 0
+  /** What each close gave it to finish; undefined is the usual time. */
+  readonly given: (number | undefined)[] = []
   closing: (() => Promise<void>) | undefined
 
   constructor(
@@ -71,8 +73,9 @@ class ScriptedServer implements CodexTransport {
   incoming(): AsyncIterable<CodexIncoming> {
     return this.incomingQueue
   }
-  close(): Promise<void> | void {
+  close(exitGraceMs?: number): Promise<void> | void {
     this.closed += 1
+    this.given.push(exitGraceMs)
     this.log.push('close')
     for (const reject of this.waiting.splice(0)) reject(new Error('app-server closed'))
     this.incomingQueue.close()
@@ -218,6 +221,46 @@ describe('528 · a short-lived Codex server keeps each caller’s outcome', () =
         new CodexRuntime(serving(ANSWERS, failingClose)).listModels({ providerHome: home }),
       ).rejects.toThrow('fictional close failure')
       expect(await gateIsFree()).toBe(true)
+    })
+  })
+
+  describe('one that is cut off may finish what it is saving, and nobody waits for it', () => {
+    const neverCloses = (): Promise<void> => new Promise(() => {})
+    for (const [path, run] of [
+      [
+        'the sign-in check',
+        (factory: () => CodexTransport, signal: AbortSignal) =>
+          probeCodexAuthInHome(factory, home, home, signal),
+      ],
+      [
+        'the model list',
+        (factory: () => CodexTransport, signal: AbortSignal) =>
+          new CodexRuntime(factory).listModels({ providerHome: home, signal }),
+      ],
+    ] as const) {
+      it(path, async () => {
+        const stopping = new AbortController()
+        const call = Promise.allSettled([
+          run(serving({ initialize: ANSWERS.initialize }, neverCloses), stopping.signal),
+        ])
+        await vi.waitFor(() => expect(servers[0]?.asked.length).toBeGreaterThan(1))
+        stopping.abort()
+        await call
+        expect(servers[0]!.given[0]).toBe(15_000)
+        expect(await gateIsFree()).toBe(true)
+      })
+    }
+
+    it('the sign-in check at its own limit', async () => {
+      const answer = await probeCodexAuthInHome(
+        serving({ initialize: ANSWERS.initialize }, neverCloses),
+        home,
+        home,
+        undefined,
+        50,
+      )
+      expect(answer).toMatchObject({ state: 'unknown', timedOut: true })
+      expect(servers[0]!.given).toEqual([15_000])
     })
   })
 

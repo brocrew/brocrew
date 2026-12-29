@@ -1,3 +1,5 @@
+import type { DesktopAttentionTarget } from '../../shared/desktop-attention'
+import type { AsksWindow } from '../../shared/asked-of-window'
 import type { WaitingByConversation } from '../../shared/attention-signals'
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
 import type {
@@ -18,6 +20,7 @@ import type { SkillsWindow } from '../../shared/skills-window'
 import type { SkillImportNotice } from '../../shared/recent-activity'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { ThemeStore } from '../themes/store'
+import type { TextOfRecording } from '../dictation/recordings'
 import type { MainThreadWork } from '../stall-watch'
 import type { TextPackRead } from '../skills/text-pack'
 import type { SessionRef } from '@brobot2/runtime'
@@ -26,6 +29,7 @@ import type { ArchivedConversations } from '../archived-file'
 import type { TheBuildRunning } from './factory-text'
 import type { MessagePathPlace } from '../message-paths'
 import type { ServerFiles } from '../remote-server/named-files'
+import type { DocumentServer } from './person-documents'
 import type { AgentDoor, AgentFolderOps } from '../agent-launch'
 import type { SignInChanges } from '../sign-in-changes'
 import type { ListedProcess } from './process-listing'
@@ -83,6 +87,7 @@ export interface RuntimeHostDeps {
   skillImports?: (from: number, to: number) => Promise<readonly SkillImportNotice[]>
 
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
+  readonly textOfRecording?: TextOfRecording
   /** Times the host's synchronous work on the main thread. */
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
   /** The door: which connection a conversation is on, and starting an agent on it. */
@@ -114,6 +119,10 @@ export interface RuntimeHostDeps {
   providerHomesRoot?(): string
   /** Awaited before the host is constructed; owns memory operations and their shutdown. */
   memoryKnowledge?: MemoryService
+  /** Asks the person's window to do something; only the assistant is handed it. */
+  askWindow?: AsksWindow
+  /** The conversation the person chose as their assistant. Absent: nobody can choose one. */
+  assistant?: { read(): string | null; write(sessionId: string | null): void }
   /** Each provider's program version. Absent: each says it cannot be told. */
   providerVersions?(
     connection?: ProviderConnection,
@@ -133,6 +142,8 @@ export interface RuntimeHostDeps {
    * brought here until it is let go. Absent, or null for a connection that is gone: none are read.
    */
   filesOnServer?(connectionId: string, cwd: string): ServerFiles | null
+  /** A shown file can use another enabled connection to the same SSH address. */
+  documentsOnServer?(connectionId: string, shownFile?: boolean): DocumentServer | null
   removeKeptRule?(input: KeptRuleNamed): KeptRuleRemoved | Promise<KeptRuleRemoved>
   /**
    * One listing of this computer's processes, for measuring the ones this app started.
@@ -312,7 +323,13 @@ export interface RuntimeHostDeps {
   /** Absent: kept nowhere, so what a delete leaves on an away server is not closed there. */
   leftOnServers?: LeftOnServersKept
   /** Tells the composition root how much waits on a person (count, unread). */
-  waitingCountMoved?: (count: number, unread: number, byConversation: WaitingByConversation) => void
+  desktopRequestsRead?: (requests: readonly DesktopAttentionTarget[]) => void
+  waitingCountMoved?: (
+    count: number,
+    unread: number,
+    byConversation: WaitingByConversation,
+    asked: number,
+  ) => void
   /**
    * Tells every window the states that moved and the files kept; `moved` may be empty
    * when only files changed. Absent: no state is published.

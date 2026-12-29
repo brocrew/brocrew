@@ -8,7 +8,6 @@ const ANSWERED_DURING_A_QUIT: ReadonlySet<RuntimeCommandKind> = new Set([
   'stopLooking',
   'providerUsage',
   'checkProviderAuth',
-  'reprovisionProviderHomes',
   'reprovisionProviderAuth',
   'signInProvider',
   'cancelProviderSignIn',

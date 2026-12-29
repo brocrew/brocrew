@@ -14,6 +14,8 @@ import ReadableWords from './ReadableWords.vue'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { RelayedItem, TranscriptItem } from '../lib/transcript'
 import type { FilesOnScreen } from '../lib/files-kept'
+import type { PathsHere } from '../composables/useMessagePaths'
+import { wordsAndTheirFiles } from '../lib/words-and-their-files'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 import FileRows from './FileRows.vue'
 import ModelGotSwitch from './ModelGotSwitch.vue'
@@ -34,6 +36,7 @@ const props = defineProps<{
   /** Files kept on this tree's pieces. */
   kept?: FilesOnScreen | null
   canOpenDocument?: boolean
+  paths?: PathsHere | null
   takenIn?: readonly WorkEdge[] | null
   held?: ReadonlySet<string> | null
 }>()
@@ -59,7 +62,8 @@ const inputs = computed(() => {
   return props.kept?.inputsOn(label, until) ?? []
 })
 
-const jsonParts = computed(() => jsonInWords(props.item.text))
+const said = computed(() => wordsAndTheirFiles(props.item.text, props.kept ?? null, inputs.value))
+const jsonParts = computed(() => jsonInWords(said.value.text))
 const view = ref<'readable' | 'raw'>('readable')
 </script>
 
@@ -77,7 +81,7 @@ const view = ref<'readable' | 'raw'>('readable')
             to: recipient,
             kind: item.opened ? 'work' : item.says ? MESSAGE_KIND_WORD[item.says] : 'message',
             label: item.opened?.label,
-            text: item.text,
+            text: said.text,
             hidePreviewWhenExpanded: opened !== null,
             at: item.at,
             where: workIsWith({ owner: item.relayedFrom }, props.held ?? null),
@@ -129,12 +133,13 @@ const view = ref<'readable' | 'raw'>('readable')
       :data-at="clockTime(item.at)"
       :title="fullTime(item.at)"
     >
-      <MarkdownWords v-if="view === 'readable'" :text="item.text" />
-      <template v-else>{{ item.text }}</template>
+      <MarkdownWords v-if="view === 'readable'" :text="said.text" />
+      <template v-else>{{ said.text }}</template>
     </div>
     <FileRows
-      :files="inputs"
+      :files="said.files"
       :can-open="props.canOpenDocument ?? false"
+      :paths="props.paths"
       @open-document="(resourceId) => emit('openDocument', resourceId)"
     />
     <ModelGotSwitch

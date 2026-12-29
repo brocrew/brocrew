@@ -277,7 +277,7 @@ describe('the identity and the run strip keep their size', () => {
   const height = (el: Element): number => el.getBoundingClientRect().height
 
   it('a short name is whole where the profile beside it is cut', async () => {
-    const m = await drawerAt(360)
+    const m = await drawerAt(300)
     const name = m.q('session-bot-name')
     const profile = m.q('session-bot-profile')
     const words = document.createRange()

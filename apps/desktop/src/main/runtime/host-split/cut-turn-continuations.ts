@@ -38,7 +38,9 @@ import {
   theAccountItReadAs,
   theAccountOfACut,
   theServicesPieceToGoOnWith,
+  theTurnWasCut,
 } from '../../restart-disposition'
+import { itsTaskWasEnded } from './reopens'
 import type { MailboxKind, UnqueuedMessageEvent } from '../../../shared/conversation-events'
 import type { PieceRow } from '../../../shared/task-contracts'
 import type { LaunchRegistry } from '../launch-registry'
@@ -119,6 +121,33 @@ export class CutTurnContinuations {
   /** RuntimeHost's wrapped deps, read when used: the leaf is built before RuntimeHost wraps them. */
   private get deps(): CutTurnContinuationsDeps {
     return this.readDeps()
+  }
+
+  /**
+   * What whatever starts the next turn says first, where the app's end cut the last one: null once
+   * a turn has gone in since, where that turn's task has ended or a service is on another, and where
+   * a person stopped the conversation before it went on.
+   */
+  howItsTurnWasCut(conversation: string): string | null {
+    const cut = this.host.cutsKept().cuts[conversation]
+    if (cut === undefined || (cut.kind !== 'quit' && cut.kind !== 'crash')) return null
+    if (
+      typeof cut.state !== 'string' &&
+      (cut.state.ended === 'stopped' ||
+        cut.state.ended === 'kept-stopped' ||
+        cut.state.ended === 'elsewhere')
+    )
+      return null
+    if (this.deps.store.theNewestTurn(conversation) !== cut.turn) return null
+    const turn = this.deps.store.howATurnEnded(conversation, cut.turn)
+    // A crash's turn has been marked as interrupted since, as a quit's is.
+    if (turn === null || !theTurnWasCut('quit', turn, cut.generation)) return null
+    if (
+      itsTaskWasEnded(this.deps.store, conversation, turn.piecesItNamed) ||
+      this.theServicesPieceToGoOnWith(conversation, turn.piecesItNamed) === false
+    )
+      return null
+    return aTurnTheAppCutText(cut.kind, cut.cutAt, this.host.now(), cut.provider)
   }
 
   async continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void> {

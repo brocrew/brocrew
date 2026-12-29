@@ -478,6 +478,7 @@ describe('F146 · what a parked piece reads as', () => {
       'turn_ended',
       'turn_interrupted',
       'app_restarted',
+      'cut_off_in_a_row',
       'background_stopped',
     ]
     const neverHidden: readonly TaskStallCause[] = [

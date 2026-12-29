@@ -1,5 +1,6 @@
 import { executeForestCommand } from './forest-command'
 import { MOVE_WORDS } from '../../shared/move-request'
+import { namesADocument } from '../../shared/person-documents'
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   RUNTIME_COMMAND_CHANNEL,
@@ -12,6 +13,7 @@ import { DISCONNECTED_BLOCK } from '../../shared/runtime-ipc-parts/session-state
 import { startFailureOf } from '@brobot2/runtime'
 import { RemoteSessionDisconnected } from '@brobot2/runtime/remote'
 import type { RuntimeEventSink, RuntimeHost } from './runtime-host'
+import { askedTwice } from '../asked-twice'
 import type { MainThreadWork } from '../stall-watch'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import { whyALaunchWasRefused } from './launch-refusal'
@@ -35,6 +37,13 @@ export { refusedDuringAQuit } from './ipc-doors'
 type Answer<K extends RuntimeCommandKind> =
   RuntimeCommandResult<K> | Promise<RuntimeCommandResult<K>>
 
+/** Which assistant passed the words on is known now; another may be chosen before their answer. */
+const passedOn = (host: RuntimeHost, { viaAssistant }: { viaAssistant?: true | undefined }) => {
+  if (!viaAssistant) return {}
+  const passedOnBy = host.assistantConversation()
+  return { viaAssistant, ...(passedOnBy !== null && { passedOnBy }) }
+}
+
 /**
  * Validate one command and run it. Setting breadcrumbs follow the call, since the new
  * value holds only once it is accepted.
@@ -57,6 +66,8 @@ export async function executeRuntimeCommand(
       return host.listingRefused(refusedDuringAQuit(command.kind))
     throw new Error(refusedDuringAQuit(command.kind))
   }
+  if ('onScreen' in command && command.onScreen !== undefined)
+    host.assistantSees(command.sessionId, command.onScreen)
   switch (command.kind) {
     case 'createSession':
       try {
@@ -99,6 +110,7 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        passedOn(host, command),
       )) satisfies Answer<'send'>
     case 'sendInterrupting':
       // sendInterrupting notes the breadcrumb itself, once the words are held.
@@ -114,6 +126,8 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        'work',
+        passedOn(host, command),
       )) satisfies Answer<'queueMessage'>
     case 'cancelQueuedMessage':
       return (await host.cancelQueuedMessage(
@@ -162,6 +176,10 @@ export async function executeRuntimeCommand(
       return (await host.interrupt(command.sessionId, sink)) satisfies Answer<'interrupt'>
     case 'pause':
       return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
+    case 'assistantConversation':
+      return host.assistantConversation() satisfies Answer<'assistantConversation'>
+    case 'chooseAssistant':
+      return host.chooseAssistant(command.sessionId) satisfies Answer<'chooseAssistant'>
     case 'stopBackgroundWork':
       // No breadcrumb: the conversation is unchanged, and the stop arrives as its own event.
       return (await host.stopBackgroundWork(
@@ -319,6 +337,8 @@ export async function executeRuntimeCommand(
     case 'forestReading':
     case 'forestNodes':
       return executeForestCommand(host, command)
+    case 'workUnder':
+      return host.workUnder(command) satisfies Answer<'workUnder'>
     case 'processMemory':
       return host.processMemory() satisfies Answer<'processMemory'>
     case 'claim':
@@ -369,17 +389,41 @@ export async function executeRuntimeCommand(
         command.toolCallId,
       )) satisfies Answer<'readToolAnswer'>
     case 'readResource':
-      return host.readResourceForAPerson(command.resourceId) satisfies Answer<'readResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.read(command.resourceId))
+          : host.readResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'readResource'>
     case 'drawResource':
-      return host.drawResourceForAPerson(command.resourceId) satisfies Answer<'drawResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.draw(command.resourceId))
+          : host.drawResourceForAPerson(command.resourceId)
+      ) satisfies Answer<'drawResource'>
     case 'revealResource':
-      return host.revealResource(command.resourceId) satisfies Answer<'revealResource'>
+      return (
+        namesADocument(command.resourceId)
+          ? await askedTwice(() => host.personDocuments.reveal(command.resourceId))
+          : host.revealResource(command.resourceId)
+      ) satisfies Answer<'revealResource'>
+    case 'openDocument':
+      return (await askedTwice(() =>
+        host.openDocument(command.id),
+      )) satisfies Answer<'openDocument'>
+    case 'documents':
+      return (await host.listDocuments()) satisfies Answer<'documents'>
+    case 'documentNow':
+      return (await host.documentNow(command.id)) satisfies Answer<'documentNow'>
     case 'resolveMessagePaths':
       return (await host.resolveMessagePaths(command)) satisfies Answer<'resolveMessagePaths'>
     case 'openMessagePath':
-      return (await host.openMessagePath(command)) satisfies Answer<'openMessagePath'>
+      return (await askedTwice(() =>
+        host.openMessagePath(command),
+      )) satisfies Answer<'openMessagePath'>
     case 'revealMessagePath':
-      return (await host.revealMessagePath(command)) satisfies Answer<'revealMessagePath'>
+      return (await askedTwice(() =>
+        host.revealMessagePath(command),
+      )) satisfies Answer<'revealMessagePath'>
     case 'filesKept':
       if (command.scope === 'tree' && command.withAdded === true)
         return (await host.filesKeptForWindow(
@@ -457,11 +501,6 @@ export async function executeRuntimeCommand(
     case 'connectionKinds':
     case 'connectionViews':
       return executeConnectionCommand(host, command)
-    case 'reprovisionProviderHomes':
-      return (await host.reprovisionProviderHomes(
-        command.provider,
-        command.statusOnly,
-      )) satisfies Answer<'reprovisionProviderHomes'>
     case 'cancelProviderSignIn':
       return (await host.cancelProviderSignIn(
         command.provider,
@@ -537,6 +576,12 @@ export async function executeRuntimeCommand(
       return host.providerSetup() satisfies Answer<'providerSetup'>
     case 'providerUsage':
       return host.providerUsage() satisfies Answer<'providerUsage'>
+    case 'keptOnThePreviousAccount':
+      return host.keptOnThePreviousAccount() satisfies Answer<'keptOnThePreviousAccount'>
+    case 'moveToTheCurrentAccount':
+      return (await host.moveToTheCurrentAccount(
+        command.connectionId,
+      )) satisfies Answer<'moveToTheCurrentAccount'>
     case 'keptRules':
       return host.keptRules(command.connectionId) satisfies Answer<'keptRules'>
     case 'removeKeptRule':
@@ -598,7 +643,6 @@ export async function executeRuntimeCommand(
       const created = await host.createAgent(
         {
           slug: command.slug,
-          displayName: command.displayName,
           provider: command.provider,
           ...(command.asAService === true ? { asAService: true as const } : {}),
           ...(command.connectionId === undefined ? {} : { connectionId: command.connectionId }),

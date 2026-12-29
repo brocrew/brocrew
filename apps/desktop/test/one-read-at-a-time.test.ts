@@ -204,6 +204,20 @@ describe('a spaced read starts at most once per look tick, and still reads the l
     expect(timed.starts).toHaveLength(2)
   })
 
+  it('a read that names its own time waits that long, and no longer', async () => {
+    useClock()
+    const timed = timedReads(100)
+    const ask = oneReadAtATime(timed.read, { spaced: 1_000 })
+    const done = ask(true)
+    void ask(true)
+    await vi.advanceTimersByTimeAsync(999)
+    expect(timed.starts).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(timed.starts).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(100)
+    await done
+  })
+
   it('an action waits for the read that includes it and settles while later notices wait', async () => {
     useClock()
     const timed = timedReads(400)

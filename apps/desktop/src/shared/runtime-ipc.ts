@@ -12,6 +12,7 @@ export type {
   KeptRules,
   KeptRuleNamed,
   KeptRuleRemoved,
+  KeptOnThePreviousAccount,
   ProviderUsageReading,
   UsageWindowSeen,
   ProviderResources,
@@ -20,7 +21,6 @@ export type {
   ProviderConfigInfo,
   ProviderCapabilityMap,
   CheckProviderAuthInput,
-  ProviderHomesReprovision,
   ProviderProfileInput,
   ProviderProgramNow,
   ProgramToTry,
@@ -41,6 +41,7 @@ export type {
   RevealResult,
   MessagePathAsk,
   MessagePath,
+  MessagePathPress,
   MessagePathTarget,
   OpenMessagePathResult,
   ConfigFileResult,
@@ -74,6 +75,7 @@ export type {
 } from './runtime-ipc-parts/library'
 export type {
   ProviderLimitHoldReason,
+  SignInWait,
   AgentStateMoved,
   RuntimeStatesMessage,
   ProcessMemory,
@@ -429,6 +431,22 @@ export function agentNamer(
   }
 }
 
+const NAMES = new Intl.Collator('en', { sensitivity: 'base' })
+
+/** Whether two names are the same, however their capitals and accents are written. */
+export const sameName = (one: string, other: string): boolean => NAMES.compare(one, other) === 0
+
+/** The agent with this slug, or else each one that goes by this name, written with or without its accents. */
+export function agentsCalled<One extends AgentIdentityName>(
+  called: string,
+  identities: readonly One[],
+): readonly One[] {
+  const bySlug = identities.filter(({ slug }) => slug === called.toLowerCase())
+  if (bySlug.length > 0) return bySlug
+  const nameOf = agentNamer(identities)
+  return identities.filter(({ slug }) => sameName(nameOf(slug), called))
+}
+
 /**
  * First-run provider choices, applied only when an identity is created.
  * Existing rows are never backfilled: a null choice may already mean the person
@@ -685,6 +703,8 @@ export const BUNDLE_SUFFIX = '.brobot-session.json'
  */
 export const TURN_AUTHORSHIP_KEYS = [
   'humanInitiated',
+  'viaAssistant',
+  'passedOnBy',
   'attribution',
   'work',
   'relayedFrom',
@@ -695,8 +715,10 @@ export const TURN_AUTHORSHIP_KEYS = [
   'movedFrom',
 ] as const satisfies readonly (keyof TurnAuthorship)[]
 
-/** The observation stamp must not change existing attribution or Move admission tests. */
-export const TURN_ATTRIBUTION_KEYS = TURN_AUTHORSHIP_KEYS.filter((key) => key !== 'humanInitiated')
+/** Neither what stands beside a person's own words changes whose they are. */
+export const TURN_ATTRIBUTION_KEYS = TURN_AUTHORSHIP_KEYS.filter(
+  (key) => key !== 'humanInitiated' && key !== 'viaAssistant' && key !== 'passedOnBy',
+)
 
 /** ⛔ Compiles only while {@link TURN_AUTHORSHIP_KEYS} names every key of {@link TurnAuthorship}. */
 export const TURN_AUTHORSHIP_KEYS_ARE_EXHAUSTIVE: [

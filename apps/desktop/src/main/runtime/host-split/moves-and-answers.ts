@@ -38,13 +38,14 @@ import { recheckHandedPaths } from '../handed-path'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { agentIdentityRowId } from '../../../shared/identity'
 import { type ReadLinkAnswer } from '../link-answers'
-import type { LinkStateReads } from '../link-state'
+import { LinkStateReads } from '../link-state'
 import { pieceNumbersOf, type WorkThatNamesIt } from '../../../shared/piece-called'
 import {
   type AnswerAck,
   type ResumedSession,
   type RuntimeEventMessage,
 } from '../../../shared/runtime-ipc'
+import type { AgentState } from '../../../shared/agent-state-contracts'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { THE_PERSON_AT_A_WINDOW, type TurnOrigin } from '../turn-origin'
@@ -96,11 +97,11 @@ interface MovesAndAnswersHost {
   settleBeforeUse(owner: string): Promise<void>
   showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
   showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void
-  prepareLink(
+  prepareLink<T>(
     sessionId: string,
-    finish: (prepared?: LinkStateReads) => ReadLinkAnswer,
-    unavailable: () => ReadLinkAnswer,
-  ): ReadLinkAnswer | Promise<ReadLinkAnswer>
+    finish: (prepared?: LinkStateReads) => T,
+    unavailable: () => T,
+  ): T | Promise<T>
   oneLinkOwedRead(prepared: LinkStateReads): NonNullable<Parameters<WorkCardReads['stateOf']>[5]>
   stateOf: WorkCardReads['stateOf']
   stateAsRead: WorkCardReads['stateAsRead']
@@ -201,6 +202,71 @@ export class MovesAndAnswers {
     }
   }
 
+  /** The agent's name of each conversation asked, read one by one instead of the whole roster. */
+  private namesOneByOne(): (conversation: string) => string {
+    return oncePerAnswer((conversation) => {
+      const profile = this.host.profileOf()(conversation)
+      const identity =
+        profile === null ? null : this.deps.store.agentIdentityNameById(agentIdentityRowId(profile))
+      return nameTheConversation(whoseConversationIs(profile, identity === null ? [] : [identity]))
+    })
+  }
+
+  private whatItsStateIsReadFrom(
+    sessionId: string,
+    nameOf: (conversation: string) => string,
+    unread: RowsUnread,
+    prepared: LinkStateReads | undefined,
+  ): Parameters<WorkCardReads['stateOf']> {
+    // Asks that can't be read fail the read, as any other failed read here does.
+    const asking =
+      prepared === undefined
+        ? this.deps.store
+            .instructionAsksWaitingIn(sessionId, rowsUnreadOnce())
+            ?.map((one) => one.conversation)
+        : prepared.snapshot.asking
+    if (asking == null) throw new Error('instruction asks unavailable')
+    return [
+      sessionId,
+      {
+        roster: [],
+        nameOf,
+        askingForRules: new Set(asking),
+        // Read here for this conversation alone, not from the replay.
+        asksUnread: 0,
+      },
+      unread,
+      prepared?.ledger(sessionId, unread),
+      prepared === undefined ? undefined : () => prepared.given(unread),
+      prepared === undefined ? undefined : this.host.oneLinkOwedRead(prepared),
+      prepared === undefined ? undefined : (id) => prepared.ledger(id, unread),
+    ]
+  }
+
+  /**
+   * A small read of one conversation, to work its state out from when it is said; null when it can't
+   * be read alone.
+   */
+  async stateReadAlone(sessionId: string): Promise<(() => AgentState) | null> {
+    return this.host.prepareLink<(() => AgentState) | null>(
+      sessionId,
+      (prepared) =>
+        prepared === undefined
+          ? null
+          : () =>
+              this.host.stateOf(
+                ...this.whatItsStateIsReadFrom(
+                  sessionId,
+                  this.namesOneByOne(),
+                  rowsUnreadOnce(),
+                  // Something may be written before it is worked out, so nothing is kept from it.
+                  new LinkStateReads(prepared.snapshot, false),
+                ),
+              ),
+      () => null,
+    )
+  }
+
   readLink(
     parsed: NonNullable<ReturnType<typeof parseLinkTarget>>,
   ): ReadLinkAnswer | Promise<ReadLinkAnswer> {
@@ -249,35 +315,9 @@ export class MovesAndAnswers {
         sessionId,
         (prepared) => {
           try {
-            const nameOf = oncePerAnswer((conversation) => {
-              const profile = this.host.profileOf()(conversation)
-              const identity =
-                profile === null
-                  ? null
-                  : this.deps.store.agentIdentityNameById(agentIdentityRowId(profile))
-              return nameTheConversation(
-                whoseConversationIs(profile, identity === null ? [] : [identity]),
-              )
-            })
+            const nameOf = this.namesOneByOne()
             const unread = rowsUnreadOnce()
-            // A store that can't read the asks answers unavailable, as any other failed read here does.
-            const asks = this.deps.store.instructionAsksWaitingIn(sessionId, rowsUnreadOnce())
-            if (asks === null) throw new Error('instruction asks unavailable')
-            const read: Parameters<WorkCardReads['stateOf']> = [
-              sessionId,
-              {
-                roster: [],
-                nameOf,
-                askingForRules: new Set(asks.map((one) => one.conversation)),
-                // Read here for this conversation alone, not from the replay.
-                asksUnread: 0,
-              },
-              unread,
-              prepared?.ledger(sessionId, unread),
-              prepared === undefined ? undefined : () => prepared.given(unread),
-              prepared === undefined ? undefined : this.host.oneLinkOwedRead(prepared),
-              prepared === undefined ? undefined : (id) => prepared.ledger(id, unread),
-            ]
+            const read = this.whatItsStateIsReadFrom(sessionId, nameOf, unread, prepared)
             // An answer a write overtook is given, but what it read is not kept as the host's.
             const state =
               prepared === undefined || prepared.current

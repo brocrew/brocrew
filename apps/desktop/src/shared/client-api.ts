@@ -1,3 +1,4 @@
+import type { DesktopAttentionTarget } from './desktop-attention'
 import type { WaitingCountBridge } from './attention-signals'
 import type { ClientComposerApi } from './client-composer-api'
 import type { ClientSessionApi } from './client-session-api'
@@ -17,7 +18,9 @@ import type { AppInfo } from '@brobot2/shared'
 import type { SavedDrafts } from './saved-drafts'
 import type { ClientScreenApi } from './client-screen-api'
 import type { PhoneAccessClient } from './phone-access-setting'
-import type { ScheduledWorkClient } from './scheduled-work-contract'
+import type { ScheduledOccurrence, ScheduledWorkClient } from './scheduled-work-contract'
+import type { AsksWindow } from './asked-of-window'
+import type { SpeakingClient } from './speaking'
 
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
@@ -26,6 +29,9 @@ export interface ClientDesktopApi {
   readonly updates: UpdatesBridge
   getAppInfo(): Promise<AppInfo>
   onNavigate(listener: (direction: 'back' | 'forward') => void): () => void
+  claimDesktopReminderToast?(occurrence: ScheduledOccurrence): Promise<boolean>
+  onDesktopAttention?(listener: (targets: readonly DesktopAttentionTarget[]) => void): () => void
+  onAskedOfWindow?(open: AsksWindow): () => void
   readonly waitingCount: WaitingCountBridge
   readonly attentionPreference: {
     read(): Promise<boolean>
@@ -33,6 +39,8 @@ export interface ClientDesktopApi {
   }
   /** Only where phone access exists. */
   readonly phoneAccess?: PhoneAccessClient
+  /** Only on the computer the sound comes from. */
+  readonly speaking?: SpeakingClient
   savedDrafts?(): Promise<SavedDrafts | null>
   saveDrafts?(saved: SavedDrafts): Promise<void>
   onLastDraftSave?(listener: () => void): () => void

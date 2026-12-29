@@ -20,6 +20,7 @@ import {
 } from '../../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate } from './provider-double'
 import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './host-fixture'
+import { theFirstFreeName } from './the-first-free-name'
 
 /** The rig the folder-grant tests share: a real host and ledger over the provider double. */
 export class PersonWindow implements RuntimeEventSink {
@@ -91,7 +92,7 @@ export function useFolderGrantRig(prefix: string, made: (rig: FolderGrantRig) =>
     const here = dirname(fileURLToPath(import.meta.url))
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, join(here, '../../src/main/db/migrations'))
-    store = createSessionStore(db)
+    store = createSessionStore(db, Date.now, undefined, theFirstFreeName)
     handles = []
     counter = 0
     host = build()

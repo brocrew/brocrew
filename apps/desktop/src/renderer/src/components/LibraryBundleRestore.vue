@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useClientApi } from '../client-provider/injection'
-import { useBundleImport } from '../lib/bundle-import'
+import { restoredSays, useBundleImport } from '../lib/bundle-import'
 import { MAX_PATH_CHARS } from '../../../shared/text-budgets'
 
 const props = defineProps<{
@@ -37,23 +37,7 @@ async function chooseBundle(): Promise<void> {
   clearRestored()
 }
 
-/**
- * What the last restore did, in one sentence.
- *
- * ⚑ **"already here" is its own sentence, not a quieter "restored"** (`194` H4) — and since 236 §1
- * it is THREE sentences, because *"you already have this"* was being said about files that were
- * newer than what we had. The host compares now; this only reads the answer. See
- * `RuntimeHost.importBundleFile` for why the newer half is reported rather than taken in.
- */
-const restoreNote = computed<string | null>(() => {
-  const result = restored.value
-  if (result === null) return null
-  if (!result.ok) return result.reason
-  if (result.behind) return 'This file is newer than your copy. Nothing changed.'
-  return result.already
-    ? 'You already have this conversation.'
-    : `Restored ${result.events} entries. Read only; can’t be resumed.`
-})
+const restoreNote = computed(() => (restored.value === null ? null : restoredSays(restored.value)))
 </script>
 
 <template>

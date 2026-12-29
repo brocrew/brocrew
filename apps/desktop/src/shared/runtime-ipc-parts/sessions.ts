@@ -27,6 +27,7 @@ import type {
 } from './session-state'
 export type {
   ProviderLimitHoldReason,
+  SignInWait,
   AgentStateMoved,
   RuntimeStatesMessage,
   ProcessMemory,
@@ -234,6 +235,8 @@ export interface CreateSessionInput {
   ultracode?: boolean
   /** Lets this window cancel the launch; see {@link LaunchInput}. */
   launchKey?: string
+  /** The person's assistant starts it, so its model is not one the person picked. */
+  viaAssistant?: true
 }
 
 /**
@@ -304,6 +307,10 @@ export interface SendInput {
   sessionId: string
   text: string
   attachments?: HandedPath[]
+  /** For the person's assistant only: what is on their screen, told beside their words. */
+  onScreen?: string
+  /** The person's words, passed on by their assistant. */
+  viaAssistant?: true
 }
 
 /**

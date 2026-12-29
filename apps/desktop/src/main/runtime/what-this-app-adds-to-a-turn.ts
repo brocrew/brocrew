@@ -1,9 +1,9 @@
 import { scheduledRepeatWords } from '../../shared/scheduled-work-words'
 import { MAX_INSTANT, clockTimeFrom } from '../../shared/clock'
 import { type CurrentRules } from '../../shared/conversation-title'
-import { localFields, localFormat } from '../../shared/local-time'
+import { localFields, localFormat, localOffset } from '../../shared/local-time'
 import type { PieceRow } from '../../shared/task-contracts'
-import type { ScheduledWorkRow } from '../../shared/scheduled-work-contract'
+import type { DueReminder, ScheduledWorkRow } from '../../shared/scheduled-work-contract'
 import { providerFailureDiagnosis } from '../../shared/work-reconciliation'
 import { CURRENT_RULES_CHARS, INLINE_TEXT_CHARS } from '../../shared/text-budgets'
 import { counted } from '../../shared/count-words'
@@ -38,8 +38,6 @@ const TURN_LABEL_POINTS = 128
 
 export const TURN_BLOCK_WORDS = {
   nobody: 'Nothing of yours is waiting on the person.',
-  replyQuestion:
-    'Your last reply asked the person something, but nothing is under Waiting on you. Ask it with ask_question if it still matters.',
   currentNone: 'Your current work: none.',
   currentAmbiguous: (labels: readonly string[], more: number): string =>
     `You hold ${String(labels.length + more)} tasks: ${labels.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}. list_tasks shows them.`,
@@ -55,8 +53,8 @@ export const TURN_BLOCK_WORDS = {
     `${conversation} · ${name}${context === null ? '' : ` · context ${String(context)}%`}`,
   helper: (label: string, state: string, age: string | null): string =>
     `${label} · ${state}${age === null ? '' : ` · updated ${age}`}`,
-  more: (count: number, incomplete = false): string =>
-    `and ${incomplete ? 'at least ' : ''}${String(count)} more: list_tasks`,
+  more: (count: number, incomplete = false, list = 'list_tasks'): string =>
+    `and ${incomplete ? 'at least ' : ''}${String(count)} more: ${list}`,
   mayBeMissing: (ownLedgerToo: boolean): string =>
     ownLedgerToo
       ? 'Work you gave, questions you asked and who waits on you may be missing here. list_tasks shows your work, list_questions the questions waiting on you.'
@@ -68,6 +66,10 @@ export const TURN_BLOCK_WORDS = {
     `Your current goal, set by ${by === 'person' ? 'the person' : 'you'} ${ago}:`,
   keepCurrentRules:
     'Keep this up to date with update_work current_goal, and clear it when it no longer applies.',
+  onScreen: "On the person's screen as they wrote:",
+  shown: 'Shown to the person here, latest first:',
+  changeTheShown:
+    'If one of these needs a change, change it rather than making another. find_shown lists the rest.',
   currentRulesCut: `The rest is cut: current goal holds at most ${String(CURRENT_RULES_CHARS)} characters.`,
 } as const
 
@@ -143,8 +145,21 @@ export function peerActivityText(others: OtherConversations, includeTimes = true
   ].join('\n')
 }
 
+/** Something the conversation showed the person, as its agent is reminded of it. */
+export interface ShownLately {
+  readonly title: string
+  /** What it is for, in the agent's words; null when it gave none. */
+  readonly about: string | null
+  /** From the agent's working folder when it is in there, else the full path. */
+  readonly path: string
+}
+
 export interface ExtraTurnFacts {
+  /** For the person's assistant: what was on their screen as they wrote. */
+  readonly onScreen?: string | null
   readonly scheduledWork?: readonly ScheduledWorkRow[]
+  /** Reminders for the person this conversation made that came due and are not dismissed, newest first. */
+  readonly dueReminders?: readonly DueReminder[]
   readonly profileChanges?: readonly string[]
   readonly helpers?: {
     readonly rows: readonly AHelperInTheTurn[]
@@ -155,12 +170,13 @@ export interface ExtraTurnFacts {
   readonly currentContext?: number | null
   readonly contextOf?: (conversation: string) => number | null
   readonly nobodyWaiting?: boolean
-  readonly replyQuestion?: boolean
   /** The current work and its conversation, said when either changes and again after a while. */
   readonly currentWork?: CurrentWorkInTheTurn
   /** The conversation's current rules and who set them last, said on every turn they exist. */
   readonly currentRules?: CurrentRules | null
   readonly openHeldCount?: number
+  /** What was shown last, said when it changes and again after a while. */
+  readonly shown?: readonly ShownLately[]
 }
 
 /**
@@ -242,10 +258,26 @@ export function currentWorkLine(current: CurrentWorkInTheTurn, conversation?: st
     : TURN_BLOCK_WORDS.currentUnavailable
 }
 
+/** What the conversation showed last, as the footer says it; none when it has shown nothing. */
+export function shownLines(shown: readonly ShownLately[]): string[] {
+  if (shown.length === 0) return []
+  return [
+    TURN_BLOCK_WORDS.shown,
+    ...shown
+      .map(({ title, about, path }) =>
+        [oneLine(title, 120), ...(about === null ? [] : [oneLine(about, 160)]), path].join(' — '),
+      )
+      .map((line) => `- ${line}`),
+    TURN_BLOCK_WORDS.changeTheShown,
+  ]
+}
+const DUE_REMINDERS_SHOWN = 5
+
 function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean): string[] {
   const lines: string[] = []
   const scheduled = facts.scheduledWork ?? []
-  if (scheduled.length > 0) {
+  const due = facts.dueReminders ?? []
+  if (scheduled.length > 0 || due.length > 0) {
     lines.push('Upcoming reminders and scheduled work:')
     for (const item of scheduled) {
       if (item.nextDueAt === null) continue
@@ -256,6 +288,13 @@ function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean
         `- ${nowFormat(item.nextDueAt)}${repeat} · from ${oneLine(item.from.title, 64)} to ${to} · ${oneLine(item.title, 80)}`,
       )
     }
+    for (const item of due.slice(0, DUE_REMINDERS_SHOWN)) {
+      lines.push(
+        `- ${nowFormat(item.dueAt)} · due, not dismissed · for the person · ${oneLine(item.title, 80)}`,
+      )
+    }
+    if (due.length > DUE_REMINDERS_SHOWN)
+      lines.push(TURN_BLOCK_WORDS.more(due.length - DUE_REMINDERS_SHOWN, false, 'list_schedules'))
   }
   let nudged = false
   if (facts.helpers !== undefined) {
@@ -300,7 +339,6 @@ function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean
     }
   }
   if (facts.nobodyWaiting === true) lines.push(TURN_BLOCK_WORDS.nobody)
-  if (facts.replyQuestion === true) lines.push(TURN_BLOCK_WORDS.replyQuestion)
   const current = facts.currentWork
   if (current !== undefined) {
     lines.push(currentWorkLine(current, facts.conversation))
@@ -308,6 +346,7 @@ function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean
       lines.push(TURN_BLOCK_WORDS.updateGivenWork)
   }
   lines.push(...currentRulesLines(facts.currentRules, now))
+  lines.push(...shownLines(facts.shown ?? []))
   const count = facts.openHeldCount ?? 0
   if (count > 0) lines.push(TURN_BLOCK_WORDS.openHeld(count))
   const context = facts.currentContext ?? null
@@ -344,7 +383,7 @@ export interface WhoWaitsOnIt {
   readonly askers: readonly AnAskerWaitingOnIt[]
 }
 
-const nowFormat = localFormat({
+const dayAndTime = localFormat({
   weekday: 'long',
   day: 'numeric',
   month: 'long',
@@ -352,6 +391,9 @@ const nowFormat = localFormat({
   hour: '2-digit',
   minute: '2-digit',
 })
+
+/** With its offset, which an agent needs to schedule at a time the person says. */
+const nowFormat = (at: number): string => `${dayAndTime(at)} (UTC${localOffset(at)})`
 
 /**
  * How long ago a moment was, in the largest whole unit: minutes, hours or days. `short` writes the
@@ -439,6 +481,9 @@ export function whatThisAppAddsToATurn(turn: {
     THE_BLOCK_BEGINS,
     THE_BLOCK_SAYS,
     `${itIs}${lastWrote}`,
+    ...(turn.aPersonStartedIt && turn.extra?.onScreen
+      ? [TURN_BLOCK_WORDS.onScreen, ...turn.extra.onScreen.split('\n').map((line) => `  ${line}`)]
+      : []),
     ...(turn.questions === null ? [] : itsOpenQuestions(turn.questions, now)),
     ...(turn.waiting === null
       ? []

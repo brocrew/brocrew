@@ -62,6 +62,7 @@ interface StopAsksHost {
   whatItsLedgerHoldsForItsStart: PieceEndings['whatItsLedgerHoldsForItsStart']
   takeBackInItsRecord: PieceEndings['takeBackInItsRecord']
   writeIntoItsLedger(sessionId: string, row: WorkInterruptedEvent | UserCommandEvent): void
+  appendIntoItsLedger(sessionId: string, row: UserCommandEvent): boolean
   interruptWaitMs(): number
   cardReads(): CardReads
   isCurrentLife(session: HostedSession): boolean
@@ -286,6 +287,7 @@ export class StopAsks {
     // closed before any provider runs it, so words kept for the start wait for the next one.
     const inFlight = this.host.startsInFlight().has(sessionId)
     if (aPersonIsAsking(by) && aStartAPersonMayStop(this.host.slots().get(sessionId), inFlight)) {
+      this.noteUserCommand(sessionId, 'closed', by)
       await this.host.close(sessionId, THE_APP_ITSELF)
       return
     }
@@ -664,7 +666,22 @@ export class StopAsks {
     const slot = this.host.slots().get(sessionId)
     if (slot && !aPersonTypedIt(by) && !mayControl(slot, by)) return
     const session = slot?.session
-    if (!session) return
+    if (!session) {
+      if (command === 'closed' && aPersonIsAsking(by)) this.noteClosedWhereNothingRuns(sessionId)
+      return
+    }
     this.host.publishOurs(session, { type: 'user_command', command, ...(target ? { target } : {}) })
+  }
+
+  /**
+   * Written as it is pressed: a start that a person ends never has a session to write it to, and
+   * the next launch must not take what waits there for words still due.
+   */
+  private noteClosedWhereNothingRuns(sessionId: string): void {
+    if (this.onlyItsServerMayRunIt(sessionId)) return
+    if (this.deps.store.recordedOne(sessionId) === null) return
+    const row: UserCommandEvent = { type: 'user_command', command: 'closed' }
+    if (this.host.slots().has(sessionId)) this.host.appendIntoItsLedger(sessionId, row)
+    else this.host.writeIntoItsLedger(sessionId, row)
   }
 }

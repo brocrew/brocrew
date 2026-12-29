@@ -35,6 +35,8 @@
   --accent-border: rgba(255, 138, 92, 0.55);
   --accent-border-weak: rgba(255, 138, 92, 0.3);
   --accent-text: #ffb393;
+  /* The chosen tab's words on a tinted row, where the accent alone is too faint. */
+  --tab-chosen-ink: color-mix(in oklab, var(--accent-text) 85%, var(--text));
   --accent-ink: #14173a;
   --waiting-ink: #1a1208;
   --waiting-text: #f0d5a6;
@@ -59,7 +61,6 @@
   --paper-seg-bg: #ffffff;
   --paper-ink: #171a3a;
   --paper-ink2: #262a4d;
-  --paper-ink-strong: #0d1119;
   --paper-muted: #545877;
   --paper-line: #d0ccc2;
   --paper-code-bg: #f3f2ee;
@@ -118,10 +119,6 @@
   --surface-header-h: 64px;
   --measure-message: 760px;
   --measure-composer: 820px;
-  --transcript-min: 560px;
-  /* The transcript's comfortable width: the message measure and the reading column's padding on
-     both sides (760 + 2 × 24). The right panel grows only once the transcript has it. */
-  --transcript-comfort: 808px;
   --tab-h: 40px;
   --drawer-solid: #1f2350;
   --avatar: 28px;
@@ -187,14 +184,13 @@
   --type-md-h3: 1.05em;
   --type-md-h4: 1em;
   --type-code-inline: max(var(--type-caption), 0.88em);
+  --type-touch-field: max(16px, var(--type-body));
   --space-13: 26px;
   --space-16: 32px;
   --space-20: 40px;
   --space-24: 48px;
   --space-28: 56px;
   --space-32: 64px;
-  --drawer-w-min: 360px;
-  --drawer-w-max: 560px;
   --border-width: 1px;
   --border-accent-width: 2px;
   --border-edge-width: 3px;
@@ -272,11 +268,26 @@
   --brand-mark-bg: #ffffff;
   --brand-mark-border: rgba(233, 234, 255, 0.2);
   --accent-border-hover: rgba(255, 138, 92, 0.7);
+  /* The assistant's button, the same in every theme: blue is the assistant, red the open
+     microphone, grey its work. The first of each pair is the upper edge. */
+  --assistant-rest-high: #3b84f7;
+  --assistant-rest: #1b6ef3;
+  --assistant-live-high: #f0565b;
+  --assistant-live: #e5484d;
+  --assistant-busy-high: #7d8ca6;
+  --assistant-busy: #6b7a94;
+  --assistant-sign: #ffffff;
+  --assistant-button-shadow: 0 6px 18px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 33%);
+  --assistant-window-shadow: 0 18px 50px rgb(0 0 0 / 30%);
   --surface-edge: rgba(226, 231, 241, 0.5);
 }
 /* A dark theme's content draws its own controls and scrollbars dark; a white card stays light. */
 :root[data-content-scheme='dark'] [data-chat-theme='light']:not([data-on-white]) {
   color-scheme: dark;
+  /* Lifted off a dark page, where a shadow alone doesn't show. */
+  --assistant-window: color-mix(in oklab, var(--panel), var(--assistant-rest) 10%);
+  --assistant-field: color-mix(in oklab, var(--panel), var(--assistant-rest) 18%);
+  --assistant-number: var(--assistant-rest-high);
 }
 [data-chat-theme='light'],
 [data-on-white] {
@@ -287,6 +298,10 @@
   --panel-2: #f7f6f2;
   --panel-3: #eceae4;
   --panel: #ffffff;
+  --assistant-window: var(--panel);
+  --assistant-field: var(--panel-2);
+  --assistant-number: var(--assistant-rest);
+  --assistant-line: var(--line);
   --surface-header-bg: #ffffff;
   --composer-bg: #ffffff;
   --drawer-bg: #f3f2ee;
@@ -311,6 +326,7 @@
   --accent-glow: 0 0 0 3px rgba(232, 87, 42, 0.14);
   --accent-glow-weak: 0 0 0 3px rgba(232, 87, 42, 0.1);
   --accent-text: #b13c0b;
+  --tab-chosen-ink: color-mix(in oklab, var(--accent-text) 85%, var(--text));
   --accent-ink: #ffffff;
   --waiting: #784f10;
   --waiting-bg: rgba(149, 99, 20, 0.09);
@@ -389,7 +405,6 @@
   --accent-mix-5: color-mix(in srgb, var(--accent) 5%, var(--panel));
   --accent-mix-8: color-mix(in srgb, var(--accent) 8%, var(--panel));
   --accent-mix-10: color-mix(in srgb, var(--accent) 10%, var(--panel));
-  --accent-mix-12: color-mix(in srgb, var(--accent) 12%, var(--panel));
   --accent-2-mix-7: color-mix(in oklab, var(--accent-2) 7%, var(--panel));
   /* Words in the second accent. Classic draws them in the second accent itself. */
   --accent-2-text: var(--accent-2);
@@ -700,6 +715,7 @@
   /* A solid primary button under the pointer: its accent, a step toward its text. */
   --accent-solid-hover: color-mix(in oklab, var(--accent-solid-bg) 88%, var(--accent-ink));
   --accent-text: color-mix(in oklab, var(--z-accent) 80%, var(--z-ink));
+  --tab-chosen-ink: color-mix(in oklab, var(--accent-text) 85%, var(--text));
   --accent-text-weak: var(--accent-text);
   --accent-text-soft: var(--accent-text);
   --accent-text-pale: var(--accent-text);

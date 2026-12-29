@@ -41,6 +41,7 @@ export interface GivenWorkHost {
   slots(): ReadonlyMap<string, SessionSlot>
   deps(): Pick<RuntimeHostDeps, 'store' | 'resourcesRoot'>
   startupRepairs(): ReadonlySet<string>
+  openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]>
   pieceNamed(spelled: string): WorkRow | null
   itIsAService(conversation: string): boolean
   queuedAtAService(piece: PieceRow): boolean

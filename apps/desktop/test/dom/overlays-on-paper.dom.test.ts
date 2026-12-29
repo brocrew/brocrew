@@ -196,7 +196,8 @@ const OVERLAYS: readonly Overlay[] = [
     props: {
       result: {
         ok: true,
-        documentId: 'doc:default:4:response',
+        resourceId: 'res_answer',
+        form: 'markdown',
         name: '004-response.md',
         path: '/fictional/kept/004-response.md',
         text: '# The answer\n\nAll of it, on paper.\n',

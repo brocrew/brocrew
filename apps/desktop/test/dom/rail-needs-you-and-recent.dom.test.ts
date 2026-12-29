@@ -656,7 +656,7 @@ it('keeps canonical rows to title, standing and address for open and answered ta
     expect(lines[0]!.textContent?.trim()).toBe(index === 0 ? 'A33' : `Saved conversation ${index}`)
     expect(lines[1]!.getAttribute('data-standing')).toBe(index < 2 ? 'waiting' : 'idle')
     expect(lines[2]!.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      `Conversation W${18 + index} · Claude · Named by you`,
+      `W${18 + index} · Claude · Named by you`,
     )
     expect(entry.textContent).not.toContain(named.title)
     expect(entry.textContent).not.toContain('(answered)')

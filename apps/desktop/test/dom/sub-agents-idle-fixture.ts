@@ -1,6 +1,5 @@
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import type { AgentIdentity, ResumableSessionInfo } from '../../src/shared/runtime-ipc'
-import type { AgentPanelSubAgent } from '../../src/renderer/src/lib/agent-panel'
 import type { CastReading } from '../../src/renderer/src/lib/working-together'
 import { facetsOfState, type RailSays } from '../../src/renderer/src/lib/agent-state'
 import { agentStateWords } from '../../src/shared/agent-state'
@@ -79,29 +78,10 @@ export function idlePanel(ordinary = 3, workers = 0) {
         },
       ]),
     )
-  const telemetry = new Map<string, AgentPanelSubAgent>(
-    rows.map((row) => [
-      row.sessionId,
-      {
-        conversation: row.sessionId,
-        name: row.sessionId,
-        profile: row.profileId,
-        facets: facetsOfState(row.state),
-        word: 'idle',
-        active: false,
-        model: { value: null, why: 'Not recorded' },
-        effort: { value: null, why: 'Not recorded' },
-        context: { value: null, why: 'Not recorded' },
-        contextLimit: false,
-        memory: { value: null, why: 'Not recorded' },
-        from: {},
-      },
-    ]),
-  )
   const state = (index: number, next: AgentState) => {
     rows[index] = { ...rows[index]!, state: next }
   }
-  return { rows, identities, reading, rail, telemetry, state }
+  return { rows, identities, reading, rail, state }
 }
 
 export function chooseIdle(host: HTMLElement, value: string) {
