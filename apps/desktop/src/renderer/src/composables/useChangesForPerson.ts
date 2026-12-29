@@ -20,10 +20,6 @@ type Change = Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>
 export const isAChange = (asked: AskedOfWindow): asked is Change =>
   CHANGES.some((change) => change === asked.kind)
 
-/** A workspace that starts is looked at this often, for this long. */
-const LOOKS_EVERY_MS = 500
-const OPENS_WITHIN_MS = 60_000
-
 const isDownloaded = (state: UpdateState | undefined) =>
   state?.kind === 'ready' || state?.kind === 'waiting-to-restart'
 
@@ -54,18 +50,8 @@ export function useChangesForPerson(does: {
 function useWorkspaceChanges() {
   const client = useClientApi()
 
-  /** The app answers once the workspace is started; it is open once the list says so. */
-  async function opened(answer: WorkspaceOpened, name: string, done: string): Promise<WindowDid> {
-    if (!answer.opened) return not(answer.refusal)
-    const warning = answer.warning === null ? '' : ` ${answer.warning}`
-    for (const until = Date.now() + OPENS_WITHIN_MS; Date.now() < until;) {
-      const rows = await client.workspaces.list().catch((): WorkspaceRow[] => [])
-      if (rows.some(({ path, state }) => path === answer.path && state === 'open'))
-        return did(`${done}${warning}`)
-      await new Promise((next) => setTimeout(next, LOOKS_EVERY_MS))
-    }
-    return not(`${name} was started, but it is not known whether it is open.${warning}`)
-  }
+  const opened = (answer: WorkspaceOpened, done: string): WindowDid =>
+    answer.opened ? did([done, answer.warning].filter(Boolean).join(' ')) : not(answer.refusal)
 
   async function open({ target }: Change): Promise<WindowDid> {
     const rows = await client.workspaces.list()
@@ -83,10 +69,9 @@ function useWorkspaceChanges() {
     if (row.isThisOne) return not(`${row.name} is the workspace this window is in.`)
     return opened(
       await client.workspaces.open(row.path),
-      row.name,
       row.state === 'open'
         ? `${row.name} was open already. Its window was called to the front.`
-        : `${row.name} is open in a window of its own.`,
+        : `${row.name} is opening in a window of its own.`,
     )
   }
 
@@ -94,8 +79,7 @@ function useWorkspaceChanges() {
     const path = await client.workspaces.folderFor(name)
     return opened(
       await client.workspaces.create({ name, path }),
-      name,
-      `${name} is made, and open in a window of its own.`,
+      `${name} is made, and is opening in a window of its own.`,
     )
   }
 

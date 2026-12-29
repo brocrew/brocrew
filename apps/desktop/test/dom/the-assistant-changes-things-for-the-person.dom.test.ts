@@ -91,11 +91,11 @@ afterEach(async () => {
 const change = (kind: (typeof CHANGES)[number], target = '', name = '') =>
   asks(kind, { target, name })
 
-it('opens a workspace by its name, and says so once it is open', async () => {
+it('opens a workspace by its name, and says that it is opening', async () => {
   await askedScreen()
   await expect(change('open-workspace', 'personal')).resolves.toEqual({
     done: true,
-    says: 'Personal is open in a window of its own.',
+    says: 'Personal is opening in a window of its own.',
   })
   expect(workspaces.open.mock.calls).toEqual([['/fictional/Personal']])
   rows = [...rows, aWorkspace('Été')]
@@ -135,28 +135,11 @@ it('passes on why a workspace was not opened, made or renamed', async () => {
     await expect(asked).resolves.toEqual({ done: false, says: refusal })
 })
 
-it('does not call a workspace open that was started and never showed', async () => {
-  await askedScreen()
-  workspaces.open.mockImplementation(async (path: string) => ({
-    opened: true,
-    path,
-    warning: null,
-  }))
-  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
-  try {
-    const asked = change('open-workspace', 'Personal')
-    await vi.advanceTimersByTimeAsync(61_000)
-    await expect(asked).resolves.toEqual(refused('it is not known whether it is open'))
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
 it('makes a workspace in the folder the form suggests', async () => {
   await askedScreen()
   await expect(change('create-workspace', '', 'Garden')).resolves.toEqual({
     done: true,
-    says: 'Garden is made, and open in a window of its own.',
+    says: 'Garden is made, and is opening in a window of its own.',
   })
   expect(workspaces.create.mock.calls).toEqual([[{ name: 'Garden', path: '/fictional/Garden' }]])
 })
