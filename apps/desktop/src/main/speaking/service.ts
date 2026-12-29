@@ -26,10 +26,8 @@ const Known = z.object({
   inUse: KeptPlugin.optional().catch(undefined),
   /** Every plugin that was installed here when there first was a choice. */
   before: Ids.optional().catch(undefined),
-  /** The plugins that speak and have said that they can. */
+  /** The plugins that speak and have said whether agents already spoke through them. */
   met: Ids.catch([]),
-  /** The plugins that speak and said that they cannot yet. */
-  unready: Ids.catch([]),
 })
 
 /**
@@ -69,33 +67,25 @@ export class SpeakingService {
 
   /**
    * A plugin that agents already spoke through before there was a choice stays the one in use. It
-   * is asked that once; one installed later counts only when the person chooses it. A plugin that
-   * cannot speak yet, because its voices are still missing, is asked again each time.
+   * is asked that once; one installed later counts only when the person chooses it. Answers whether
+   * that settled the choice.
    */
-  private meet({ installed, plugins }: SpeechPlugins<SpeakingPlugin>) {
+  private meet({ installed, plugins }: SpeechPlugins<SpeakingPlugin>): boolean {
     const was = this.known()
-    const { before = installed, met, unready: were } = was
+    const { before = installed, met } = was
     const said = plugins.filter(({ id, used }) => used !== null && !met.includes(id))
-    const ready = said.filter((one) => one.ready)
-    const unready = plugins
-      .filter(({ id, used, ready }) => !ready || (used === null && were.includes(id)))
-      .map(({ id }) => id)
     const inUse =
       this.chosen() === undefined
-        ? ready.find(({ id, used }) => used && before.includes(id))
+        ? said.find(({ id, used }) => used && before.includes(id))
         : undefined
     const known = {
       inUse: inUse ? { id: inUse.id, name: inUse.name, note: inUse.note } : was.inUse,
       // One that is removed and comes back is a new one.
       before: before.filter((id) => installed.includes(id)),
-      met: [...met.filter((id) => installed.includes(id)), ...ready.map(({ id }) => id)],
-      unready,
+      met: [...met.filter((id) => installed.includes(id)), ...said.map(({ id }) => id)],
     }
     if (JSON.stringify(known) !== JSON.stringify(was)) writeSettingsObject(this.knownFile, known)
-    return {
-      offered: plugins.filter(({ id }) => !unready.includes(id)),
-      settled: inUse !== undefined,
-    }
+    return inUse !== undefined
   }
 
   private with(choice: Omit<SpeakingState, 'decided'>): SpeakingState {
@@ -109,16 +99,15 @@ export class SpeakingService {
     return this.with(this.choice.now())
   }
 
-  /** The plugins whose tools agents don't get: someone else speaks, or they cannot speak yet. */
+  /** The plugins whose tools agents don't get, because someone else speaks. */
   silent(): readonly string[] {
     const chosen = this.chosen()
-    const { met, unready } = this.known()
+    const { met } = this.known()
     const known = (this.choice.now().plugins ?? []).map(({ id }) => id)
-    // Its voices may have come since, or it was slow to answer: asked now, for the next message.
-    if (unready.length > 0 || known.some((id) => !met.includes(id))) this.choice.state()
-    if (chosen === undefined) return unready
-    const speak = [...met, ...unready, ...known]
-    return [...new Set(speak)].filter((id) => id !== chosen?.id)
+    // It was slow to answer: asked now, for the next message.
+    if (known.some((id) => !met.includes(id))) this.choice.state()
+    if (chosen === undefined) return []
+    return [...new Set([...met, ...known])].filter((id) => id !== chosen?.id)
   }
 
   async speak(

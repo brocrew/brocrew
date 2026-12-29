@@ -9,12 +9,11 @@ import type { PluginSettingsController } from '../src/main/plugins/settings'
 import { SpeakingService } from '../src/main/speaking/service'
 import { SpeechFiles } from '../src/main/speech/on-its-way'
 
-const plugin = (id: string, used: boolean | null, ready = true): SpeakingPlugin => ({
+const plugin = (id: string, used: boolean | null): SpeakingPlugin => ({
   id,
   name: id.toUpperCase(),
   note: `Text goes to ${id}.`,
   used,
-  ready,
 })
 const shown = ({ id, name, note }: SpeakingPlugin) => ({ id, name, note })
 const AGENT = { slug: 'fictional-baker', name: 'Mira' }
@@ -37,9 +36,7 @@ function computer(
     const list = vi.fn(async (met: readonly string[]) => ({
       complete: true,
       installed: [...new Set([...silentOnes, ...plugins.there.map(({ id }) => id)])],
-      plugins: plugins.there.map((one) =>
-        met.includes(one.id) ? { ...one, used: null, ready: true } : one,
-      ),
+      plugins: plugins.there.map((one) => (met.includes(one.id) ? { ...one, used: null } : one)),
     }))
     const service = new SpeakingService(
       new SpeechFiles(folder),
@@ -164,44 +161,14 @@ it.each(['first', 'last'])(
   },
 )
 
-it('asks a plugin again for the next message of an agent, until it can speak', async () => {
-  const c = computer([plugin('aster', false, false)])
-  const service = await c.started()
-  expect(service.silent()).toEqual(['aster'])
-  c.plugins.there = [plugin('aster', false)]
-  service.silent()
-  await vi.waitFor(() => expect(service.silent()).toEqual([]))
-})
-
 it('takes a plugin that was removed and installed again for a new one', async () => {
   const c = computer([plugin('aster', false), plugin('chrome', false)])
   await c.started()
   c.plugins.there = [plugin('chrome', false)]
   await c.started()
-  c.plugins.there = [plugin('aster', true, false), plugin('chrome', false)]
+  c.plugins.there = [plugin('aster', true), plugin('chrome', false)]
   const service = await c.started()
   expect(service.state()).toMatchObject({ chosen: null, decided: false })
-  expect(service.silent()).toEqual(['aster'])
-})
-
-it('offers no plugin that cannot speak yet, and gives agents nothing of it', async () => {
-  const c = computer([plugin('aster', false, false), plugin('zinnia', false)])
-  let service = await c.started()
-  expect(service.state()).toMatchObject({ plugins: [{ id: 'zinnia' }], decided: false })
-  expect(service.silent()).toEqual(['aster'])
-  // Not running, it can't say anything new.
-  c.plugins.there = [plugin('aster', null), plugin('zinnia', false)]
-  service = await c.started()
-  expect(service.state().plugins).toHaveLength(1)
-  c.plugins.there = [plugin('aster', false), plugin('zinnia', false)]
-  service = await c.started()
-  expect(service.state().plugins).toHaveLength(2)
-  expect(service.silent()).toEqual([])
-  service.choose('aster')
-  c.plugins.there = [plugin('aster', false, false), plugin('zinnia', false)]
-  service = await c.started()
-  expect(service.state().chosen?.id).toBe('aster')
-  expect(service.silent()).toEqual(['zinnia'])
 })
 
 it('hands the plugin the text as a file, and leaves nothing behind', async () => {
