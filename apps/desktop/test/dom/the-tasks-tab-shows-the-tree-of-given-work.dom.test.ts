@@ -249,7 +249,7 @@ describe('the Tasks tab', () => {
     expect(labels(m)).toEqual(['W1.2', 'W1.2.1', 'W1.2.2'])
   })
 
-  it('says when a piece is done, whole, on open and closed ones, and nothing where it is not known', async () => {
+  it('says when a piece is done, on open and closed ones, and nothing where it is not known', async () => {
     const condition = `${'A long fictional result must be recorded. '.repeat(8)}\nA separate check must pass.`
     const work = BAKERY()
     work['W1']!.push(
@@ -264,10 +264,49 @@ describe('the Tasks tab', () => {
     expect(done('W1.2')!.textContent).toMatch(/Done when:\s*The page says the right hours\./)
     expect(done('W1.3')!.textContent).toMatch(/Done when:\s*The page says the right hours\./)
     expect(done('W1.5')).toBeNull()
-    const long = done('W1.4')!
-    expect(long.innerText).toContain(condition.replace(/[ \t]+\n/g, '\n'))
-    expect(long.scrollWidth).toBeLessThanOrEqual(long.clientWidth + 1)
-    expect(long.getBoundingClientRect().height).toBeGreaterThan(40)
+    expect(m.all('work-row-done-more')).toHaveLength(1)
+  })
+
+  it('cuts a long condition after two lines, with the rest one press away on its row', async () => {
+    const condition = `${'A long fictional result must be recorded. '.repeat(8)}\nA separate check must pass.`
+    const work = BAKERY()
+    work['W1']!.push({ ...made('W1.4', 'Order the stall', 'jo'), condition })
+    const { m, opened } = await draw(work, 'bakery', 620)
+    const long = row(m, 'W1.4').querySelector<HTMLElement>('[data-cy="work-row-done"]')!
+    const card = row(m, 'W1.4').querySelector<HTMLElement>('.bb-raised-item')!
+    const more = m.q('work-row-done-more')
+    const line = parseFloat(getComputedStyle(long).lineHeight)
+    const short = row(m, 'W1.2').querySelector<HTMLElement>('.bb-raised-item')!.offsetHeight
+    expect(long.clientHeight).toBeCloseTo(2 * line, 0)
+    expect(card.offsetHeight - short).toBeCloseTo(line, 0)
+    expect(more.textContent?.trim()).toBe('Show more')
+    more.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => more.textContent?.trim()).toBe('Show less')
+    expect(long.scrollHeight).toBeLessThanOrEqual(long.clientHeight + 1)
+    expect(long.clientHeight).toBeGreaterThan(4 * line)
+    expect(long.innerText).toContain('A separate check must pass.')
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => long.clientHeight).toBeLessThan(2 * line + 1)
+    expect(document.activeElement).toBe(more)
+    expect(opened).toEqual([])
+  })
+
+  it('offers the rest of a condition only while it is cut, as the page gets narrower and wider', async () => {
+    const work = BAKERY()
+    const condition =
+      'The stall, the awning and both long tables are paid, and the power is there by seven.'
+    work['W1']!.push({ ...made('W1.4', 'Order the stall', 'jo'), condition })
+    const { m, opened } = await draw(work, 'bakery', 620)
+    expect(m.all('work-row-done-more')).toHaveLength(0)
+    m.host.style.width = '300px'
+    await expect.poll(() => m.all('work-row-done-more').length).toBe(1)
+    await userEvent.click(m.q('work-row-done-more'))
+    await expect.poll(() => m.q('work-row-done-more').textContent?.trim()).toBe('Show less')
+    await userEvent.click(m.q('work-row-done-more'))
+    expect(opened).toEqual([])
+    m.host.style.width = '620px'
+    await expect.poll(() => m.all('work-row-done-more').length).toBe(0)
   })
 
   it('keeps a title to one line, with the whole of it on hover', async () => {
