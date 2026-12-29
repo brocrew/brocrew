@@ -1,5 +1,5 @@
 import type { CallerAgent } from '../../shared/conversation-messages.js'
-import { MissingKey, SpeechError, type elevenLabs } from './elevenlabs.js'
+import { MissingKey, SpeechError, type elevenLabs, NotPlayed } from './elevenlabs.js'
 import type { systemPlayer } from './player.js'
 import type { playQueue } from './playQueue.js'
 import type { voiceStore } from './state.js'
@@ -76,7 +76,7 @@ export function speechService(
   async function read(agent: CallerAgent, text: string, stopped: AbortSignal, began: () => void) {
     const choice = store.choice(agent.slug)
     if (!choice) {
-      if (!player.introAvailable()) throw new SpeechError('There is no built-in voice.')
+      if (!player.introAvailable()) throw new NotPlayed('There is no built-in voice.')
       return queue.enqueue(async () => ({ aloud: text }), stopped, began)
     }
     const savedKey = key()

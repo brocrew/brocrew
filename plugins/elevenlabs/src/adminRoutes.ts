@@ -10,6 +10,8 @@ import {
   SpeechError,
   TooSlow,
   Unreachable,
+  NotPlayed,
+  VoiceGone,
 } from './elevenlabs.js'
 import type { speechService } from './speech.js'
 import type { voiceStore } from './state.js'
@@ -40,10 +42,8 @@ function dictationFailure(error: unknown) {
 /** Why an answer could not be read aloud, said to the person who pressed the button. */
 function readingFailure(error: unknown) {
   if (error instanceof MissingPermission) return 'Add Text to Speech to your ElevenLabs key.'
-  if (error instanceof SpeechError && /audio player|built-in voice/.test(error.message))
-    return "Couldn't play the sound on this computer."
-  if (error instanceof SpeechError && /voice is unavailable/.test(error.message))
-    return "This agent's ElevenLabs voice is no longer available."
+  if (error instanceof NotPlayed) return "Couldn't play the sound on this computer."
+  if (error instanceof VoiceGone) return "This agent's ElevenLabs voice is no longer available."
   return accountFailure(error) ?? "Couldn't read this aloud."
 }
 
