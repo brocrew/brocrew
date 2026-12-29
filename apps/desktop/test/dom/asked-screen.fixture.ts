@@ -42,7 +42,7 @@ export const control: AsksWindow = (asked) => ask!(asked)
 
 /** What `change_for_person` asks, with what it leaves out empty. */
 export const change = (
-  kind: (typeof CHANGES)[number],
+  kind: keyof typeof CHANGES,
   said: { readonly target?: string; readonly name?: string; readonly provider?: Provider } = {},
 ) => ask!({ kind, target: '', name: '', provider: '', ...said })
 export const refused = (words: string) => ({

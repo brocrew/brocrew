@@ -11,7 +11,7 @@ import { readSharedSkills, turnSharedSkill } from '../lib/shared-skills'
 import { agentCalled, did, not } from '../lib/window-did'
 import { useAgentStore } from './useAgentStore'
 
-type AgentChange = Omit<Extract<AskedOfWindow, { kind: (typeof CHANGES)[number] }>, 'kind'>
+type AgentChange = Omit<Extract<AskedOfWindow, { kind: keyof typeof CHANGES }>, 'kind'>
 
 /** What the person's presses do on Team, in an agent's settings and under Skills. */
 export function useAgentChanges() {
