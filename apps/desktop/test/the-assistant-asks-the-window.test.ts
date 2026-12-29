@@ -467,26 +467,6 @@ it('leaves that line out of work given to the assistant too', () => {
   expect(words(true)).toBe(words(false).replace(line, ''))
 })
 
-it('waits longer for what starts or ends a program, for a download and for a server', async () => {
-  const silent = new EventEmitter()
-  const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: () => {} })
-  const window = { isDestroyed: () => false, webContents: contents }
-  const ask = asksTheWindow(() => window as unknown as BrowserWindow, silent as never, 5, 60_000)
-  let wrote = false
-  const writing = Promise.all(
-    (['write', 'archive'] as const).map((kind) =>
-      ask({ kind, target: 'W1', words: '' }).then(() => (wrote = true)),
-    ),
-  )
-  const changing = (['download-update', 'add-server'] as const).map((kind) =>
-    ask({ kind, target: '', name: '', provider: '' }).then(() => (wrote = true)),
-  )
-  await expect(ask(ASKED)).resolves.toMatchObject({ done: false })
-  expect(wrote).toBe(false)
-  contents.emit('destroyed')
-  await Promise.all([writing, ...changing])
-})
-
 it('keeps that the assistant passed the words on, and they stay the person’s own', async () => {
   const runtime = new CapturingRuntime('claude')
   const host = world.host({ createRuntime: () => runtime })

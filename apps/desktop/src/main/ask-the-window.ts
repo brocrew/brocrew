@@ -7,33 +7,8 @@ import {
   type WindowDid,
 } from '../shared/asked-of-window'
 
-const ANSWERS_WITHIN_MS = 30_000
-/**
- * These start or end programs or turns, wait for a download, a server, a model list or a message box, or go
- * through a file.
- */
-const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set([
-  'write',
-  'start',
-  'archive',
-  'model',
-  'stop-now',
-  'emergency-stop',
-  'open-workspace',
-  'create-workspace',
-  'check-updates',
-  'download-update',
-  'update-now',
-  'add-server',
-  'update-plugin',
-  'install-plugin',
-  'set-up-plugin',
-  'start-phone-access',
-  'export-conversation',
-  'export-provider-file',
-  'import-conversation',
-])
-const SLOW_WITHIN_MS = 5 * 60_000
+/** Some requests wait for a download or a server. A window that closes is noticed at once. */
+const ANSWERS_WITHIN_MS = 5 * 60_000
 
 const NO_WINDOW: WindowDid = {
   done: false,
@@ -49,7 +24,6 @@ export function asksTheWindow(
   appWindow: () => Pick<BrowserWindow, 'isDestroyed' | 'webContents'> | undefined,
   ipc: Pick<IpcMain, 'on'>,
   answersWithinMs = ANSWERS_WITHIN_MS,
-  slowWithinMs = SLOW_WITHIN_MS,
 ): AsksWindow {
   const waiting = new Map<number, { window: WebContents; end: (said: WindowDid) => void }>()
   let asks = 0
@@ -64,10 +38,7 @@ export function asksTheWindow(
     const ask = ++asks
     return new Promise((answer) => {
       const gone = (): void => end(NO_ANSWER)
-      const late = setTimeout(
-        () => end(NO_ANSWER),
-        SLOW.has(asked.kind) ? slowWithinMs : answersWithinMs,
-      )
+      const late = setTimeout(() => end(NO_ANSWER), answersWithinMs)
       function end(said: WindowDid): void {
         waiting.delete(ask)
         clearTimeout(late)
