@@ -18,35 +18,37 @@ export const PRESSES = [
   'unstar',
 ] as const
 
-/** The rarer things it can do for the person, also as their own press does them. */
-export const CHANGES = [
-  'open-workspace',
-  'create-workspace',
-  'rename-workspace',
-  'check-updates',
-  'download-update',
-  'update-when-quiet',
-  'update-now',
-  'cancel-update',
-  'check-by-itself',
-  'stop-checking-by-itself',
-  'add-server',
-  'rename-connection',
-  'remove-server',
-  'add-key-connection',
-  'update-plugin',
-  'install-plugin',
-  'set-up-plugin',
-  'start-phone-access',
-  'stop-phone-access',
-  'rename-agent',
-  'set-agent-provider',
-  'turn-skill-on',
-  'turn-skill-off',
-  'export-conversation',
-  'export-provider-file',
-  'import-conversation',
-] as const
+/** The rarer things it can do for the person, as their own press does them, with what each needs. */
+export const WHAT_CHANGES_NEED = {
+  'open-workspace': ['target'],
+  'create-workspace': ['name'],
+  'rename-workspace': ['name'],
+  'check-updates': [],
+  'download-update': [],
+  'update-when-quiet': [],
+  'update-now': [],
+  'cancel-update': [],
+  'check-by-itself': [],
+  'stop-checking-by-itself': [],
+  'add-server': ['target'],
+  'rename-connection': ['target', 'name'],
+  'remove-server': ['target'],
+  'add-key-connection': [],
+  'update-plugin': ['target'],
+  'install-plugin': ['target'],
+  'set-up-plugin': ['target'],
+  'start-phone-access': [],
+  'stop-phone-access': [],
+  'rename-agent': ['target'],
+  'set-agent-provider': ['target'],
+  'turn-skill-on': ['target'],
+  'turn-skill-off': ['target'],
+  'export-conversation': ['target'],
+  'export-provider-file': ['target'],
+  'import-conversation': ['target'],
+} satisfies Readonly<Record<string, readonly ('target' | 'name')[]>>
+type Change = keyof typeof WHAT_CHANGES_NEED
+export const CHANGES = Object.keys(WHAT_CHANGES_NEED) as [Change, ...Change[]]
 
 /** What the pause at the top of the window does with every agent at once. */
 export const FOR_EVERYONE = ['pause', 'resume', 'stop-now', 'emergency-stop'] as const
