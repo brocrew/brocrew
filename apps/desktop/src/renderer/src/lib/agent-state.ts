@@ -4,6 +4,7 @@ import type { WorkflowAgent } from '../../../shared/runtime-ipc'
 import { agentStateWords, scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 // Use the work table's wording rather than a second copy of its labels.
 import { WORK_STATE_WORD } from './work-report'
+import { planAwaitsAGoAhead } from './plan-mode'
 import type { SessionRecord } from './session-record'
 import type { RoutedAway, SubAgentCard, WorkflowRunCard } from './transcript'
 import {
@@ -29,7 +30,6 @@ export {
   BEING_WORD,
   NEEDS_YOU,
   NEEDING_WORD,
-  NEEDING_NOUN,
   summonsAttention,
   needingFor,
 } from './agent-state-parts/facets'
@@ -77,6 +77,8 @@ export type { SessionFacetInput, ActivityLine } from './agent-state-parts/sessio
 
 export interface AccessibleNameInput extends AgentFacets {
   label?: string
+  /** The name stands beside the picture, so the picture says only the state. */
+  nameBeside?: boolean
   /** Counted by the caller; this module keeps no clock. */
   silentSeconds?: number
 }
@@ -114,7 +116,8 @@ export function accessibleName(input: AccessibleNameInput): string {
   const standing = standingOf(input)
   if (standing === 'stalled' || standing === 'answered') parts.push(standingWord(input))
   if (input.needing) parts.push(NEEDING_WORD[input.needing])
-  return `${input.label ?? 'agent'} — ${parts.join(', ')}`
+  const state = parts.join(', ')
+  return input.nameBeside ? state : `${input.label ?? 'agent'} — ${state}`
 }
 
 /** Activity artwork may refine an active state, but cannot choose a different state family. */
@@ -177,7 +180,7 @@ export function recordFacets(
   const needing = needingFor({
     permissions: yours.permissions,
     questions: yours.questions,
-    planNeedsGoAhead: record.meta?.planNeedsGoAhead ?? false,
+    planNeedsGoAhead: planAwaitsAGoAhead(record),
   })
   return facetsForRecord(
     record,

@@ -11,10 +11,14 @@ export interface HumanFinalContext {
 
 export interface HumanTurnAnswer extends HumanFinalContext {
   final: { ordinal: number; text: string; at: number | null } | null
+  /** Its turn ended normally and no answer to it is known, so none is on its way. */
+  unanswered?: true
 }
 
 export interface HumanAnswers {
   latest: HumanTurnAnswer | null
+  /** The newest one that has its final answer; `latest` may still wait for its own. */
+  lastFinal?: HumanTurnAnswer | null
   /** The ledger assigns late content to its last turn until another turn opens. */
   active: HumanFinalContext | null
 }
@@ -53,6 +57,10 @@ export interface UserTurnEvent {
   askHandoffAttempt?: AskLedgerReference
   /** Positive observation at the window-caller boundary. Missing on legacy/imported rows. */
   humanInitiated?: boolean
+  /** Beside `humanInitiated`: the person's assistant passed these words on. They stay the person's. */
+  viaAssistant?: true
+  /** Beside `viaAssistant`: the conversation that was the assistant then. It hears of the answer. */
+  passedOnBy?: string
   /** The original person message forwarded by a Move press. */
   movedFrom?: MoveOrigin
   type: 'user_turn'
@@ -171,6 +179,8 @@ export interface LeadInFront {
 export type TurnAuthorship = Pick<
   UserTurnEvent,
   | 'humanInitiated'
+  | 'viaAssistant'
+  | 'passedOnBy'
   | 'attribution'
   | 'work'
   | 'relayedFrom'

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, provide } from 'vue'
 import { fullTime } from '../../src/renderer/src/lib/clock'
+import { SAVED_DRAFTS } from '../../src/renderer/src/lib/kept-drafts'
+import type { SavedDraft } from '../../src/shared/saved-drafts'
 import type {
   ConversationIdentity,
   ConversationTitleHistory,
@@ -16,11 +18,12 @@ import type {
   RuntimeEventMessage,
 } from '../../src/shared/runtime-ipc'
 import { listingOf } from '../lib/listing-of'
-import { META, allTasks, mount } from './harness'
+import { META, allTasks, mount, mousePress, type Mounted } from './harness'
 import {
   changed,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
+  recordDraftSaves,
   runtime,
   sessions,
 } from './runtime-screen-fixture'
@@ -69,7 +72,7 @@ function row(id: string, named: ResumableSessionInfo['named']): ResumableSession
   }
 }
 
-async function mountWith(sessionsToOpen: ResumableSessionInfo[]) {
+async function mountWith(sessionsToOpen: ResumableSessionInfo[], drafts: SavedDraft[] = []) {
   window.api.runtime.listResumable = async () => sessionsToOpen
   runtime.attachOpen.mockResolvedValueOnce(
     sessionsToOpen.map(({ sessionId }) => ({
@@ -80,7 +83,13 @@ async function mountWith(sessionsToOpen: ResumableSessionInfo[]) {
     })),
   )
   await sessions.attachOpen()
-  return mount(RuntimeScreen, {})
+  const App = defineComponent({
+    setup() {
+      provide(SAVED_DRAFTS, { take: () => ({ drafts }) })
+      return () => h(RuntimeScreen)
+    },
+  })
+  return mount(App, {})
 }
 
 it('renames the open conversation through the conversation command without retitling work', async () => {
@@ -115,7 +124,7 @@ it('renames the open conversation through the conversation command without retit
     .toBe('Resolved conversation name')
   expect(m.q('conversation-title').parentElement?.textContent).not.toContain('Named by you')
   expect(read).toHaveBeenCalledExactlyOnceWith({ sessionId })
-  expect(m.q('conversation-address').getBoundingClientRect().top).toBeLessThan(
+  expect(m.q('conversation-number').getBoundingClientRect().top).toBeLessThan(
     m.q('conversation-title').getBoundingClientRect().bottom,
   )
   read.mockClear()
@@ -193,7 +202,7 @@ it('a late rename receipt does not put an archived conversation back on the rail
     .poll(() => m.q(`open-session-${sessionId}`).getAttribute('aria-label'))
     .toBe(initial.title)
 
-  m.q(`open-session-${sessionId}`).click()
+  mousePress(m.q(`open-session-${sessionId}`))
   await expect.poll(() => m.q('conversation-title-rename').textContent?.trim()).toBe(initial.title)
   expect(sessions.get(sessionId)?.phase).toBe('recorded')
   m.q('conversation-title-rename').click()
@@ -208,7 +217,7 @@ it('a late rename receipt does not put an archived conversation back on the rail
     m.q('archive-conversation').click()
     expect(archive).toHaveBeenCalledExactlyOnceWith({ sessionId })
     await expect.poll(() => m.all(`open-session-${sessionId}`).length).toBe(0)
-    m.q(`open-session-${serviceId}`).click()
+    mousePress(m.q(`open-session-${serviceId}`))
     await expect.poll(() => m.q('conversation-title-rename').textContent?.trim()).toBe(other.title)
   } finally {
     release()
@@ -286,7 +295,7 @@ it('reads canonical identity on selection, refreshes on work, and rereads on reo
   read.mockReturnValueOnce(stale)
   changed({ what: 'work' })
   expect(read).toHaveBeenLastCalledWith({ sessionId })
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   await expect.poll(title).toBe('Editorial service')
   expect(read).toHaveBeenLastCalledWith({ sessionId: serviceId })
   expect(shownAddress()).toBe('Conversation fictional-service')
@@ -299,7 +308,7 @@ it('reads canonical identity on selection, refreshes on work, and rereads on reo
   m.q('rail-away').click()
   await expect.poll(() => m.all('conversation-title-rename').length).toBe(0)
   serviceReading = { ...service, title: 'Service after reopening' }
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   await expect.poll(title).toBe('Service after reopening')
   expect(read).toHaveBeenLastCalledWith({ sessionId: serviceId })
   expect(shownAddress()).toBe('Conversation fictional-service')
@@ -438,14 +447,14 @@ it('keeps a delayed saved-title reply out of the next conversation', async () =>
     author: null,
   }))
   const m = await mountWith([row(serviceId, task), row(sessionId, task)])
-  m.q(`open-session-${sessionId}`).click()
+  mousePress(m.q(`open-session-${sessionId}`))
   await expect.poll(() => m.all('conversation-linked-task').length).toBe(1)
   m.q('conversation-linked-task').click()
   await expect.poll(() => m.all('conversation-title-history').length).toBe(1)
   m.q('conversation-title-history').querySelector('summary')!.click()
   await expect.poll(() => read.mock.calls.length).toBe(1)
 
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   await expect.poll(() => m.q('conversation-pane').dataset.sessionId).toBe(serviceId)
   m.q('conversation-linked-task').click()
   await expect.poll(() => m.all('conversation-title-history').length).toBe(1)
@@ -608,7 +617,7 @@ it('ignores a former selection’s task page and refreshes the selected task on 
   const m = await mountWith([row(serviceId, null), row(sessionId, task)])
   await expect.poll(() => read.mock.calls.length).toBe(1)
   expect(read).toHaveBeenCalledExactlyOnceWith({ sessionId })
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   const currentText = () => m.all('cast-taken')[0]?.textContent
   await expect.poll(currentText).toContain('Selected service task')
   expect(read).toHaveBeenNthCalledWith(2, { sessionId: serviceId })
@@ -663,6 +672,36 @@ it('draws a newly titled idle conversation from the listing on a conversations n
 
   await expect.poll(order).toEqual([other.sessionId, sessionId])
   expect(title()).toBe('W17 · Fictional opening')
+})
+
+it('Back and Forward say the name a conversation has now, when it is renamed after it was left', async () => {
+  const called = (title: string): ConversationIdentity => ({
+    conversation: sessionId,
+    address,
+    title,
+    author: { kind: 'agent', conversation: sessionId },
+  })
+  window.api.runtime.readConversationIdentity = async () => called('Garden plan')
+  let listed = [{ ...row(sessionId, task), called: called('Garden plan') }]
+  await page.viewport(1200, 800)
+  const m = await mountWith(listed)
+  window.api.runtime.listConversations = listingOf(async () => listed)
+  const open = () => m.q(`open-session-${sessionId}`)
+  await expect.poll(() => open().getAttribute('aria-label')).toBe('Garden plan')
+
+  // Waiting on you stands between two visits to it, so both arrows lead there.
+  m.q('rail-waiting').click()
+  await expect.poll(() => m.q('nav-back').title).toContain('Back to Garden plan (')
+  open().click()
+  await expect.poll(() => m.q('nav-back').title).toContain('Back to Waiting on you (')
+  m.q('nav-back').click()
+  await expect.poll(() => m.q('nav-forward').title).toContain('Forward to Garden plan (')
+
+  listed = [{ ...listed[0]!, called: called('Flowers for the balcony') }]
+  changed({ what: 'conversations' })
+  await expect.poll(() => open().getAttribute('aria-label')).toBe('Flowers for the balcony')
+  expect(m.q('nav-back').title).toContain('Back to Flowers for the balcony (')
+  expect(m.q('nav-forward').title).toContain('Forward to Flowers for the balcony (')
 })
 
 it.each([
@@ -775,7 +814,93 @@ it('the palette row, its Export detail and the Back name say the saved title', a
   const key = section?.getAttribute('data-cy')?.replace('rail-section-', '')
   m.q(`rail-toggle-${String(key)}`).click()
   await nextTick()
-  m.q('rail-waiting').click()
+  // As by a mouse: a press by the keyboard moves the focus later, which can reach the next test.
+  mousePress(m.q('rail-waiting'))
   await expect.poll(() => m.q('nav-back').title).toContain(`Back to ${saved.title} (`)
   expect(readTitles).toHaveBeenCalledTimes(readsBefore)
+})
+
+/** Two conversations with a goal each, and what the agents write into them. */
+async function editingAGoal() {
+  const goals = new Map<string, string>([
+    [sessionId, 'Keep the pace.'],
+    [serviceId, 'Answer every order.'],
+  ])
+  window.api.runtime.readConversationTasks = async ({ sessionId: id }) => {
+    const text = goals.get(id)
+    const by = text?.startsWith('The agent') ? 'agent' : 'person'
+    return taskPage(id, text === undefined ? {} : { currentRules: { text, by, at: 1 } })
+  }
+  const save = vi.fn<RuntimeBridge['setCurrentRules']>(async () => ({ ok: true }))
+  window.api.runtime.setCurrentRules = save
+  const drafts = recordDraftSaves()
+  openTaskDrawer()
+  const rows = [row(sessionId, task), row(serviceId, task)]
+  const m = await mountWith(rows)
+  mousePress(m.q(`open-session-${sessionId}`))
+  await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Keep the pace.')
+  m.q('card-rules-edit').click()
+  await expect.poll(() => m.all('card-rules-input').length).toBe(1)
+  const box = m.q('card-rules-input') as HTMLTextAreaElement
+  box.value = 'Finish the launch li'
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  await nextTick()
+  return { m, goals, save, drafts, rows }
+}
+const goalBox = (m: Mounted) => (m.all('card-rules-input')[0] as HTMLTextAreaElement)?.value
+
+it('keeps a half-typed goal while the agent writes or clears its own, until it is saved', async () => {
+  const { m, goals, save } = await editingAGoal()
+  goals.set(sessionId, 'The agent wrote this meanwhile, at some length.')
+  changed({ what: 'work' })
+  await expect.poll(() => m.q('card-rules-changed').textContent).toContain('Set by the agent')
+  expect(goalBox(m)).toBe('Finish the launch li')
+  goals.delete(sessionId)
+  changed({ what: 'work' })
+  await expect.poll(() => m.all('card-rules-changed').length).toBe(0)
+  expect(goalBox(m)).toBe('Finish the launch li')
+  m.q('card-rules-save').click()
+  await expect.poll(() => m.all('card-rules-input').length).toBe(0)
+  expect(save).toHaveBeenCalledExactlyOnceWith({
+    conversation: sessionId,
+    text: 'Finish the launch li',
+  })
+})
+
+it('keeps a half-typed goal on another tab and in another conversation, until it is cancelled', async () => {
+  const { m, save } = await editingAGoal()
+  m.q('drawer-tab-info').click()
+  await expect.poll(() => m.all('card-rules').length).toBe(0)
+  m.q('drawer-tab-open').click()
+  await expect.poll(() => goalBox(m)).toBe('Finish the launch li')
+
+  mousePress(m.q(`open-session-${serviceId}`))
+  await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Answer every order.')
+  expect(m.all('card-rules-input')).toHaveLength(0)
+  mousePress(m.q(`open-session-${sessionId}`))
+  await expect.poll(() => goalBox(m)).toBe('Finish the launch li')
+
+  const cancel = [...m.q('card-rules').querySelectorAll('button')].find(
+    (one) => one.textContent?.trim() === 'Cancel',
+  )!
+  cancel.click()
+  await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Keep the pace.')
+  m.q('drawer-tab-info').click()
+  await expect.poll(() => m.all('card-rules').length).toBe(0)
+  m.q('drawer-tab-open').click()
+  await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Keep the pace.')
+  expect(m.all('card-rules-input')).toHaveLength(0)
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('has a half-typed goal again after a restart', async () => {
+  const { m, drafts, rows } = await editingAGoal()
+  drafts.lastSave()
+  await nextTick()
+  const onFile = drafts.onFile()
+  expect(onFile.map(({ text }) => text)).toEqual(['Finish the launch li'])
+  m.unmount()
+  const again = await mountWith(rows, onFile)
+  mousePress(again.q(`open-session-${sessionId}`))
+  await expect.poll(() => goalBox(again)).toBe('Finish the launch li')
 })

@@ -13,6 +13,7 @@ import type { InterruptRefusal } from './interrupt-rails'
 import type { BytesToKeep } from './kept-files'
 import type { AnswerOutcome } from './question-rails'
 import type { QueuedMessage } from './queued-message'
+import type { SentFileSuffix } from './send-overflow'
 
 /**
  * TurnFacts without giving/rebriefing. The `?: never` keys matter: excess-property checks apply
@@ -93,6 +94,7 @@ export interface OneMessageOfATurn {
  * cannot be swapped by position.
  */
 export interface TurnFacts {
+  readonly sentFileSuffix?: SentFileSuffix
   /**
    * A work report the app sends. It makes the turn app-authored, even from a window, and is
    * carried as `work`.
@@ -124,6 +126,9 @@ export interface TurnFacts {
    */
   readonly appNotice?: AppNotice
   readonly answeredQuestion?: AnsweredQuestion
+  /** A person's words that their assistant passed on, and which conversation that was. */
+  readonly viaAssistant?: true
+  readonly passedOnBy?: string
   readonly addressedAs?: string
   readonly messageAct?: string
 }

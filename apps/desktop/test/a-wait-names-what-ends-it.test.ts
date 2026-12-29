@@ -5,11 +5,12 @@ import type { PieceRow } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
+import { readLocalTimeFrom, type LocalZone } from '../src/shared/local-time'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
@@ -316,6 +317,60 @@ describe('a wait names what will end it', () => {
       outcome: 'ok',
     })
     expect(pieceOf(ada, piece)?.statusLine?.on).toEqual({ kind: 'time', at })
+  })
+
+  describe('a time is read on the computer’s clock', () => {
+    // Never this process's own zone data, wherever the test runs: an hour behind it in January, an
+    // hour ahead of it in April, and back in November.
+    const processOffset = (at: number): number => -new Date(at).getTimezoneOffset() * 60_000
+    const january = processOffset(Date.UTC(2027, 0, 20)) - 3_600_000
+    const april = processOffset(Date.UTC(2027, 3, 20)) + 3_600_000
+    const forward = Date.UTC(2027, 3, 1)
+    const back = Date.UTC(2027, 10, 10)
+    const zone: LocalZone = {
+      before: january,
+      changes: [
+        { at: forward, offset: april },
+        { at: back, offset: january },
+      ],
+      rule: null,
+    }
+    beforeEach(() => readLocalTimeFrom(() => zone))
+    afterEach(() => readLocalTimeFrom(() => null))
+
+    it.each([
+      ['2027-01-20T09:00:00', Date.UTC(2027, 0, 20, 9) - january],
+      ['2027-01-20T09:00', Date.UTC(2027, 0, 20, 9) - january],
+      ['2027-01-20T09:00:00.250', Date.UTC(2027, 0, 20, 9, 0, 0, 250) - january],
+      ['2027-04-20T09:00:00', Date.UTC(2027, 3, 20, 9) - april],
+    ])('when it says no offset: %s', async (time, at) => {
+      expect(Date.parse(time)).not.toBe(at)
+      const { ada, piece } = await aHelperWithAPiece()
+      expect(await waitsOn(ada, { time })).toMatchObject({ outcome: 'ok' })
+      expect(pieceOf(ada, piece)?.statusLine?.on).toEqual({ kind: 'time', at })
+    })
+
+    it('at the change where the clock skips it, and the first time where it comes twice', async () => {
+      const { ada, piece } = await aHelperWithAPiece()
+      const half = 1_800_000
+      for (const [wall, at] of [
+        [forward + january + half, forward],
+        [back + january + half, back + january + half - april],
+      ] as const) {
+        const time = new Date(wall).toISOString().slice(0, 19)
+        expect(await waitsOn(ada, { time })).toMatchObject({ outcome: 'ok' })
+        expect(pieceOf(ada, piece)?.statusLine?.on).toEqual({ kind: 'time', at })
+      }
+    })
+
+    it.each(['2027-01-20T09:00:00Z', '2027-01-20T09:00:00+02:00', '2027-01-20T09:00:00-0330'])(
+      'and stays as it is with one: %s',
+      async (time) => {
+        const { ada, piece } = await aHelperWithAPiece()
+        expect(await waitsOn(ada, { time })).toMatchObject({ outcome: 'ok' })
+        expect(pieceOf(ada, piece)?.statusLine?.on).toEqual({ kind: 'time', at: Date.parse(time) })
+      },
+    )
   })
 
   it('a named task elsewhere in the workspace can end the wait', async () => {

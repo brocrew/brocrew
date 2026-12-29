@@ -47,23 +47,14 @@ async function shown(sshHost: string | undefined, tab: 'open' | 'info') {
   return view
 }
 
-it.each([
-  ['open', 'card-workspace-copy', 'card-workspace-open'],
-  ['info', 'session-cwd', 'info-reveal-cwd'],
-] as const)('offers it on the %s tab only on this computer', async (tab, stays, button) => {
-  const here = await shown(undefined, tab)
-  await vi.waitFor(() => here.q(stays))
-  expect(here.all(button)).toHaveLength(1)
-  here.unmount()
-
-  const there = await shown('shop-box', tab)
-  await vi.waitFor(() => {
-    there.q(stays)
-    expect(there.all(button)).toHaveLength(0)
-  })
-  if (tab === 'open') {
-    // Copy, alone in its box, fills it.
-    const copy = there.q(stays)
-    expect(copy.offsetWidth).toBeGreaterThan(copy.parentElement!.clientWidth - 2)
+it('offers reveal only on this computer and keeps the path and copy on both', async () => {
+  for (const server of [undefined, 'shop-box']) {
+    const view = await shown(server, 'info')
+    await vi.waitFor(() => {
+      view.q('session-cwd')
+      view.q('info-copy-cwd')
+      expect(view.all('info-reveal-cwd')).toHaveLength(server ? 0 : 1)
+    })
+    view.unmount()
   }
 })

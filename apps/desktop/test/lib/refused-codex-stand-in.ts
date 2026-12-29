@@ -41,6 +41,7 @@ export class StandInCodex extends FakeRuntime {
   aStopMeetsTheRefusal = false
   cannotCarryOn = false
   asItStarts: () => void = () => {}
+  launchAccountTag: () => string | null = () => null
   asItResumes: (handle: FakeSessionHandle) => void = () => {}
   private openTurn: { refuse: (loginRefused?: boolean) => void; answer: () => void } | null = null
   refuseTheOpenTurn(loginRefused = true): void {
@@ -69,6 +70,7 @@ export class StandInCodex extends FakeRuntime {
     return beganOn
   }
   private kept(handle: FakeSessionHandle, beganOn: CopiedSignIn): FakeSessionHandle {
+    const account = this.launchAccountTag()
     const inside = handle as unknown as {
       machine: {
         beginTurn(): number | null
@@ -100,6 +102,7 @@ export class StandInCodex extends FakeRuntime {
         else await stop()
       },
       checkSignIn: () => this.checksItsSignIn(),
+      signInTag: () => account,
       signInCopyAtLaunch: () => beganOn,
       // Like Codex, begin the turn at handover and report its outcome after send returns.
       send: async (text: string) => {

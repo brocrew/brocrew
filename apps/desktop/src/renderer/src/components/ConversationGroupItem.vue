@@ -119,7 +119,7 @@ const emit = defineEmits<{ select: [section: RailSectionKey, sessionId: string] 
         </template>
       </ConversationRow>
     </div>
-    <ConversationStarButton v-if="showStars" class="rail-star" :target="starTarget" />
+    <ConversationStarButton v-if="showStars" class="rail-star" :target="starTarget" :name="title" />
   </div>
 </template>
 

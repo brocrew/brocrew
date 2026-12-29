@@ -50,6 +50,7 @@ import SheetShell from './SheetShell.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import ProviderConnections from './ProviderConnections.vue'
+import { keyFormAsked } from '../lib/key-form'
 import { useFocusKept } from '../composables/useFocusKept'
 import ProviderModelsFold from './ProviderModelsFold.vue'
 import ProviderResourcesPart from './ProviderResourcesPart.vue'
@@ -124,11 +125,17 @@ const emit = defineEmits<{
   authChanged: [profileId: string]
   /** How many connections the card lists; `null` while that is not known. */
   listed: [count: number | null]
+  /** Its program was just installed from here: a reading that calls it missing is out of date. */
+  installed: []
 }>()
 
 const nativeSetup = useProviderSetup(
   () => props.provider,
   async (operation) => {
+    if (operation === 'install') {
+      justInstalled.value = nativeSetup.state.value?.progress ?? null
+      emit('installed')
+    }
     await nextTick()
     if (!cardOpen) return
     await aPersonChecksAgain(false)
@@ -141,6 +148,19 @@ const nativeSetup = useProviderSetup(
   },
 )
 const programMissing = computed(() => props.version?.program?.standing === 'missing')
+/** One that ended well has nothing to say beside a program that is missing now. */
+const installProgress = computed(() => {
+  const state = nativeSetup.state.value
+  return state === null || state.phase === 'installed' ? '' : state.progress
+})
+/** What an installation that just ended said, until the program itself has been read. */
+const justInstalled = ref<string | null>(null)
+watch(
+  () => props.version,
+  (read) => {
+    if (read !== null) justInstalled.value = null
+  },
+)
 const nativeSignIn = computed(
   () => nativeSetup.state.value?.available === true && nativeSetup.state.value.supported.signIn,
 )
@@ -450,10 +470,20 @@ const connections = ref<InstanceType<typeof ProviderConnections> | null>(null)
 const servers = computed(() => connections.value?.onServers ?? [])
 const setupTitle = computed(() => (forSignIn.value ? `Sign in to ${name.value}` : 'Add connection'))
 /** A key has one way in: the new-key sheet, which never writes over a saved one. */
-function addKeyInstead(): void {
+async function addKeyInstead(): Promise<void> {
   closeSetup()
-  connections.value?.addKey()
+  await connections.value?.addKey()
 }
+// The list too: the request can be there before it is drawn.
+watch(
+  [keyFormAsked, connections],
+  async ([asked, list]) => {
+    if (asked?.provider !== props.provider || !list) return
+    await addKeyInstead()
+    asked.opened()
+  },
+  { flush: 'post' },
+)
 
 /**
  * The list asks about the connection it reads, so the sign-in is asked here only when it is another
@@ -532,7 +562,7 @@ defineExpose({ beginSetup })
         v-else-if="programMissing && props.setup?.install"
         :tool="props.setup?.tool ?? name"
         :busy="nativeSetup.busy.value"
-        :progress="nativeSetup.state.value?.progress ?? ''"
+        :progress="installProgress"
         :error="nativeSetup.error.value"
         :details="nativeSetup.state.value?.details ?? null"
         :docs="props.setup?.install?.docs ?? ''"
@@ -544,6 +574,14 @@ defineExpose({ beginSetup })
         v-else-if="programMissing && props.version?.program"
         :program="props.version.program"
       />
+      <p
+        v-else-if="justInstalled && !props.version"
+        class="line"
+        role="status"
+        data-cy="just-installed"
+      >
+        {{ justInstalled }}
+      </p>
       <ProviderBandFacts v-else :version="props.version" :running="bandRunning" />
       <!-- A provider that runs on a server has details, kept rules among them, without a program here. -->
       <button
@@ -663,6 +701,7 @@ defineExpose({ beginSetup })
                 </div>
                 <SignInPanel
                   v-else
+                  shared
                   :display-name="name"
                   :state="signInAuth"
                   :sign-in="signIn"

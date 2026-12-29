@@ -5,6 +5,7 @@ import type {
   UpdateProviderConnectionInput,
 } from '../shared/provider-connection-edit'
 import { loggingClient } from '../shared/logging'
+import type { DocumentNow, DocumentOpened, PersonDocument } from '../shared/person-documents'
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../shared/question-contracts'
@@ -39,6 +40,8 @@ import {
 import { pluginsBridge } from './plugins'
 import { storageBridge } from './storage'
 import { voiceBridge } from './voice'
+import { dictationBridge } from './dictation'
+import { speakingBridge } from './speaking'
 import type { SkillsRequest, SkillsReply } from '../shared/skills-window'
 import { attentionBridge } from './attention'
 import { phoneAccessBridge } from './phone-access'
@@ -89,6 +92,8 @@ import type { WorkspaceReading } from '../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../shared/what-is-being-done'
 
 import { forestBridge } from './forest'
+import { onAskedOfWindow } from './asked-of-window'
+import type { AsksWindow } from '../shared/asked-of-window'
 import type { DigestReading } from '../shared/digest'
 import type { RecentActivityReading } from '../shared/recent-activity'
 import { LAST_DRAFT_SAVE_CHANNEL, type SavedDrafts } from '../shared/saved-drafts'
@@ -115,7 +120,6 @@ import {
   type ProgramToTry,
   type ProviderSignInResult,
   type ReprovisionOutcome,
-  type ProviderHomesReprovision,
   type CreateSessionInput,
   type ExportAsked,
   type ExportedSession,
@@ -135,6 +139,7 @@ import {
   type RevealResult,
   type MessagePath,
   type MessagePathAsk,
+  type MessagePathPress,
   type MessagePathTarget,
   type OpenMessagePathResult,
   type ConfigFileResult,
@@ -232,6 +237,9 @@ const runtime: RuntimeBridge = Object.freeze({
 
   interrupt: (input: SessionInput): Promise<void> => command({ kind: 'interrupt', ...input }),
   pause: (act: PauseAct): Promise<boolean> => command({ kind: 'pause', act }),
+  assistantConversation: (): Promise<string | null> => command({ kind: 'assistantConversation' }),
+  chooseAssistant: ({ sessionId }: { sessionId: string | null }): Promise<string | null> =>
+    command({ kind: 'chooseAssistant', sessionId }),
 
   stopBackgroundWork: (input: StopBackgroundWorkInput): Promise<boolean> =>
     command({ kind: 'stopBackgroundWork', ...input }),
@@ -379,6 +387,11 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'drawResource', resourceId: input.resourceId }),
   revealResource: (input: { resourceId: string }): Promise<ResourceReveal> =>
     command({ kind: 'revealResource', resourceId: input.resourceId }),
+  documents: (): Promise<readonly PersonDocument[]> => command({ kind: 'documents' }),
+  openDocument: (input: { id: string }): Promise<DocumentOpened> =>
+    command({ kind: 'openDocument', id: input.id }),
+  documentNow: (input: { id: string }): Promise<DocumentNow> =>
+    command({ kind: 'documentNow', id: input.id }),
   // Paths a message wrote, named by their text: main resolves, opens or shows them.
   resolveMessagePaths: (input: MessagePathAsk): Promise<MessagePath[]> =>
     command({
@@ -386,11 +399,12 @@ const runtime: RuntimeBridge = Object.freeze({
       sessionId: input.sessionId,
       texts: [...input.texts],
     }),
-  openMessagePath: (input: MessagePathTarget): Promise<OpenMessagePathResult> =>
+  openMessagePath: (input: MessagePathPress): Promise<OpenMessagePathResult> =>
     command({
       kind: 'openMessagePath',
       sessionId: input.sessionId,
       text: input.text,
+      ...(input.panel ? { panel: true } : {}),
     }),
   revealMessagePath: (input: MessagePathTarget): Promise<RevealResult> =>
     command({
@@ -491,6 +505,9 @@ const runtime: RuntimeBridge = Object.freeze({
     }),
   providerSetup: () => command({ kind: 'providerSetup' }),
   providerUsage: () => command({ kind: 'providerUsage' }),
+  keptOnThePreviousAccount: () => command({ kind: 'keptOnThePreviousAccount' }),
+  moveToTheCurrentAccount: (input: { readonly connectionId: string }) =>
+    command({ kind: 'moveToTheCurrentAccount', connectionId: input.connectionId }),
   providerResources: () => command({ kind: 'providerResources' }),
   removeAgent: (input: { profileId: string }) => command({ kind: 'removeAgent', ...input }),
   archiveConversation: (input: { sessionId: string }) =>
@@ -616,10 +633,6 @@ const runtime: RuntimeBridge = Object.freeze({
 
   checkProviderAuth: (input: CheckProviderAuthInput): Promise<AuthState> =>
     command({ kind: 'checkProviderAuth', ...input }),
-  reprovisionProviderHomes: (input: {
-    provider: Provider
-    statusOnly?: boolean
-  }): Promise<ProviderHomesReprovision> => command({ kind: 'reprovisionProviderHomes', ...input }),
   reprovisionProviderAuth: (input: ProviderProfileInput): Promise<ReprovisionOutcome> =>
     command({ kind: 'reprovisionProviderAuth', ...input }),
   signInProvider: (input: ProviderProfileInput): Promise<ProviderSignInResult> =>
@@ -753,6 +766,7 @@ const api = Object.freeze({
       ipcRenderer.off(APP_NAVIGATE_CHANNEL, forward)
     }
   },
+  onAskedOfWindow: (open: AsksWindow): (() => void) => onAskedOfWindow(ipcRenderer, open),
   /** See {@link APP_CLOSING_CHANNEL}. */
   onClosing: (listener: (toUpdate: AfterTheUpdate | false) => void): (() => void) => {
     const forward = (_event: IpcRendererEvent, toUpdate: unknown): void =>
@@ -783,6 +797,8 @@ const api = Object.freeze({
   plugins: pluginsBridge(ipcRenderer),
   storage: storageBridge(ipcRenderer),
   voice: voiceBridge(ipcRenderer, process.platform),
+  dictation: dictationBridge(ipcRenderer),
+  speaking: speakingBridge(ipcRenderer),
   updates: Object.freeze({
     read: (): Promise<UpdatesSnapshot> =>
       ipcRenderer.invoke(UPDATES_CHANNELS.read) as Promise<UpdatesSnapshot>,

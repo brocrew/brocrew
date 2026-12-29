@@ -1,5 +1,4 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import type { WorkGivenOut } from '../src/shared/task-contracts'
 import { describe, expect, it } from 'vitest'
 import { canSend, sendIntentFor } from '../src/renderer/src/components/PromptComposer.vue'
 import {
@@ -27,7 +26,6 @@ import {
   type TranscriptState,
 } from '../src/renderer/src/lib/transcript'
 import { workingTogetherView } from '../src/renderer/src/lib/working-together'
-import { workGivenOutView } from '../src/renderer/src/lib/work-given-out'
 import type {
   CapabilityStatus,
   CreateSessionInput,
@@ -46,7 +44,7 @@ import { emptyStateReads } from './lib/listing-of'
  *  - §1: "Compact now…" is offered exactly where the composer's plain Send of `/compact` would go,
  *    with that press's intent (`now`, or `queue` behind a turn), and withheld in words elsewhere.
  *  - §2: the sender's card says the piece its receipt names, by its label.
- *  - §3: the Work tab and the work a conversation was given spell each piece by its label alone.
+ *  - §3: the work a conversation was given spells each piece by its label alone.
  *  - §5: a start from the StartAsAgent sheet is its own launch: its own key, its own error, its own
  *    Cancel, and the sheet closes only when the conversation opens.
  *
@@ -287,42 +285,9 @@ describe('§2 · `707` GAP-2, D-016 — the sender’s card says the piece its r
   })
 })
 
-/* ================================================================ §3 · GAP-3 / GAP-4 */
+/* ================================================================ §3 · GAP-4 */
 
 const AT = 1_900_000_000_000
-
-const given = (piece: string): WorkGivenOut => ({
-  piece,
-  label: 'W1.1',
-  title: 'the work',
-  state: 'working',
-  givenToProfile: 'worker',
-  givenAt: AT - 60_000,
-})
-
-describe('§3 · `707` GAP-3, D-016 — the Work tab spells each row by its label alone', () => {
-  const tab = (rows: readonly WorkGivenOut[]) =>
-    workGivenOutView({
-      reading: {
-        conversation: 'sess_brobot',
-        walk: {
-          rows,
-          walk: 'every-conversation-this-one-gave-work-to',
-          ledgers: rows.length,
-          rowsUnread: 0,
-        },
-        answered: true,
-        at: AT,
-      },
-      forConversation: 'sess_brobot',
-      identities: null,
-      now: AT,
-    })?.rows.map((row) => row.heading)
-
-  it('⚑ a row’s heading is its label, *W1.1*, and names no project', () => {
-    expect(tab([given('work_1')])).toEqual(['W1.1'])
-  })
-})
 
 const edge = (piece: string, over: Partial<WorkEdge> = {}): WorkEdge => ({
   piece,
@@ -338,7 +303,7 @@ const edge = (piece: string, over: Partial<WorkEdge> = {}): WorkEdge => ({
   ...over,
 })
 
-describe('§3b · `707` GAP-4, D-016 — the work this conversation was GIVEN, by label alone', () => {
+describe('§3 · `707` GAP-4, D-016 — the work this conversation was GIVEN, by label alone', () => {
   const band = (taken: readonly WorkEdge[]) => {
     const answer = {
       conversation: 'sess_brobot',

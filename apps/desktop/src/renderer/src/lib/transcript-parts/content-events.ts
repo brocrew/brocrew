@@ -37,6 +37,7 @@ import {
   queuedProvenance,
 } from './messages'
 import { cardFor, dropEchoedProse } from './cards'
+import { addWords, endAnswer } from './shown'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
 
 type ContentEvent = Extract<
@@ -104,6 +105,7 @@ export function foldEvent(
         return
       }
       endMessageRun(state)
+      endAnswer(state)
       // Our own turn, echoed back by the host once the runtime accepted it. It arrives on
       // the stream like everything else, so a turn sent live and the same turn replayed on
       // resume land in the transcript by the same path.
@@ -269,7 +271,7 @@ export function foldEvent(
         return
       }
       const id = nextId(state, 'assistant')
-      state.items.push({ kind: 'assistant', id, text: event.text, streaming: true })
+      addWords(state, { kind: 'assistant', id, text: event.text, streaming: true })
       state.streamingId = id
       state.provisionalId = id // unconfirmed until an authoritative message lands
       return
@@ -313,11 +315,11 @@ export function foldEvent(
           state.items = state.items.filter((one) => !superseded.has(one.id) || one === kept)
           kept.text = event.text
           kept.streaming = false
-          if (at !== undefined) kept.at = at
           if (ordinal !== undefined) kept.ordinal = ordinal
           if (matching.some((one) => one.id === state.streamingId)) state.streamingId = null
           if (matching.some((one) => one.id === state.provisionalId)) state.provisionalId = null
-          finishHumanAnswer(state, kept, event, ordinal, at, humanFinal)
+          // The mark can come long after the words, which keep the time they were written.
+          finishHumanAnswer(state, kept, event, ordinal, kept.at ?? at, humanFinal)
           return
         }
       }
@@ -326,6 +328,7 @@ export function foldEvent(
         // Authoritative: the deltas were progressive rendering, not the source of truth.
         open.text = event.text
         open.streaming = false
+        if (at !== undefined) open.at = at
         if (event.messageId !== undefined) open.providerMessageId = event.messageId
         if (event.questions !== undefined) open.questions = event.questions
         finishHumanAnswer(state, open, event, ordinal, at, humanFinal)
@@ -339,7 +342,7 @@ export function foldEvent(
       // appended in its true position, after the tool — which is also what 058's source ordering
       // says: the provider emitted the tool first and this text after it.
       dropProvisional(state)
-      state.items.push({
+      addWords(state, {
         kind: 'assistant',
         id: nextId(state, 'assistant'),
         text: event.text,

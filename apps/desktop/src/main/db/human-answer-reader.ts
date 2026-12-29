@@ -24,6 +24,35 @@ export function prepareFirstPersonOpening(db: Pick<AppDatabase, 'prepare'>) {
     firstPersonOpening.get({ session, generation }) as EventRow | undefined
 }
 
+/** The mark can come long after the words: an answer has the time they were written. */
+export function prepareWrittenAt(db: Pick<AppDatabase, 'prepare'>) {
+  const wordsBeforeTheirMark = db.prepare(
+    `SELECT created_at FROM events INDEXED BY events_kind_owner_idx
+     WHERE type = 'assistant_message' AND session_id = ? AND generation = ?
+       AND ordinal > ? AND ordinal < ?
+       AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') = ?
+         AND json_type(payload, '$.parentToolCallId') IS NULL ELSE 0 END
+     ORDER BY ordinal DESC LIMIT 1`,
+  )
+  return (
+    session: string,
+    generation: number,
+    promptOrdinal: number,
+    mark: { ordinal: number; at: number },
+    messageId: unknown,
+  ): number => {
+    if (typeof messageId !== 'string') return mark.at
+    const words = wordsBeforeTheirMark.get(
+      session,
+      generation,
+      promptOrdinal,
+      mark.ordinal,
+      messageId,
+    ) as Pick<EventRow, 'created_at'> | undefined
+    return words?.created_at ?? mark.at
+  }
+}
+
 export function createHumanAnswerReader(
   db: Pick<AppDatabase, 'prepare'>,
   selectLastTurn: Pick<AppStatement, 'get'>,
@@ -40,11 +69,25 @@ export function createHumanAnswerReader(
 } {
   type HumanPromptRow = EventRow & { turn_id: string | null }
   const firstPersonOpening = prepareFirstPersonOpening(db)
+  const writtenAt = prepareWrittenAt(db)
   const latestHumanPrompt = db.prepare(
     `SELECT ordinal, payload, created_at, turn_id FROM events INDEXED BY events_human_prompt_idx
      WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
      ORDER BY ordinal DESC LIMIT 1`,
   )
+  const earlierAnsweredPrompts = db.prepare(
+    `SELECT ordinal, payload, created_at, turn_id FROM events AS prompt
+     INDEXED BY events_human_prompt_idx
+     WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
+       AND ordinal < ?
+       AND EXISTS (
+         SELECT 1 FROM events AS final INDEXED BY events_human_final_idx
+         WHERE final.session_id = prompt.session_id AND final.generation = prompt.generation
+           AND final.turn_id = prompt.turn_id AND final.ordinal > prompt.ordinal AND ${HUMAN_FINAL_TERM}
+       )
+     ORDER BY ordinal DESC`,
+  )
+  const endOfTurn = db.prepare(`SELECT end_reason FROM turn WHERE id = ?`)
   const humanBoundary = db.prepare(
     `SELECT ordinal FROM events INDEXED BY events_human_prompt_idx
      WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = ?
@@ -97,10 +140,32 @@ export function createHumanAnswerReader(
         prompt,
         final:
           said?.event.type === 'assistant_message'
-            ? { text: said.event.text, ordinal: said.ordinal, at: said.at }
+            ? {
+                text: said.event.text,
+                ordinal: said.ordinal,
+                at: writtenAt(sessionId, generation, row.ordinal, said, said.event.messageId),
+              }
             : null,
       },
     }
+  }
+
+  function lastFinalBefore(
+    sessionId: string,
+    generation: number,
+    before: number,
+  ): HumanTurnAnswer | null {
+    // Both seeks use partial indexes. Only prompts whose own turn has a candidate final need
+    // decoding and the same boundary check as the latest prompt.
+    for (const row of earlierAnsweredPrompts.iterate(
+      sessionId,
+      generation,
+      before,
+    ) as Iterable<HumanPromptRow>) {
+      const answer = humanTurnAt(sessionId, generation, row)?.answer
+      if (answer?.final != null) return answer
+    }
+    return null
   }
 
   return {
@@ -114,13 +179,23 @@ export function createHumanAnswerReader(
     latestHumanAnswers(sessionId) {
       const generation = activeGeneration(sessionId)
       const row = latestHumanPrompt.get(sessionId, generation) as HumanPromptRow | undefined
-      const human = row === undefined ? null : humanTurnAt(sessionId, generation, row)
-      if (human === null) return { latest: null, active: null }
+      if (row === undefined) return { latest: null, active: null, lastFinal: null }
+      const human = humanTurnAt(sessionId, generation, row)
+      const lastFinal =
+        human?.answer.final != null
+          ? human.answer
+          : lastFinalBefore(sessionId, generation, row.ordinal)
+      if (human === null) return { latest: null, active: null, lastFinal }
       const current = selectLastTurn.get(sessionId, generation) as { id: string } | undefined
+      const end = endOfTurn.get(row.turn_id) as { end_reason: string | null } | undefined
       return {
-        latest: human.answer,
+        latest:
+          human.answer.final === null && end?.end_reason === 'completed'
+            ? { ...human.answer, unanswered: true }
+            : human.answer,
+        lastFinal,
         active:
-          current?.id === row?.turn_id && human.boundedAt === Number.MAX_SAFE_INTEGER
+          current?.id === row.turn_id && human.boundedAt === Number.MAX_SAFE_INTEGER
             ? { promptOrdinal: human.answer.promptOrdinal, prompt: human.answer.prompt }
             : null,
       }

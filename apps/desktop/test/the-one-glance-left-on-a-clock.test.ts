@@ -80,24 +80,19 @@ const GLANCE = functionOf('async function glance(): Promise<void> {')
 const GRAPH_READ = functionOf('async function readWhoIsWorkingOnce(): Promise<void> {')
 
 describe('§1 · no re-read of the work on a clock', () => {
-  it('🔴 no interval reads the forest, the band or the Work tab — and the glance is on one', () => {
+  it('🔴 no interval reads the forest or the band — and the glance is on one', () => {
     const intervals = everyInterval()
     // ⚑ THE POSITIVE CONTROL: the census sees intervals, and the glance is one of them.
     expect(intervals.some((one) => one.includes('glance()'))).toBe(true)
-    for (const reader of ['readWhoIsWorking', 'readTheCast', 'readTheWork']) {
+    for (const reader of ['readWhoIsWorking', 'readTheCast']) {
       expect(
-        // ⚑ The call, not the name: `readTheWorkspace()` is no read of the Work tab.
         intervals.filter((one) => one.includes(`${reader}(`)),
         `an interval re-reads ${reader} on a clock`,
       ).toEqual([])
     }
   })
 
-  it('retries unanswered work and band reads, and refreshes the visible graph window', () => {
-    const work = linesWith(GLANCE, 'readTheWork()')
-    expect(work, 'the glance no longer asks a refused Work tab again').toHaveLength(1)
-    expect(work[0]).toContain('!work.value.answered')
-
+  it('retries an unanswered band read, and refreshes the visible graph window', () => {
     const cast = linesWith(GLANCE, 'readTheCast()')
     expect(cast).toHaveLength(1)
     // ⚑ Its guard is the `if` that opens the block it sits in.
@@ -107,14 +102,16 @@ describe('§1 · no re-read of the work on a clock', () => {
       '!cast.reading.value.answered',
     )
 
-    const forest = linesWith(GLANCE, 'readWhoIsWorking()')
+    const forest = linesWith(GLANCE, 'readWhoIsWorking(true)')
     expect(forest).toHaveLength(1)
-    const forestAt = GLANCE.indexOf('void readWhoIsWorking()')
+    const forestAt = GLANCE.indexOf('void readWhoIsWorking(true)')
     const teamGuard = GLANCE.slice(GLANCE.lastIndexOf('if (', forestAt), forestAt)
     expect(teamGuard).toContain("surface.value === 'team'")
     expect(teamGuard).not.toContain('theForest.value === null')
-    expect(GLANCE.slice(forestAt)).toMatch(/void readWhoIsWorking\(\)\s+return/)
-    expect(SCREEN).toContain('const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce)')
+    expect(GLANCE.slice(forestAt)).toMatch(/void readWhoIsWorking\(true\)\s+return/)
+    expect(SCREEN).toContain(
+      'const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: GRAPH_SPACE_MS })',
+    )
   })
 
   it('⚑ what no push carries IS glanced at: what each agent is doing, and its memory', () => {
@@ -127,7 +124,7 @@ describe('§1 · no re-read of the work on a clock', () => {
     // Each is the one read of what each agent is doing, shared with the usage panel.
     expect(SCREEN).toContain('const atWorkNow = sharedAtWork(store, castFacts)')
     expect(SCREEN).not.toContain('store.whatIsBeingDone()')
-    expect(linesWith(GLANCE, 'readProcessMemory()')).toHaveLength(1)
+    expect(linesWith(GLANCE, "readProcessMemory('scheduled')")).toHaveLength(1)
   })
 })
 

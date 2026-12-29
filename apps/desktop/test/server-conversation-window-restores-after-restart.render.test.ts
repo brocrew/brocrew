@@ -129,6 +129,7 @@ it.each<{ held: boolean; owner: string; helper?: true }>([
           ),
           agentStore: { identities: ref(null) } as Inputs['agentStore'],
           settingsTab: ref('general') as Inputs['settingsTab'],
+          drawerTab: ref('open'),
           openSettings() {},
           runtime: () => bridge as unknown as ReturnType<Inputs['runtime']>,
           resolveMessageLink: vi.fn() as Inputs['resolveMessageLink'],
@@ -189,7 +190,7 @@ it.each<{ held: boolean; owner: string; helper?: true }>([
           return { header, composer }
         })!
         expect(record.meta?.liveness.state).toBe('disconnected')
-        expect.soft(facts.header.statusLabel.value).toBe('Disconnected')
+        expect.soft(facts.header.said.value.text).toBe('Disconnected')
         expect.soft(facts.composer.composerState.value).toBe('busy')
         expect(facts.composer.canTakeAMessage.value).toBe(false)
         f.nextLink()

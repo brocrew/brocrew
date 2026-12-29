@@ -1,5 +1,5 @@
 {
-  "cli": "2.1.337",
+  "cli": "2.1.358",
   "arms": {
     "A-wake": {
       "lives": [
@@ -11,7 +11,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:37.613Z"
+              "written_at": "2026-12-28T08:09:11.376Z"
             },
             {
               "type": "command_lifecycle",
@@ -19,7 +19,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:37.615Z"
+              "written_at": "2026-12-28T08:09:11.377Z"
             },
             {
               "type": "system",
@@ -63,17 +63,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -83,12 +89,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -99,19 +102,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -150,6 +150,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -173,14 +183,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -192,7 +211,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23373.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/2720.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -200,7 +219,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:37.666Z"
+              "written_at": "2026-12-28T08:09:11.385Z"
             },
             {
               "type": "system",
@@ -209,7 +228,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:37.671Z"
+              "written_at": "2026-12-28T08:09:11.386Z"
             },
             {
               "type": "stream_event",
@@ -234,7 +253,7 @@
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "ttft_ms": 9,
+              "ttft_ms": 7,
               "thinking_display": "updates",
               "api_message_id": "msg_695",
               "user_message_uuid": "<sent>",
@@ -305,7 +324,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:37.696Z",
+              "timestamp": "2026-12-28T08:09:11.400Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -355,36 +374,36 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:37.704Z"
+              "written_at": "2026-12-28T08:09:11.403Z"
             },
             {
               "type": "system",
               "subtype": "background_tasks_changed",
               "tasks": [
                 {
-                  "task_id": "bfybq1m0a",
-                  "run_id": "0mxhc37un-0268f7b1",
+                  "task_id": "bclelz3ob",
+                  "run_id": "0my6zxeje-548e07ba",
                   "task_type": "local_bash",
                   "description": "F080 probe sleeper",
-                  "start_time": 1796893657727
+                  "start_time": 1798445351642
                 }
               ],
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:37.727Z"
+              "written_at": "2026-12-28T08:09:11.642Z"
             },
             {
               "type": "system",
               "subtype": "task_started",
-              "task_id": "bfybq1m0a",
-              "run_id": "0mxhc37un-0268f7b1",
+              "task_id": "bclelz3ob",
+              "run_id": "0my6zxeje-548e07ba",
               "tool_use_id": "toolu_f080_A",
               "description": "F080 probe sleeper",
               "is_backgrounded": true,
               "task_type": "local_bash",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:37.727Z"
+              "written_at": "2026-12-28T08:09:11.642Z"
             },
             {
               "type": "user",
@@ -394,7 +413,7 @@
                   {
                     "tool_use_id": "toolu_f080_A",
                     "type": "tool_result",
-                    "content": "Command running in background with ID: bfybq1m0a. Output is being written to: <tmp>",
+                    "content": "Command running in background with ID: bclelz3ob. Output is being written to: /tmp/claude-1001/<home>-brobot2-scratch-probes-2026-12-28T08-09-10-541Z-2686-provider-burst-A-wake-2LZI80-cwd/<uuid>/tasks/bclelz3ob.output. You will be notified when it completes. To check interim output, use Read on that file path.",
                     "is_error": false
                   }
                 ]
@@ -402,15 +421,15 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:37.729Z",
+              "timestamp": "2026-12-28T08:09:11.643Z",
               "tool_use_result": {
                 "stdout": "",
                 "stderr": "",
                 "interrupted": false,
                 "isImage": false,
                 "noOutputExpected": false,
-                "backgroundTaskId": "bfybq1m0a",
-                "backgroundOutputPath": "<tmp>"
+                "backgroundTaskId": "bclelz3ob",
+                "backgroundOutputPath": "/tmp/claude-1001/<home>-brobot2-scratch-probes-2026-12-28T08-09-10-541Z-2686-provider-burst-A-wake-2LZI80-cwd/<uuid>/tasks/bclelz3ob.output"
               },
               "tool_result_meta": [
                 {
@@ -430,475 +449,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:37.733Z"
-            },
-            {
-              "type": "stream_event",
-              "event": {
-                "type": "message_start",
-                "message": {
-                  "id": "msg_695",
-                  "type": "message",
-                  "role": "assistant",
-                  "model": "claude-haiku-4-5",
-                  "content": [],
-                  "stop_reason": null,
-                  "stop_sequence": null,
-                  "usage": {
-                    "input_tokens": 11,
-                    "output_tokens": 1,
-                    "cache_creation_input_tokens": 0,
-                    "cache_read_input_tokens": 0
-                  }
-                }
-              },
-              "session_id": "<uuid>",
-              "parent_tool_use_id": null,
-              "uuid": "<uuid>",
-              "ttft_ms": 2,
-              "thinking_display": "updates",
-              "api_message_id": "msg_695"
-            },
-            {
-              "type": "stream_event",
-              "event": {
-                "type": "content_block_start",
-                "index": 0,
-                "content_block": {
-                  "type": "text",
-                  "text": ""
-                }
-              },
-              "session_id": "<uuid>",
-              "parent_tool_use_id": null,
-              "uuid": "<uuid>",
-              "api_message_id": "msg_695"
-            },
-            {
-              "type": "stream_event",
-              "event": {
-                "type": "content_block_delta",
-                "index": 0,
-                "delta": {
-                  "type": "text_delta",
-                  "text": "PROBE-REPLY: the sleep is running in the background"
-                }
-              },
-              "session_id": "<uuid>",
-              "parent_tool_use_id": null,
-              "uuid": "<uuid>",
-              "api_message_id": "msg_695"
-            },
-            {
-              "type": "assistant",
-              "message": {
-                "id": "msg_695",
-                "type": "message",
-                "role": "assistant",
-                "model": "claude-haiku-4-5",
-                "content": [
-                  {
-                    "type": "text",
-                    "text": "PROBE-REPLY: the sleep is running in the background"
-                  }
-                ],
-                "stop_reason": null,
-                "stop_sequence": null,
-                "usage": {
-                  "input_tokens": 11,
-                  "output_tokens": 1,
-                  "cache_creation_input_tokens": 0,
-                  "cache_read_input_tokens": 0
-                },
-                "context_management": null
-              },
-              "parent_tool_use_id": null,
-              "session_id": "<uuid>",
-              "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:37.739Z"
-            },
-            {
-              "type": "stream_event",
-              "event": {
-                "type": "content_block_stop",
-                "index": 0
-              },
-              "session_id": "<uuid>",
-              "parent_tool_use_id": null,
-              "uuid": "<uuid>",
-              "api_message_id": "msg_695"
-            },
-            {
-              "type": "stream_event",
-              "event": {
-                "type": "message_delta",
-                "delta": {
-                  "stop_reason": "end_turn",
-                  "stop_sequence": null
-                },
-                "usage": {
-                  "output_tokens": 1
-                }
-              },
-              "session_id": "<uuid>",
-              "parent_tool_use_id": null,
-              "uuid": "<uuid>",
-              "api_message_id": "msg_695"
-            },
-            {
-              "type": "stream_event",
-              "event": {
-                "type": "message_stop"
-              },
-              "session_id": "<uuid>",
-              "parent_tool_use_id": null,
-              "uuid": "<uuid>",
-              "api_message_id": "msg_695"
-            },
-            {
-              "duration_api_ms": 25,
-              "stop_reason": "end_turn",
-              "session_id": "<uuid>",
-              "total_cost_usd": 0.000032,
-              "usage": {
-                "input_tokens": 22,
-                "cache_creation_input_tokens": 0,
-                "cache_read_input_tokens": 0,
-                "output_tokens": 2,
-                "output_tokens_details": {
-                  "thinking_tokens": 0
-                },
-                "server_tool_use": {
-                  "web_search_requests": 0,
-                  "web_fetch_requests": 0
-                },
-                "service_tier": "standard",
-                "cache_creation": {
-                  "ephemeral_1h_input_tokens": 0,
-                  "ephemeral_5m_input_tokens": 0
-                },
-                "inference_geo": "",
-                "iterations": [],
-                "speed": "standard",
-                "fallback_credit": null
-              },
-              "modelUsage": {
-                "claude-haiku-4-5": {
-                  "inputTokens": 22,
-                  "outputTokens": 2,
-                  "cacheReadInputTokens": 0,
-                  "cacheCreationInputTokens": 0,
-                  "webSearchRequests": 0,
-                  "costUSD": 0.000032,
-                  "contextWindow": 200000,
-                  "maxOutputTokens": 32000,
-                  "thinkingTokens": 0,
-                  "cacheCreationEphemeral5mInputTokens": 0,
-                  "cacheCreationEphemeral1hInputTokens": 0,
-                  "canonicalModel": "claude-haiku-4-5",
-                  "provider": "firstParty",
-                  "costBasis": "list"
-                }
-              },
-              "permission_denials": [],
-              "terminal_reason": "completed",
-              "fast_mode_state": "off",
-              "fast_mode_disabled_reason": "sdk_opt_in_required",
-              "subagent_stats": {
-                "spawned": 0,
-                "requested": {
-                  "background": 0,
-                  "foreground": 0,
-                  "unset": 0
-                },
-                "started_in_background": 0,
-                "max_depth": 0,
-                "spawned_by_subagents": 0,
-                "completed": 0,
-                "failed": 0,
-                "killed": {
-                  "parent": 0,
-                  "user": 0,
-                  "system": 0
-                },
-                "refused": {
-                  "depth_limit": 0,
-                  "concurrency_limit": 0,
-                  "budget": 0
-                },
-                "by_type": {}
-              },
-              "safety_stops": 0,
-              "is_error": false,
-              "num_turns": 2,
-              "subtype": "success",
-              "api_error_status": null,
-              "result": "PROBE-REPLY: the sleep is running in the background",
-              "ttft_ms": 80,
-              "type": "result",
-              "duration_ms": 127,
-              "uuid": "<uuid>",
-              "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 78,
-              "time_to_request_ms": 70,
-              "first_content_frame_ms": 79,
-              "user_message_uuid": "<sent>",
-              "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893657687,
-              "first_request_input_tokens": 11,
-              "first_request_cache_read_input_tokens": 0,
-              "queued_turn_count": 0,
-              "result_index": 0,
-              "model_usage_since_last_result": {
-                "claude-haiku-4-5": {
-                  "inputTokens": 22,
-                  "outputTokens": 2,
-                  "cacheReadInputTokens": 0,
-                  "cacheCreationInputTokens": 0,
-                  "webSearchRequests": 0,
-                  "costUSD": 0.000032,
-                  "contextWindow": 200000,
-                  "maxOutputTokens": 32000,
-                  "thinkingTokens": 0,
-                  "cacheCreationEphemeral5mInputTokens": 0,
-                  "cacheCreationEphemeral1hInputTokens": 0,
-                  "canonicalModel": "claude-haiku-4-5",
-                  "provider": "firstParty",
-                  "costBasis": "list"
-                }
-              },
-              "written_at": "2026-12-10T09:07:37.746Z"
-            },
-            {
-              "type": "command_lifecycle",
-              "command_uuid": "<sent>",
-              "state": "completed",
-              "uuid": "<uuid>",
-              "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:37.747Z"
-            },
-            {
-              "type": "system",
-              "subtype": "task_updated",
-              "task_id": "bfybq1m0a",
-              "run_id": "0mxhc37un-0268f7b1",
-              "patch": {
-                "status": "completed",
-                "end_time": 1796893661749
-              },
-              "uuid": "<uuid>",
-              "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:41.757Z"
-            },
-            {
-              "type": "system",
-              "subtype": "task_notification",
-              "task_id": "bfybq1m0a",
-              "run_id": "0mxhc37un-0268f7b1",
-              "tool_use_id": "toolu_f080_A",
-              "status": "completed",
-              "output_file": "<tmp>",
-              "summary": "Background command \"F080 probe sleeper\" completed (exit code 0)",
-              "duration_ms": 4016,
-              "uuid": "<uuid>",
-              "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:41.757Z"
-            },
-            {
-              "type": "system",
-              "subtype": "background_tasks_changed",
-              "tasks": [],
-              "uuid": "<uuid>",
-              "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:41.758Z"
-            },
-            {
-              "type": "system",
-              "subtype": "init",
-              "cwd": "<root>/cwd",
-              "session_id": "<uuid>",
-              "tools": [
-                "Task",
-                "Bash",
-                "CronCreate",
-                "CronDelete",
-                "CronList",
-                "Edit",
-                "EnterPlanMode",
-                "EnterWorktree",
-                "ExitPlanMode",
-                "ExitWorktree",
-                "Glob",
-                "Grep",
-                "ListAgents",
-                "Monitor",
-                "NotebookEdit",
-                "Read",
-                "RemoteTrigger",
-                "ReportFindings",
-                "ScheduleWakeup",
-                "SendMessage",
-                "Skill",
-                "TaskCreate",
-                "TaskGet",
-                "TaskList",
-                "TaskStop",
-                "TaskUpdate",
-                "ToolSearch",
-                "WebFetch",
-                "WebSearch",
-                "Workflow",
-                "Write"
-              ],
-              "mcp_servers": [],
-              "model": "claude-haiku-4-5",
-              "permissionMode": "default",
-              "slash_commands": [
-                "deep-research",
-                "dataviz",
-                "update-config",
-                "verify",
-                "debug",
-                "code-review",
-                "simplify",
-                "batch",
-                "fewer-permission-prompts",
-                "doctor",
-                "loop",
-                "schedule",
-                "claude-api",
-                "workflow-authoring",
-                "run",
-                "run-skill-generator",
-                "plugin-authoring",
-                "agents",
-                "auto-mode-setup",
-                "autocompact",
-                "clear",
-                "color",
-                "compact",
-                "config",
-                "output-style",
-                "context",
-                "effort",
-                "fast",
-                "focus",
-                "heapdump",
-                "init",
-                "mcp",
-                "model",
-                "__remote-workflow",
-                "workflow-launch-exec",
-                "reload-plugins",
-                "reload-skills",
-                "rename",
-                "security-review",
-                "usage",
-                "insights",
-                "recap",
-                "goal",
-                "list-agents",
-                "team-onboarding"
-              ],
-              "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
-              "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
-              "output_style": "default",
-              "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
-              "skills": [
-                "deep-research",
-                "dataviz",
-                "update-config",
-                "verify",
-                "debug",
-                "code-review",
-                "simplify",
-                "batch",
-                "fewer-permission-prompts",
-                "doctor",
-                "loop",
-                "schedule",
-                "claude-api",
-                "workflow-authoring",
-                "run",
-                "run-skill-generator",
-                "plugin-authoring"
-              ],
-              "plugins": [
-                {
-                  "name": "cc-plugin-agents-md",
-                  "path": "builtin",
-                  "source": "cc-plugin-agents-md@builtin"
-                },
-                {
-                  "name": "cc-plugin-privacy",
-                  "path": "builtin",
-                  "source": "cc-plugin-privacy@builtin"
-                },
-                {
-                  "name": "cc-plugin-plugin-authoring",
-                  "path": "builtin",
-                  "source": "cc-plugin-plugin-authoring@builtin"
-                },
-                {
-                  "name": "cc-plugin-verbs",
-                  "path": "builtin",
-                  "source": "cc-plugin-verbs@builtin"
-                }
-              ],
-              "capabilities": [
-                "interrupt_receipt_v1",
-                "interrupt_cancel_queued_v1",
-                "interrupt_send_now_v1",
-                "interrupt_requeue_taken_v1",
-                "msg_lifecycle_v1",
-                "request_marker_lists_v1",
-                "ask_user_question_unanswered_v1",
-                "lifecycle_wakeup_source_v1",
-                "sdk_mcp_tools_list_changed",
-                "sdk_mcp_manifests",
-                "mcp_read_resource_v1",
-                "mcp_tool_ui_meta_v1",
-                "ui_surface_v1",
-                "mcp_call_result_not_for_model_v1",
-                "mcp_call_soft_error_result_v1",
-                "mcp_call_check_permissions_v1",
-                "voice_call_talk_line_v1",
-                "withdrawn_files_note_v2",
-                "withdrawn_tools_v1",
-                "file_attachments_keep_existing_v1",
-                "ui_pane_widget_v1",
-                "reload_plugins_refuse_if_busy_v1",
-                "get_usage_detached_v1",
-                "lifecycle_idle_v1",
-                "comment_images_v1"
-              ],
-              "analytics_disabled": true,
-              "product_feedback_disabled": true,
-              "served_by_anthropic": false,
-              "uuid": "<uuid>",
-              "sandbox_enabled": false,
-              "memory_paths": {
-                "auto": "<root>/provider-homes/claude-probe/memory/"
-              },
-              "original_cwd": "<root>/cwd",
-              "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23373.sock",
-              "fast_mode_state": "off",
-              "fast_mode_disabled_reason": "sdk_opt_in_required",
-              "per_turn_effort_active": false,
-              "ultrathink_available": false,
-              "ultrathink_typed_raises": false,
-              "view_mode": "default",
-              "written_at": "2026-12-10T09:07:41.777Z"
-            },
-            {
-              "type": "system",
-              "subtype": "status",
-              "status": "requesting",
-              "session_id": "<uuid>",
-              "uuid": "<uuid>",
-              "written_at": "2026-12-10T09:07:41.780Z"
+              "written_at": "2026-12-28T08:09:11.646Z"
             },
             {
               "type": "stream_event",
@@ -983,7 +534,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:41.789Z"
+              "timestamp": "2026-12-28T08:09:11.651Z"
             },
             {
               "type": "stream_event",
@@ -1024,7 +575,494 @@
               "api_message_id": "msg_695"
             },
             {
-              "duration_api_ms": 31,
+              "duration_api_ms": 15,
+              "stop_reason": "end_turn",
+              "session_id": "<uuid>",
+              "total_cost_usd": 0.000032,
+              "usage": {
+                "input_tokens": 22,
+                "cache_creation_input_tokens": 0,
+                "cache_read_input_tokens": 0,
+                "output_tokens": 2,
+                "output_tokens_details": {
+                  "thinking_tokens": 0
+                },
+                "server_tool_use": {
+                  "web_search_requests": 0,
+                  "web_fetch_requests": 0
+                },
+                "service_tier": "standard",
+                "cache_creation": {
+                  "ephemeral_1h_input_tokens": 0,
+                  "ephemeral_5m_input_tokens": 0
+                },
+                "inference_geo": "",
+                "iterations": [],
+                "speed": "standard",
+                "fallback_credit": null
+              },
+              "modelUsage": {
+                "claude-haiku-4-5": {
+                  "inputTokens": 22,
+                  "outputTokens": 2,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "webSearchRequests": 0,
+                  "costUSD": 0.000032,
+                  "contextWindow": 200000,
+                  "maxOutputTokens": 32000,
+                  "thinkingTokens": 0,
+                  "cacheCreationEphemeral5mInputTokens": 0,
+                  "cacheCreationEphemeral1hInputTokens": 0,
+                  "canonicalModel": "claude-haiku-4-5",
+                  "provider": "firstParty",
+                  "costBasis": "list"
+                }
+              },
+              "permission_denials": [],
+              "terminal_reason": "completed",
+              "fast_mode_state": "off",
+              "fast_mode_disabled_reason": "sdk_opt_in_required",
+              "subagent_stats": {
+                "spawned": 0,
+                "requested": {
+                  "background": 0,
+                  "foreground": 0,
+                  "unset": 0
+                },
+                "started_in_background": 0,
+                "max_depth": 0,
+                "spawned_by_subagents": 0,
+                "completed": 0,
+                "failed": 0,
+                "killed": {
+                  "parent": 0,
+                  "user": 0,
+                  "system": 0
+                },
+                "refused": {
+                  "depth_limit": 0,
+                  "concurrency_limit": 0,
+                  "budget": 0
+                },
+                "by_type": {}
+              },
+              "safety_stops": 0,
+              "is_error": false,
+              "num_turns": 2,
+              "subtype": "success",
+              "api_error_status": null,
+              "result": "PROBE-REPLY: the sleep is running in the background",
+              "ttft_ms": 23,
+              "type": "result",
+              "duration_ms": 277,
+              "uuid": "<uuid>",
+              "begun_message_ids": ["msg_695"],
+              "ttft_stream_ms": 22,
+              "time_to_request_ms": 15,
+              "first_content_frame_ms": 22,
+              "user_message_uuid": "<sent>",
+              "user_message_uuids": ["<sent>"],
+              "request_sent_wall_ms": 1798445351392,
+              "first_request_input_tokens": 11,
+              "first_request_cache_read_input_tokens": 0,
+              "queued_turn_count": 0,
+              "result_index": 0,
+              "model_usage_since_last_result": {
+                "claude-haiku-4-5": {
+                  "inputTokens": 22,
+                  "outputTokens": 2,
+                  "cacheReadInputTokens": 0,
+                  "cacheCreationInputTokens": 0,
+                  "webSearchRequests": 0,
+                  "costUSD": 0.000032,
+                  "contextWindow": 200000,
+                  "maxOutputTokens": 32000,
+                  "thinkingTokens": 0,
+                  "cacheCreationEphemeral5mInputTokens": 0,
+                  "cacheCreationEphemeral1hInputTokens": 0,
+                  "canonicalModel": "claude-haiku-4-5",
+                  "provider": "firstParty",
+                  "costBasis": "list"
+                }
+              },
+              "written_at": "2026-12-28T08:09:11.654Z"
+            },
+            {
+              "type": "command_lifecycle",
+              "command_uuid": "<sent>",
+              "state": "completed",
+              "uuid": "<uuid>",
+              "session_id": "<uuid>",
+              "written_at": "2026-12-28T08:09:11.655Z"
+            },
+            {
+              "type": "system",
+              "subtype": "task_updated",
+              "task_id": "bclelz3ob",
+              "run_id": "0my6zxeje-548e07ba",
+              "patch": {
+                "status": "completed",
+                "end_time": 1798445355668
+              },
+              "uuid": "<uuid>",
+              "session_id": "<uuid>",
+              "written_at": "2026-12-28T08:09:15.669Z"
+            },
+            {
+              "type": "system",
+              "subtype": "task_notification",
+              "task_id": "bclelz3ob",
+              "run_id": "0my6zxeje-548e07ba",
+              "tool_use_id": "toolu_f080_A",
+              "status": "completed",
+              "output_file": "/tmp/claude-1001/<home>-brobot2-scratch-probes-2026-12-28T08-09-10-541Z-2686-provider-burst-A-wake-2LZI80-cwd/<uuid>/tasks/bclelz3ob.output",
+              "summary": "Background command \"F080 probe sleeper\" completed (exit code 0)",
+              "duration_ms": 4027,
+              "uuid": "<uuid>",
+              "session_id": "<uuid>",
+              "written_at": "2026-12-28T08:09:15.669Z"
+            },
+            {
+              "type": "system",
+              "subtype": "background_tasks_changed",
+              "tasks": [],
+              "uuid": "<uuid>",
+              "session_id": "<uuid>",
+              "written_at": "2026-12-28T08:09:15.669Z"
+            },
+            {
+              "type": "system",
+              "subtype": "init",
+              "cwd": "<root>/cwd",
+              "session_id": "<uuid>",
+              "tools": [
+                "Task",
+                "Bash",
+                "CronCreate",
+                "CronDelete",
+                "CronList",
+                "Edit",
+                "EnterPlanMode",
+                "EnterWorktree",
+                "ExitPlanMode",
+                "ExitWorktree",
+                "Glob",
+                "Grep",
+                "ListAgents",
+                "Monitor",
+                "NotebookEdit",
+                "Read",
+                "RemoteTrigger",
+                "ReportFindings",
+                "ScheduleWakeup",
+                "SendMessage",
+                "Skill",
+                "TaskCreate",
+                "TaskGet",
+                "TaskList",
+                "TaskStop",
+                "TaskUpdate",
+                "ToolSearch",
+                "WebFetch",
+                "WebSearch",
+                "Workflow",
+                "Write"
+              ],
+              "mcp_servers": [],
+              "model": "claude-haiku-4-5",
+              "permissionMode": "default",
+              "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
+                "deep-research",
+                "dataviz",
+                "update-config",
+                "verify",
+                "debug",
+                "simplify",
+                "batch",
+                "fewer-permission-prompts",
+                "doctor",
+                "schedule",
+                "claude-api",
+                "workflow-authoring",
+                "run",
+                "run-skill-generator",
+                "plugin-authoring",
+                "agents",
+                "auto-mode-setup",
+                "autocompact",
+                "color",
+                "config",
+                "output-style",
+                "effort",
+                "fast",
+                "focus",
+                "heapdump",
+                "init",
+                "mcp",
+                "model",
+                "__remote-workflow",
+                "workflow-launch-exec",
+                "reload-plugins",
+                "rename",
+                "security-review",
+                "insights",
+                "recap",
+                "list-agents",
+                "team-onboarding"
+              ],
+              "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
+              "apiKeySource": "none",
+              "claude_code_version": "2.1.358",
+              "output_style": "default",
+              "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
+              "skills": [
+                "deep-research",
+                "dataviz",
+                "update-config",
+                "verify",
+                "debug",
+                "code-review",
+                "simplify",
+                "batch",
+                "fewer-permission-prompts",
+                "doctor",
+                "loop",
+                "schedule",
+                "claude-api",
+                "workflow-authoring",
+                "run",
+                "run-skill-generator",
+                "plugin-authoring"
+              ],
+              "plugins": [
+                {
+                  "name": "cc-plugin-agents-md",
+                  "path": "builtin",
+                  "source": "cc-plugin-agents-md@builtin"
+                },
+                {
+                  "name": "cc-plugin-privacy",
+                  "path": "builtin",
+                  "source": "cc-plugin-privacy@builtin"
+                },
+                {
+                  "name": "cc-plugin-plugin-authoring",
+                  "path": "builtin",
+                  "source": "cc-plugin-plugin-authoring@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
+                  "name": "cc-plugin-verbs",
+                  "path": "builtin",
+                  "source": "cc-plugin-verbs@builtin"
+                }
+              ],
+              "capabilities": [
+                "interrupt_receipt_v1",
+                "interrupt_cancel_queued_v1",
+                "interrupt_send_now_v1",
+                "interrupt_requeue_taken_v1",
+                "msg_lifecycle_v1",
+                "request_marker_lists_v1",
+                "ask_user_question_unanswered_v1",
+                "lifecycle_wakeup_source_v1",
+                "sdk_mcp_tools_list_changed",
+                "sdk_mcp_manifests",
+                "mcp_read_resource_v1",
+                "mcp_tool_ui_meta_v1",
+                "ui_surface_v1",
+                "mcp_call_result_not_for_model_v1",
+                "mcp_call_soft_error_result_v1",
+                "mcp_call_check_permissions_v1",
+                "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
+                "withdrawn_files_note_v2",
+                "withdrawn_tools_v1",
+                "file_attachments_keep_existing_v1",
+                "ui_pane_widget_v1",
+                "reload_plugins_refuse_if_busy_v1",
+                "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
+                "lifecycle_idle_v1",
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
+              ],
+              "analytics_disabled": true,
+              "product_feedback_disabled": true,
+              "served_by_anthropic": false,
+              "uuid": "<uuid>",
+              "sandbox_enabled": false,
+              "memory_paths": {
+                "auto": "<root>/provider-homes/claude-probe/memory/"
+              },
+              "original_cwd": "<root>/cwd",
+              "additional_directories": [],
+              "messaging_socket_path": "/run/user/1001/cc-socks/2720.sock",
+              "fast_mode_state": "off",
+              "fast_mode_disabled_reason": "sdk_opt_in_required",
+              "per_turn_effort_active": false,
+              "ultrathink_available": false,
+              "ultrathink_typed_raises": false,
+              "view_mode": "default",
+              "written_at": "2026-12-28T08:09:15.678Z"
+            },
+            {
+              "type": "system",
+              "subtype": "status",
+              "status": "requesting",
+              "session_id": "<uuid>",
+              "uuid": "<uuid>",
+              "written_at": "2026-12-28T08:09:15.679Z"
+            },
+            {
+              "type": "stream_event",
+              "event": {
+                "type": "message_start",
+                "message": {
+                  "id": "msg_695",
+                  "type": "message",
+                  "role": "assistant",
+                  "model": "claude-haiku-4-5",
+                  "content": [],
+                  "stop_reason": null,
+                  "stop_sequence": null,
+                  "usage": {
+                    "input_tokens": 11,
+                    "output_tokens": 1,
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 0
+                  }
+                }
+              },
+              "session_id": "<uuid>",
+              "parent_tool_use_id": null,
+              "uuid": "<uuid>",
+              "ttft_ms": 3,
+              "thinking_display": "updates",
+              "api_message_id": "msg_695"
+            },
+            {
+              "type": "stream_event",
+              "event": {
+                "type": "content_block_start",
+                "index": 0,
+                "content_block": {
+                  "type": "text",
+                  "text": ""
+                }
+              },
+              "session_id": "<uuid>",
+              "parent_tool_use_id": null,
+              "uuid": "<uuid>",
+              "api_message_id": "msg_695"
+            },
+            {
+              "type": "stream_event",
+              "event": {
+                "type": "content_block_delta",
+                "index": 0,
+                "delta": {
+                  "type": "text_delta",
+                  "text": "PROBE-REPLY: the sleep is running in the background"
+                }
+              },
+              "session_id": "<uuid>",
+              "parent_tool_use_id": null,
+              "uuid": "<uuid>",
+              "api_message_id": "msg_695"
+            },
+            {
+              "type": "assistant",
+              "message": {
+                "id": "msg_695",
+                "type": "message",
+                "role": "assistant",
+                "model": "claude-haiku-4-5",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "PROBE-REPLY: the sleep is running in the background"
+                  }
+                ],
+                "stop_reason": null,
+                "stop_sequence": null,
+                "usage": {
+                  "input_tokens": 11,
+                  "output_tokens": 1,
+                  "cache_creation_input_tokens": 0,
+                  "cache_read_input_tokens": 0
+                },
+                "context_management": null
+              },
+              "parent_tool_use_id": null,
+              "session_id": "<uuid>",
+              "uuid": "<uuid>",
+              "timestamp": "2026-12-28T08:09:15.685Z"
+            },
+            {
+              "type": "stream_event",
+              "event": {
+                "type": "content_block_stop",
+                "index": 0
+              },
+              "session_id": "<uuid>",
+              "parent_tool_use_id": null,
+              "uuid": "<uuid>",
+              "api_message_id": "msg_695"
+            },
+            {
+              "type": "stream_event",
+              "event": {
+                "type": "message_delta",
+                "delta": {
+                  "stop_reason": "end_turn",
+                  "stop_sequence": null
+                },
+                "usage": {
+                  "output_tokens": 1
+                }
+              },
+              "session_id": "<uuid>",
+              "parent_tool_use_id": null,
+              "uuid": "<uuid>",
+              "api_message_id": "msg_695"
+            },
+            {
+              "type": "stream_event",
+              "event": {
+                "type": "message_stop"
+              },
+              "session_id": "<uuid>",
+              "parent_tool_use_id": null,
+              "uuid": "<uuid>",
+              "api_message_id": "msg_695"
+            },
+            {
+              "duration_api_ms": 19,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000048,
@@ -1075,7 +1113,7 @@
               "origin": {
                 "kind": "task-notification",
                 "producer": "session-task",
-                "runId": "0mxhc37un-0268f7b1"
+                "runId": "0my6zxeje-548e07ba"
               },
               "subagent_stats": {
                 "spawned": 0,
@@ -1107,14 +1145,14 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY: the sleep is running in the background",
-              "ttft_ms": 26,
+              "ttft_ms": 10,
               "type": "result",
-              "duration_ms": 30,
+              "duration_ms": 12,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 26,
-              "time_to_request_ms": 23,
-              "first_content_frame_ms": 26,
+              "ttft_stream_ms": 10,
+              "time_to_request_ms": 7,
+              "first_content_frame_ms": 10,
               "queued_turn_count": 0,
               "result_index": 1,
               "model_usage_since_last_result": {
@@ -1135,7 +1173,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:07:41.794Z"
+              "written_at": "2026-12-28T08:09:15.687Z"
             }
           ]
         }
@@ -1151,7 +1189,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:45.589Z"
+              "written_at": "2026-12-28T08:09:19.324Z"
             },
             {
               "type": "command_lifecycle",
@@ -1159,7 +1197,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:45.590Z"
+              "written_at": "2026-12-28T08:09:19.325Z"
             },
             {
               "type": "system",
@@ -1203,17 +1241,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -1223,12 +1267,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -1239,19 +1280,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -1290,6 +1328,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -1313,14 +1361,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -1332,7 +1389,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23392.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/2945.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -1340,7 +1397,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:45.610Z"
+              "written_at": "2026-12-28T08:09:19.332Z"
             },
             {
               "type": "system",
@@ -1349,7 +1406,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:45.615Z"
+              "written_at": "2026-12-28T08:09:19.333Z"
             },
             {
               "type": "stream_event",
@@ -1445,7 +1502,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:45.634Z",
+              "timestamp": "2026-12-28T08:09:19.347Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -1495,36 +1552,36 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:45.640Z"
+              "written_at": "2026-12-28T08:09:19.350Z"
             },
             {
               "type": "system",
               "subtype": "background_tasks_changed",
               "tasks": [
                 {
-                  "task_id": "b5o17w1t1",
-                  "run_id": "0mxhc3dz3-8a4793a0",
+                  "task_id": "bxpkwiaoh",
+                  "run_id": "0my6zxkn8-bd514c76",
                   "task_type": "local_bash",
                   "description": "F080 probe sleeper",
-                  "start_time": 1796893665663
+                  "start_time": 1798445359556
                 }
               ],
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:45.663Z"
+              "written_at": "2026-12-28T08:09:19.556Z"
             },
             {
               "type": "system",
               "subtype": "task_started",
-              "task_id": "b5o17w1t1",
-              "run_id": "0mxhc3dz3-8a4793a0",
+              "task_id": "bxpkwiaoh",
+              "run_id": "0my6zxkn8-bd514c76",
               "tool_use_id": "toolu_f080_B",
               "description": "F080 probe sleeper",
               "is_backgrounded": true,
               "task_type": "local_bash",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:45.663Z"
+              "written_at": "2026-12-28T08:09:19.556Z"
             },
             {
               "type": "user",
@@ -1534,7 +1591,7 @@
                   {
                     "tool_use_id": "toolu_f080_B",
                     "type": "tool_result",
-                    "content": "Command running in background with ID: b5o17w1t1. Output is being written to: <tmp>",
+                    "content": "Command running in background with ID: bxpkwiaoh. Output is being written to: /tmp/claude-1001/<home>-brobot2-scratch-probes-2026-12-28T08-09-10-541Z-2686-provider-burst-B-resume-after-stop-8P9WPR-cwd/<uuid>/tasks/bxpkwiaoh.output. You will be notified when it completes. To check interim output, use Read on that file path.",
                     "is_error": false
                   }
                 ]
@@ -1542,15 +1599,15 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:45.665Z",
+              "timestamp": "2026-12-28T08:09:19.557Z",
               "tool_use_result": {
                 "stdout": "",
                 "stderr": "",
                 "interrupted": false,
                 "isImage": false,
                 "noOutputExpected": false,
-                "backgroundTaskId": "b5o17w1t1",
-                "backgroundOutputPath": "<tmp>"
+                "backgroundTaskId": "bxpkwiaoh",
+                "backgroundOutputPath": "/tmp/claude-1001/<home>-brobot2-scratch-probes-2026-12-28T08-09-10-541Z-2686-provider-burst-B-resume-after-stop-8P9WPR-cwd/<uuid>/tasks/bxpkwiaoh.output"
               },
               "tool_result_meta": [
                 {
@@ -1570,7 +1627,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:45.669Z"
+              "written_at": "2026-12-28T08:09:19.560Z"
             },
             {
               "type": "stream_event",
@@ -1595,7 +1652,7 @@
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "ttft_ms": 2,
+              "ttft_ms": 3,
               "thinking_display": "updates",
               "api_message_id": "msg_695"
             },
@@ -1655,7 +1712,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:45.675Z"
+              "timestamp": "2026-12-28T08:09:19.565Z"
             },
             {
               "type": "stream_event",
@@ -1696,7 +1753,7 @@
               "api_message_id": "msg_695"
             },
             {
-              "duration_api_ms": 19,
+              "duration_api_ms": 14,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000032,
@@ -1774,17 +1831,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY: the sleep is running in the background",
-              "ttft_ms": 42,
+              "ttft_ms": 22,
               "type": "result",
-              "duration_ms": 87,
+              "duration_ms": 242,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 41,
-              "time_to_request_ms": 37,
-              "first_content_frame_ms": 41,
+              "ttft_stream_ms": 21,
+              "time_to_request_ms": 16,
+              "first_content_frame_ms": 21,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893665629,
+              "request_sent_wall_ms": 1798445359341,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -1807,7 +1864,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:07:45.681Z"
+              "written_at": "2026-12-28T08:09:19.568Z"
             },
             {
               "type": "command_lifecycle",
@@ -1815,7 +1872,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:45.682Z"
+              "written_at": "2026-12-28T08:09:19.569Z"
             }
           ]
         },
@@ -1824,7 +1881,7 @@
             {
               "type": "system",
               "subtype": "task_notification",
-              "task_id": "b5o17w1t1",
+              "task_id": "bxpkwiaoh",
               "tool_use_id": "toolu_f080_B",
               "status": "stopped",
               "reason": "unfinished_at_resume",
@@ -1832,7 +1889,7 @@
               "summary": "Background shell command didn't finish before the previous session ended",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:50.483Z"
+              "written_at": "2026-12-28T08:09:24.352Z"
             },
             {
               "type": "command_lifecycle",
@@ -1840,7 +1897,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:50.505Z"
+              "written_at": "2026-12-28T08:09:24.360Z"
             },
             {
               "type": "system",
@@ -1884,17 +1941,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -1904,12 +1967,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -1920,19 +1980,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -1971,6 +2028,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -1994,14 +2061,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -2013,14 +2089,14 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23424.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3172.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
               "ultrathink_available": false,
               "ultrathink_typed_raises": false,
               "view_mode": "default",
-              "written_at": "2026-12-10T09:07:50.511Z"
+              "written_at": "2026-12-28T08:09:24.364Z"
             },
             {
               "is_error": false,
@@ -2100,12 +2176,12 @@
               "subtype": "success",
               "result": "",
               "type": "result",
-              "duration_ms": 23,
+              "duration_ms": 10,
               "uuid": "<uuid>",
               "queued_turn_count": 0,
               "result_index": 0,
               "model_usage_since_last_result": {},
-              "written_at": "2026-12-10T09:07:50.513Z"
+              "written_at": "2026-12-28T08:09:24.366Z"
             },
             {
               "type": "command_lifecycle",
@@ -2113,7 +2189,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:50.514Z"
+              "written_at": "2026-12-28T08:09:24.366Z"
             },
             {
               "type": "system",
@@ -2157,17 +2233,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -2177,12 +2259,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -2193,19 +2272,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -2244,6 +2320,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -2267,14 +2353,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -2286,7 +2381,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23424.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3172.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -2294,7 +2389,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:50.525Z"
+              "written_at": "2026-12-28T08:09:24.370Z"
             },
             {
               "type": "system",
@@ -2303,7 +2398,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:07:50.530Z"
+              "written_at": "2026-12-28T08:09:24.371Z"
             },
             {
               "type": "stream_event",
@@ -2328,7 +2423,7 @@
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "ttft_ms": 5,
+              "ttft_ms": 3,
               "thinking_display": "updates",
               "api_message_id": "msg_695",
               "user_message_uuid": "<sent>",
@@ -2391,7 +2486,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:07:50.549Z",
+              "timestamp": "2026-12-28T08:09:24.379Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -2441,10 +2536,10 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:50.574Z"
+              "written_at": "2026-12-28T08:09:24.396Z"
             },
             {
-              "duration_api_ms": 51,
+              "duration_api_ms": 36,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000048,
@@ -2522,17 +2617,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY to: <system-reminder>\n<total_tokens>15000000 tokens left</total_",
-              "ttft_ms": 35,
+              "ttft_ms": 13,
               "type": "result",
-              "duration_ms": 66,
+              "duration_ms": 33,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 35,
-              "time_to_request_ms": 31,
-              "first_content_frame_ms": 35,
+              "ttft_stream_ms": 13,
+              "time_to_request_ms": 10,
+              "first_content_frame_ms": 13,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893670545,
+              "request_sent_wall_ms": 1798445364376,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -2555,7 +2650,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:07:50.583Z"
+              "written_at": "2026-12-28T08:09:24.400Z"
             },
             {
               "type": "command_lifecycle",
@@ -2563,7 +2658,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:07:50.584Z"
+              "written_at": "2026-12-28T08:09:24.400Z"
             }
           ]
         }
@@ -2579,7 +2674,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:06.383Z"
+              "written_at": "2026-12-28T08:09:40.085Z"
             },
             {
               "type": "command_lifecycle",
@@ -2587,7 +2682,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:06.385Z"
+              "written_at": "2026-12-28T08:09:40.085Z"
             },
             {
               "type": "system",
@@ -2631,17 +2726,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -2651,12 +2752,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -2667,19 +2765,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -2718,6 +2813,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -2741,14 +2846,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -2760,7 +2874,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23495.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3186.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -2768,7 +2882,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:06.417Z"
+              "written_at": "2026-12-28T08:09:40.093Z"
             },
             {
               "type": "system",
@@ -2777,7 +2891,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:06.422Z"
+              "written_at": "2026-12-28T08:09:40.094Z"
             },
             {
               "type": "stream_event",
@@ -2865,7 +2979,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:06.441Z",
+              "timestamp": "2026-12-28T08:09:40.107Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -2915,10 +3029,10 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:06.465Z"
+              "written_at": "2026-12-28T08:09:40.122Z"
             },
             {
-              "duration_api_ms": 32,
+              "duration_api_ms": 22,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000016,
@@ -2996,17 +3110,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY to: <system-reminder>\n# Environment\nYou have been invoked in the",
-              "ttft_ms": 55,
+              "ttft_ms": 21,
               "type": "result",
-              "duration_ms": 84,
+              "duration_ms": 39,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 54,
-              "time_to_request_ms": 50,
-              "first_content_frame_ms": 54,
+              "ttft_stream_ms": 21,
+              "time_to_request_ms": 17,
+              "first_content_frame_ms": 21,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893686437,
+              "request_sent_wall_ms": 1798445380102,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -3029,7 +3143,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:08:06.477Z"
+              "written_at": "2026-12-28T08:09:40.128Z"
             },
             {
               "type": "command_lifecycle",
@@ -3037,7 +3151,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:06.478Z"
+              "written_at": "2026-12-28T08:09:40.128Z"
             }
           ]
         },
@@ -3049,7 +3163,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:09.246Z"
+              "written_at": "2026-12-28T08:09:42.804Z"
             },
             {
               "type": "command_lifecycle",
@@ -3057,7 +3171,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:09.247Z"
+              "written_at": "2026-12-28T08:09:42.804Z"
             },
             {
               "type": "system",
@@ -3101,17 +3215,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -3121,12 +3241,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -3137,19 +3254,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -3188,6 +3302,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -3211,14 +3335,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -3230,7 +3363,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23509.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3196.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -3238,7 +3371,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:09.269Z"
+              "written_at": "2026-12-28T08:09:42.815Z"
             },
             {
               "type": "system",
@@ -3247,7 +3380,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:09.274Z"
+              "written_at": "2026-12-28T08:09:42.816Z"
             },
             {
               "type": "stream_event",
@@ -3272,7 +3405,7 @@
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "ttft_ms": 5,
+              "ttft_ms": 4,
               "thinking_display": "updates",
               "api_message_id": "msg_695",
               "user_message_uuid": "<sent>",
@@ -3335,7 +3468,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:09.292Z",
+              "timestamp": "2026-12-28T08:09:42.825Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -3385,10 +3518,10 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:09.316Z"
+              "written_at": "2026-12-28T08:09:42.841Z"
             },
             {
-              "duration_api_ms": 63,
+              "duration_api_ms": 43,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000032,
@@ -3466,17 +3599,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY to: <system-reminder>\n<total_tokens>15000000 tokens left</total_",
-              "ttft_ms": 43,
+              "ttft_ms": 20,
               "type": "result",
-              "duration_ms": 72,
+              "duration_ms": 39,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 43,
-              "time_to_request_ms": 38,
-              "first_content_frame_ms": 43,
+              "ttft_stream_ms": 20,
+              "time_to_request_ms": 17,
+              "first_content_frame_ms": 20,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893689287,
+              "request_sent_wall_ms": 1798445382821,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -3499,7 +3632,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:08:09.325Z"
+              "written_at": "2026-12-28T08:09:42.844Z"
             },
             {
               "type": "command_lifecycle",
@@ -3507,7 +3640,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:09.326Z"
+              "written_at": "2026-12-28T08:09:42.845Z"
             }
           ]
         }
@@ -3523,7 +3656,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:25.097Z"
+              "written_at": "2026-12-28T08:09:58.529Z"
             },
             {
               "type": "command_lifecycle",
@@ -3531,7 +3664,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:25.099Z"
+              "written_at": "2026-12-28T08:09:58.529Z"
             },
             {
               "type": "system",
@@ -3575,17 +3708,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -3595,12 +3734,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -3611,19 +3747,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -3662,6 +3795,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -3685,14 +3828,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -3704,7 +3856,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23603.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3231.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -3712,7 +3864,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:25.116Z"
+              "written_at": "2026-12-28T08:09:58.535Z"
             },
             {
               "type": "assistant",
@@ -3758,7 +3910,7 @@
               "local_command_source": "<local-command-stdout>Estimated cost:        $0.0000\nTotal duration (API):  0s\nTotal duration (wall): 0s\nTotal code changes:    0 lines added, 0 lines removed\nUsage:                 0 input, 0 output, 0 cache read, 0 cache write</local-command-stdout>",
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:25.109Z",
+              "timestamp": "2026-12-28T08:09:58.532Z",
               "local_command_run": {
                 "command": "usage",
                 "args": ""
@@ -3828,12 +3980,12 @@
               "user_message_uuids": ["<sent>"],
               "local_command": "cost",
               "type": "result",
-              "duration_ms": 16,
+              "duration_ms": 6,
               "uuid": "<uuid>",
               "queued_turn_count": 0,
               "result_index": 0,
               "model_usage_since_last_result": {},
-              "written_at": "2026-12-10T09:08:25.117Z"
+              "written_at": "2026-12-28T08:09:58.535Z"
             },
             {
               "type": "command_lifecycle",
@@ -3841,7 +3993,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:25.118Z"
+              "written_at": "2026-12-28T08:09:58.536Z"
             }
           ]
         }
@@ -3857,7 +4009,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:27.838Z"
+              "written_at": "2026-12-28T08:10:01.146Z"
             },
             {
               "type": "command_lifecycle",
@@ -3865,7 +4017,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:27.839Z"
+              "written_at": "2026-12-28T08:10:01.147Z"
             },
             {
               "type": "system",
@@ -3909,17 +4061,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -3929,12 +4087,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -3945,19 +4100,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -3996,6 +4148,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -4019,14 +4181,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -4038,7 +4209,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23626.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3241.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -4046,7 +4217,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:27.859Z"
+              "written_at": "2026-12-28T08:10:01.154Z"
             },
             {
               "type": "system",
@@ -4055,26 +4226,26 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:27.864Z"
+              "written_at": "2026-12-28T08:10:01.155Z"
             },
             {
               "type": "rate_limit_event",
               "rate_limit_info": {
                 "status": "rejected",
-                "resetsAt": 1796899057,
+                "resetsAt": 1798450751,
                 "rateLimitType": "five_hour",
                 "isUsingOverage": false,
                 "unifiedWindows": {
                   "five_hour": {
                     "utilization": 1,
-                    "resetsAt": 1796899057,
+                    "resetsAt": 1798450751,
                     "status": "rejected"
                   }
                 }
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:27.896Z"
+              "written_at": "2026-12-28T08:10:01.170Z"
             },
             {
               "type": "assistant",
@@ -4111,7 +4282,7 @@
                 "content": [
                   {
                     "type": "text",
-                    "text": "You've hit your 5-hour limit · resets 10:37am (<tz>)"
+                    "text": "You've hit your 5-hour limit · resets 9:39am (<tz>)"
                   }
                 ],
                 "context_management": null
@@ -4119,7 +4290,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:27.896Z",
+              "timestamp": "2026-12-28T08:10:01.170Z",
               "error": "rate_limit",
               "is_api_error_message": true,
               "api_error_status": 429,
@@ -4127,11 +4298,12 @@
               "api_error_params": {
                 "rate_limit_info": {
                   "status": "rejected",
-                  "resetsAt": 1796899057,
+                  "resetsAt": 1798450751,
                   "rateLimitType": "five_hour",
                   "isUsingOverage": false
                 },
-                "plan_limit_line": "You've hit your 5-hour limit · resets 10:37am (<tz>)"
+                "limit_kind": "session",
+                "plan_limit_line": "You've hit your 5-hour limit · resets 9:39am (<tz>)"
               },
               "api_error_type": "rate_limit_error",
               "user_message_uuid": "<sent>",
@@ -4200,9 +4372,9 @@
               "api_error_status": 429,
               "api_error_type": "rate_limit_error",
               "api_error": "usage_limit_reached",
-              "result": "You've hit your 5-hour limit · resets 10:37am (<tz>)",
+              "result": "You've hit your 5-hour limit · resets 9:39am (<tz>)",
               "type": "result",
-              "duration_ms": 58,
+              "duration_ms": 23,
               "uuid": "<uuid>",
               "begun_message_ids": [],
               "user_message_uuid": "<sent>",
@@ -4210,7 +4382,7 @@
               "queued_turn_count": 0,
               "result_index": 0,
               "model_usage_since_last_result": {},
-              "written_at": "2026-12-10T09:08:27.902Z"
+              "written_at": "2026-12-28T08:10:01.173Z"
             },
             {
               "type": "command_lifecycle",
@@ -4219,7 +4391,7 @@
               "idle": true,
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:27.904Z"
+              "written_at": "2026-12-28T08:10:01.173Z"
             }
           ]
         }
@@ -4235,7 +4407,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:30.709Z"
+              "written_at": "2026-12-28T08:10:03.764Z"
             },
             {
               "type": "command_lifecycle",
@@ -4243,7 +4415,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:30.710Z"
+              "written_at": "2026-12-28T08:10:03.765Z"
             },
             {
               "type": "system",
@@ -4287,17 +4459,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -4307,12 +4485,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -4323,19 +4498,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -4374,6 +4546,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -4397,14 +4579,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -4416,7 +4607,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23729.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3253.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -4424,7 +4615,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:30.731Z"
+              "written_at": "2026-12-28T08:10:03.773Z"
             },
             {
               "type": "system",
@@ -4433,7 +4624,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:30.736Z"
+              "written_at": "2026-12-28T08:10:03.774Z"
             },
             {
               "type": "stream_event",
@@ -4458,7 +4649,7 @@
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "ttft_ms": 5,
+              "ttft_ms": 6,
               "thinking_display": "updates",
               "api_message_id": "msg_695",
               "user_message_uuid": "<sent>",
@@ -4521,7 +4712,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:30.757Z",
+              "timestamp": "2026-12-28T08:10:03.787Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -4571,10 +4762,10 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:30.781Z"
+              "written_at": "2026-12-28T08:10:03.803Z"
             },
             {
-              "duration_api_ms": 32,
+              "duration_api_ms": 23,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000016,
@@ -4655,17 +4846,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY to: <system-reminder>\n# Environment\nYou have been invoked in the",
-              "ttft_ms": 45,
+              "ttft_ms": 22,
               "type": "result",
-              "duration_ms": 75,
+              "duration_ms": 40,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 44,
-              "time_to_request_ms": 40,
-              "first_content_frame_ms": 45,
+              "ttft_stream_ms": 22,
+              "time_to_request_ms": 17,
+              "first_content_frame_ms": 22,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893710752,
+              "request_sent_wall_ms": 1798445403783,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -4688,7 +4879,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:08:30.793Z"
+              "written_at": "2026-12-28T08:10:03.808Z"
             },
             {
               "type": "command_lifecycle",
@@ -4696,7 +4887,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:30.794Z"
+              "written_at": "2026-12-28T08:10:03.809Z"
             }
           ]
         }
@@ -4712,7 +4903,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:33.556Z"
+              "written_at": "2026-12-28T08:10:06.483Z"
             },
             {
               "type": "command_lifecycle",
@@ -4720,7 +4911,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:33.558Z"
+              "written_at": "2026-12-28T08:10:06.484Z"
             },
             {
               "type": "system",
@@ -4764,17 +4955,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -4784,12 +4981,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -4800,19 +4994,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -4851,6 +5042,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -4874,14 +5075,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -4893,7 +5103,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23757.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3264.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -4901,7 +5111,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:33.579Z"
+              "written_at": "2026-12-28T08:10:06.491Z"
             },
             {
               "type": "system",
@@ -4910,7 +5120,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:33.583Z"
+              "written_at": "2026-12-28T08:10:06.492Z"
             },
             {
               "type": "stream_event",
@@ -4998,7 +5208,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:33.603Z",
+              "timestamp": "2026-12-28T08:10:06.504Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -5048,10 +5258,10 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:33.626Z"
+              "written_at": "2026-12-28T08:10:06.520Z"
             },
             {
-              "duration_api_ms": 31,
+              "duration_api_ms": 22,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000016,
@@ -5129,17 +5339,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY to: <system-reminder>\n# Environment\nYou have been invoked in the",
-              "ttft_ms": 43,
+              "ttft_ms": 20,
               "type": "result",
-              "duration_ms": 72,
+              "duration_ms": 39,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 43,
-              "time_to_request_ms": 39,
-              "first_content_frame_ms": 43,
+              "ttft_stream_ms": 20,
+              "time_to_request_ms": 15,
+              "first_content_frame_ms": 20,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893713598,
+              "request_sent_wall_ms": 1798445406499,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -5162,7 +5372,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:08:33.637Z"
+              "written_at": "2026-12-28T08:10:06.525Z"
             },
             {
               "type": "command_lifecycle",
@@ -5170,7 +5380,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:33.638Z"
+              "written_at": "2026-12-28T08:10:06.525Z"
             }
           ]
         }
@@ -5186,7 +5396,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.427Z"
+              "written_at": "2026-12-28T08:10:09.203Z"
             },
             {
               "type": "command_lifecycle",
@@ -5194,7 +5404,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.429Z"
+              "written_at": "2026-12-28T08:10:09.204Z"
             },
             {
               "type": "system",
@@ -5238,17 +5448,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -5258,12 +5474,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -5274,19 +5487,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -5325,6 +5535,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -5348,14 +5568,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -5367,7 +5596,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23851.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3276.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -5375,7 +5604,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:36.453Z"
+              "written_at": "2026-12-28T08:10:09.211Z"
             },
             {
               "type": "system",
@@ -5384,7 +5613,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:36.458Z"
+              "written_at": "2026-12-28T08:10:09.212Z"
             },
             {
               "type": "stream_event",
@@ -5472,7 +5701,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:36.478Z",
+              "timestamp": "2026-12-28T08:10:09.224Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -5522,10 +5751,10 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.503Z"
+              "written_at": "2026-12-28T08:10:09.239Z"
             },
             {
-              "duration_api_ms": 33,
+              "duration_api_ms": 22,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000016,
@@ -5603,17 +5832,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY to: <system-reminder>\n# Environment\nYou have been invoked in the",
-              "ttft_ms": 47,
+              "ttft_ms": 20,
               "type": "result",
-              "duration_ms": 77,
+              "duration_ms": 37,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 46,
-              "time_to_request_ms": 42,
-              "first_content_frame_ms": 46,
+              "ttft_stream_ms": 19,
+              "time_to_request_ms": 15,
+              "first_content_frame_ms": 20,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893716473,
+              "request_sent_wall_ms": 1798445409219,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -5636,7 +5865,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:08:36.512Z"
+              "written_at": "2026-12-28T08:10:09.243Z"
             },
             {
               "type": "command_lifecycle",
@@ -5644,7 +5873,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.513Z"
+              "written_at": "2026-12-28T08:10:09.244Z"
             },
             {
               "type": "command_lifecycle",
@@ -5652,7 +5881,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.560Z"
+              "written_at": "2026-12-28T08:10:09.339Z"
             },
             {
               "type": "command_lifecycle",
@@ -5660,7 +5889,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.561Z"
+              "written_at": "2026-12-28T08:10:09.339Z"
             },
             {
               "type": "system",
@@ -5668,7 +5897,7 @@
               "status": "compacting",
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.566Z"
+              "written_at": "2026-12-28T08:10:09.340Z"
             },
             {
               "type": "system",
@@ -5677,7 +5906,7 @@
               "compact_result": "success",
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.589Z"
+              "written_at": "2026-12-28T08:10:09.355Z"
             },
             {
               "type": "system",
@@ -5721,17 +5950,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -5741,12 +5976,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -5757,19 +5989,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -5808,6 +6037,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -5831,14 +6070,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -5850,7 +6098,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23851.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3276.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -5858,7 +6106,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:36.592Z"
+              "written_at": "2026-12-28T08:10:09.357Z"
             },
             {
               "type": "system",
@@ -5868,23 +6116,23 @@
               "compact_metadata": {
                 "trigger": "manual",
                 "pre_tokens": 12,
-                "post_tokens": 2839,
+                "post_tokens": 2795,
                 "cumulative_dropped_tokens": 0,
-                "duration_ms": 18
+                "duration_ms": 13
               },
               "logical_parent_uuid": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.593Z"
+              "written_at": "2026-12-28T08:10:09.357Z"
             },
             {
               "type": "user",
               "message": {
                 "role": "user",
-                "content": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n<system-reminder>\n<tools-used-before-summary></tools-used-before-summary>\n</system-reminder>\nPROBE-REPLY to: CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n-\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: <root>/provider-homes/claude-probe/projects/<home>-brobot2-scratch-probes-2026-12-10T09-07-36-908Z-23359-provider-burst-H-compact-F8Q9NY-cwd/<uuid>.jsonl\nContinue the conversation from where it left off without asking the user any further questions. Resume directly — do not acknowledge the summary, do not recap what was happening, do not preface with \"I'll continue\" or similar. Pick up the last task as if the break never happened."
+                "content": "This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion of the conversation.\n\n<system-reminder>\n<tools-used-before-summary></tools-used-before-summary>\n</system-reminder>\nPROBE-REPLY to: CRITICAL: Respond with TEXT ONLY. Do NOT call any tools.\n\n-\n\nIf you need specific details from before compaction (like exact code snippets, error messages, or content you generated), read the full transcript at: <root>/provider-homes/claude-probe/projects/<home>-brobot2-scratch-probes-2026-12-28T08-09-10-541Z-2686-provider-burst-H-compact-dKU2xo-cwd/<uuid>.jsonl"
               },
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:36.583Z",
+              "timestamp": "2026-12-28T08:10:09.353Z",
               "isReplay": false,
               "isSynthetic": true
             },
@@ -5897,7 +6145,7 @@
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:36.689Z",
+              "timestamp": "2026-12-28T08:10:09.455Z",
               "isReplay": true,
               "local_command_run": {
                 "command": "compact",
@@ -5985,7 +6233,7 @@
               "user_message_uuids": ["<sent>"],
               "local_command": "compact",
               "type": "result",
-              "duration_ms": 32,
+              "duration_ms": 18,
               "uuid": "<uuid>",
               "queued_turn_count": 0,
               "result_index": 1,
@@ -6007,7 +6255,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:08:36.593Z"
+              "written_at": "2026-12-28T08:10:09.358Z"
             },
             {
               "type": "command_lifecycle",
@@ -6015,7 +6263,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:36.594Z"
+              "written_at": "2026-12-28T08:10:09.358Z"
             }
           ]
         }
@@ -6031,7 +6279,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.462Z"
+              "written_at": "2026-12-28T08:10:12.021Z"
             },
             {
               "type": "command_lifecycle",
@@ -6039,7 +6287,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.464Z"
+              "written_at": "2026-12-28T08:10:12.022Z"
             },
             {
               "type": "system",
@@ -6083,17 +6331,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -6103,12 +6357,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -6119,19 +6370,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -6170,6 +6418,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -6193,14 +6451,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -6212,7 +6479,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23866.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3287.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -6220,7 +6487,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:39.493Z"
+              "written_at": "2026-12-28T08:10:12.030Z"
             },
             {
               "type": "system",
@@ -6229,7 +6496,7 @@
               "session_id": "<uuid>",
               "uuid": "<uuid>",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:39.497Z"
+              "written_at": "2026-12-28T08:10:12.030Z"
             },
             {
               "type": "stream_event",
@@ -6254,7 +6521,7 @@
               "session_id": "<uuid>",
               "parent_tool_use_id": null,
               "uuid": "<uuid>",
-              "ttft_ms": 5,
+              "ttft_ms": 6,
               "thinking_display": "updates",
               "api_message_id": "msg_695",
               "user_message_uuid": "<sent>",
@@ -6317,7 +6584,7 @@
               "parent_tool_use_id": null,
               "session_id": "<uuid>",
               "uuid": "<uuid>",
-              "timestamp": "2026-12-10T09:08:39.518Z",
+              "timestamp": "2026-12-28T08:10:12.043Z",
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"]
             },
@@ -6367,10 +6634,10 @@
               },
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.542Z"
+              "written_at": "2026-12-28T08:10:12.058Z"
             },
             {
-              "duration_api_ms": 32,
+              "duration_api_ms": 22,
               "stop_reason": "end_turn",
               "session_id": "<uuid>",
               "total_cost_usd": 0.000016,
@@ -6448,17 +6715,17 @@
               "subtype": "success",
               "api_error_status": null,
               "result": "PROBE-REPLY to: <system-reminder>\n# Environment\nYou have been invoked in the",
-              "ttft_ms": 53,
+              "ttft_ms": 21,
               "type": "result",
-              "duration_ms": 82,
+              "duration_ms": 38,
               "uuid": "<uuid>",
               "begun_message_ids": ["msg_695"],
-              "ttft_stream_ms": 52,
-              "time_to_request_ms": 48,
-              "first_content_frame_ms": 52,
+              "ttft_stream_ms": 20,
+              "time_to_request_ms": 15,
+              "first_content_frame_ms": 20,
               "user_message_uuid": "<sent>",
               "user_message_uuids": ["<sent>"],
-              "request_sent_wall_ms": 1796893719513,
+              "request_sent_wall_ms": 1798445412037,
               "first_request_input_tokens": 11,
               "first_request_cache_read_input_tokens": 0,
               "queued_turn_count": 0,
@@ -6481,7 +6748,7 @@
                   "costBasis": "list"
                 }
               },
-              "written_at": "2026-12-10T09:08:39.555Z"
+              "written_at": "2026-12-28T08:10:12.063Z"
             },
             {
               "type": "command_lifecycle",
@@ -6489,7 +6756,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.556Z"
+              "written_at": "2026-12-28T08:10:12.063Z"
             },
             {
               "type": "command_lifecycle",
@@ -6497,7 +6764,7 @@
               "state": "queued",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.572Z"
+              "written_at": "2026-12-28T08:10:12.157Z"
             },
             {
               "type": "command_lifecycle",
@@ -6505,7 +6772,7 @@
               "state": "started",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.572Z"
+              "written_at": "2026-12-28T08:10:12.157Z"
             },
             {
               "type": "conversation_reset",
@@ -6513,7 +6780,7 @@
               "uuid": "<uuid>",
               "trigger": "clear",
               "user_message_uuid": "<sent>",
-              "timestamp": "2026-12-10T09:08:39.582Z",
+              "timestamp": "2026-12-28T08:10:12.159Z",
               "session_id": "<uuid>"
             },
             {
@@ -6522,7 +6789,7 @@
               "tasks": [],
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.586Z"
+              "written_at": "2026-12-28T08:10:12.160Z"
             },
             {
               "type": "system",
@@ -6566,17 +6833,23 @@
               "model": "claude-haiku-4-5",
               "permissionMode": "default",
               "slash_commands": [
+                "compact",
+                "clear",
+                "goal",
+                "usage",
+                "code-review",
+                "context",
+                "loop",
+                "reload-skills",
                 "deep-research",
                 "dataviz",
                 "update-config",
                 "verify",
                 "debug",
-                "code-review",
                 "simplify",
                 "batch",
                 "fewer-permission-prompts",
                 "doctor",
-                "loop",
                 "schedule",
                 "claude-api",
                 "workflow-authoring",
@@ -6586,12 +6859,9 @@
                 "agents",
                 "auto-mode-setup",
                 "autocompact",
-                "clear",
                 "color",
-                "compact",
                 "config",
                 "output-style",
-                "context",
                 "effort",
                 "fast",
                 "focus",
@@ -6602,19 +6872,16 @@
                 "__remote-workflow",
                 "workflow-launch-exec",
                 "reload-plugins",
-                "reload-skills",
                 "rename",
                 "security-review",
-                "usage",
                 "insights",
                 "recap",
-                "goal",
                 "list-agents",
                 "team-onboarding"
               ],
               "terminal_slash_commands": ["doctor", "color", "focus", "reload-plugins"],
               "apiKeySource": "none",
-              "claude_code_version": "2.1.337",
+              "claude_code_version": "2.1.358",
               "output_style": "default",
               "agents": ["claude", "Explore", "general-purpose", "Plan", "statusline-setup"],
               "skills": [
@@ -6653,6 +6920,16 @@
                   "source": "cc-plugin-plugin-authoring@builtin"
                 },
                 {
+                  "name": "cc-plugin-flag-gate",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag-gate@builtin"
+                },
+                {
+                  "name": "cc-plugin-flag",
+                  "path": "builtin",
+                  "source": "cc-plugin-flag@builtin"
+                },
+                {
                   "name": "cc-plugin-verbs",
                   "path": "builtin",
                   "source": "cc-plugin-verbs@builtin"
@@ -6676,14 +6953,23 @@
                 "mcp_call_soft_error_result_v1",
                 "mcp_call_check_permissions_v1",
                 "voice_call_talk_line_v1",
+                "voice_call_talk_line_v1:next",
                 "withdrawn_files_note_v2",
                 "withdrawn_tools_v1",
                 "file_attachments_keep_existing_v1",
                 "ui_pane_widget_v1",
                 "reload_plugins_refuse_if_busy_v1",
                 "get_usage_detached_v1",
+                "ask_remote_control_permission_v1",
+                "mcp_set_servers_starts_in_v1",
+                "rewind_replaces_restart_v1",
+                "rewind_replaces_restart_v2",
+                "rewind_refuse_if_open_elsewhere_v1",
+                "draft_activity_no_model_request_v1",
+                "notification_turn_card_host_v1",
                 "lifecycle_idle_v1",
-                "comment_images_v1"
+                "comment_images_v1",
+                "rewind_if_unanswered_v1"
               ],
               "analytics_disabled": true,
               "product_feedback_disabled": true,
@@ -6695,7 +6981,7 @@
               },
               "original_cwd": "<root>/cwd",
               "additional_directories": [],
-              "messaging_socket_path": "/tmp/cc-socks/23866.sock",
+              "messaging_socket_path": "/run/user/1001/cc-socks/3287.sock",
               "fast_mode_state": "off",
               "fast_mode_disabled_reason": "sdk_opt_in_required",
               "per_turn_effort_active": false,
@@ -6703,7 +6989,7 @@
               "ultrathink_typed_raises": false,
               "view_mode": "default",
               "user_message_uuids": ["<sent>"],
-              "written_at": "2026-12-10T09:08:39.597Z"
+              "written_at": "2026-12-28T08:10:12.165Z"
             },
             {
               "is_error": false,
@@ -6769,12 +7055,12 @@
               "user_message_uuids": ["<sent>"],
               "local_command": "clear",
               "type": "result",
-              "duration_ms": 25,
+              "duration_ms": 7,
               "uuid": "<uuid>",
               "queued_turn_count": 0,
               "result_index": 1,
               "model_usage_since_last_result": {},
-              "written_at": "2026-12-10T09:08:39.599Z"
+              "written_at": "2026-12-28T08:10:12.165Z"
             },
             {
               "type": "command_lifecycle",
@@ -6782,7 +7068,7 @@
               "state": "completed",
               "uuid": "<uuid>",
               "session_id": "<uuid>",
-              "written_at": "2026-12-10T09:08:39.599Z"
+              "written_at": "2026-12-28T08:10:12.166Z"
             }
           ]
         }

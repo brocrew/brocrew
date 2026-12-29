@@ -3,7 +3,7 @@ import type { TranscriptTarget } from '../../../shared/transcript-target'
 import type { PersonsQueueAnswer } from '../../../shared/persons-published'
 import type { MoveRequestAck } from '../../../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../../../shared/question-contracts'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../../../shared/task-contracts'
+import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ComputedRef, Ref } from 'vue'
@@ -168,6 +168,7 @@ export interface SessionStore {
     text: string,
     attachments: readonly HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<FirstMessageCameTo | null>
   /**
    * `sessionId` names a reopen or start-and-send; omitted, the front door's new conversation.
@@ -216,10 +217,6 @@ export interface SessionStore {
   processMemory(): Promise<ProcessMemory | null>
   /** `null` when the read did not answer; an empty reading would say nothing happened. */
   recentActivity(from: number, to: number): Promise<RecentActivityReading | null>
-  /**
-   * `null` when the read did not answer; an empty walk would say this conversation gave no work.
-   */
-  workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut> | null>
   /** One aggregate read, so the band has a single `readAt`. `null` when the read did not answer. */
   whoCalledWhom(sessionId: string): Promise<WhoCalledWhom | null>
   /** What became of the held messages whose rows are on screen. */
@@ -231,6 +228,10 @@ export interface SessionStore {
     intent?: SendIntent,
     /** Carried by whichever bridge call the intent picks. */
     attachments?: readonly HandedPath[],
+    /** What is on the person's screen, told beside their words to their assistant only. */
+    onScreen?: string,
+    /** Their assistant passes these words on. */
+    viaAssistant?: true,
   ): Promise<boolean>
   /** `false` when the host call failed or this window holds no record. */
   queueMessage(sessionId: string, text: string): Promise<boolean>

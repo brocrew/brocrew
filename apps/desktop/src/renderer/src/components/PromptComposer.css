@@ -1,25 +1,3 @@
-.voice-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-icon);
-  height: var(--control-h);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-}
-/* Listening: the mic is the one lit control until the person stops it. */
-.voice-button.listening {
-  border-color: var(--accent-solid-bg);
-  background: var(--accent-solid-bg);
-  color: var(--accent-ink);
-}
-.voice-button:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
 .voice-status {
   flex-basis: 100%;
   color: var(--muted);
@@ -55,11 +33,13 @@
 }
 .notice-rows > li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
 }
+/* Buttons that leave the words less room than this take a row below them. */
 .notice-words {
-  flex: 1;
+  flex: 1 1 6rem;
   min-width: 0;
 }
 .notice-fix {
@@ -184,10 +164,13 @@
 .composer.frozen {
   border-color: var(--composer-frozen-border);
   background: var(--composer-frozen-bg);
+}
+
+.composer.frozen:not(:focus-within) {
   opacity: 0.75;
 }
 
-/* While a question waits, nothing can be written here: one line, so the question gets the room. */
+/* While a question waits, an empty box is one line, so the question gets the room. */
 .composer.frozen:has(textarea:placeholder-shown) {
   min-height: 0;
   padding: var(--space-2) var(--space-6);
@@ -197,10 +180,6 @@
 
 .composer.frozen textarea:placeholder-shown {
   min-height: 0;
-}
-
-.composer.frozen textarea {
-  cursor: not-allowed;
 }
 
 .composer.busy textarea {
@@ -427,42 +406,133 @@
   visibility: hidden;
 }
 
+/* The buttons stand beside the text while its longest line fits there and half of the room is its
+   own; otherwise the row wraps, the text takes the whole width and they take a row below it. The
+   text's far larger share of the spare width leaves the buttons their natural size beside it. */
+.composer-wrap.compact:where(:not(.touch)) {
+  padding: var(--space-6) var(--space-10) var(--space-5);
+}
+
+.compact:where(:not(.touch)) .composer {
+  display: flex;
+  min-height: 0;
+  align-items: flex-end;
+  padding: var(--space-4) var(--space-5);
+  flex-wrap: wrap;
+}
+
+.compact:where(:not(.touch)) .composer > * {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.compact:where(:not(.touch)) .composer > textarea {
+  --pad-block: var(--space-4);
+  min-height: var(--space-20);
+  /* Keep the inset outside the scrollport so only complete lines show at its limit. */
+  padding: 0 var(--space-4);
+  border-block: var(--pad-block) solid transparent;
+  width: auto;
+  min-width: calc(50% - var(--space-4) / 2);
+  max-width: 100%;
+  flex: 9999 1 auto;
+}
+
+.compact:where(:not(.touch)) .composer > .actions {
+  width: auto;
+  min-height: var(--space-20);
+  flex: 1 0 auto;
+  gap: var(--space-3);
+}
+
+.compact:where(:not(.touch)) .composer-hint {
+  margin-top: var(--space-3);
+}
+
 /* A touch screen keeps the box and its buttons on one row, and Queue only once there is something
    to queue, so the messages keep the height. */
-.composer-wrap.compact {
+.composer-wrap.compact:where(.touch) {
   padding: var(--space-3) var(--space-4) var(--space-4);
 }
 
-.compact .composer {
+.compact:where(.touch) .composer {
   min-height: 0;
   padding: var(--space-3) var(--space-4);
   grid-template-columns: minmax(0, 1fr) fit-content(50%);
 }
 
-.compact .composer > * {
+.compact:where(.touch) .composer > * {
   grid-column: 1 / -1;
 }
 
-.compact .composer > textarea {
+.compact:where(.touch) .composer > textarea {
   min-height: 40px;
   grid-column: 1;
   grid-row: 1;
 }
 
-.compact .composer > .actions {
+.compact:where(.touch) .composer > .actions {
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
   flex-wrap: wrap;
 }
 
-.compact .queue-button:disabled {
+.compact:where(.touch) .queue-button:disabled {
   display: none;
 }
 
 /* A short screen is usually the keyboard: four lines of draft keep Send in view. */
 @media (max-height: 600px) {
-  .compact .composer textarea {
+  .compact:where(.touch) .composer textarea {
     max-height: calc(4 * var(--line) + 2 * var(--pad-block));
   }
+}
+
+/* The assistant's box: the page's own keeps the anchor. A round microphone, then the field; Send
+   comes once there is something to send. */
+.composer-wrap.aside {
+  anchor-name: none;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.composer-wrap.aside .composer {
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  gap: var(--space-4);
+}
+
+.composer-wrap.aside .composer.frozen:has(textarea:placeholder-shown) {
+  padding: 0;
+}
+
+.composer-wrap.aside .composer > textarea {
+  min-width: 0;
+  flex: 1 1 0;
+  padding: 0 var(--space-6);
+  border: var(--border-width) solid var(--assistant-line);
+  border-radius: var(--radius-card);
+  background: var(--assistant-field);
+  line-height: 38px;
+}
+
+.composer-wrap.aside .composer > textarea:focus {
+  border-color: var(--assistant-rest);
+}
+
+.composer-wrap.aside .composer > .actions {
+  display: contents;
+}
+
+.composer-wrap.aside .dictation {
+  order: -1;
+}
+
+.composer-wrap.aside .send-button:disabled {
+  display: none;
 }

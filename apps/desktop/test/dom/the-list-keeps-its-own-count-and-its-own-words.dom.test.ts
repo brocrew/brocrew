@@ -1,6 +1,5 @@
 import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
-import { nextTick } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
@@ -96,7 +95,6 @@ async function show(over: Shown) {
   })
   // The card shows only the current piece. Test the whole list by pressing “All tasks” and
   // reading its popup.
-  if (m.host.querySelector('[data-cy="card-tasks-all"]') === null) return m
   return allTasks(m)
 }
 
@@ -118,15 +116,13 @@ describe('"All tasks" — every piece, a filter by state, and a search', () => {
     expect(m.all('cast-taken-work')).toHaveLength(3)
     expect(m.q('all-tasks-filter-closed').textContent).toContain('2')
     m.q('all-tasks-filter-closed').click()
-    await nextTick()
-    expect(m.all('cast-taken-work')).toHaveLength(2)
-    expect(m.q('all-tasks-count').textContent?.trim()).toBe('2 tasks')
+    await expect.poll(() => m.all('cast-taken-work').length).toBe(2)
+    expect(m.q('all-tasks-count').textContent?.trim()).toBe('2 of 2 tasks')
     const search = m.q('all-tasks-search') as HTMLInputElement
     search.value = 'contact'
     search.dispatchEvent(new Event('input'))
-    await nextTick()
-    expect(m.all('cast-taken-work')).toHaveLength(1)
-    expect(m.q('all-tasks-count').textContent?.trim()).toBe('1 task')
+    await expect.poll(() => m.all('cast-taken-work').length).toBe(1)
+    expect(m.q('all-tasks-count').textContent?.trim()).toBe('1 of 1 task')
   })
 })
 

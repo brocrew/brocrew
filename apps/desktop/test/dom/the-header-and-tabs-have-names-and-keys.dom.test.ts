@@ -1,11 +1,9 @@
-import type { WorkGivenOut } from '../../src/shared/task-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { DRAWER_TABS, type DrawerTab } from '../../src/renderer/src/lib/drawer'
-import type { WorkGivenOutReading } from '../../src/renderer/src/lib/work-given-out'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 
 import { META, drawerProps, mount, unmountAll } from './harness'
@@ -52,27 +50,6 @@ const press = (el: HTMLElement, key: string): void => {
   el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
 }
 
-const workRow = (): WorkGivenOut => ({
-  piece: 'work_one',
-  label: 'W1.4',
-  title: 'read the brief',
-  state: 'working',
-  givenToProfile: 'worker',
-  givenAt: 8_000_000,
-})
-
-const reading = (rows: readonly WorkGivenOut[]): WorkGivenOutReading => ({
-  conversation: META.sessionId,
-  walk: {
-    rows,
-    walk: 'every-conversation-this-one-gave-work-to',
-    ledgers: rows.length,
-    rowsUnread: 0,
-  },
-  answered: true,
-  at: 9_000_000,
-})
-
 const twoFilesChanged = () => {
   const state = createTranscript()
   applyEvent(state, {
@@ -106,12 +83,12 @@ describe('the panel toggle is named by what it does and how many are waiting', (
 })
 
 describe('the drawer tab strip follows the tabs pattern', () => {
-  it('names each tab, with the count it draws, and hides the drawn counts and dot', async () => {
+  it('names each tab, with what waits there, and hides the drawn dot', async () => {
     const m = mount(
       Harness,
       {
         start: 'info',
-        extra: { waiting: 2, state: twoFilesChanged(), work: reading([workRow()]) },
+        extra: { waiting: 2, state: twoFilesChanged() },
       },
       { width: 380, height: 700 },
     )
@@ -119,16 +96,12 @@ describe('the drawer tab strip follows the tabs pattern', () => {
     // The Agent label replaces Open; waiting state and hidden count semantics stay.
     expect(name('open')).toBe('Agent, waiting on you')
     expect(name('info')).toBe('Info')
-    expect(name('changes')).toBe('Changes, 2 files')
-    expect(name('work')).toBe('Work, 1 open')
-    for (const hook of ['drawer-tab-attention', 'drawer-tab-count', 'drawer-tab-work-count']) {
-      expect(m.q(hook).getAttribute('aria-hidden'), hook).toBe('true')
-    }
+    expect(name('changes')).toBe('Files here')
+    expect(m.q('drawer-tab-attention').getAttribute('aria-hidden')).toBe('true')
     // Control: with nothing drawn on them the names are the bare words.
     const quiet = mount(Harness, { start: 'info' }, { width: 380, height: 700 })
     expect(quiet.q('drawer-tab-open').getAttribute('aria-label')).toBe('Agent')
-    expect(quiet.q('drawer-tab-changes').getAttribute('aria-label')).toBe('Changes')
-    expect(quiet.q('drawer-tab-work').getAttribute('aria-label')).toBe('Work')
+    expect(quiet.q('drawer-tab-changes').getAttribute('aria-label')).toBe('Files here')
   })
 
   it('has one Tab stop, on the selected tab, and it moves with the selection', async () => {

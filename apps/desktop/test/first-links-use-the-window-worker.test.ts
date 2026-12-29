@@ -161,6 +161,7 @@ it('keeps represented-parent order for equal-time owed questions', async () => {
   }))
   const prepared = new LinkStateReads({
     kind: 'link-state',
+    asking: [],
     named: null,
     given: { value: [], skipped: [] },
     routedTo: routes.map((one) => ({ asker: one.askedBy, parent: one.parent })),
@@ -191,6 +192,7 @@ it('keeps already-held same-parent asker order and appends worker-only members',
   const askers = ['a-asker', 'z-asker', 'worker-only']
   const prepared = new LinkStateReads({
     kind: 'link-state',
+    asking: [],
     named: null,
     given: { value: [], skipped: [] },
     routedTo: askers.map((asker) => ({ asker, parent: 'target' })),

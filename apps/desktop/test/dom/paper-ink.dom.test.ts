@@ -149,7 +149,7 @@ const SURFACES = [
     props: {
       result: {
         ok: true,
-        documentId: 'doc:default:4:response',
+        resourceId: 'res_answer',
         name: '004-response.md',
         path: '/fictional/kept/004-response.md',
         // ⚑ **635 · the FORM, and this surface is a REPORT** — `CanonicalDocumentViewer` hides the

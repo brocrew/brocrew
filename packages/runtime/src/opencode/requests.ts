@@ -32,9 +32,11 @@ export function permissionCard(
   const mcp = mcpTool(name)
   const locations = Array.isArray(call['locations']) ? call['locations'] : []
   const paths = locations.map((one) => readString(one, 'path')).filter((path) => path !== '')
+  const toolCallId = readString(call, 'toolCallId')
   return {
     type: 'permission_request',
     id,
+    ...(toolCallId ? { toolCallId } : {}),
     kind: call['kind'] === 'edit' ? 'file' : 'command',
     ...asksOf(call, input, mcp !== undefined),
     action: mcp === undefined ? name : qualifyWith(OPENCODE_TOOL_NAMING, mcp.server, mcp.tool),

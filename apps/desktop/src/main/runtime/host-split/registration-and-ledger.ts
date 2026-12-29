@@ -58,6 +58,8 @@ interface RegistrationHost {
   finalize(session: HostedSession, ending: SessionEnding): Promise<void>
   forgetItsWakeUp(conversation: string): void
   identityOf(session: HostedSession): Promise<string | null>
+  /** Whose sign-in it runs on is learned, for the line about the account before. */
+  aLifeStarted(session: HostedSession): void
   itsStartWasMade(conversation: string, wakeUp: WakeUp | undefined): void
   letGoOfJobsItNeverRestored(session: HostedSession, until: number): void
   limitAccountOf(conversation: string, at: number): string | null
@@ -288,6 +290,7 @@ export class RegistrationAndLedger {
     slot.session = session
     slot.phase = 'live'
     if (this.deps.turnsTheAppCut !== undefined) void this.host.identityOf(session)
+    this.host.aLifeStarted(session)
     const life = {}
     this.host.providerLimitLives().set(id, { provider, life })
     this.host.moveTheListing()

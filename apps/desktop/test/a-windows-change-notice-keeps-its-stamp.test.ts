@@ -36,6 +36,17 @@ describe('a window’s change notice keeps its stamp', () => {
     ])
   })
 
+  it('all stops survive a later conversation notice in the same turn', () => {
+    const { sent, notices, flush } = gathered()
+    notices.announce({ what: 'conversations', stopped: ['one'], published: { epoch, seq: 4 } })
+    notices.announce({ what: 'conversations', stopped: ['two'], published: { epoch, seq: 5 } })
+    notices.announce({ what: 'conversations', published: { epoch, seq: 6 } })
+    flush()
+    expect(sent).toEqual([
+      { what: 'conversations', stopped: ['one', 'two'], published: { epoch, seq: 6 } },
+    ])
+  })
+
   it('a later turn sends its own notices again', () => {
     const { sent, notices, flush } = gathered()
     notices.announce({ what: 'persons', published: { epoch, seq: 1 } })

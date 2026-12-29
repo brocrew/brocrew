@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
-import { modelListSays, newConversationModelWords } from '../lib/provider-card-says'
+import { lastPickWords, modelListSays } from '../lib/provider-card-says'
 import { withArticle, type ModelLists } from '../lib/model-lists'
 import DeleteModelButton from './DeleteModelButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
@@ -34,15 +34,17 @@ onMounted(() => {
     })
 })
 const list = computed(() => (held.value?.state === 'answered' ? held.value.list : null))
+const triesAgain = ref(false)
+const readsAgain = computed(() => props.modelsRefreshing || triesAgain.value)
 /** Whether the list is being read again: the words say so, and no Try again is offered then. */
 const updating = computed(
-  () => held.value?.state === 'answered' && (props.modelsRefreshing || !!held.value.refreshing),
+  () => held.value?.state === 'answered' && (readsAgain.value || !!held.value.refreshing),
 )
 /** What this connection's own list says over its rows. */
 const listSays = computed(() =>
   modelListSays({
     held: held.value,
-    refreshing: props.modelsRefreshing,
+    refreshing: readsAgain.value,
     name: props.name,
     ready: props.ready,
   }),
@@ -52,9 +54,7 @@ const waitsOnSetup = computed(
   () => listSays.value !== null && 'retry' in listSays.value && listSays.value.retry === false,
 )
 
-const choiceWords = computed(() =>
-  list.value === null ? '' : newConversationModelWords(list.value),
-)
+const lastPick = computed(() => (list.value === null ? null : lastPickWords(list.value)))
 
 const adding = ref(false)
 const addName = ref('')
@@ -85,8 +85,11 @@ async function removeModel(id: string): Promise<void> {
   })
 }
 
-function readModelsAgain(): void {
-  void props.lists.read(props.provider, undefined, { connectionId: props.connectionId })
+async function readModelsAgain(): Promise<void> {
+  triesAgain.value = true
+  await props.lists
+    .read(props.provider, undefined, { connectionId: props.connectionId })
+    .finally(() => (triesAgain.value = false))
 }
 </script>
 
@@ -114,8 +117,8 @@ function readModelsAgain(): void {
       v-if="listSays && 'detail' in listSays && listSays.detail"
       :detail="listSays.detail"
     />
-    <p v-if="brief && list" class="line quiet" data-cy="provider-starts-on">
-      {{ choiceWords }}
+    <p v-if="brief && lastPick" class="line quiet" data-cy="provider-starts-on">
+      {{ lastPick }}
     </p>
     <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
       <li
@@ -144,8 +147,8 @@ function readModelsAgain(): void {
         />
       </li>
     </ul>
-    <p v-if="!brief && list" class="line quiet" data-cy="provider-starts-on">
-      {{ choiceWords }}
+    <p v-if="!brief && lastPick" class="line quiet" data-cy="provider-starts-on">
+      {{ lastPick }}
     </p>
     <form v-if="adding && !brief" class="key-form" @submit.prevent="addModel">
       <input

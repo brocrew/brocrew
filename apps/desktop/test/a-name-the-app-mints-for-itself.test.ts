@@ -23,6 +23,7 @@ import {
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
 import { HUMAN_NAMES, aNameForANewAgent } from '../src/shared/human-names'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 /**
  * ⚑ **584 · a LOCAL constant** (`HO-078` §1) — a name somebody CREATES, not one this app ships.
@@ -33,7 +34,7 @@ const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
  * 🔴 **584 · the name this app assigns first, read from the generator and never typed here**
  * (`HO-078` §5, `human-names.ts`).
  */
-const FIRST_NAME = aNameForANewAgent([], Math.random)
+const FIRST_NAME = aNameForANewAgent([], theFirstFreeName)
 
 /**
  * # 🔴 538 · a name the app mints for itself
@@ -107,7 +108,9 @@ describe('538 · a name the app mints for itself', () => {
     db = traceFixturePhase('database-open', () => openDatabase(join(userData, 'brobot2.sqlite')))
     traceFixturePhase('migrations', () => applyMigrations(db, migrationsFolder))
     clock = 5_000_000
-    store = traceFixturePhase('store-create', () => createSessionStore(db, tick))
+    store = traceFixturePhase('store-create', () =>
+      createSessionStore(db, tick, undefined, theFirstFreeName),
+    )
     counter = 0
     sessions = new FakeProviderSessions()
     host = traceFixturePhase(
@@ -243,7 +246,6 @@ describe('538 · a name the app mints for itself', () => {
       const made = store.createAgentIdentity(
         {
           slug: PROJECT_MANAGER_PROFILE_ID,
-          displayName: null,
           provider: null,
         },
         { by: 'a-person' },
@@ -271,7 +273,6 @@ describe('538 · a name the app mints for itself', () => {
       store.createAgentIdentity(
         {
           slug: PROJECT_MANAGER_PROFILE_ID,
-          displayName: null,
           provider: null,
         },
         { by: 'a-person' },
@@ -294,13 +295,10 @@ describe('538 · a name the app mints for itself', () => {
      */
     it('⚑ the same door writes the name it IS given, and a later launch keeps that too', async () => {
       store.createAgentIdentity(
-        {
-          slug: PROJECT_MANAGER_PROFILE_ID,
-          displayName: 'The Boss',
-          provider: null,
-        },
+        { slug: PROJECT_MANAGER_PROFILE_ID, provider: null },
         { by: 'a-person' },
       )
+      store.setAgentDisplayName(PROJECT_MANAGER_PROFILE_ID, 'The Boss')
       await personOpens(PROJECT_MANAGER_PROFILE_ID)
       expect(nameColumn(PROJECT_MANAGER_PROFILE_ID)).toBe('The Boss')
       expect(agentName(PROJECT_MANAGER_PROFILE_ID, await roster())).toBe('The Boss')
@@ -362,9 +360,11 @@ describe('538 · a name the app mints for itself', () => {
     it('⚠️ 584 · a name already taken in ANY spelling, and in either column, is skipped', () => {
       // ⛔ **The slug column counts**, which is the clause that stops `nadia` the agent standing
       // beside *Nadia* the handle.
-      expect(aNameForANewAgent([HUMAN_NAMES[0]!.toUpperCase()], Math.random)).toBe(HUMAN_NAMES[1])
+      expect(aNameForANewAgent([HUMAN_NAMES[0]!.toUpperCase()], theFirstFreeName)).toBe(
+        HUMAN_NAMES[1],
+      )
       // ⛔ The control: folding is not *anything containing the word*.
-      expect(aNameForANewAgent([`${HUMAN_NAMES[0]!}-2`], Math.random)).toBe(HUMAN_NAMES[0])
+      expect(aNameForANewAgent([`${HUMAN_NAMES[0]!}-2`], theFirstFreeName)).toBe(HUMAN_NAMES[0])
       // Every name of BroBot's own list taken, and the next is still a name, none of them.
       const next = aNameForANewAgent(HUMAN_NAMES, Math.random)
       expect(HUMAN_NAMES.map((name) => name.toLowerCase())).not.toContain(next.toLowerCase())

@@ -4,6 +4,10 @@ import SystemTranscriptEntryFrame from './SystemTranscriptEntryFrame.vue'
 import ModelGotSwitch from './ModelGotSwitch.vue'
 import OutsideCard from './OutsideCard.vue'
 import MarkdownWords from './MarkdownWords.vue'
+import FileRows from './FileRows.vue'
+import type { PathsHere } from '../composables/useMessagePaths'
+import type { FilesOnScreen } from '../lib/files-kept'
+import { wordsAndTheirFiles } from '../lib/words-and-their-files'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import {
@@ -18,7 +22,13 @@ const props = defineProps<{
   item: (AppNoticeItem | ContinuationItem) & Pick<TranscriptItem, 'at' | 'ordinal'>
   /** Inside an answer's card, which already folds it and says who wrote it. */
   withinAnswer?: boolean
+  kept?: FilesOnScreen | null
+  canOpenDocument?: boolean
+  paths?: PathsHere | null
 }>()
+const emit = defineEmits<{ openDocument: [resourceId: string] }>()
+
+const said = computed(() => wordsAndTheirFiles(props.item.text, props.kept ?? null))
 
 const goAhead = computed(() => props.item.kind === 'continuation')
 const rowHook = computed(() => (goAhead.value ? 'continuation' : 'app-notice'))
@@ -29,7 +39,7 @@ const mark = computed(() =>
 const folded = computed(() =>
   props.item.kind === 'appNotice' && props.item.notice === 'background-work-that-ended-in-a-pause'
     ? A_BACKGROUND_TASK_ENDED
-    : props.item.text,
+    : said.value.text,
 )
 /**
  * The go-ahead is BroBot's own row. An app notice folds to one line in the card answers and work
@@ -68,8 +78,14 @@ const wrapper = computed(() =>
       :data-at="clockTime(item.at)"
       :title="fullTime(item.at)"
     >
-      <MarkdownWords :text="item.text" />
+      <MarkdownWords :text="said.text" />
     </div>
+    <FileRows
+      :files="said.files"
+      :can-open="props.canOpenDocument ?? false"
+      :paths="props.paths"
+      @open-document="(resourceId) => emit('openDocument', resourceId)"
+    />
     <ModelGotSwitch
       :words="item.text"
       :sent="goAhead ? (item.sent ?? item.text) : item.sent"

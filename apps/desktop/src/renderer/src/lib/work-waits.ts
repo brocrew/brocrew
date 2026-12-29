@@ -63,7 +63,8 @@ const SAID: Readonly<Record<WorkIncidentKind, (one: WorkIncident, now: number) =
         : ` ${whenSaid(recovery.resumesAt, now)}`
     return `${one.label} with ${one.holderName} picks up again${when}, ${UNTIL[recovery.because]}.`
   },
-  'recovery-declined': (one) => {
+  'recovery-declined': (one, now) => {
+    if (one.cause === 'cut_off_in_a_row') return SAID.stopped(one, now)
     const recovery = recoveryOf(one)
     return recovery === undefined
       ? `${one.label} with ${one.holderName} was not picked back up.`

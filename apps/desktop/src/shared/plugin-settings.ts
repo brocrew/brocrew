@@ -148,6 +148,7 @@ export const PLUGIN_UNAVAILABLE_REASONS = [
   'previous-service-stopping',
   'catalogue-response',
   'operation-pending',
+  'updating',
   'unsupported',
   'path-too-long',
 ] as const

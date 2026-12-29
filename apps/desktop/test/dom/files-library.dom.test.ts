@@ -4,11 +4,11 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import FilesLibrary, {
   type ConversationFolder,
 } from '../../src/renderer/src/components/FilesLibrary.vue'
-import FilesLibraryPreview from '../../src/renderer/src/components/FilesLibraryPreview.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import {
   createFilesLibrary,
+  provideFilesLibrary,
   type FilesLibraryController,
   type LibraryApi,
 } from '../../src/renderer/src/composables/useFilesLibrary'
@@ -30,7 +30,8 @@ afterEach(() => {
   readLocalTimeFrom(() => null)
   screenFacts().update({ treeFiles: null, cardFiles: null })
 })
-function stage(dense = false, over?: LibraryApi, folder?: ConversationFolder) {
+/** `panel`: with the conversation beside it, whose panel shows a file that is opened. */
+function stage(dense = false, over?: LibraryApi, folder?: ConversationFolder, panel = false) {
   const fixture = filesLibraryReplies(dense)
   const selected = ref('brobot'),
     titles = ref<Record<string, string>>({ brobot: 'CODEX interim', promo: 'Promotion' }),
@@ -59,6 +60,7 @@ function stage(dense = false, over?: LibraryApi, folder?: ConversationFolder) {
         conversationName: (id) => titles.value[id]!,
         workspace: () => workspace.value,
       })
+      provideFilesLibrary(library)
       return () =>
         h(
           'div',
@@ -66,7 +68,13 @@ function stage(dense = false, over?: LibraryApi, folder?: ConversationFolder) {
           [
             h(IconSprite),
             h(FilesLibrary, { controller: library, folder }),
-            h(FilesLibraryPreview, { library, workspace: workspace.value, read: readResource }),
+            ...(panel
+              ? [
+                  h('div', { style: 'display:flex;flex:none;width:560px;min-height:0' }, [
+                    h(ConversationPane, paneProps({ onReadResource: readResource })),
+                  ]),
+                ]
+              : []),
           ],
         )
     },
@@ -83,6 +91,7 @@ function stage(dense = false, over?: LibraryApi, folder?: ConversationFolder) {
     },
   }
 }
+const withPanel = (read?: LibraryApi) => ready(false, 1500, 880, read, undefined, true)
 const text = (element: Element) => element.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 async function ready(
   dense = false,
@@ -90,24 +99,24 @@ async function ready(
   height = 880,
   over?: LibraryApi,
   folder?: ConversationFolder,
+  panel = false,
 ) {
   await page.viewport(width, height)
-  const s = stage(dense, over, folder),
+  const s = stage(dense, over, folder, panel),
     m = mount(s.component, {}, { width, height })
   await vi.waitFor(() => expect(m.all('files-count')).toHaveLength(1))
   await drawnReady()
   return { s, m }
 }
 
-it('uses the same kept-file row in the transcript, panel, popup and both library layouts', async () => {
-  const { s, m: library } = await ready()
+it('uses the same kept-file row in the transcript and both library layouts', async () => {
+  const { s, m: library } = await withPanel()
   const file = s.library.page.value!.files[0]!.file
   const kept = { conversation: META.sessionId, files: [file], answered: true }
-  screenFacts().update({ treeFiles: kept, cardFiles: kept })
+  screenFacts().update({ treeFiles: kept })
   const pane = mount(
     ConversationPane,
     paneProps({
-      drawerOpen: true,
       onReadResource: s.readResource,
       record: record([
         {
@@ -131,10 +140,6 @@ it('uses the same kept-file row in the transcript, panel, popup and both library
   const key = CSS.escape(file.resourceId)
   const row = `[data-cy="file-rows"] [data-document="${key}"]`
   expect(pane.host.querySelectorAll(`${row}[data-cy="file-row"]`)).toHaveLength(1)
-  expect(pane.host.querySelectorAll(`${row}[data-cy="card-file"]`)).toHaveLength(1)
-  pane.q('card-files-all').click()
-  await nextTick()
-  expect(pane.q('all-files-dialog').querySelectorAll(row)).toHaveLength(1)
   expect(library.host.querySelectorAll(row)).toHaveLength(1)
   library.q('files-view-list').click()
   await nextTick()
@@ -234,7 +239,7 @@ it('🔴 with nothing handed over, Files leads to the conversation’s folder', 
       ? { ...answer, files: [], totalFiles: 0, totalKeeps: 0, scopeKeeps: 0, next: null }
       : answer
   }
-  const said = 'That folder is no longer there.'
+  const said = 'Folder not found.'
   const show = vi.fn<() => Promise<string | null>>(async () => null)
   const { s, m } = await ready(false, 1180, 880, empty, { name: 'W1', show })
   expect(text(m.q('files-empty'))).toContain('No files handed over yet.')
@@ -282,8 +287,8 @@ it('filters with complete facets/counts and resets query/kind/role/sort/view/dep
   expect(s.selected.value).toBe('brobot')
 })
 
-it('opens the precise representative in the shared safe popup, retains it on rail changes, and shows full provenance', async () => {
-  const { s, m } = await ready()
+it('opens the precise representative in the panel, retains it on rail changes, and shows full provenance', async () => {
+  const { s, m } = await withPanel()
   m.q('files-scope-conversation').click()
   await vi.waitFor(() => expect(s.library.page.value?.totalFiles).toBe(11))
   const group = s.library.page.value!.files.find(
@@ -296,7 +301,9 @@ it('opens the precise representative in the shared safe popup, retains it on rai
   trigger.click()
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
   expect(s.readResource).toHaveBeenLastCalledWith(group.file.resourceId)
-  expect(m.q('overlay-host').getAttribute('aria-label')).toContain(group.file.title)
+  expect(m.q('panel-preview').contains(m.q('canonical-document-viewer'))).toBe(true)
+  expect(text(m.q('canonical-document-title'))).toBe(group.file.title)
+  expect(m.all('overlay-host')).toHaveLength(0)
   s.selected.value = 'promo'
   await nextTick()
   expect(m.all('canonical-document-viewer')).toHaveLength(1)
@@ -424,7 +431,7 @@ it('retains the complete count and loaded page after a load-more failure, then r
 })
 
 it('uses latest-open-wins through slow reads and refuses an old workspace popup', async () => {
-  const { s, m } = await ready()
+  const { s, m } = await withPanel()
   const answers = new Map<string, (reading: ResourceReading) => void>()
   s.readResource.mockImplementation(
     (resourceId) => new Promise<ResourceReading>((resolve) => answers.set(resourceId, resolve)),
@@ -471,8 +478,8 @@ it('uses latest-open-wins through slow reads and refuses an old workspace popup'
   expect(s.library.opened.value).toBeNull()
 })
 
-it('traps keyboard focus in the descriptive popup, leaves slash there, and enters an exact task from provenance', async () => {
-  const { s, m } = await ready()
+it('enters an exact task from where the file is kept, and puts the keyboard in the search', async () => {
+  const { s, m } = await withPanel()
   const target = m
     .all('library-file')
     .find(
@@ -483,20 +490,6 @@ it('traps keyboard focus in the descriptive popup, leaves slash there, and enter
   target.focus()
   target.click()
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
-  const overlay = m.q('overlay-host')
-  const stops = [
-    ...overlay.querySelectorAll<HTMLElement>('button,summary,input,select,[tabindex="0"]'),
-  ].filter((element) => element.offsetParent !== null)
-  stops[0]!.focus()
-  window.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true }),
-  )
-  expect(document.activeElement).toBe(stops.at(-1))
-  stops.at(-1)!.focus()
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }))
-  expect(document.activeElement).toBe(stops[0])
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: '/' }))
-  expect(document.activeElement).not.toBe(m.q('files-search'))
   m.q('files-provenance').querySelector('summary')!.click()
   await nextTick()
   const placement = m.q('files-placement'),
@@ -531,7 +524,7 @@ it('gives different content with the same title distinct accessible names and dr
   }
   await nextTick()
   expect(m.q('library-file').querySelector('.glyph')?.getAttribute('data-kind')).toBe('unknown')
-  expect(text(m.q('library-file').querySelector('.glyph')!)).toBe('?')
+  expect(text(m.q('library-file').querySelector('.glyph')!)).toBe('DATA')
 })
 
 it('makes a picker interrupted by a pending library query recoverable', async () => {
@@ -619,7 +612,7 @@ it('makes provenance interrupted by a background refresh recoverable without sil
     }
     return fixture.read(request)
   }
-  const { s, m } = await ready(false, 1180, 880, read)
+  const { s, m } = await withPanel(read)
   m.all('library-file')
     .find(
       (element) =>
@@ -730,7 +723,7 @@ it('reads the edited search while a slow file opening reports a busy reader', as
           finishLocations = resolve
         })
       : fixture.read(request)
-  const { s, m } = await ready(false, 1180, 880, read)
+  const { s, m } = await withPanel(read)
   let finishDocument!: (answer: ResourceReading) => void
   s.readResource.mockImplementationOnce(
     () =>
@@ -822,7 +815,7 @@ it('lists a file the person attached as "You", opens it where it sits, and says 
     row.click()
     await vi.waitFor(() => expect(opened).toEqual([{ sessionId: null, text: path }]))
     await vi.waitFor(() =>
-      expect(text(m.host.querySelector('.message-path-failure')!)).toBe('That file is gone.'),
+      expect(text(m.host.querySelector('.message-path-failure')!)).toBe('File not found.'),
     )
     expect(s.readResource).not.toHaveBeenCalled()
     expect(m.all('canonical-document-viewer')).toHaveLength(0)

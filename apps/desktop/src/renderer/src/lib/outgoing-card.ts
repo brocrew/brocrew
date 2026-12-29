@@ -60,7 +60,7 @@ export function giveOutcome(
 ): string | null {
   const into = conversation === null ? '' : ` in “${conversation}”`
   if (card.state === 'sent') return `${card.recipient} has it${into}.`
-  if (card.state === 'held') return `${card.recipient} gets it${into} when its turn ends.`
+  if (card.state === 'held') return `Held for ${card.recipient}${into}.`
   return null
 }
 
@@ -113,7 +113,7 @@ export const OUTGOING_STATE_WORD: Readonly<
 > = {
   sending: 'sending…',
   sent: 'sent',
-  held: 'held · goes when its turn ends',
+  held: 'held',
   delivered: 'delivered',
   'not-delivered': 'not delivered',
   given: 'given',
@@ -165,7 +165,7 @@ export interface OutgoingCardReading {
   /** The other conversation, when the card can open it — {@link workIsWith}'s press. */
   readonly where: WorkIsWith | null
   readonly resources: readonly string[]
-  /** Give only: the label its receipt names, whose inputs the card lists. */
+  /** Give and take-on: the label its receipt names, whose inputs the card lists. */
   readonly inputsOn: string | null
   /** The edge's givenAt, when the piece's inputs were kept; null without the edge. */
   readonly inputsUntil: number | null
@@ -498,7 +498,7 @@ function takeOnCard(
     receipt,
     where: null,
     resources: [],
-    inputsOn: null,
+    inputsOn: label,
     inputsUntil: null,
     status: taken?.status ?? null,
   }

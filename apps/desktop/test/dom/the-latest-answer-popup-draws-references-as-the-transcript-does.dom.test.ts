@@ -88,7 +88,7 @@ async function popup(opened: string[]): Promise<Mounted> {
     { width: 360, height: 900 },
   )
   await settle()
-  view.q('card-latest').click()
+  view.q('card-human-answer').click()
   await settle()
   return view
 }

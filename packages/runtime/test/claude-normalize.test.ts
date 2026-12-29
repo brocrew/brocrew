@@ -1770,12 +1770,12 @@ describe('context readings and compaction boundaries (087)', () => {
     ])
   })
 
-  it('keeps tokens only when the model is absent or the variant is ambiguous', () => {
+  it('keeps tokens only while no result has named the model’s size, and says which model', () => {
     for (const model of [undefined, 'claude-opus-4-6', 'constructor']) {
       expect(readings(frame({ type: 'message_start', message: { model, usage: USAGE } }))).toEqual([
         {
           type: 'context_reading',
-          reading: { kind: 'tokens', used: 46975 },
+          reading: { kind: 'tokens', used: 46975, ...(model ? { model } : {}) },
           source: 'message_start',
           modelRequest: true,
         },

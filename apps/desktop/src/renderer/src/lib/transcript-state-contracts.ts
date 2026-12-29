@@ -1,3 +1,4 @@
+import type { ShownFile } from './shown-files'
 import type { WorkAncestry } from '../../../shared/work-ancestry'
 import type { BackgroundRow, ScheduledRow } from '../../../shared/agent-state-contracts'
 import type { HumanAnswers } from '../../../shared/human-answer-contracts'
@@ -211,6 +212,8 @@ export interface TranscriptState {
    * closed the stream. Cleared at turn end, so a later turn cannot remove it.
    */
   provisionalId: string | null
+  /** The answer under way: its newest words, and the files shown in it so far. */
+  answer: { id: string | null; shown: readonly ShownFile[] }
   /**
    * What the agent is doing now, or null; not an item. An activity can arrive outside
    * a turn, so it is not proof a turn is running: sessionDoing uses it only to refine
@@ -225,6 +228,15 @@ export interface TranscriptState {
    * above the reader.
    */
   planId: string | null
+  /**
+   * Whether a finished plan has come since planning was last turned on; null while the events read
+   * so far do not reach back far enough to say. Carried across a window release.
+   */
+  planCame: boolean | null
+  /** The same for a finished answer. */
+  answerCame: boolean | null
+  /** The turn now running, begun since then: nothing said, an answer said, or a question left open. */
+  answering: 'open' | 'said' | 'asked' | null
   /** tool-call id → item id. */
   toolItems: Record<string, string>
   /**

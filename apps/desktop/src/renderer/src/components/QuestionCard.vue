@@ -49,6 +49,7 @@ import {
 } from '../lib/question-card'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
+import { useFocusAfterAnswer } from '../composables/useFocusKept'
 import AnswerElsewhere from './AnswerElsewhere.vue'
 import PathFailure from './PathFailure.vue'
 import PathsInText from './PathsInText.vue'
@@ -172,6 +173,29 @@ const live = computed(
 )
 /** ⚑ …and live — nothing is on its way. */
 const open = computed(() => live.value && state.value === 'open')
+const cardName = computed(() => {
+  const { asker } = reading.value
+  const request = props.item?.request
+  const kind =
+    request?.consent === 'start-planning' || request?.consent === 'stop-planning'
+      ? 'Plan'
+      : request?.questions.length === 0
+        ? 'Approval'
+        : 'Question'
+  const status =
+    state.value === 'sending'
+      ? QUESTION_STATE_WORD.sending
+      : props.item || open.value || state.value === 'closed'
+        ? verdict.value
+        : QUESTION_STATE_WORD[state.value]
+  return [kind, asker, status].filter(Boolean).join(' · ')
+})
+const card = ref<HTMLElement | null>(null)
+useFocusAfterAnswer(
+  () => !open.value,
+  () => card.value,
+  () => card.value,
+)
 const combinesChoiceAndWords = computed(() => {
   const parts = reading.value.parts
   return !props.item && !props.choicesOnly && answersAtOnePress(parts) && parts[0]?.typed === true
@@ -350,7 +374,11 @@ watch(
 
 <template>
   <section
+    ref="card"
     class="question-card"
+    tabindex="-1"
+    role="group"
+    :aria-label="cardName"
     :class="{
       'queue-question': props.fold,
       compact,
@@ -491,6 +519,8 @@ watch(
           ((live || item || closable) && part.typed)
         "
         class="part"
+        :role="part.options.length && answerLabels[index] ? 'group' : undefined"
+        :aria-labelledby="part.options.length ? answerLabels[index] : undefined"
         :data-cy="
           item
             ? `user-input-question-${part.id}`

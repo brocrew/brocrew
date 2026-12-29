@@ -12,7 +12,10 @@ import {
 } from '../../shared/provider-limit'
 import { readLimitEvent } from '../usage-readings/limit-meaning'
 import { FOLD_TERM } from './fold-index'
+import { LAST_ENDING_INDEX } from './last-ending-index'
+import { WORKER_KEEPS_ITS_HINT } from './optional-indexes'
 import { providerWallsWatched, watchProviderWalls } from './provider-wall-watch'
+import { inTheSchema } from './statements'
 
 /** Times named read phases without receiving their SQL arguments or row contents. */
 export interface SessionReadPhases {
@@ -89,8 +92,8 @@ interface WallsRead {
 }
 const wallsReadOn = new WeakMap<object, WallsRead>()
 const WALLS_READ_AT_ONCE = 256
-/** A span of turn rowids, not a row count. */
-const TURNS_READ_AT_ONCE = 10_000
+/** A span of conversation rowids, not a row count. */
+const CONVERSATIONS_READ_AT_ONCE = 256
 /** A read that starts up to this much earlier can still reuse a kept walls read. */
 const WALLS_KEPT_BEFORE_MS = 60 * 60 * 1000
 const WALL_QUEUE_EMPTIED_FROM = 1024
@@ -142,20 +145,30 @@ export function createProviderLimitReader(
     ) as { created_at: number } | undefined
     return launch?.created_at ?? null
   }
-  const selectTurnsCompletedSince = db.prepare(
-    `SELECT t.session_id, ps.provider AS provider, MAX(t.closed_at) AS at
-       FROM turn t JOIN provider_session ps ON ps.id = t.session_id
-      WHERE t.end_reason = 'completed' AND t.closed_at > ?
-      GROUP BY ps.provider, t.session_id`,
-  )
+  // A turn's row holds its whole prompt, so completed turns are read from the index of turn
+  // endings: from the table they stepped over every prompt in the workspace.
+  const endings = `turn t${
+    inTheSchema(db, 'index', LAST_ENDING_INDEX.name) ? ` INDEXED BY ${LAST_ENDING_INDEX.name}` : ''
+  }`
+  // The newest completed turn `and` keeps, of each conversation in `of` that has one. A row for
+  // every other conversation would count against the reader worker's bound.
+  const newestCompletedTurns = (and: string, of = '') =>
+    `${WORKER_KEEPS_ITS_HINT}WITH newest AS MATERIALIZED (
+       SELECT ps.id AS session_id, ps.provider AS provider,
+              (SELECT MAX(t.closed_at) FROM ${endings}
+                WHERE t.session_id = ps.id AND t.end_reason = 'completed'${and}) AS at
+         FROM provider_session ps${of})
+     SELECT session_id, provider, at FROM newest WHERE at IS NOT NULL`
+  const selectTurnsCompletedSince = db.prepare(newestCompletedTurns(' AND t.closed_at > ?'))
   const selectTurnsCompletedIn = db.prepare(
-    `SELECT t.session_id, ps.provider AS provider, MAX(t.closed_at) AS at
-       FROM turn t JOIN provider_session ps ON ps.id = t.session_id
-      WHERE t.rowid > @after AND t.rowid <= @after + ${TURNS_READ_AT_ONCE}
-        AND t.end_reason = 'completed'
-      GROUP BY ps.provider, t.session_id`,
+    newestCompletedTurns(
+      '',
+      ` WHERE ps.rowid > @after AND ps.rowid <= @after + ${CONVERSATIONS_READ_AT_ONCE}`,
+    ),
   )
-  const selectNewestTurnRow = db.prepare(`SELECT coalesce(max(rowid), 0) AS last FROM turn`)
+  const selectNewestConversationRow = db.prepare(
+    `SELECT coalesce(max(rowid), 0) AS last FROM provider_session`,
+  )
   const selectLimitsClearedSince = db.prepare(
     `SELECT e.session_id, ps.provider AS provider,
             CASE WHEN json_valid(e.payload) THEN json_extract(e.payload, '$.window') END AS window,
@@ -167,9 +180,9 @@ export function createProviderLimitReader(
   const accountLifeAt = (at: string) =>
     `(SELECT MAX(json_extract(value, '$.since')) FROM json_each(@sessionLives)
        WHERE json_extract(value, '$.since') <= ${at})`
-  const accountTurnsSql = `SELECT t.session_id, ps.provider, MAX(t.closed_at) AS at,
-            ${accountLifeAt('t.closed_at')} AS life
-       FROM turn t JOIN provider_session ps ON ps.id = t.session_id
+  const accountTurnsSql = `${WORKER_KEEPS_ITS_HINT}SELECT t.session_id, ps.provider,
+            MAX(t.closed_at) AS at, ${accountLifeAt('t.closed_at')} AS life
+       FROM ${endings} JOIN provider_session ps ON ps.id = t.session_id
       WHERE t.end_reason = 'completed' AND t.closed_at > @oldest
         AND t.session_id = @sessionId
       GROUP BY ps.provider, t.session_id, life`
@@ -287,7 +300,7 @@ export function createProviderLimitReader(
     }
     if (filled.filledFor !== filledFor) {
       watch.emptyTurns.run()
-      const last = (selectNewestTurnRow.get() as { last: number }).last
+      const last = (selectNewestConversationRow.get() as { last: number }).last
       watch.turnsBegun.run({ for: filledFor, last })
       filled = { filledFor, after: 0, last }
     }
@@ -300,7 +313,7 @@ export function createProviderLimitReader(
         at: number
       }[]
       for (const row of rows) watch.keepTurn.run(row)
-      after += TURNS_READ_AT_ONCE
+      after += CONVERSATIONS_READ_AT_ONCE
       watch.turnsReadTo.run(after)
       if (after < filled.last && performance.now() >= until) return false
     }

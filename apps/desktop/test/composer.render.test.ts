@@ -422,9 +422,10 @@ describe('the composer renders as a multi-line field', () => {
     expect(html).not.toContain('A message is already waiting')
   })
 
-  it('frozen: disabled, and it says to answer above', async () => {
+  it('frozen: it can be written in, has no Send, and says to answer above', async () => {
     const html = await render({ state: 'frozen' })
-    expect(html).toMatch(/<textarea[^>]* disabled/)
+    expect(html).not.toMatch(/<textarea[^>]* disabled/)
+    expect(html).not.toContain('data-cy="send-prompt"')
     expect(html).toContain('placeholder="Answer above to go on."')
   })
 })
@@ -451,11 +452,12 @@ describe('a frozen turn can be abandoned without answering it (094)', () => {
 
   it('⚠️ and 034 is untouched — a message still cannot be the answer', async () => {
     // **The rule that must not regress, asserted rather than assumed.** 034 is about a MESSAGE
-    // looking like an answer; removing the stop button was never what enforced it. So: the field
-    // stays disabled, the send controls stay absent, and `canSend` still refuses. If this test ever
-    // goes green with a typable frozen composer, the fix above went too far.
+    // looking like an answer; removing the stop button was never what enforced it. So the send
+    // controls stay absent, `canSend` still refuses, and the box says that its words wait. It can be
+    // written in, because locking it took the keyboard and the dictation from whoever was writing.
     const html = await render({ state: 'frozen', draft: 'let me just say something' })
-    expect(html).toMatch(/<textarea[^>]* disabled/)
+    expect(html).not.toMatch(/<textarea[^>]* disabled/)
+    expect(html).toContain('Not sent yet · Answer above first.')
     expect(html).toContain('data-cy="prompt-input"') // paired positive (086)
     expect(html).not.toContain('data-cy="send-prompt"')
     expect(html).not.toContain('data-cy="queue-prompt"')

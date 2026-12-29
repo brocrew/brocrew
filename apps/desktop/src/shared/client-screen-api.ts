@@ -7,7 +7,9 @@ import type { RuntimeBridge } from './runtime-ipc'
 export type ClientScreenApi = Pick<
   RuntimeBridge,
   | 'archiveConversation'
+  | 'assistantConversation'
   | 'capabilities'
+  | 'chooseAssistant'
   | 'closeWork'
   | 'earlierHistory'
   | 'filesKept'

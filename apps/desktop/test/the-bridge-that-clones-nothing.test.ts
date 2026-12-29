@@ -182,9 +182,13 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   readWorkspace: { how: 'nothing' },
   whatIsBeingDone: { how: 'nothing' },
   whatEachConversationIsWaitingOn: { how: 'nothing' },
+  assistantConversation: { how: 'nothing' },
+  // One id or null; the preload writes the literal.
+  chooseAssistant: { how: 'plain-by-construction' },
   // The preload writes the scope's literal field by field, and copies the asked conversations.
   forestReading: { how: 'plain-by-construction' },
   forestNodes: { how: 'plain-by-construction' },
+  workUnder: { how: 'plain-by-construction' },
   processMemory: { how: 'nothing' },
   digest: { how: 'plain-by-construction' },
   recentActivity: { how: 'plain-by-construction' },
@@ -329,16 +333,19 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   readResource: { how: 'plain-by-construction' },
   searchWork: {
     how: 'handed-over',
-    note: 'SessionWork hands over the successful strict-schema parse, which creates a fresh query record containing only primitive fields.',
+    note: 'WorkSearch hands over the successful strict-schema parse, which creates a fresh query record containing only primitive fields.',
     producers: [
       {
-        at: 'src/renderer/src/components/SessionWork.vue',
+        at: 'src/renderer/src/components/WorkSearch.vue',
         builds: 'const parsed = workSearchQuery.safeParse(query)',
       },
     ],
   },
   drawResource: { how: 'plain-by-construction' },
   revealResource: { how: 'plain-by-construction' },
+  documents: { how: 'nothing' },
+  openDocument: { how: 'plain-by-construction' },
+  documentNow: { how: 'plain-by-construction' },
   // The preload writes each literal itself, copying the texts.
   resolveMessagePaths: { how: 'plain-by-construction' },
   openMessagePath: { how: 'plain-by-construction' },
@@ -372,7 +379,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   removeProviderConnection: { how: 'plain-by-construction' },
   profiles: { how: 'nothing' },
   checkProviderAuth: { how: 'plain-by-construction' },
-  reprovisionProviderHomes: { how: 'plain-by-construction' },
   reprovisionProviderAuth: { how: 'plain-by-construction' },
   signInProvider: { how: 'plain-by-construction' },
   createAgent: { how: 'plain-by-construction' },
@@ -413,6 +419,9 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   providerVersions: { how: 'nothing' },
   providerSetup: { how: 'nothing' },
   providerUsage: { how: 'nothing' },
+  keptOnThePreviousAccount: { how: 'nothing' },
+  // One string, which the preload writes into the literal.
+  moveToTheCurrentAccount: { how: 'plain-by-construction' },
   providerResources: { how: 'nothing' },
   // ⚑ The kept rules: the list carries no payload; a removal, three strings the preload writes.
   keptRules: { how: 'nothing' },
@@ -453,6 +462,16 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
 
 /* ------------------------------------------- §3 · the exempt roster comes from the preload itself */
 
+/** The members of a bridge that a preload file of its own returns frozen. */
+const frozenBridge = (name: string): Map<string, string> =>
+  membersOf(
+    withoutProse(source(`src/preload/${name}.ts`))
+      .split('return Object.freeze({')[1]!
+      .replace(/^ {4}(?=\w)/gm, '  '),
+  )
+
+const namesOf = (bridge: Map<string, string>): string => [...bridge.keys()].sort().join(' ')
+
 function preloadSurface(): Map<string, string> {
   const preload = withoutProse(source('src/preload/index.ts'))
   const runtimeAt = preload.indexOf('const runtime: RuntimeBridge = Object.freeze({')
@@ -479,12 +498,8 @@ function preloadSurface(): Map<string, string> {
     /^ {2}providerSetup: providerSetupBridge\(ipcRenderer\),/,
   )
   surface.delete('providerSetup')
-  const setup = membersOf(
-    withoutProse(source('src/preload/provider-setup.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
-  expect([...setup.keys()].sort()).toEqual(['cancel', 'install', 'onState', 'signIn', 'state'])
+  const setup = frozenBridge('provider-setup')
+  expect(namesOf(setup)).toBe('cancel install onState signIn state')
   for (const [name, body] of setup)
     surface.set(
       name === 'onState' ? name : `providerSetup.${name}`,
@@ -511,42 +526,26 @@ function preloadSurface(): Map<string, string> {
   expect(plugins.get('onReviewProgress')).not.toContain('ipc.invoke')
   for (const [name, body] of plugins)
     surface.set(name, body.replace('ipc.invoke', 'ipcRenderer.invoke'))
-  expect(surface.get('storage')).toMatch(/^ {2}storage: storageBridge\(ipcRenderer\),/)
-  surface.delete('storage')
-  const storage = membersOf(
-    withoutProse(source('src/preload/storage.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
-  expect([...storage.keys()].sort()).toEqual([
-    'checkOwnFolders',
-    'children',
-    'clearCache',
-    'freeSpace',
-    'measure',
-    'ownFolders',
-    'pruneBackups',
-    'reveal',
-    'trashOwnFolders',
-    'watchCacheClear',
-  ])
-  for (const [name, body] of storage)
-    surface.set(`storage.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
+  for (const [part, members] of [
+    [
+      'storage',
+      'checkOwnFolders children clearCache freeSpace measure nearlyFull ownFolders pruneBackups reveal trashOwnFolders watchCacheClear',
+    ],
+    ['dictation', 'cancel choose microphone onChanged read transcribe'],
+    ['speaking', 'choose onChanged onPhase read speak stop'],
+  ] as const) {
+    expect(surface.get(part)).toMatch(new RegExp(`^ {2}${part}: ${part}Bridge\\(ipcRenderer\\),`))
+    surface.delete(part)
+    const bridge = frozenBridge(part)
+    expect(namesOf(bridge)).toBe(members)
+    for (const [name, body] of bridge)
+      if (name.startsWith('on')) expect(body).not.toContain('ipc.invoke')
+      else surface.set(`${part}.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
+  }
   expect(surface.get('voice')).toMatch(/^ {2}voice: voiceBridge\(ipcRenderer, process.platform\),/)
   surface.delete('voice')
-  const voice = membersOf(
-    withoutProse(source('src/preload/voice.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
-  expect([...voice.keys()].sort()).toEqual([
-    'cancel',
-    'onState',
-    'openSettings',
-    'start',
-    'stop',
-    'supported',
-  ])
+  const voice = frozenBridge('voice')
+  expect(namesOf(voice)).toBe('cancel onState openSettings start stop supported')
   expect(voice.get('supported')).toContain("platform === 'darwin'")
   expect(voice.get('onState')).toContain('ipc.on(VOICE_CHANNELS.state, receive)')
   expect(voice.get('onState')).toContain('ipc.removeListener(VOICE_CHANNELS.state, receive)')
@@ -564,7 +563,7 @@ describe('§3 · what is exempt is derived from the preload, not written down (3
   const invokes = (body: string): boolean =>
     body.includes('ipcRenderer.invoke') || /(?:^|[^\w.])command\(/.test(body)
 
-  it('Storage has nine payload invokes and one local listener facade with internal ID invokes', () => {
+  it('Storage has ten payload invokes and one local listener facade with internal ID invokes', () => {
     expect(surface.has('storage')).toBe(false)
     const storage = [...surface].filter(([name]) => name.startsWith('storage.'))
     expect(storage.map(([name]) => name).sort()).toEqual([
@@ -573,6 +572,7 @@ describe('§3 · what is exempt is derived from the preload, not written down (3
       'storage.clearCache',
       'storage.freeSpace',
       'storage.measure',
+      'storage.nearlyFull',
       'storage.ownFolders',
       'storage.pruneBackups',
       'storage.reveal',
@@ -580,7 +580,7 @@ describe('§3 · what is exempt is derived from the preload, not written down (3
       'storage.watchCacheClear',
     ])
     const actions = storage.filter(([name]) => name !== 'storage.watchCacheClear')
-    expect(actions).toHaveLength(9)
+    expect(actions).toHaveLength(10)
     for (const [name, body] of actions) {
       expect(invokes(body), name).toBe(true)
       expect(NOT_THE_WIRE.has(name), name).toBe(false)

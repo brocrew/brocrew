@@ -33,6 +33,7 @@ import { MAX_TURN_PARTS, theMessagesOf } from '../../../shared/runtime-ipc'
 import { type ActedBy, actedByFrom } from '../../../shared/who-did-it'
 import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
+import { prepareWrittenAt } from '../human-answer-reader'
 import type { EventRow } from '../ledger-row-types'
 import { TURN_ENDING_EVIDENCE_TERM } from '../turn-ending-evidence'
 import type { RowsUnread, SkipNote } from '../../../shared/rows-unread'
@@ -217,10 +218,13 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       ORDER BY ordinal DESC LIMIT 1`,
   )
   const selectNewestAnswerAfter = db.prepare(
-    `SELECT type, CASE WHEN json_valid(payload) THEN payload END AS payload, ordinal FROM events
+    `SELECT type, CASE WHEN json_valid(payload) THEN payload END AS payload, ordinal,
+            created_at AS at
+       FROM events
       WHERE session_id = ? AND generation = ? AND ordinal > ? AND ${MAIN_THREAD_WORDS}
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  const writtenAt = prepareWrittenAt(db)
   const selectNextReceivedAfter = db.prepare(
     `SELECT ordinal FROM events
       WHERE session_id = ? AND generation = ? AND type IN ('user_turn', 'provider_turn')
@@ -551,6 +555,20 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     }
   }
 
+  /**
+   * A message and the row that marks it as the answer are one, read once: the marked text, where the
+   * message was first said.
+   */
+  function eachMessageOnce(rows: readonly ExchangeRow[]): ExchangeRow[] {
+    const stored = rows.map((row) => ({ row, said: aStoredObject(row.payload) }))
+    const marked = new Map<unknown, ExchangeRow>()
+    for (const { row, said } of stored) {
+      if (said?.['phase'] === 'final' && said['messageId'] !== undefined)
+        marked.set(said['messageId'], row)
+    }
+    return [...new Set(stored.map(({ row, said }) => marked.get(said?.['messageId']) ?? row))]
+  }
+
   function turnFrom(
     sessionId: string,
     generation: number,
@@ -559,7 +577,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   ): TranscriptTurn | null {
     const [first, ...rest] = rows
     if (first === undefined) return null
-    const said = rest.map((row) => wordsOf(sessionId, row))
+    const said = eachMessageOnce(rest).map((row) => wordsOf(sessionId, row))
     const texts = said.flatMap((one) => ('text' in one && one.text !== '' ? [one.text] : []))
     const words: Words | null =
       said.length === 0
@@ -597,6 +615,24 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   function transcriptOf(sessionId: string, read: TranscriptRead): TranscriptPage {
     checkTranscriptCancelled?.()
     const generation = activeGeneration(sessionId)
+    if (read.lastAnswer === true) {
+      const said = selectNewestAnswerAfter.get(sessionId, generation, -1) as
+        (ExchangeRow & { readonly at: number }) | undefined
+      const stored = aStoredObject(said?.payload ?? null)
+      const marks = stored?.['phase'] === 'final' ? stored['messageId'] : undefined
+      return {
+        turns: [],
+        older: false,
+        matched: 0,
+        lastAnswer:
+          said === undefined
+            ? null
+            : {
+                words: wordsOf(sessionId, said, Infinity),
+                at: writtenAt(sessionId, generation, -1, said, marks),
+              },
+      }
+    }
     const back = Math.max(1, Math.floor(read.back))
     const end = Number.MAX_SAFE_INTEGER
     const nextStart = (after: number): number =>
@@ -634,34 +670,43 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         (countTurnStarts.get(...inRange) as { matched: number }).matched,
       )
     }
-    let starts = (bySender ? selectTurnStartsWithPayload : selectTurnStarts).all(
+    const found =
+      read.search === null
+        ? null
+        : new Set(
+            (
+              selectSearchTurnStarts[read.kind ?? 'both'].all(
+                sessionId,
+                generation,
+                foldForSearch(read.search),
+              ) as { start: number }[]
+            ).map((one) => one.start),
+          )
+    const starts = (bySender ? selectTurnStartsWithPayload : selectTurnStarts).iterate(
       ...inRange,
-    ) as (StartRow & { payload?: string | null })[]
-    if (read.search !== null) {
-      const found = new Set(
-        (
-          selectSearchTurnStarts[read.kind ?? 'both'].all(
-            sessionId,
-            generation,
-            foldForSearch(read.search),
-          ) as { start: number }[]
-        ).map((one) => one.start),
-      )
-      starts = starts.filter((one) => found.has(one.ordinal))
-    }
-    if (bySender) {
-      starts = starts.filter((one) => {
+    ) as Iterable<StartRow & { payload?: string | null }>
+    const shown: StartRow[] = []
+    let matched = 0
+    for (const { ordinal, type, at, payload } of starts) {
+      if (found !== null && !found.has(ordinal)) continue
+      if (bySender) {
         checkTranscriptCancelled?.()
-        if (one.type !== 'user_turn' || one.payload == null) return false
-        const messages = theMessagesOf(JSON.parse(one.payload) as UserTurnEvent)
-        return messages.some(
-          (message) =>
-            (read.from === undefined || writtenBy(message, read.from)) &&
-            (read.about === undefined || sentAbout(message, read.about)),
+        if (type !== 'user_turn' || payload == null) continue
+        const messages = theMessagesOf(JSON.parse(payload) as UserTurnEvent)
+        if (
+          !messages.some(
+            (message) =>
+              (read.from === undefined || writtenBy(message, read.from)) &&
+              (read.about === undefined || sentAbout(message, read.about)),
+          )
         )
-      })
+          continue
+      }
+      matched++
+      // Count every match, but let the payload go even for the turns we will show.
+      if (shown.length < back) shown.push({ ordinal, type, at })
     }
-    return theTurns(starts.slice(0, back), starts.length)
+    return theTurns(shown, matched)
   }
 
   function actorOfTheAsk(row: AskRow): Pick<AskToStop, 'by' | 'asker' | 'reason'> | null {

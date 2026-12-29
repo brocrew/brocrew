@@ -52,7 +52,10 @@ async function rail(
   // ⛔ **The window before the mount.** `--rail-w` is a media query now, and a token read after a
   // viewport change but a layout taken before it would be two different rails in one assertion.
   await page.viewport(window_, 900)
-  return railOver({}, { open, agents: agents(), ...props }, { width: railWidth(), height })
+  const m = await railOver({}, { open, agents: agents(), ...props }, { width: railWidth(), height })
+  // The app's grid gives the rail its column's width; the flex box here has to say so as well.
+  ;(m.host.firstElementChild as HTMLElement).style.flex = '1'
+  return m
 }
 
 /** The token, resolved — never the constant, so the mount box is the width the app would give it. */
@@ -125,12 +128,14 @@ describe('§1 · v2.3’s rhythm, measured where it lands (385 §3)', () => {
     const title = m.q('open-session-sess_0').querySelector<HTMLElement>('.rail-copy strong')!
     expect(parseFloat(getComputedStyle(title).fontSize)).toBe(12)
     expect(getComputedStyle(title).fontWeight).toBe('500')
+    // What waits on the person stands with New conversation, a step heavier than the places below.
+    expect(getComputedStyle(m.q('rail-waiting').querySelector('strong')!).fontWeight).toBe('500')
     for (const cy of [
-      'rail-waiting',
       'rail-scheduled',
       'rail-away',
       'rail-sessions',
       'rail-team',
+      'rail-plugins',
       'rail-settings',
     ]) {
       const label = m.q(cy).querySelector('strong')!
@@ -200,6 +205,36 @@ describe('§2 · the workspace footer stays anchored', () => {
     expect(m.q('rail-workspace').getBoundingClientRect().top).toBe(before)
     expect(onScreen(m.q('rail-workspace'), aside)).toBe(true)
   })
+
+  it.each([false, true])(
+    'Waiting on you and its count stay above New conversation while the list scrolls, folded %s',
+    async (collapsed) => {
+      const m = await rail(
+        [...Array(14).keys()].map((n) => conversation(`sess_${String(n)}`)),
+        520,
+        { needsYou: 3, collapsed },
+      )
+      const aside = m.host.firstElementChild as HTMLElement
+      const scroller = m.host.querySelector<HTMLElement>('.rail-scroll')!
+      const waiting = m.q('rail-waiting')
+      const before = waiting.getBoundingClientRect()
+      scroller.scrollTop = scroller.scrollHeight
+      await nextTick()
+
+      expect(scroller.scrollTop, 'the scroller did not move').toBeGreaterThan(0)
+      expect(onScreen(m.q('rail-scheduled'), aside.querySelector('.rail-scroll')!)).toBe(false)
+      expect(waiting.getBoundingClientRect().top).toBe(before.top)
+      expect(before.bottom).toBeLessThan(m.q('new-conversation').getBoundingClientRect().top)
+      const count = m.q('waiting-badge')
+      expect(count.textContent!.trim()).toBe('3')
+      expect(waiting.contains(count) && onScreen(count, aside)).toBe(true)
+      // Tab reaches it before New conversation, as it reads.
+      const presses = [...aside.querySelectorAll('button')]
+      expect(presses.indexOf(waiting as HTMLButtonElement) + 1).toBe(
+        presses.indexOf(m.q('new-conversation') as HTMLButtonElement),
+      )
+    },
+  )
 
   it('keeps the workspace footer outside the scroller', async () => {
     const m = await rail()
@@ -296,11 +331,7 @@ it.each([false, true])(
     const m = await rail(
       Array.from({ length: 20 }, (_, n) => conversation(`paging_${n}`)),
       900,
-      {
-        collapsed,
-        librarySearchCaller: 'paging_0',
-        searchConversations: async () => ({ ok: false, reason: 'unavailable' }),
-      },
+      { collapsed },
     )
     const more = m.q('rail-show-more')
     const row = m.host.querySelector<HTMLElement>('.rail-group-rows .rail-item')!
@@ -312,13 +343,6 @@ it.each([false, true])(
     expect(moreStyle.paddingTop).toBe(rowStyle.paddingTop)
     expect(moreStyle.paddingBottom).toBe(rowStyle.paddingBottom)
     expect(moreStyle.color).toBe(rowStyle.color)
-    if (!collapsed) {
-      const findStyle = getComputedStyle(m.q('rail-find-conversation'))
-      expect(findStyle.color).toBe(getComputedStyle(m.q('rail-find-destination')).color)
-      expect(findStyle.gridTemplateColumns.split(' ')[0]).toBe(
-        rowStyle.gridTemplateColumns.split(' ')[0],
-      )
-    }
     more.click()
     await nextTick()
     expect(m.all('rail-show-more')).toHaveLength(0)

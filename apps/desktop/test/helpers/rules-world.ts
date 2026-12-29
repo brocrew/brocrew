@@ -12,6 +12,7 @@ import {
   fixtureFolder,
   numberedFixtureHostPaths,
 } from '../lib/host-fixture'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 /** A real host over a real SQLite store, with a person's window, for the doors that write rules. */
 export interface RulesWorld {
@@ -45,7 +46,7 @@ export function aRulesWorld(prefix: string): RulesWorld {
     const tick = (): number => clock++
     const sessions = new FakeProviderSessions()
     host = new RuntimeHost({
-      store: createSessionStore(db, tick),
+      store: createSessionStore(db, tick, undefined, theFirstFreeName),
       ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions }),
     })

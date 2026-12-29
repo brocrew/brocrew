@@ -1,4 +1,4 @@
-/** A spaced read starts at most once per this: the queue's own look tick. */
+/** A spaced read with no time of its own starts at most once per this: the queue's look tick. */
 const SPACE_MS = 5_000
 
 function readCompletion() {
@@ -14,16 +14,18 @@ function readCompletion() {
 /**
  * Coalesce a burst into one in-flight read and one follow-up that sees its last change.
  *
- * A `spaced` read waits before a read asked only by `ask(true)` until {@link SPACE_MS} after the
- * last read started, and at least as long as that read took (at most {@link SPACE_MS} after it
- * ended), so a stream of asks cannot keep the reader busy. The last ask is still read. Any other
- * ask ends the wait and reads now, except that `ask('scheduled')`, which carries no change of its
- * own, rides on a read already in flight. An action waits for the round owned by its ask.
+ * A `spaced` read waits before a read asked only by `ask(true)` until its space, {@link SPACE_MS}
+ * or the milliseconds given, after the last read started, and at least as long as that read took
+ * (at most its space after it ended), so a stream of asks cannot keep the reader busy. The last ask
+ * is still read. Any other ask ends the wait and reads now, except that `ask('scheduled')`, which
+ * carries no change of its own, rides on a read already in flight. An action waits for the round
+ * owned by its ask.
  */
 export function oneReadAtATime(
   read: () => Promise<void>,
-  options: { readonly spaced?: boolean } = {},
+  options: { readonly spaced?: true | number } = {},
 ) {
+  const space = options.spaced === true ? SPACE_MS : options.spaced
   let running: Promise<void> | null = null
   let nextAction: ReturnType<typeof readCompletion> | null = null
   let owed: 'patient' | 'urgent' | null = null
@@ -46,9 +48,9 @@ export function oneReadAtATime(
     try {
       let failed: { readonly error: unknown } | null = null
       while (owed !== null) {
-        if (options.spaced === true && owed === 'patient' && lastStarted !== null) {
+        if (space !== undefined && owed === 'patient' && lastStarted !== null) {
           const took = lastEnded - lastStarted
-          const ready = Math.max(lastStarted + SPACE_MS, lastEnded + Math.min(took, SPACE_MS))
+          const ready = Math.max(lastStarted + space, lastEnded + Math.min(took, space))
           const left = ready - performance.now()
           if (left > 0) await waitOut(left)
         }

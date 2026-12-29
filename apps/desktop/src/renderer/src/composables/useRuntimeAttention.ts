@@ -204,6 +204,11 @@ export function useRuntimeAttention({
    */
   const readWhatIsWaiting = oneReadAtATime(readWhatIsWaitingOnce)
 
+  /** The list follows the number at once, so the two don't disagree for longer than it takes. */
+  watch(waiting, () => {
+    if (!actionableReadsClosed) void lookAtTheQueue()
+  })
+
   return {
     ...queueReading,
     conversationWaits,

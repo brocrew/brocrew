@@ -8,7 +8,7 @@ export interface ConversationFolder {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { fullTime } from '../lib/clock'
 import {
   useFilesLibrary,
@@ -16,8 +16,9 @@ import {
   type FilesLibraryController,
 } from '../composables/useFilesLibrary'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
-import { useModalDepth } from './OverlayHost.vue'
-import { fileManagerWord, showName } from '../lib/message-paths'
+import { useSlashToSearch } from '../composables/useSlashToSearch'
+import { showName } from '../lib/message-paths'
+import { fileManagerHere } from '../lib/this-computer'
 import CardEmpty from './CardEmpty.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
 import FileRows from './FileRows.vue'
@@ -39,7 +40,7 @@ const paths = useClientMessagePaths(
   () => null,
   () => props.canOpen,
 )
-const fileManager = fileManagerWord(navigator.platform)
+const fileManager = fileManagerHere()
 const folderSaid = ref<string | null>(null)
 watch(
   () => props.folder?.name,
@@ -53,7 +54,6 @@ async function showFolder(): Promise<void> {
 }
 const picker = ref(false),
   scroller = ref<HTMLElement | null>(null)
-const modalDepth = useModalDepth()
 const groups = computed(() => library?.page.value?.files ?? [])
 const files = computed(() => groups.value.map((group) => group.file))
 const matchingKeeps = computed(
@@ -91,25 +91,10 @@ watch(
     picker.value = false
   },
 )
-function onKey(event: KeyboardEvent): void {
-  if (
-    !props.active ||
-    event.key !== '/' ||
-    event.ctrlKey ||
-    event.metaKey ||
-    event.altKey ||
-    modalDepth.value > 0
-  )
-    return
-  const target = event.target
-  if (
-    target instanceof Element &&
-    target.closest('input, textarea, select, [contenteditable=true]')
-  )
-    return
-  event.preventDefault()
-  library?.searchElement.value?.focus()
-}
+useSlashToSearch(
+  () => props.active,
+  () => library?.searchElement.value,
+)
 async function view(value: 'icons' | 'list'): Promise<void> {
   if (library === null) return
   const top = scroller.value?.getBoundingClientRect().top ?? 0
@@ -145,9 +130,7 @@ watch(picker, (open) => {
 onMounted(() => {
   if (props.active) library?.ensure()
   if (scroller.value && library) scroller.value.scrollTop = library.state.scrollTop
-  window.addEventListener('keydown', onKey)
 })
-onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
@@ -230,7 +213,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             <input
               :ref="
                 (element) => {
-                  library!.searchElement.value = element as HTMLInputElement | null
+                  library!.searchElement.value = props.active
+                    ? (element as HTMLInputElement | null)
+                    : null
                 }
               "
               v-model="library.state.query"
@@ -555,7 +540,7 @@ button:hover:not(:disabled) {
   color: var(--muted);
   border-top: var(--border-width) solid var(--line);
 }
-@media (max-width: 1050px) {
+@media (width < 800px) {
   .filter-row {
     flex-wrap: wrap;
   }
@@ -608,6 +593,48 @@ button:hover:not(:disabled) {
   }
   .load-more {
     flex-wrap: wrap;
+  }
+}
+@media (min-width: 800px) {
+  .files-library {
+    container-type: inline-size;
+  }
+  .compact-toolbar,
+  .file-items {
+    padding: 16px;
+  }
+  .filter-row {
+    flex-wrap: wrap;
+  }
+  .search {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .count {
+    margin-left: auto;
+  }
+  .reading-status p {
+    margin-inline: 16px;
+  }
+  .read-at {
+    padding-inline: 16px;
+  }
+  .view-icons {
+    grid-template-columns: repeat(auto-fill, minmax(min(178px, 45%), 1fr));
+  }
+  @container (max-width: 650px) {
+    .scope-conversation,
+    .scope-task {
+      max-width: 100%;
+    }
+    .filter-row select {
+      flex: 1 1 140px;
+      min-width: min(100%, 140px);
+      max-width: none;
+    }
+    .load-more {
+      flex-wrap: wrap;
+    }
   }
 }
 </style>

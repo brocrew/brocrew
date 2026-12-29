@@ -5,6 +5,7 @@ import type {
   ConfigFileResult,
   MessagePath,
   MessagePathAsk,
+  MessagePathPress,
   MessagePathTarget,
   OpenMessagePathResult,
   ProviderConfigInfo,
@@ -23,6 +24,8 @@ import {
 } from '../../message-paths'
 import { realPathOf } from '../../read-text-file'
 import type { ServerFiles } from '../../remote-server/named-files'
+import { notBroughtSays } from '../../remote-server/ssh'
+import type { PersonDocuments } from '../person-documents'
 import type { PreparedSendFiles } from '../send-overflow'
 
 interface LiveLocation {
@@ -59,10 +62,11 @@ export class LocationAccess {
       sessionId: string,
       paths: readonly string[],
     ) => Promise<PreparedSendFiles>,
+    private readonly documents: Pick<PersonDocuments, 'forThePanel'>,
   ) {}
 
   /** The files of the server a conversation runs on. */
-  private filesThere(sessionId: string): ServerFiles | null {
+  filesThere(sessionId: string): ServerFiles | null {
     const connection = this.deps.store.connectionOf(sessionId)
     const cwd = this.liveSession(sessionId)?.cwd ?? this.deps.store.find(sessionId)?.cwd
     if (connection == null || !cwd) return null
@@ -73,8 +77,8 @@ export class LocationAccess {
   private async namedThere(sessionId: string, texts: readonly string[]): Promise<MessagePath[]> {
     const found = (await this.filesThere(sessionId)?.named(texts)) ?? []
     return texts.map((text, at): MessagePath => {
-      const absolute = found[at] ?? null
-      if (absolute === null) return { text, found: false }
+      const absolute = found[at]?.path
+      if (absolute === undefined) return { text, found: false }
       const name = posix.basename(absolute)
       return { text, found: true, absolute, name, kind: 'file', opens: false, onServer: true }
     })
@@ -86,7 +90,7 @@ export class LocationAccess {
       const files = this.filesThere(sessionId)
       const [there] = (await files?.named([text])) ?? []
       if (files === null || there == null) return { ok: false, reason: 'gone' }
-      const copy = await files.bring(there)
+      const copy = await files.bring(there.path)
       try {
         const kept = await this.keep(sessionId, [copy.path])
         const [file] = kept.ok ? kept.files : []
@@ -97,7 +101,8 @@ export class LocationAccess {
         copy.release()
       }
     } catch (error) {
-      return { ok: false, reason: 'failed', why: errorMessage(error) }
+      console.warn(`${text} was not brought from its server: ${errorMessage(error)}`)
+      return { ok: false, reason: 'failed', why: notBroughtSays(error) }
     }
   }
 
@@ -147,8 +152,11 @@ export class LocationAccess {
     )
   }
 
-  /** A press on a message's path: opened if it is a document on the allowlist, else shown. */
-  openMessagePath(target: MessagePathTarget): Promise<OpenMessagePathResult> {
+  /**
+   * A press on a message's path: read in the panel where the window asks for that and it can, else
+   * opened if it is a document on the allowlist, else shown.
+   */
+  openMessagePath(target: MessagePathPress): Promise<OpenMessagePathResult> {
     if (target.sessionId !== null && this.runsOnAServer(target.sessionId)) {
       return this.copyFromServer(target.sessionId, target.text)
     }
@@ -156,7 +164,13 @@ export class LocationAccess {
       target.text,
       this.messageFolderOf(target.sessionId),
       this.deps.messagePathPlace ?? THIS_COMPUTER,
-      { open: this.deps.openPath, reveal: this.deps.revealPath },
+      {
+        ...(target.panel
+          ? { panel: (absolute, real) => this.documents.forThePanel(absolute, real) }
+          : {}),
+        open: this.deps.openPath,
+        reveal: this.deps.revealPath,
+      },
     )
   }
 

@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { tabDestination } from '../lib/tab-destination'
-
 import { profileItRunsAs, whoIsIn } from '../lib/session-record'
-import { computed, ref, useId } from 'vue'
+import { computed, useId, watch } from 'vue'
 import type {
   AgentIdentity,
   CreatedSession,
@@ -11,22 +9,18 @@ import type {
   ConfigFileResult,
   SessionPathTarget,
   SessionRef,
-  SessionStatus,
   SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
 
-import { workGivenOutView } from '../lib/work-given-out'
-import { changeSet, tabCount } from '../lib/changes'
 import { attentionTraces, DRAWER_TABS, type DrawerFit, type DrawerTab } from '../lib/drawer'
 import type { PanelAsset } from '../lib/session-panel'
 import type { TranscriptState } from '../lib/transcript'
-import type { WorkGivenOutReading } from '../lib/work-given-out'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
-import SessionChanges from './SessionChanges.vue'
+import SessionFiles from './SessionFiles.vue'
 import SessionInfo from './SessionInfo.vue'
 import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
-import SessionWork from './SessionWork.vue'
+import TabStrip from './TabStrip.vue'
 
 /** One drawer, one width and one close toggle for the conversation's side views. */
 const props = defineProps<{
@@ -37,22 +31,23 @@ const props = defineProps<{
   state: TranscriptState
 
   sessionRef: SessionRef | null
-  status: SessionStatus | null
   /** Null until the read arrives, and after it fails. */
   capabilities: ProviderCapabilityMap | null
   /** How many things are blocked on the user — the same count the toggle's badge carries. */
   waiting: number
   tab: DrawerTab
+  preview?: boolean
 
   /** How the column sits in the width it was given. `overlay` floats it over the transcript. */
   fit: DrawerFit
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** The Info panel's Open on a config file. */
   onReadConfigFile?: (name: string) => Promise<ConfigFileResult>
-  /** Read by the screen and handed down. null means not read yet, not an empty list. */
-  work: WorkGivenOutReading | null
   identities: readonly AgentIdentity[] | null
 }>()
+
+/** The panel has the whole room, over the conversation. */
+const whole = defineModel<boolean>('whole', { default: false })
 
 const emit = defineEmits<{
   'update:tab': [tab: DrawerTab]
@@ -65,52 +60,31 @@ const emit = defineEmits<{
   setApprovalMode: [mode: 'ask' | 'auto']
   setSessionSetting: [body: SetSessionSettingInput['body']]
   openDocument: [resourceId: string]
+  /** A press beside the floating panel. */
+  close: []
 }>()
 
 const kept = computed(() => keptInThisConversation(props.state.items))
 
 /**
- * Only the tab dot and cross-tab bar are drawn here; the toggle badge and
- * top-bar pill sit outside, so a drawer cannot hide that something waits.
+ * Only the tab dot and cross-tab bar are drawn here; the count and the state word
+ * stand in the header, so a closed drawer cannot hide that something waits.
  */
-const traces = computed(() =>
-  attentionTraces({
-    waiting: props.waiting,
-    status: props.status,
-    drawerOpen: true,
-    tab: props.tab,
-  }),
-)
-
-/**
- * Not an attention trace: a changed file is not waiting on you, so it stays muted.
- * null, not 0, when nothing changed.
- */
-const changed = computed(() => tabCount(changeSet(props.state)))
-
-/** now is the reading's own time, not a clock: only openCount is used here. */
-const workView = computed(() =>
-  workGivenOutView({
-    reading: props.work,
-    forConversation: props.session.sessionId,
-    identities: props.identities,
-    now: props.work?.at ?? 0,
-  }),
-)
+const selected = computed(() => (props.preview ? 'changes' : props.tab))
+const traces = computed(() => attentionTraces({ waiting: props.waiting, tab: selected.value }))
 
 // A conversation run as nobody is named after its provider.
 const who = computed(() => whoIsIn(props.session, props.identities))
 
 /** Read from a window-level ref the screen writes, not a prop; nothing here polls. */
 const cast = useWhoCalledWhom()
-
-/** Only a files read taken for this conversation; a stale read draws nothing. */
-const cardFilesRead = computed(() => {
-  const read = cast.cardFiles.value
-  return read !== null && read.conversation === props.session.sessionId ? read : null
-})
-
-const working = computed(() => workView.value?.openCount ?? null)
+watch(
+  [selected, () => props.session.sessionId, cast.readProcessMemory],
+  ([tab, , read]) => {
+    if (tab === 'info' || tab === 'open') read?.()
+  },
+  { immediate: true },
+)
 
 const waitingLabel = computed(() =>
   props.waiting === 1 ? '1 waiting on you' : `${props.waiting} waiting on you`,
@@ -121,32 +95,15 @@ const idBase = useId()
 const panelId = `${idBase}-panel`
 const tabDomId = (id: DrawerTab): string => `${idBase}-tab-${id}`
 
-/** The strip's one Tab stop: the selected tab. */
-const stop = computed<DrawerTab | null>(
-  () => DRAWER_TABS.find((entry) => entry.id === props.tab)?.id ?? DRAWER_TABS[0]?.id ?? null,
-)
-
 /** What a person hears for a tab: its name, plus the count or the waiting mark drawn on it. */
 function tabName(id: DrawerTab, label: string): string {
   if (id === 'open' && traces.value.tabDot) return `${label}, waiting on you`
-  if (id === 'changes' && changed.value) {
-    return `${label}, ${changed.value} ${changed.value === 1 ? 'file' : 'files'}`
-  }
-  if (id === 'work' && working.value) return `${label}, ${working.value} open`
   return label
 }
 
-const strip = ref<HTMLElement | null>(null)
-
-/** The tab an arrow, Home or End key moves to, focusing it; null for any other key. */
-function steer(event: KeyboardEvent, at: number): DrawerTab | null {
-  const to = tabDestination(event.key, at, DRAWER_TABS.length, 'edge')
-  const next = to === null ? undefined : DRAWER_TABS[to]
-  if (!next) return null
-  event.preventDefault()
-  strip.value?.querySelector<HTMLElement>(`[data-cy="drawer-tab-${next.id}"]`)?.focus()
-  return next.id
-}
+const tabs = computed(() =>
+  DRAWER_TABS.map((entry) => ({ ...entry, name: tabName(entry.id, entry.label) })),
+)
 </script>
 
 <template>
@@ -156,83 +113,57 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
        A sibling of the panel rather than a child so it can sit UNDER it, and rendered here rather
        than by the pane because it is the drawer's own behaviour — the pane should not have to know
        that this column sometimes stops being one. -->
-  <div v-if="props.fit === 'overlay'" class="drawer-scrim" aria-hidden="true"></div>
+  <div
+    v-if="props.fit === 'overlay'"
+    class="drawer-scrim"
+    data-cy="drawer-scrim"
+    aria-hidden="true"
+    @mousedown.prevent
+    @click="emit('close')"
+  ></div>
 
   <aside
     class="session-drawer"
     :class="[`fit-${props.fit}`]"
     data-cy="session-drawer"
-    :data-tab="props.tab"
+    :data-tab="selected"
     :data-fit="props.fit"
     :data-waiting="props.waiting"
   >
-    <!-- One row, never scrolling, never spilling into a "more" menu — a tab behind an overflow is
-         an attention signal you cannot see. Only the ACTIVE tab carries its label (088), which is
-         what keeps all four on one row at every width without anything having to decide. -->
-    <div ref="strip" class="drawer-tabs" role="tablist" data-cy="drawer-tabs">
-      <button
-        v-for="(entry, at) in DRAWER_TABS"
-        :key="entry.id"
-        class="tab"
-        :class="{ active: props.tab === entry.id }"
-        type="button"
-        role="tab"
-        :id="tabDomId(entry.id)"
-        :aria-selected="props.tab === entry.id"
-        :aria-controls="panelId"
-        :aria-label="tabName(entry.id, entry.label)"
-        :tabindex="stop === entry.id ? 0 : -1"
-        :data-cy="`drawer-tab-${entry.id}`"
-        :data-active="props.tab === entry.id"
-        :title="entry.hint"
-        @click="emit('update:tab', entry.id)"
-        @keydown="
-          (event: KeyboardEvent) => {
-            const next = steer(event, at)
-            if (next) emit('update:tab', next)
-          }
-        "
+    <div class="drawer-top">
+      <TabStrip
+        class="drawer-tabs"
+        :model-value="selected"
+        :tabs="tabs"
+        label="This conversation's panel"
+        :tab-id="tabDomId"
+        :panel-id="() => panelId"
+        cy="drawer-tab-"
+        data-cy="drawer-tabs"
+        @update:model-value="(one) => emit('update:tab', one)"
       >
-        <svg class="icon"><use :href="entry.icon" /></svg>
-        <!-- The active tab alone has a label; brighter `.tab.active` ink reinforces that marker. An underline would repeat the same state. -->
-        <span v-if="props.tab === entry.id" class="tab-label">{{ entry.label }}</span>
-        <!-- The dot rides the ICON, and since 088 that is not a precaution but the ordinary case:
-             three of the four tabs have no label at all, so a label-borne signal would be invisible
-             on every tab except the one you are already looking at. -->
-        <span
-          v-if="entry.id === 'open' && traces.tabDot"
-          class="tab-attn"
-          data-cy="drawer-tab-attention"
-          aria-hidden="true"
-        ></span>
-        <!-- ⚠️ **The maximum the Changes tab may put on the strip** (092 §2): a `--muted` count of
-             touched files on its OWN icon. Inline after the label when this tab is active, a corner
-             badge on `#i-diff` otherwise — which is the whole point, since 088 made every non-active
-             tab icon-only, so the count has to ride the icon to survive. Absent, never `0`. -->
-        <span
-          v-if="entry.id === 'changes' && changed"
-          class="tab-count"
-          data-cy="drawer-tab-count"
-          aria-hidden="true"
-          >{{ changed }}</span
-        >
-
-        <!-- ⚠️ **The maximum the Work tab may put on the strip** (508 §2, inheriting 092 and 086):
-             a `--muted` count of OPEN work on its OWN icon, and nothing else. It may not light the
-             drawer toggle badge, raise the attention bar, dot any tab, animate, or touch the top
-             bar. Absent, never `0`.
-             ⛔ **Its own hook, and not `drawer-tab-count`.** That one is the Changes tab's and four
-             instruments address it; a second element wearing it would make every one of them read
-             whichever tab the query found first. -->
-        <span
-          v-if="entry.id === 'work' && working"
-          class="tab-count"
-          data-cy="drawer-tab-work-count"
-          aria-hidden="true"
-          >{{ working }}</span
-        >
+        <template #default="{ tab: entry }">
+          <span
+            v-if="entry.id === 'open' && traces.tabDot"
+            class="tab-attn"
+            data-cy="drawer-tab-attention"
+            aria-hidden="true"
+          ></span>
+        </template>
+      </TabStrip>
+      <button
+        type="button"
+        class="whole"
+        :aria-label="whole ? undefined : 'Full width'"
+        :title="whole ? undefined : 'Full width'"
+        data-cy="drawer-whole"
+        @click="whole = !whole"
+      >
+        <svg class="icon" aria-hidden="true">
+          <use :href="whole ? '#i-chat' : '#i-widen'" />
+        </svg>
+        <template v-if="whole">Back to conversation</template>
       </button>
-      <!-- The disabled placeholder tabs (078) went once Changes and Context were built. -->
     </div>
 
     <!-- A waiting card is never MERELY a dot. On any tab that is not where it lives, the drawer
@@ -252,10 +183,11 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
     </div>
 
     <div
-      :id="panelId"
+      v-show="!preview"
+      :id="preview ? undefined : panelId"
       class="drawer-body"
       role="tabpanel"
-      :aria-labelledby="stop ? tabDomId(stop) : undefined"
+      :aria-labelledby="tabDomId(selected)"
     >
       <SessionPanel
         :from-pane="props.fromPane"
@@ -265,40 +197,26 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         :profile="profileItRunsAs(props.session)"
         :session="props.session"
         :capabilities="props.capabilities"
-        :on-reveal-path="props.onRevealPath"
         :cast="cast.reading.value"
         :conversation="props.session.sessionId"
         :identities="props.identities"
         :can-open-conversation="cast.goTo.value !== null"
         @navigate="(itemId) => emit('navigate', itemId)"
-        @open-asset="(asset) => emit('openAsset', asset)"
-        :files="cardFilesRead?.files"
-        :files-stale="cardFilesRead !== null && !cardFilesRead.answered"
         @compact-now="(intent) => emit('compactNow', intent)"
         @open-conversation="(conversation) => cast.goTo.value?.(conversation)"
         @open-document="(resourceId) => emit('openDocument', resourceId)"
-        @open-inputs="emit('openInputs')"
         @open-book="(profile) => emit('openBook', profile)"
         @set-approval-mode="(mode) => emit('setApprovalMode', mode)"
         @set-session-setting="(body) => emit('setSessionSetting', body)"
       />
 
-      <!-- 🔴 **The work this conversation gave out** (508). ⛔ **Mounted only when its tab is
-           selected**, like every other body in this drawer: the reading is polled by
-           `RuntimeScreen` either way, so what lazy mounting saves here is the rendering rather than
-           the read — and what it BUYS is that the tab's minute clock only ticks while somebody is
-           looking at it. -->
-      <SessionWork
-        v-else-if="props.tab === 'work'"
+      <SessionFiles
+        v-else-if="props.tab === 'changes'"
+        :key="props.session.sessionId"
+        :state="props.state"
         :conversation="props.session.sessionId"
-        :reading="props.work"
-        :identities="props.identities"
+        @open-asset="emit('openAsset', $event)"
       />
-
-      <!-- The files the agent edited, from the control projection: it is about the session as it is,
-           not about where the reader has scrolled. -->
-      <SessionChanges v-else-if="props.tab === 'changes'" :state="props.state" />
-
       <SessionInfo
         v-else
         :session="props.session"
@@ -310,6 +228,16 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         @refresh-config="emit('refreshConfig')"
         @open-instructions="emit('openInputs')"
       />
+    </div>
+    <div
+      v-if="preview"
+      :id="panelId"
+      role="tabpanel"
+      :aria-labelledby="tabDomId('changes')"
+      class="drawer-body"
+      data-cy="panel-preview"
+    >
+      <slot name="preview" />
     </div>
   </aside>
 </template>
@@ -352,9 +280,9 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   position: absolute;
   z-index: 6;
   top: 0;
-  right: 0;
+  right: var(--panel-right, 0);
   bottom: 0;
-  width: min(var(--drawer-w-min), 100%);
+  width: var(--drawer-width, 100%);
   background-color: var(--chat-bg);
   background-image:
     var(--drawer-panel-bg-image, none),
@@ -379,55 +307,60 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   box-shadow: var(--shadow);
 }
 
-.drawer-tabs {
+.drawer-top {
   display: flex;
-  height: var(--tab-h);
-  flex: 0 0 auto;
-  align-items: stretch;
-  padding: 0 var(--space-4);
+  flex: none;
+}
+
+.whole {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--space-5);
+  border: 0;
   border-bottom: var(--border-width) solid var(--line);
+  border-radius: 0;
+  background-color: var(--drawer-tabs-bg-color, var(--wash-1));
+  color: var(--accent-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+  gap: var(--space-3);
+}
+
+.whole .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.whole:hover {
+  background: var(--wash-3);
+}
+
+/* One row that slides sideways when the panel is narrow. */
+.drawer-tabs {
+  min-width: 0;
+  flex: 1;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 0 var(--space-4);
   background-color: var(--drawer-tabs-bg-color, var(--wash-1));
   background-image: var(--drawer-tabs-bg-image, none);
   background-position: var(--drawer-tabs-bg-position, 0% 0%);
   background-repeat: var(--drawer-tabs-bg-repeat, repeat);
   background-size: var(--drawer-tabs-bg-size, auto);
   image-rendering: var(--drawer-tabs-bg-rendering, auto);
-  gap: var(--space-1);
 }
 
-.drawer-tabs > * {
+.drawer-tabs > :deep(*) {
   image-rendering: auto;
 }
 
-.tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--space-5);
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-medium);
-  gap: var(--space-4);
-  white-space: nowrap;
-}
-
-.tab:hover:not(:disabled) {
-  color: var(--text-soft);
-}
-
-/*
- * Mark the active tab with its visible label, full text color and bold weight. No underline or reserved underline border is needed.
- */
-.tab.active {
-  color: var(--text);
-  font-weight: var(--fw-bold);
-}
-
-.tab .icon {
-  width: 15px;
-  height: 15px;
+/* The row's ground is tinted here, so the chosen tab's words take some of the text colour. */
+.drawer-tabs > :deep([aria-selected='true']) {
+  color: var(--tab-chosen-ink);
 }
 
 .tab-attn {
@@ -438,38 +371,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   height: 7px;
   border-radius: var(--radius-pill);
   background: var(--waiting);
-  /* A ring in the raised-fill token, so the dot reads as sitting ON the tab rather than merging
-     with the glyph behind it. `--panel-2` because it is opaque in BOTH themes — the tab strip's own
-     `--wash-1` is translucent and would let the icon show straight through the ring. */
   box-shadow: 0 0 0 2px var(--panel-2); /* raw: ring that separates a dot from what is under it */
-}
-
-/*
- * The Changes count (092 §2). `--muted` on a neutral chip, never `--waiting`: this is a tally, and
- * the amber attention channel stays the attention channel's alone. On the ACTIVE tab it sits inline after the label; on any other it is a
- * corner badge on the icon, because 088 left non-active tabs with no label to sit after.
- */
-.tab-count {
-  position: absolute;
-  top: 3px;
-  right: 2px;
-  display: inline-flex;
-  min-width: 14px;
-  height: 13px;
-  align-items: center;
-  justify-content: center;
-  padding: 0 3px;
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--drawer-bg);
-  color: var(--muted);
-  font: var(--fw-bold) var(--type-caption) / 1 var(--font-mono);
-}
-
-.tab.active .tab-count {
-  position: static;
-  margin-left: 1px;
-  background: var(--wash-2);
 }
 
 .attn-bar {

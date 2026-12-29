@@ -4,14 +4,10 @@ import type {
   PersonsDecision,
   PersonsQuestion,
 } from '../../src/shared/question-contracts'
-import type { WorkGivenOut } from '../../src/shared/task-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { defineComponent, h, nextTick, provide } from 'vue'
-import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
-import { desktopClient } from '../lib/desktop-client'
+import { nextTick } from 'vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
-import SessionWork from '../../src/renderer/src/components/SessionWork.vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import PersonsQueue from '../../src/renderer/src/components/PersonsQueue.vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
@@ -24,6 +20,7 @@ import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import type { StalledWork } from '../../src/shared/stalled-work'
 
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
+import { unreadSays } from '../../src/renderer/src/lib/rows-unread'
 import { META, drawerProps, mount, unmountAll, visible } from './harness'
 import { forestOf, workerConversation } from './forest-fixture'
 
@@ -91,64 +88,7 @@ describe('§1 · the forest — F-R18c', () => {
 })
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
-// §2 · the drawer's Work tab (F-R18d) — and the empty line it drew BESIDE the short one
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-
-const work = (rowsUnread: number, rows: readonly WorkGivenOut[] = []) =>
-  mount(
-    defineComponent({
-      setup() {
-        provide(
-          CLIENT_PROVIDERS,
-          desktopClient(
-            (): never => {
-              throw new Error('No provider read expected')
-            },
-            () => undefined,
-          ),
-        )
-        return () =>
-          h(SessionWork, {
-            conversation: 'sess_a',
-            identities: null,
-            reading: {
-              conversation: 'sess_a',
-              walk: walk<WorkGivenOut>(rows, 'every-conversation-this-one-gave-work-to', {
-                rowsUnread,
-              }),
-              answered: true,
-              at: Date.now(),
-            },
-          })
-      },
-    }),
-    {},
-    { width: 520, height: 700 },
-  )
-
-describe('§2 · the Work tab — F-R18d', () => {
-  it('🔴 2 unread rows read as the one sentence', () => {
-    const m = work(2)
-    expect(said(m.q('work-short'))).toBe(LINE(2))
-    expect(said(m.q('work-short'))).not.toContain('This list is short')
-  })
-
-  it('🔴 …and the tab no longer says it gave nobody work over rows it could not read', () => {
-    // ⛔ **The defect `678`'s scout found**: *"This conversation has not given anybody work"* drawn
-    // one line above *"a piece of work may be missing here"* — two claims that cannot both be true.
-    const m = work(2)
-    expect(m.host.querySelector('[data-cy="work-empty"]')).toBeNull()
-  })
-
-  it('⚑ the control — nothing unread: no short line, and the empty sentence IS drawn', () => {
-    const m = work(0)
-    expect(m.host.querySelector('[data-cy="work-short"]')).toBeNull()
-    expect(said(m.q('work-empty'))).toContain('This conversation has not given anybody work')
-  })
-})
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// §3 · the band's two work lists (F-R18a) — folded since 671, drawn by nothing until 678
+// §3 · the band's work list (F-R18a) — folded since 671, drawn by nothing until 678
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const answer = (gave: number, took: number): WhoCalledWhom => ({
@@ -167,34 +107,35 @@ function band(read: WhoCalledWhom) {
     reading: { conversation: META.sessionId, read, answered: true, atWork: null },
   })
   screenFacts().update({ goTo: null })
-  return mount(SessionDrawer as never, drawerProps({ identities: null }), {
+  return mount(SessionDrawer as never, drawerProps({ tab: 'open', identities: null }), {
     width: DRAWER_W_MIN,
     height: 900,
   })
 }
 
 describe('§3 · the band — F-R18a', () => {
-  it('🔴 each list says its own count, under its own heading — never summed', async () => {
-    const m = band(answer(2, 1))
-    await nextTick()
-    expect(said(m.q('cast-given-short'))).toBe(LINE(2))
-    expect(said(m.q('cast-taken-short'))).toBe(LINE(1))
-    // ⚑ the heading names *here* even though neither list read a row
-    expect(said(m.q('cast-tasks-heading'))).toBe('Assigned by it')
-    // The agent card shows the work given to it as its “Current task”.
-    expect(said(m.q('cast-taken-heading'))).toBe('Current task')
-    // ⛔ the line sits UNDER its heading, in pixels — a heading below its line names nothing
-    expect(m.q('cast-given-short').getBoundingClientRect().top).toBeGreaterThan(
-      m.q('cast-tasks-heading').getBoundingClientRect().top,
-    )
+  it.each([2, 3])(
+    'reports only the tasks it was given as missing when the cast missed %i it gave out',
+    async (missed) => {
+      const agent = band(answer(missed, 1))
+      await expect.poll(() => agent.all('cast-taken-short').length).toBe(1)
+      expect(said(agent.q('cast-taken-short'))).toBe(LINE(1))
+      expect(said(agent.q('cast-taken-heading'))).toBe('Current task')
+    },
+  )
+
+  it('says it of the tasks it was given when a whole record was skipped, at zero unread rows', async () => {
+    const read = answer(0, 0)
+    const agent = band({ ...read, workTakenIn: { ...read.workTakenIn, ledgersSkipped: 2 } })
+    await expect.poll(() => agent.all('cast-taken-short').length).toBe(1)
+    expect(said(agent.q('cast-taken-short'))).toContain(unreadSays(0, 2)!)
+    expect(agent.all('card-task-empty')).toHaveLength(0)
   })
 
-  it('⚑ the control — nothing unread: neither line and neither heading', async () => {
-    const m = band(answer(0, 0))
-    await nextTick()
-    for (const cy of ['cast-given-short', 'cast-taken-short', 'cast-tasks-heading']) {
-      expect(m.host.querySelector(`[data-cy="${cy}"]`), cy).toBeNull()
-    }
+  it('⚑ the control — nothing unread: no line', async () => {
+    const agent = band(answer(0, 0))
+    await expect.poll(() => agent.all('card-task-empty').length).toBe(1)
+    expect(agent.all('cast-taken-short')).toHaveLength(0)
   })
 })
 

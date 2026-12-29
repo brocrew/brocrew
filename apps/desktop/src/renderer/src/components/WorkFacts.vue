@@ -15,15 +15,15 @@ import StateBadge from './StateBadge.vue'
  *
  * ## 🔴 508 · it takes the READING, and it used to take the report
  *
- * ⛔ **A third caller is not a report at all.** The Work tab's rows are {@link WorkGivenOut},
+ * ⛔ **A third caller is not a report at all.** A row in Tasks is a {@link WorkGivenOut},
  * derived NOW from the same {@link PieceRow} fields rather than copied off a message BroBot sent —
  * so a prop typed `WorkReport` would have forced either a cast or a second copy of the three-element
  * markup, and the markup is the thing this component exists to keep from diverging.
  *
  * ⚑ **The words are still {@link workReading}'s and there is still one of them.** What moved is
- * WHERE it is called: at each caller, over whatever carrier that caller holds. ⚠️ That is the same
- * shape `panelEmptyWords` has — a words function the surface calls — and it is what let
- * `work-given-out.ts` spread the reading onto its row instead of re-deriving it in a template.
+ * WHERE it is called: at each caller, over whatever carrier that caller holds. That is
+ * what let `work-given-out.ts` spread the reading onto its row instead of re-deriving it in a
+ * template.
  *
  * ## 🔴 What is on it, and what may never be
  *
