@@ -1,3 +1,5 @@
+import { recordsAFinishedPlan } from './held-provider-names'
+import { controlHoldsTheStart, type SessionRecord } from './session-record'
 import type { TranscriptItem } from './transcript'
 
 /**
@@ -22,6 +24,20 @@ export const GO_AHEAD_MESSAGE = 'Go ahead with this plan.'
 
 /** What the bar says above the composer while a plan is waiting for the go-ahead. */
 export const GO_AHEAD_NOTE = `Planning. Starting work sends “${GO_AHEAD_MESSAGE}”`
+
+/** What the bar says while no plan has come yet: there is nothing to start work on. */
+export const PLANNING_NOTE = 'Planning.'
+
+/**
+ * Whether there is a plan to give the go-ahead for. Where the provider records no finished plan, or
+ * this window holds too little of the conversation to know, the go-ahead stays on offer.
+ */
+export function planAwaitsAGoAhead(record: SessionRecord): boolean {
+  const { meta } = record
+  if (!meta?.planNeedsGoAhead) return false
+  if (!recordsAFinishedPlan(meta.provider)) return true
+  return record.control.planCame ?? !controlHoldsTheStart(record)
+}
 
 /** Not "You": the person did not type these words. */
 export const GO_AHEAD_SENDER = 'This app'
