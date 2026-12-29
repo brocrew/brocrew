@@ -8,8 +8,17 @@ import {
   type StoragePart,
   type StoragePartId,
 } from '../../shared/storage'
+import { macRoom, usableFreeBytes } from './disk-room'
 
-export async function storageFreeBytes(path: string): Promise<number | null> {
+/** The free room a person can use, as the Storage page writes it. */
+export function storageFreeBytes(path: string): Promise<number | null> {
+  return usableFreeBytes(
+    () => plainFreeBytes(path),
+    () => macRoom(path),
+  )
+}
+
+export async function plainFreeBytes(path: string): Promise<number | null> {
   try {
     const fs = await statfs(path)
     return fs.bavail * fs.bsize

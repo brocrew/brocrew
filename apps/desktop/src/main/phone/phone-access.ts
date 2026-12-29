@@ -20,6 +20,8 @@ import {
 import { THEME_SCHEME } from '../../shared/themes/css'
 import { themeAssetResponse } from '../themes/asset-protocol'
 import type { ThemeStore } from '../themes/store'
+import type { PhoneFile } from '../../shared/phone-files'
+import { sendGivenFile, type GivenFile } from './given-file'
 import type { PhonePicture } from './sent-picture'
 import { phoneSession } from './phone-session'
 
@@ -58,6 +60,8 @@ export async function servePhone(options: {
     part: number,
     at: number,
   ) => Promise<PhonePicture | null>
+  /** The file a message names or a card carries. */
+  givenFile?: (file: PhoneFile) => Promise<GivenFile | string>
   port?: number
   beat?: number
 }): Promise<PhoneAccess> {
@@ -157,6 +161,17 @@ export async function servePhone(options: {
     })
     // A phone that leaves meanwhile, or a file that goes, ends this answer only.
     await pipeline(picture.body, response).catch(() => {})
+  })
+
+  // Asks for the pairing only: the phone may end its link while the file is in front of it.
+  app.get('/file', access.read, async (request, response) => {
+    if (!access.paired(request)) return void response.sendStatus(401)
+    const { kept, conversation = '', path } = request.query as Record<string, string>
+    const file = kept ? { kept } : { conversation, path: path ?? '' }
+    const given = await options.givenFile?.(file)
+    await sendGivenFile(given, options.assets, response).finally(() => {
+      if (typeof given === 'object') given.release?.()
+    })
   })
 
   app.set('env', 'production')

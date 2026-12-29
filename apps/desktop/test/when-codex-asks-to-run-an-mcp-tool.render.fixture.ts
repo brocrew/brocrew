@@ -50,6 +50,8 @@ export const AT = 1_700_000_000_000
 
 export const SERVER = 'github'
 export const TOOL = 'create_issue'
+/** The tool as main says it to a person. */
+export const SAID = 'Create issue, with github'
 /** ⚑ Codex's own question, in the template `probe:codex-mcp-tool-approval` measured on 0.146.0. */
 const QUESTION = `Allow the ${SERVER} MCP server to run tool "${TOOL}"?`
 
@@ -259,7 +261,13 @@ export function composedToolCard(
   const summary = wordsForACard(approval.question)
   const tool = wordsForACard(claimed.tool) ?? ''
   const listedAs = `mcp__${approval.serverName}__${approval.tool}`
-  const rule = { kind: 'tool' as const, tool, server: approval.serverName, listedAs }
+  const rule = {
+    kind: 'tool' as const,
+    tool,
+    server: approval.serverName,
+    listedAs,
+    said: SAID,
+  }
   const grants = {
     ...(approval.offersSession ? { allow_all_for_session: [rule] } : {}),
     ...(approval.offersAlways
@@ -276,6 +284,7 @@ export function composedToolCard(
     type: 'permission_request',
     id,
     kind: 'command',
+    toolSaid: SAID,
     action: tool,
     ...boundPermissionDetail(codexToolApprovalDetail(claimed)),
     ...(summary === null ? {} : { summary }),
@@ -359,10 +368,9 @@ export function cardItem(one: Captured): PermissionItem {
 }
 
 /** ⚑ The captured card without one field — the world before `723`, or a card that is not this one. */
-export function without<K extends 'mcpToolCall' | 'cancelStopsNothing' | 'mcpServerAsks'>(
-  card: PermissionRequest,
-  key: K,
-): PermissionRequest {
+export function without<
+  K extends 'mcpToolCall' | 'toolSaid' | 'cancelStopsNothing' | 'mcpServerAsks',
+>(card: PermissionRequest, key: K): PermissionRequest {
   const copy: Record<string, unknown> = { ...card }
   delete copy[key]
   return copy as PermissionRequest

@@ -22,7 +22,7 @@ const props = withDefaults(
     form?: 'full' | 'compact' | 'stacked'
     /** The current minute, from the list's clock, for the age. */
     minute?: number
-    plate?: 'compact' | 'row'
+    plate?: 'compact' | 'row' | 'header'
     /** Prefix of the ids a list's own aria attributes point at. */
     idPrefix?: string
     /** `contents` lets the row's parts sit in the list's own grid. */
@@ -125,15 +125,28 @@ const tailParts = computed(() =>
         v-if="props.plate === 'row'"
         size="row"
         v-bind="props.row.facets"
+        :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
+        :name-beside="props.row.plateLabel === props.row.title"
+      />
+      <AgentState
+        v-else-if="props.plate === 'header'"
+        size="header"
+        v-bind="props.row.facets"
+        :state="props.row.state"
+        :label="props.row.plateLabel"
+        :silent-seconds="props.silentSeconds"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
       <AgentState
         v-else
         size="compact"
         v-bind="props.row.facets"
+        :state="props.row.state"
         :label="props.row.plateLabel"
         :silent-seconds="props.silentSeconds"
+        :name-beside="props.row.plateLabel === props.row.title"
       />
     </template>
     <slot name="lead" />
@@ -262,14 +275,19 @@ const tailParts = computed(() =>
       <template v-if="props.form === 'full'">
         <small
           v-if="props.row.address"
-          :title="[props.row.address, addressProviderWord].filter(Boolean).join(' · ')"
-          >Conversation
-          <span :data-cy="props.cy.address">{{ props.row.address }}</span>
-          <template v-if="addressProviderWord">
-            · <template v-if="props.row.addressServer">{{ props.row.addressServer }}</template
-            ><ProviderLabel v-else :provider="props.row.addressProvider!"
-          /></template>
-          <template v-if="props.row.namedByYou"> · Named by you</template>
+          class="row-address"
+          :class="{ 'on-a-server': props.row.addressServer }"
+          :title="
+            [props.row.address, addressProviderWord, props.row.namedByYou ? 'Named by you' : null]
+              .filter(Boolean)
+              .join(' · ')
+          "
+          ><span class="address-and-place"
+            ><span class="address" :data-cy="props.cy.address">{{ props.row.address }}</span
+            ><span v-if="addressProviderWord" class="address-place">
+              · <template v-if="props.row.addressServer">{{ props.row.addressServer }}</template
+              ><ProviderLabel v-else :provider="props.row.addressProvider!" /></span></span
+          ><span v-if="props.row.namedByYou"> · Named by you</span>
         </small>
         <MarkdownWords
           v-for="piece in props.row.pieces ?? []"
@@ -294,7 +312,11 @@ const tailParts = computed(() =>
       </template>
     </div>
     <slot name="aside" />
-    <ConversationStarButton v-if="starTarget !== undefined" :target="starTarget" />
+    <ConversationStarButton
+      v-if="starTarget !== undefined"
+      :target="starTarget"
+      :name="props.row.title"
+    />
   </div>
 </template>
 
@@ -322,6 +344,30 @@ const tailParts = computed(() =>
 .row-title-line > strong {
   min-width: 0;
 }
+/* In the rail, on this computer, the address is whole and the line ends where it must. On a server
+   the server's name keeps up to 60% of the line and a long address gives way to it. Who named it is
+   drawn only where all of it fits: it wraps to a second line, which isn't shown. */
+.conversation-row[data-layout='contents'] .row-address.on-a-server {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+  white-space: pre;
+}
+.conversation-row[data-layout='contents'] .on-a-server > .address-and-place {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.conversation-row[data-layout='contents'] .on-a-server :is(.address, .address-place) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conversation-row[data-layout='contents'] .on-a-server .address-place {
+  max-width: 60cqi;
+  flex: none;
+}
 /* A mark beside the title: a word in a small box, with a dot where its tone has a colour. */
 /* In a list's own card the status line wraps rather than cuts: each part keeps its place, the
    profile alone is cut (its title has it whole), and the state word takes at most two lines (its
@@ -334,6 +380,8 @@ const tailParts = computed(() =>
   flex-wrap: wrap;
   align-items: baseline;
   overflow: visible;
+  /* A long folder has few places to break, and none before a drive's or a name's end. */
+  overflow-wrap: anywhere;
   column-gap: var(--space-2);
   white-space: normal;
 }
@@ -349,12 +397,6 @@ const tailParts = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A server's name has a line of its own and the state the next, with no dot between them. */
-.conversation-row[data-layout='own'][data-form='full']
-  .rail-standing-server
-  + .rail-standing-separator {
-  display: none;
-}
 .conversation-row[data-layout='own'][data-form='full'] .rail-standing-word {
   min-width: 0;
   flex: 0 1 auto;
@@ -368,6 +410,32 @@ const tailParts = computed(() =>
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+/* The dot before the state is drawn with the state, so both go to the next line together. */
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-prefix
+  > .rail-standing-separator {
+  display: none;
+}
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-prefix
+  > .rail-standing-separator
+  + .rail-standing-word {
+  display: flex;
+  column-gap: var(--space-2);
+}
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-prefix
+  > .rail-standing-separator
+  + .rail-standing-word::before {
+  content: '·';
+}
+/* A server's name has a line of its own and the state the next, with no dot between them. */
+.conversation-row[data-layout='own'][data-form='full']
+  .rail-standing-server
+  + .rail-standing-separator
+  + .rail-standing-word::before {
+  content: none;
 }
 /* The one-line form: the title, then the status after it, the status giving way first. */
 .conversation-row[data-form='compact'] {
@@ -387,22 +455,35 @@ const tailParts = computed(() =>
   min-width: 0;
   margin-top: 0;
 }
-/* A server's name can be long: the place gives way first, then the name, never the state. */
+/* With a server's name, an agent's name never gives way, and the server's name is whole up to half
+   the line: what stands after the state gives way first, then the state. */
 .rail-copy > small.names-a-server {
   display: flex;
   white-space: pre;
 }
 .names-a-server > .standing-part {
-  flex: none;
-}
-.names-a-server > .standing-part:is([data-part='provider'], [data-part='place']) {
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.names-a-server > .standing-part[data-part='place'] {
-  flex-shrink: 1000;
+.names-a-server > .standing-part[data-part='provider'] {
+  max-width: 50%;
+  flex: none;
+}
+.names-a-server > .standing-part[data-part='profile'] {
+  flex: none;
+}
+.names-a-server > .standing-part[data-part='word'] {
+  flex: 0 1 auto;
+}
+/* What a person has to act on stays readable: there the server's name gives way to the state. */
+.names-a-server[data-standing='waiting'] > .standing-part[data-part='provider'] {
+  flex: 0 1 auto;
+}
+.names-a-server[data-standing='waiting'] > .standing-part[data-part='word'] {
+  min-width: 10ch;
+  flex: 0 1000 auto;
 }
 .row-mark {
   display: inline-flex;

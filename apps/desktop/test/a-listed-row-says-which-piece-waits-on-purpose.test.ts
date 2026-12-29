@@ -19,6 +19,7 @@ import {
   numberedFixtureHostPaths,
 } from './lib/host-fixture'
 import { settle } from './helpers/test-timing'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 /**
  * The window's list of conversations says which piece a helper waits on on purpose.
@@ -48,7 +49,7 @@ describe('a listed row says which piece its conversation waits on on purpose', (
     root = fixtureFolder('brobot2-on-purpose-root-')
     db = fixtureDatabase(userData)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,

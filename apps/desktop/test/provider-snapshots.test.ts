@@ -140,12 +140,12 @@ describe('the window’s ask: by provider and model', () => {
   })
 
   it('a Claude model by the name a menu offers, or by the id Claude Code told its model', () => {
-    for (const asked of ['opus', 'opus[1m]', 'claude-opus-5-5', 'claude-opus-5-5[1m]']) {
+    for (const asked of ['opus', 'opus[1m]', 'claude-opus-5-6', 'claude-opus-5-6[1m]']) {
       const answer = snapshotFor('claude', asked)
       expect(answer.found && answer.snapshot.model, asked).toBe('opus')
     }
     // The default's own entry is named by `default` only: another model's id finds that model.
-    const sonnet = snapshotFor('claude', 'claude-sonnet-5-5')
+    const sonnet = snapshotFor('claude', 'claude-sonnet-5-6')
     expect(sonnet.found && sonnet.snapshot.model).toBe('sonnet')
     expect(SNAPSHOT_FILES.claude!.models['default']?.alsoCalled).toEqual([])
   })

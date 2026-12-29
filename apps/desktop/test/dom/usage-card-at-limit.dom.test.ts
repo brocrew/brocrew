@@ -26,6 +26,7 @@ const group = (atItsLimit: string | null): ConnectionUsage => ({
   tightest: null,
   agents: [],
   working: [],
+  onThePreviousAccount: new Set(),
   words: 'Claude',
 })
 

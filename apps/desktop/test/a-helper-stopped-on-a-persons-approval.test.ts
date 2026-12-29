@@ -19,6 +19,7 @@ import {
   RecordingSink,
   numberedFixtureHostPaths,
 } from './lib/host-fixture'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 const THE_BRIEF = 'run the tests'
 /**
@@ -43,7 +44,7 @@ describe('a helper stopped on a person’s approval', () => {
     root = fixtureFolder('brobot2-stopped-root-')
     db = fixtureDatabase(userData)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     handles = []
     const sessions = new FakeProviderSessions()
     host = new RuntimeHost({

@@ -28,7 +28,7 @@ const transcript = computed(() => {
   >
     <header class="linked-history-head">
       <h2>{{ title }}</h2>
-      <ConversationStarButton v-if="sessionId" :target="sessionId" />
+      <ConversationStarButton v-if="sessionId" :target="sessionId" :name="title" />
       <p>Read-only.</p>
     </header>
     <p v-if="transcript.items.length === 0">This conversation has nothing to show.</p>

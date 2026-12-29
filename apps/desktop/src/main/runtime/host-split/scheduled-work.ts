@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type {
   AgentSchedules,
+  DueReminder,
+  ScheduleCancelled,
   ScheduledDeliveryLink,
   ScheduledOccurrence,
   ScheduleWorkInput,
@@ -9,7 +11,11 @@ import type {
   ScheduledWorkRow,
 } from '../../../shared/scheduled-work-contract'
 import type { SessionStore, StoredScheduledWork } from '../../db/session-store'
-import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
+import {
+  dueReminderId,
+  dueReminderOf,
+  scheduledRepeatWords,
+} from '../../../shared/scheduled-work-words'
 import type { CalendarSource } from '../../../shared/schedule-wake'
 import { newAskedQuestionId, newWorkId } from '../../ids'
 import { agentCallerId } from '../conversation-caller'
@@ -129,9 +135,41 @@ export class ScheduledWork {
     return {
       create: (input) => this.create(sender, input),
       list: () => mine().map((row) => this.display(row)),
-      cancel: (id, reason) =>
-        mine().some((one) => one.id === id) && this.cancel(id, sender, reason),
+      due: () => this.due([sender]),
+      cancel: (id, reason) => {
+        const dueTime = dueReminderOf(id)
+        if (dueTime !== null) return this.takeBack(sender, dueTime)
+        const row = mine().find((one) => one.id === id)
+        if (row === undefined) return { outcome: 'none' }
+        const stillDue = row.reminderOccurrences.length
+        return this.cancel(id, sender, reason)
+          ? { outcome: 'cancelled', stillDue }
+          : { outcome: 'none' }
+      },
     }
+  }
+
+  /** The reminders for the person that these conversations made, due and not dismissed; newest first. */
+  due(senders: readonly string[]): readonly DueReminder[] {
+    return senders
+      .flatMap((sender) => this.store().scheduledWork().standingForThePerson(sender))
+      .flatMap((row) =>
+        row.reminderOccurrences.map(({ dueAt }) => ({
+          id: dueReminderId(row.id, dueAt),
+          title: row.title,
+          text: row.text,
+          dueAt,
+        })),
+      )
+      .sort((a, b) => b.dueAt - a.dueAt)
+  }
+
+  /** What the person's Dismiss does, for the one who made the reminder; nobody is told. */
+  private takeBack(sender: string, occurrence: ScheduledOccurrence): ScheduleCancelled {
+    const row = this.store().scheduledWork().find(occurrence.id)
+    if (row?.sender !== sender || row.kind !== 'reminder' || row.recipient !== null)
+      return { outcome: 'none' }
+    return this.dismiss(occurrence) ? { outcome: 'taken-back' } : { outcome: 'already-dismissed' }
   }
 
   list(): readonly ScheduledWorkRow[] {

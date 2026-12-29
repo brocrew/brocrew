@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { noClaudeCodeInside } from './lib/packaged-app-inventory.mjs'
+import { noClaudeCodeInside, noCompilerFilesInside } from './lib/packaged-app-inventory.mjs'
 import { checkInstalledClaudeCode } from './lib/installed-claude-code.mjs'
 import { HIDDEN_LAUNCH_ARG } from './lib/hidden-launch.mjs'
 import { checkPackagedPluginService } from './packaged-plugin-service-check.mjs'
@@ -89,6 +89,7 @@ for (const [what, path] of [
   else fail(`${what} is missing: ${path}`)
 }
 noClaudeCodeInside(resources, { say, fail })
+noCompilerFilesInside(resources, { say, fail })
 for (const [key, expected] of [
   ['CFBundleName', 'BroCrew'],
   ['CFBundleIdentifier', APP_ID],

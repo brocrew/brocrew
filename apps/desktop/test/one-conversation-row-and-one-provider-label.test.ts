@@ -63,7 +63,7 @@ describe('one conversation row', () => {
     )
     // The team card's plate stands for an agent profile, not for one of its conversations.
     expect(own).toEqual([
-      'TeamDirectory.vue: <AgentState size="card" v-bind="member.facets" :label="member.heading" />',
+      'TeamDirectory.vue: <AgentState size="card" v-bind="member.facets" :label="member.heading" name-beside />',
     ])
   })
 })

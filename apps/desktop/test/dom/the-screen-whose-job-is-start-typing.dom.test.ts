@@ -94,8 +94,8 @@ describe('the short launcher keeps typing first', () => {
       'launch-approval-mode',
     ])
       expect(m.all(cy)).toHaveLength(0)
-    expect(m.q('launcher-column').querySelectorAll('.note')).toHaveLength(1)
-    assertDrawn(m.q('first-approval-description'), 'the preselected mode explains its consequence')
+    expect(m.q('launcher-column').querySelectorAll('.note')).toHaveLength(0)
+    assertDrawn(m.q('choose-ask-says'), 'the preselected mode explains its consequence')
     assertDrawn(m.q('model-picker-face'), 'the model choice stays readable')
     expect(m.q('prompt-input').getBoundingClientRect().height).toBeGreaterThan(0)
   })
@@ -130,7 +130,8 @@ describe('the short launcher keeps typing first', () => {
     await nextTick()
     expect(m.q('choose-auto').getAttribute('aria-pressed')).toBe('true')
     expect(document.activeElement).toBe(m.q('choose-auto'))
-    assertDrawn(m.q('first-approval-description'), 'the selected mode explains its consequence')
+    assertDrawn(m.q('choose-auto-says'), 'the selected mode explains its consequence')
+    assertDrawn(m.q('first-approval-description'), 'where the choice can be changed')
   })
   it('does not send while the saved policy has not been read', async () => {
     await page.viewport(REAL.width, REAL.height)

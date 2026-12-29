@@ -1,11 +1,14 @@
 import type { PromptUpdateBaseline } from '../../shared/human-answer-contracts'
+import type { DueReminder } from '../../shared/scheduled-work-contract'
 import { sha256Hex } from '../resources/resources'
 import {
   WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
   currentWorkLine,
+  shownLines,
   type AHelperInTheTurn,
   type CurrentWorkInTheTurn,
   type ExtraTurnFacts,
+  type ShownLately,
 } from './what-this-app-adds-to-a-turn'
 
 export { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from '../../shared/turn-helper-bounds'
@@ -61,14 +64,15 @@ export interface PromptUpdate {
 export interface TurnBlockSnapshot {
   readonly promptUpdates?: PromptUpdateBaseline
   readonly personWait: { readonly signature: string; readonly at: number } | null
-  readonly hintedTurn: string | null
   readonly currentWork: { readonly signature: string; readonly at: number } | null
+  readonly shown: { readonly signature: string; readonly at: number } | null
+  readonly dueReminders?: { readonly signature: string; readonly at: number } | null
 }
 
 export const EMPTY_TURN_BLOCK: TurnBlockSnapshot = {
   personWait: null,
-  hintedTurn: null,
   currentWork: null,
+  shown: null,
 }
 
 export function turnBlockChanges(
@@ -83,9 +87,11 @@ export function turnBlockChanges(
     readonly helpersIncomplete?: boolean
     readonly personWait: string | null
     readonly nobodyWaiting: boolean
-    readonly replyQuestionTurn: string | null
     readonly current: CurrentWorkInTheTurn
     readonly conversation: string
+    /** What the conversation showed last; undefined when that could not be read. */
+    readonly shown?: readonly ShownLately[]
+    readonly dueReminders?: readonly DueReminder[]
   },
   before: TurnBlockSnapshot,
 ): { readonly extra: ExtraTurnFacts; readonly next: TurnBlockSnapshot } {
@@ -93,9 +99,10 @@ export function turnBlockChanges(
     profileChanges?: readonly string[]
     helpers?: ExtraTurnFacts['helpers']
     nobodyWaiting?: boolean
-    replyQuestion?: boolean
     currentWork?: CurrentWorkInTheTurn
     conversation?: string
+    shown?: readonly ShownLately[]
+    dueReminders?: readonly DueReminder[]
   } = {}
   const promptUpdates = { ...before.promptUpdates }
   let baselineChanged = false
@@ -250,11 +257,6 @@ export function turnBlockChanges(
     (input.personWait !== '[]' &&
       input.now - before.personWait.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS)
   if (input.personWait !== null && input.nobodyWaiting && due) extra.nobodyWaiting = true
-  const hint =
-    input.nobodyWaiting &&
-    input.replyQuestionTurn !== null &&
-    input.replyQuestionTurn !== before.hintedTurn
-  if (hint) extra.replyQuestion = true
   // The current work is said when the line it makes changes, and again once it has gone unsaid
   // for a while; an unchanged turn leaves it out.
   const currentWork = currentWorkLine(input.current, input.conversation)
@@ -266,9 +268,29 @@ export function turnBlockChanges(
     extra.currentWork = input.current
     extra.conversation = input.conversation
   }
+  const shown = input.shown === undefined ? null : shownLines(input.shown).join('\n')
+  const shownDue =
+    shown !== null &&
+    (shown !== (before.shown?.signature ?? '') ||
+      (shown !== '' && input.now - before.shown!.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS))
+  if (shownDue && shown !== '') extra.shown = input.shown
+  // Reminders the person has not dismissed are said when that set changes, and again once they
+  // have gone unsaid for a while: one nobody dismisses is not repeated in every turn.
+  const standing = (input.dueReminders ?? []).map((one) => one.id).join('|')
+  const standingDue =
+    standing !== '' &&
+    (!before.dueReminders ||
+      standing !== before.dueReminders.signature ||
+      input.now - before.dueReminders.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS)
+  if (standingDue) extra.dueReminders = input.dueReminders
   return {
     extra,
     next: {
+      dueReminders: standingDue
+        ? { signature: standing, at: input.now }
+        : standing === ''
+          ? null
+          : before.dueReminders,
       promptUpdates: baselineChanged ? promptUpdates : before.promptUpdates,
       personWait:
         input.personWait === null
@@ -276,8 +298,8 @@ export function turnBlockChanges(
           : due
             ? { signature: input.personWait, at: input.now }
             : before.personWait,
-      hintedTurn: hint ? input.replyQuestionTurn : before.hintedTurn,
       currentWork: currentDue ? { signature: currentWork, at: input.now } : before.currentWork,
+      shown: shownDue ? { signature: shown, at: input.now } : before.shown,
     },
   }
 }

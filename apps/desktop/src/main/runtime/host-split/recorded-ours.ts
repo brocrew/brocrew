@@ -1,3 +1,4 @@
+import type { DocumentShownEvent } from '../../../shared/person-documents'
 import type {
   MessageSentEvent,
   UserDecisionEvent,
@@ -77,6 +78,7 @@ export type RecordedOurs =
   | WorkRebriefedEvent
   | WorkClosedEvent
   | WorkSentEvent
+  | DocumentShownEvent
   | RequestRoutedEvent
   | QuestionAskedEvent
   // An agent's request to register an MCP server, in its own ledger. Its ending is written in

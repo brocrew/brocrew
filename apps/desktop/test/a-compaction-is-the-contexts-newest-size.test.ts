@@ -137,7 +137,7 @@ describe('a compaction is the context’s newest size', () => {
       expect(contextOf(id)).toEqual({ kind: 'tokens', used: 21_000 })
       // ⚑ …and the popup's reason is the ordinary one again.
       expect((await host.whatThisAgentWasGiven(id)).size.contextWindowWhy).toBe(
-        'Claude does not report its window size.',
+        'Claude has not reported its window size yet.',
       )
     })
   })

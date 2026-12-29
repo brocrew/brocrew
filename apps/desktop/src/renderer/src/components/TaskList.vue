@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { vButtonKeys } from '../lib/button-keys'
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed } from 'vue'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
+import { useCutWords } from '../composables/useCutWords'
 import { FOR_A_PERSON } from '../lib/outgoing-card'
 import type { CastTask } from '../lib/working-together'
 import AgentState from './AgentState.vue'
@@ -40,20 +41,7 @@ const rootIsCurrent = computed(() =>
 const briefOf = (one: CastTask): string | null =>
   props.briefs?.get(one.piece.reading.heading) ?? null
 
-/** Show more appears only when the clamped brief overflows. */
-const briefOpen = ref(false)
-const briefCut = ref(false)
-let watching: ResizeObserver | undefined
-function watchBrief(el: unknown): void {
-  watching?.disconnect()
-  watching = undefined
-  if (!(el instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return
-  watching = new ResizeObserver(() => {
-    briefCut.value = el.scrollHeight > el.clientHeight + 1
-  })
-  watching.observe(el)
-}
-onBeforeUnmount(() => watching?.disconnect())
+const { open: briefOpen, cut: briefCut, words: briefWords } = useCutWords()
 
 const emit = defineEmits<{
   openConversation: [conversation: string]
@@ -140,7 +128,13 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
           <span class="tnum" :title="one.piece.reading.heading">{{
             one.piece.reading.heading
           }}</span>
-          <AgentState v-if="one.facets" size="dot" v-bind="one.facets" :label="one.toName" />
+          <AgentState
+            v-if="one.facets"
+            size="dot"
+            v-bind="one.facets"
+            :label="one.toName"
+            name-beside
+          />
           <span class="tto" data-cy="cast-work-to" :title="one.toName">{{ one.toName }}</span>
           <!-- ⚠️ **An icon with the word on its `title` and its label** — a status told by shape
              alone is a status for people who can separate shapes, and this app has a word for
@@ -178,7 +172,8 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
       />
       <template v-if="one === current && briefOf(one)">
         <div
-          :ref="watchBrief"
+          :key="briefOf(one)!"
+          :ref="briefWords"
           class="tbrief"
           :class="{ open: briefOpen }"
           data-cy="cast-work-brief"
@@ -189,7 +184,7 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
           />
         </div>
         <button
-          v-if="briefCut || briefOpen"
+          v-if="briefCut"
           class="tmore"
           :class="{ open: briefOpen }"
           type="button"

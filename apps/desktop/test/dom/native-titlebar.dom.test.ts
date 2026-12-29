@@ -42,6 +42,7 @@ it.each([
     setup() {
       providePlaceNavigator({
         backTo: computed(() => 'Library'),
+        openPlugins: () => {},
         forwardTo: computed(() => 'Agent'),
         back,
         forward,

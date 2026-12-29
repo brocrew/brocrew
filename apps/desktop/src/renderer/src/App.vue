@@ -21,6 +21,7 @@ export function watchClosing(
 import { onBeforeUnmount, onMounted } from 'vue'
 import RuntimeScreen from './components/RuntimeScreen.vue'
 import ClosingShade from './components/ClosingShade.vue'
+import GoToTheMessage from './components/GoToTheMessage.vue'
 import { useClientApi } from './client-provider/injection'
 import { appClosing, beginClosing, closingToUpdate } from './lib/app-closing'
 
@@ -39,6 +40,7 @@ onBeforeUnmount(() => stopWatching?.())
 </script>
 
 <template>
+  <GoToTheMessage />
   <RuntimeScreen />
   <ClosingShade v-if="appClosing" :updating="closingToUpdate" />
 </template>

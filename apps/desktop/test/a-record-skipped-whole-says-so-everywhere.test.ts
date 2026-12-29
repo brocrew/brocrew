@@ -11,13 +11,6 @@ import type { RecentActivityReading } from '../src/shared/recent-activity'
 import { distil, distilSkipping } from '../src/main/runtime/digest'
 import type { DigestRow } from '../src/main/db/session-store'
 
-import {
-  NOTHING_GIVEN_OUT,
-  workGivenOutView,
-  type WorkGivenOutReading,
-} from '../src/renderer/src/lib/work-given-out'
-import { workingTogetherView } from '../src/renderer/src/lib/working-together'
-import type { WhoCalledWhom } from '../src/shared/who-called-whom'
 import { forestView } from '../src/renderer/src/lib/the-forest'
 import type { ForestNode } from '../src/shared/the-whole-forest'
 import { NOTHING_IT_WAITS_ON } from '../src/shared/task-wait-vocabulary'
@@ -240,101 +233,6 @@ describe('Recent activity reads a record skipped whole', () => {
 })
 
 describe('every reader that draws a walk’s completeness carries the skip through', () => {
-  it('a conversation is not read as having given nobody work while one of its ledgers was skipped whole', () => {
-    const reading: WorkGivenOutReading = {
-      conversation: 'sess_a',
-      walk: {
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: 1,
-        rowsUnread: 0,
-        rows: [],
-        ledgersSkipped: 2,
-      },
-      answered: true,
-      at: NOW,
-    }
-    const view = workGivenOutView({
-      reading,
-      forConversation: 'sess_a',
-      identities: null,
-      now: NOW,
-    })
-    expect(view?.empty).toBeNull()
-    expect(view?.short).toBe(unreadSays(0, 2))
-    expect(view?.unread).toBe(0)
-
-    const wholeReading: WorkGivenOutReading = {
-      conversation: 'sess_a',
-      walk: {
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: 1,
-        rowsUnread: 0,
-        rows: [],
-      },
-      answered: true,
-      at: NOW,
-    }
-    const wholeView = workGivenOutView({
-      reading: wholeReading,
-      forConversation: 'sess_a',
-      identities: null,
-      now: NOW,
-    })
-    expect(wholeView?.empty).toBe(NOTHING_GIVEN_OUT)
-    expect(wholeView?.short).toBeNull()
-  })
-
-  it('the gave-out and taken-in lists read as short when a whole ledger was skipped, even at zero unread rows', () => {
-    const read: WhoCalledWhom = {
-      conversation: 'sess_a',
-      parent: null,
-      children: {
-        walk: 'every-conversation-this-one-spawned',
-        ledgers: 0,
-        rowsUnread: 0,
-        rows: [],
-      },
-      workGivenOut: {
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: 2,
-        rowsUnread: 0,
-        rows: [],
-        ledgersSkipped: 2,
-      },
-      workTakenIn: {
-        walk: 'every-piece-of-work-this-one-was-given',
-        ledgers: 0,
-        rowsUnread: 0,
-        rows: [],
-      },
-      readAt: NOW,
-    }
-    const view = workingTogetherView({
-      reading: { conversation: 'sess_a', read, answered: true, atWork: null },
-      forConversation: 'sess_a',
-      identities: null,
-      now: NOW,
-    })
-    expect(view?.gaveOutShort).toBe(unreadSays(0, 2))
-
-    const wholeRead: WhoCalledWhom = {
-      ...read,
-      workGivenOut: {
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: 2,
-        rowsUnread: 0,
-        rows: [],
-      },
-    }
-    const wholeView = workingTogetherView({
-      reading: { conversation: 'sess_a', read: wholeRead, answered: true, atWork: null },
-      forConversation: 'sess_a',
-      identities: null,
-      now: NOW,
-    })
-    expect(wholeView?.gaveOutShort).toBeNull()
-  })
-
   it('the forest’s own coverage sentence names a whole record skipped, kept beside — never summed into — its unread-rows count', () => {
     const conversation = (id: string): ForestNode => workerConversation({ conversation: id })
 

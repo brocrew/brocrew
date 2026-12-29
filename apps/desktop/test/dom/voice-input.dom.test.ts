@@ -67,6 +67,7 @@ function composer(supported = true) {
   const blocked = ref<{ words: string }[]>([])
   const book = createAttachmentBook()
   const send = vi.fn()
+  const dictated = vi.fn()
   const Host = defineComponent({
     setup() {
       provide(CLIENT_PROVIDERS, api)
@@ -82,6 +83,7 @@ function composer(supported = true) {
             draft.value = value
           },
           onSend: send,
+          onDictated: dictated,
         })
     },
   })
@@ -95,6 +97,7 @@ function composer(supported = true) {
     identity,
     blocked,
     send,
+    dictated,
     handing: book.handing('first'),
     phase: async (phase: VoiceState['phase']) => {
       listener?.({ id, phase })
@@ -111,6 +114,17 @@ async function click(el: HTMLElement) {
   el.click()
   await nextTick()
 }
+
+it('says that words were spoken once they stand in the box, not when none came', async () => {
+  const c = composer()
+  await click(c.m.q('voice-mic'))
+  await c.finish({ ok: false, error: 'empty' })
+  expect(c.dictated).not.toHaveBeenCalled()
+  await click(c.m.q('voice-mic'))
+  await c.finish({ ok: true, text: 'and more' })
+  expect(c.dictated).toHaveBeenCalledExactlyOnceWith('and more')
+  expect(c.draft.value).toBe('Keep my draft and more')
+})
 
 it('records, preserves live edits and requires a fresh Send', async () => {
   const c = composer()
@@ -161,10 +175,21 @@ it('cancels when a reused composer gets another draft', async () => {
   expect(c.bridge.cancel).toHaveBeenCalledOnce()
   expect(c.draft.value).toBe('Other conversation')
 })
-it('cancels on unmount and when typing freezes', async () => {
+it('goes on when an approval comes, and its words join the draft', async () => {
   const c = composer()
   await click(c.m.q('voice-mic'))
+  await c.phase('listening')
   c.state.value = 'frozen'
+  await nextTick()
+  expect(c.bridge.cancel).not.toHaveBeenCalled()
+  await c.finish({ ok: true, text: 'and what I said' })
+  expect(c.draft.value).toBe('Keep my draft and what I said')
+  expect(c.send).not.toHaveBeenCalled()
+})
+it('cancels on unmount and when the box closes', async () => {
+  const c = composer()
+  await click(c.m.q('voice-mic'))
+  c.state.value = 'starting'
   await nextTick()
   expect(c.bridge.cancel).toHaveBeenCalledOnce()
   await c.finish({ ok: false, error: 'cancelled' })
@@ -180,7 +205,7 @@ it('shows permission denial without losing the draft and allows retry', async ()
   await c.finish({ ok: false, error: 'microphone' })
   expect(c.m.q('voice-error').getAttribute('role')).toBe('alert')
   expect(c.m.q('voice-error').textContent).toContain('Microphone not allowed.')
-  expect(c.m.q('voice-error').textContent).toContain('System Settings')
+  expect(c.m.q('voice-error').textContent).toMatch(/Open (System|Windows) Settings/)
   await click(c.m.q('notice-fix'))
   expect(c.bridge.openSettings).toHaveBeenCalledWith('microphone')
   expect(c.draft.value).toBe('Keep my draft')

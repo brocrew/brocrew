@@ -26,6 +26,7 @@ import { resourcesRoot } from '../../src/main/resources/resources'
 import { turnsTheAppCutIn } from '../../src/main/turns-the-app-cut-file'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import { theFirstFreeName } from '../lib/the-first-free-name'
 
 /**
  * The one fixture the `a-work-wait-is-reconciled` files stand on, split from one file of 2,655 lines. The
@@ -205,7 +206,7 @@ export function installWorkWaitFixture(): void {
     db = countSqlReads(db, (sql) => sqlReads?.push(sql))
     clock = 1_800_000_000_000
     freezeClock = false
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     stampsAvailable = true
     shownChanges = []
     const contentStamp = limitsWriterSampler(

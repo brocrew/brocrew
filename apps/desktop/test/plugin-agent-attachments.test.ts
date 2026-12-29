@@ -336,6 +336,47 @@ describe.skipIf(process.platform === 'win32')('live lifecycle agent bridge, iner
       expect((await f.controller.status()).cards[0]).not.toHaveProperty('toolsUnavailable')
     },
   )
+  it('counts a plugin without tools for agents as working, also after it was restarted', async () => {
+    const exited = deferred<void>()
+    const f = await live({
+      firstExit: exited.promise,
+      restartHost: (id, runId, stopped) => f.controller.restartPluginTools(id, runId, stopped),
+    })
+    f.binding.mockResolvedValue({ ...(await f.binding()), tools: [] })
+    f.binding.mockClear()
+    const owner = lease(),
+      req = request(f.local.sink.workspaceId)
+    const card = async () => (await f.controller.status()).cards[0]
+    const nothing = { servers: [], pending: [], none: ['chrome'], unknown: false }
+    const first = await f.bridge.agentRoutes(owner, req)
+    expect(await card()).toMatchObject({ state: 'Running' })
+    expect(await card()).not.toHaveProperty('toolsUnavailable')
+    expect(first).toEqual(nothing)
+    expect(await f.bridge.agentRoutes(owner, req)).toEqual(nothing)
+    expect(await f.bridge.agentRoutes(owner, request(f.local.sink.workspaceId))).toEqual(nothing)
+    expect(f.binding).toHaveBeenCalledOnce()
+    exited.resolve()
+    await vi.waitFor(() =>
+      expect(f.diagnostic).toHaveBeenCalledWith('chrome', 'recovery-restarted'),
+    )
+    await vi.waitFor(async () => expect(await card()).toMatchObject({ state: 'Running' }))
+    expect(await card()).not.toHaveProperty('toolsUnavailable')
+    expect(await f.bridge.agentRoutes(owner, req)).toEqual(nothing)
+    expect(f.binding).toHaveBeenCalledTimes(2)
+  })
+  it('clears the failure of every agent once a plugin turns out to have no tools', async () => {
+    const f = await live()
+    const none = { ...(await f.binding()), tools: [] }
+    f.binding.mockRejectedValueOnce(new Error('fictional trouble')).mockResolvedValue(none)
+    const owner = lease(),
+      [one, two] = [request(f.local.sink.workspaceId), request(f.local.sink.workspaceId)]
+    await Promise.all([f.bridge.agentRoutes(owner, one), f.bridge.agentRoutes(owner, two)])
+    const card = async () => (await f.controller.status()).cards[0]
+    expect(await card()).toHaveProperty('toolsUnavailable', true)
+    expect(await f.bridge.agentRoutes(owner, one)).toMatchObject({ servers: [], none: ['chrome'] })
+    expect(await card()).not.toHaveProperty('toolsUnavailable')
+    expect(f.bridge.toolsCause('chrome')).toBeUndefined()
+  })
   it('records binding failure once with its stage, cause and real error message', async () => {
     const f = await live()
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {})

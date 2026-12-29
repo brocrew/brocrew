@@ -3,23 +3,17 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SendIntent } from '../lib/session-store-contract'
 import { agentName } from '../../../shared/runtime-ipc'
 
-import { computed, nextTick, provide, reactive, ref } from 'vue'
+import { computed, nextTick, provide, reactive, ref, watch } from 'vue'
 
 import { attachmentsNotRestored, joiningTheBox, withTheseToo } from '../lib/drafts'
-import { TAB_OF_THE_BAND } from '../lib/drawer'
+import { DEFAULT_TAB, type DrawerTab } from '../lib/drawer'
 import {
   controlHoldsTheStart,
   profileItRunsAs,
   requestDraft,
   type RequestDraft,
 } from '../lib/session-record'
-import {
-  GO_AHEAD_LABEL,
-  GO_AHEAD_MESSAGE,
-  GO_AHEAD_NOTE,
-  LEAVE_PLAN_LABEL,
-  LEAVE_PLAN_TITLE,
-} from '../lib/plan-mode'
+import { LEAVE_PLAN_LABEL, LEAVE_PLAN_TITLE, PLANNING_NOTE } from '../lib/plan-mode'
 import { owedInConversation } from '../lib/owed-here'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { sessionPanel } from '../lib/session-panel'
@@ -27,14 +21,10 @@ import { aSurfaceMayOpenADocument } from '../lib/opening-a-document'
 import { A_COMMAND_HAS_NOT_ANSWERED } from '../lib/session-store'
 import ActivityPill from './ActivityPill.vue'
 import ImageViewer from './ImageViewer.vue'
-import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
-import WorkflowEntry from './WorkflowEntry.vue'
-import PlanEntry from './PlanEntry.vue'
-import ToolEntry from './ToolEntry.vue'
-import SheetShell from './SheetShell.vue'
-import ChildWorkViewer from './ChildWorkViewer.vue'
-import ToolAnswerViewer from './ToolAnswerViewer.vue'
-import RunInput from './RunInput.vue'
+import { usePanelPreview } from '../composables/usePanelPreview'
+import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
+import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
+import { provideShownFiles } from '../composables/useShownFiles'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
@@ -44,6 +34,9 @@ import { DROP_TO_ATTACH } from '../composables/useComposerHanding'
 import { folderToShow } from '../lib/show-its-folder'
 import { useEscapeStopsTheTurn } from '../composables/useEscapeStopsTheTurn'
 import ConversationMain from './ConversationMain.vue'
+import ConversationPanePopups from './ConversationPanePopups.vue'
+import { useConversationDrop } from '../composables/useConversationDrop'
+import DrawerDivider from './DrawerDivider.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
@@ -54,14 +47,17 @@ import { DISCONNECTED_BLOCK } from '../lib/send-refusals'
 import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import SessionHeader from './SessionHeader.vue'
 import SessionShelf from './SessionShelf.vue'
+import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
 import { onAServer } from '@brobot2/shared'
-import { useClientMessagePaths } from '../composables/useMessagePaths'
+import { FILE_PANEL, useClientMessagePaths, type FilePanel } from '../composables/useMessagePaths'
+import { provideReadAloud } from '../composables/useReadAloud'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
 import { useToolRowControls } from '../composables/useToolRowControls'
 import { useDrawerFit } from '../composables/useDrawerFit'
+import { useCoveredColumn } from '../composables/useCoveredColumn'
 import { useConversationCast } from '../composables/useConversationCast'
 import { usePaneAgentState } from '../composables/usePaneAgentState'
 import { useComposerFacts } from '../composables/useComposerFacts'
@@ -69,17 +65,46 @@ import { aTurnIsRunning } from '../lib/composer-state'
 import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 import { useRowsWithTheFirstMessage } from '../composables/useRowsWithTheFirstMessage'
+import { provideOpenSteps } from '../composables/useOpenSteps'
 
 /** Reused across records without a key, so each open viewer names its session. */
 const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopActions: true })
 
 const emit = defineEmits<ConversationPaneEmits>()
 
-const { paneBody, fit } = useDrawerFit()
+const away = () => props.record.meta?.liveness.state === 'disconnected'
+const { paneBody, size, remember } = useDrawerFit(away)
+const preview = usePanelPreview(props, paneBody)
+const { active: previewing, picture, showing, library } = preview
+// Moving the caret out from under the panel leaves the person's saved choice alone.
+const hiddenForTyping = ref(false)
+watch(
+  () => size.value.fit,
+  (fit) => {
+    if (fit === 'docked') hiddenForTyping.value = false
+  },
+)
+const panelShown = computed(
+  () => ((props.drawerOpen && !hiddenForTyping.value) || previewing.value) && !!props.record.meta,
+)
+
+function togglePanel() {
+  const reveal = hiddenForTyping.value && !previewing.value
+  hiddenForTyping.value = false
+  const closedPreview = preview.close(false)
+  if (reveal) return
+  if (!closedPreview || props.drawerOpen) emit('toggleDrawer')
+}
+
+function showInstructions() {
+  hiddenForTyping.value = false
+  emit('showInstructions')
+}
 
 const errorWords = computed(() => recordFailureWords(props.record))
 
 const transcript = computed(() => props.record.transcript)
+provideOpenSteps(() => transcript.value.items, away)
 
 const rowsWithTheFirst = useRowsWithTheFirstMessage(props)
 
@@ -105,14 +130,33 @@ const waitingOnYou = computed(() =>
 const { cast, treeFiles, gaveOut, waitsOnPurpose, ownWait, takenIn, goToConversation } =
   useConversationCast(props)
 
-function showTheBand(): void {
-  emit('update:drawerTab', TAB_OF_THE_BAND)
+function showPanel(tab: DrawerTab): void {
+  hiddenForTyping.value = false
+  preview.close(false)
+  emit('update:drawerTab', tab)
   if (!props.drawerOpen) emit('toggleDrawer')
+}
+
+async function showFiles() {
+  const session = props.record.sessionId
+  showPanel('changes')
+  await nextTick()
+  if (session === props.record.sessionId)
+    paneBody.value?.querySelector<HTMLElement>('[data-cy="drawer-tab-changes"]')?.focus()
+}
+
+/** The panel turns once the agent is on screen, so the conversation being left keeps its own tab. */
+async function selectAgent(conversation: string): Promise<void> {
+  const from = props.record.sessionId
+  // The one on screen is selected already: opening it again would drop the history loaded above it.
+  if (conversation !== from) await goToConversation(conversation)
+  // A person who has gone to another conversation meanwhile keeps the panel as it is there.
+  if ([from, conversation].includes(props.record.sessionId)) showPanel(DEFAULT_TAB)
 }
 
 async function showTaskSection(): Promise<void> {
   const conversation = props.record.sessionId
-  showTheBand()
+  showPanel(DEFAULT_TAB)
   await nextTick()
   if (props.record.sessionId !== conversation) return
   const section = paneBody.value?.querySelector<HTMLElement>('[data-cy="card-task"]')
@@ -154,6 +198,7 @@ const {
   signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
 
+const toolRowControls = useToolRowControls(props)
 const {
   canStopBackgroundWork,
   canWatchCommands,
@@ -164,12 +209,14 @@ const {
   tailFor,
   stoppingCall,
   onStopCommand,
-} = useToolRowControls(props)
+} = toolRowControls
 
 const {
   who,
   ownAgent,
   needsGoAhead,
+  planIsHere,
+  startWords,
   agentFacets,
   takenWithoutThisWindow,
   settingsFixed,
@@ -203,26 +250,22 @@ const {
   props.desktopActions === false ? () => emit('checkStatus') : undefined,
 )
 
-/**
- * Docked on the Open tab, the card's plate already names the agent, so the header drops its own.
- */
-const theCardShowsTheAgent = computed(
-  () =>
-    props.drawerOpen &&
-    props.record.meta !== null &&
-    fit.value === 'docked' &&
-    props.drawerTab === 'open',
-)
-
-const goAheadLabel = GO_AHEAD_LABEL
-const goAheadNote = GO_AHEAD_NOTE
-const goAheadMessage = GO_AHEAD_MESSAGE
+const planningNote = PLANNING_NOTE
 const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
+const { keepOut, keyInColumn, dismiss, uncover } = useCoveredColumn(
+  () => main.value?.$el,
+  () => panelShown.value && size.value.fit === 'overlay',
+  togglePanel,
+  () => {
+    preview.close(false)
+    hiddenForTyping.value = props.drawerOpen
+  },
+)
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
   // A row on a hidden (v-show) tab is found but not scrollable: switch back, scroll next tick.
@@ -248,8 +291,9 @@ function submit(...message: Parameters<NonNullable<typeof props.submit>>): Promi
   return props.submit!(...message)
 }
 function goAhead(): void {
+  if (startWords.value === null) return
   view.value?.toNewest()
-  emit('endPlanMode', goAheadMessage)
+  emit('endPlanMode', startWords.value.message)
 }
 
 /** The parent focuses this after a start from the new-conversation screen. */
@@ -260,42 +304,14 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ focus, focusComposer: () => composer.value?.focus() })
+defineExpose({
+  openResource,
+  focus,
+  uncover,
+  focusComposer: () => composer.value?.focus(),
+})
 
-/**
- * A file dropped on the conversation outside the message box goes the box's way. The box keeps its
- * own drags, so one inside it is not passed on twice.
- */
-function dragOutsideTheBox(event: DragEvent): boolean {
-  const target = event.target
-  if (!(target instanceof Element) || target.closest('form.composer') !== null) return false
-  return target.closest('[data-cy="main-conversation"]') !== null
-}
-function dragOnTheConversation(
-  event: DragEvent,
-  pass: (box: NonNullable<typeof composer.value>) => void,
-) {
-  if (!dragOutsideTheBox(event)) return
-  if (composer.value) pass(composer.value)
-}
-/** Where the drag is now, so one surface shows the drop look: the box, or the conversation around it. */
-const dragIsOverTheConversation = ref(false)
-const dragsOnTheConversation = {
-  dragenter: (event: DragEvent) => {
-    dragIsOverTheConversation.value = dragOutsideTheBox(event)
-    dragOnTheConversation(event, (box) => box.onDragEnter(event))
-  },
-  dragover: (event: DragEvent) => {
-    dragIsOverTheConversation.value = dragOutsideTheBox(event)
-    dragOnTheConversation(event, (box) => box.onDragOver(event))
-  },
-  dragleave: (event: DragEvent) => dragOnTheConversation(event, (box) => box.onDragLeave()),
-  drop: (event: DragEvent) =>
-    dragOnTheConversation(event, (box) => {
-      event.preventDefault()
-      void box.onDrop(event)
-    }),
-}
+const { dragIsOverTheConversation, dragsOnTheConversation } = useConversationDrop(composer)
 
 /**
  * Drafts live on the record so they survive a card re-mounting; requestDraft creates on first use.
@@ -315,45 +331,56 @@ if (props.desktopActions !== false) {
   )
 }
 
-const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
+provideReadAloud(() => props.record, ownAgent)
+const shownHere = provideShownFiles(
+  props,
+  computed(() => (preview.available.value ? preview : null)),
+)
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
-const messagePaths = useClientMessagePaths(
-  () => props.record.sessionId,
-  () => props.desktopActions !== false,
-  {
-    away: () => props.record.meta?.liveness.state === 'disconnected',
-    open: (resourceId) => void openResource(resourceId),
-  },
+const modalDepth = useModalDepth()
+const filePanel = computed<FilePanel | null>(() =>
+  preview.available.value
+    ? {
+        open: (id) => void openResource(id),
+        pressed: preview.pressed,
+        inSight: () => modalDepth.value === 0,
+      }
+    : null,
 )
+provide(FILE_PANEL, filePanel)
+
+const messagePaths = useClientMessagePaths(() => props.record.sessionId, undefined, {
+  away,
+  panel: () => filePanel.value,
+  plainLinks: props.desktopActions === false,
+})
 
 async function openResource(resourceId: string): Promise<void> {
   // The tree or card row, when either lists this resource, gives the viewer its header details.
   const row =
     treeFiles.value?.files.find((file) => file.resourceId === resourceId) ??
-    cast.cardFiles.value?.files.find((file) => file.resourceId === resourceId) ??
+    (cast.cardFiles.value?.conversation === props.record.sessionId
+      ? cast.cardFiles.value.files.find((file) => file.resourceId === resourceId)
+      : null) ??
     null
-  await documentOverlay.value?.open(resourceId, row)
+  if (preview.available.value) await preview.open(resourceId, row)
 }
 
-async function refreshChildWork(): Promise<void> {
-  const read = props.onReadChildWork
-  const open = overlays.readingChild
-  if (!read || !open || open.agentId === null) return
-  const result = await read({ part: 'transcript', agentId: open.agentId })
-  const still = overlays.readingChild
-  if (!still || still.sessionId !== open.sessionId || still.agentId !== open.agentId) return
-  overlays.readingChild = { ...still, result }
+function openImage(file: { path?: string; prompt?: string }) {
+  if (!file.path) return
+  if (preview.available.value) preview.image({ path: file.path, prompt: file.prompt })
+  else overlays.openImage(file)
 }
 
-const modalDepth = useModalDepth()
 useEscapeStopsTheTurn(
   () => aTurnIsRunning(composerState.value) && interruptible.value,
   () =>
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
+  () => preview.close() || dismiss(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -369,9 +396,11 @@ function openProviders(): void {
 
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
-  canOpenInputs: true,
   get approvalSaving() {
     return props.record.busy
+  },
+  get planIsHere() {
+    return planIsHere.value
   },
   get fixed() {
     return settingsFixed.value
@@ -406,9 +435,6 @@ const fromPane: PanelFromThePane = {
   },
   get ownWait() {
     return ownWait.value
-  },
-  get providerLimit() {
-    return providerLimit.value
   },
   get titleHistory() {
     return props.titleHistory
@@ -446,62 +472,63 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
     :data-session-id="props.record.meta?.sessionId"
     data-chat-theme="light"
   >
-    <SessionHeader
-      :desktop-actions="props.desktopActions"
-      :compact="props.touch"
-      :go-back="props.goBack"
-      :inactive="props.inactive"
-      :agent-name="
-        props.touch
-          ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
-          : undefined
-      "
-      :session="props.record.meta"
-      :status="control.status"
-      :drawer-open="props.drawerOpen"
-      :waiting="waitingOnYou"
-      :facets="agentFacets"
-      :state="agentState"
-      :provider-limit="providerLimit"
-      :waits-on-purpose="waitsOnPurpose"
-      :own-wait="ownWait"
-      :capabilities="props.capabilities"
-      :named="props.named ?? null"
-      :identity="props.identity"
-      :fallback-title="props.fallbackTitle"
-      :open-task="props.desktopActions === false ? undefined : showTaskSection"
-      :rename="props.rename"
-      :archive="props.archive"
-      :activity="activity"
-      :last-report-at="lastReport"
-      :plate="!theCardShowsTheAgent"
-      @hand-back="emit('handBack')"
-      @delete="emit('delete')"
-      @toggle-drawer="emit('toggleDrawer')"
-      @check-status="emit('checkStatus')"
-    />
-
-    <!-- ⛔ **The shared shelf** — a `flex: 0 0 auto` sibling of `.pane-body`, so it spans
-         the transcript AND the companion and takes no horizontal pixels from either. ⚠️ `v-if` on
-         `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
-    <SessionShelf
-      v-if="props.record.meta"
-      :facets="agentFacets"
-      :over-the-question="!props.touch && main?.tab === 'conversation'"
-      :over-the-permission="props.touch || (main?.tab ?? 'conversation') === 'conversation'"
-    />
-
     <div
-      class="pane-body"
       ref="paneBody"
-      :data-drawer="props.drawerOpen"
-      :data-fit="fit"
-      v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
+      class="pane-body"
+      :data-drawer="panelShown"
+      :style="{ '--drawer-width': size.width + 'px' }"
+      :data-fit="size.fit"
+      :data-below-header="size.belowHeader"
     >
-      <!-- Put the conversation in the main panel's slot while retaining these bindings here; the right panel is its sibling. -->
+      <div class="pane-top">
+        <SessionHeader
+          :desktop-actions="props.desktopActions"
+          :compact="props.touch"
+          :go-back="props.goBack"
+          :inactive="props.inactive"
+          :agent-name="
+            props.touch
+              ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
+              : undefined
+          "
+          :session="props.record.meta"
+          :status="control.status"
+          :drawer-open="panelShown"
+          :waiting="waitingOnYou"
+          :facets="agentFacets"
+          :state="agentState"
+          :provider-limit="providerLimit"
+          :waits-on-purpose="waitsOnPurpose"
+          :own-wait="ownWait"
+          :capabilities="props.capabilities"
+          :named="props.named ?? null"
+          :identity="props.identity"
+          :fallback-title="props.fallbackTitle"
+          :open-task="props.desktopActions === false ? undefined : showTaskSection"
+          :rename="props.rename"
+          :archive="props.archive"
+          :activity="activity"
+          :last-report-at="lastReport"
+          @hand-back="emit('handBack')"
+          @delete="emit('delete')"
+          @show-files="showFiles"
+          @toggle-drawer="togglePanel"
+          @check-status="emit('checkStatus')"
+        />
+        <SessionShelf
+          v-if="props.record.meta"
+          :facets="agentFacets"
+          :over-the-question="!props.touch && main?.tab === 'conversation'"
+          :over-the-permission="props.touch || (main?.tab ?? 'conversation') === 'conversation'"
+        />
+      </div>
+
       <ConversationMain
         ref="main"
         class="pane-main"
+        @focusout="keepOut"
+        @keydown.capture="keyInColumn"
+        v-bind="props.inactive ? HELD_WHILE_AWAY : {}"
         data-cy="reading-surface"
         @dragenter="dragsOnTheConversation.dragenter"
         @dragover="dragsOnTheConversation.dragover"
@@ -516,18 +543,10 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :forest-counts="props.forestCounts"
         @forest-window="emit('forestWindow', $event)"
         @refresh-forest="emit('refreshForest')"
-        :files="treeFiles"
         :can-open-document="mayOpenADocument"
         :folder="itsFolder"
         :waiting-count="props.waitingCount"
-        @select="
-          (conversation) => {
-            // ⛔ The one on screen is selected already: asking the door again would re-read a
-            // recorded conversation's page and drop the history loaded above it.
-            if (conversation !== props.record.sessionId) goToConversation(conversation)
-            showTheBand()
-          }
-        "
+        @select="(conversation) => void selectAgent(conversation)"
       >
         <!-- Key the transcript by conversation so scroll offset and follow state both reset.
              The stick-to-bottom state belongs to the mount and has no setter. -->
@@ -591,14 +610,14 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :taken-without-this-window="takenWithoutThisWindow"
           :can-answer-questions="true"
           :paths="messagePaths"
-          :turn-running="control.status === 'working'"
+          :turn-running="control.status === 'working' && !away()"
           :still-thinking="stillThinking"
           :can-stop-turn="aTurnIsRunning(composerState) && interruptible"
           @decide="(id, decision, ordinal) => emit('decide', id, decision, ordinal)"
           @move="(id, decision) => emit('move', id, decision)"
           @respond="(id, response, ordinal) => emit('respond', id, response, ordinal)"
           @take-it-over="emit('takeItOver')"
-          @open-image="overlays.openImage"
+          @open-image="openImage"
           @open-conversation="(sessionId, briefOf) => emit('openConversation', sessionId, briefOf)"
           @open-document="(resourceId) => void openResource(resourceId)"
           @open-workflow-output="overlays.openWorkflowOutput"
@@ -608,7 +627,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @open-tool-answer="(callId, name) => void overlays.openToolAnswer(callId, name)"
           @cancel-queued="(messageId) => emit('cancelQueued', messageId)"
           @stop-queued="(messageId) => emit('stopQueued', messageId)"
-          @open-instructions="emit('showInstructions')"
+          @open-instructions="showInstructions"
           @restore-queued="restoreQueued"
           @send-answer="(text) => send(text, 'now', [])"
           @sign-in="signInAgain()"
@@ -726,21 +745,23 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
 
         <!-- `AgentCard` draws background work and schedule bars from the same `control` projection and Stop gate the pane hands to the drawer. Template comments enter SSR markup, so keep them free of quoted runtime messages. -->
 
-        <!-- Go-ahead belongs beside the composer because it can precede a plan document and
-             survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
+        <!-- Leaving is offered for as long as it plans, starting work once there is something to
+             start on. It sits beside the composer because it survives re-proposals, and it blocks no
+             unattended run. -->
         <div
           v-if="needsGoAhead && props.desktopActions !== false"
           class="plan-bar"
           data-cy="plan-go-ahead"
         >
-          <p class="plan-bar-note">{{ goAheadNote }}</p>
+          <p class="plan-bar-note">{{ startWords?.note ?? planningNote }}</p>
           <button
+            v-if="startWords"
             class="plan-bar-button"
             type="button"
             :disabled="!canGoAhead"
             :title="
               canGoAhead
-                ? goAheadNote
+                ? startWords.note
                 : signInSuperseded
                   ? 'Reopen this conversation on the current sign-in first.'
                   : composerState === 'idle'
@@ -750,7 +771,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             data-cy="plan-go-ahead-button"
             @click="goAhead"
           >
-            {{ goAheadLabel }}
+            {{ startWords.label }}
           </button>
           <!-- Leaving plan mode uses the same transition without sending a go-ahead message. -->
           <button
@@ -790,6 +811,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :draft="props.draft"
           :submit="props.submit && submit"
           :send-away="props.sendAway?.bind(null, props.record.sessionId)"
+          :server-away="away()"
           :awaiting-send="props.awaitingSend"
           :blocked="messageBlocks"
           :handing="props.handing"
@@ -799,34 +821,45 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :has-queued="hasQueued"
           :stop-unanswered="stopUnansweredWords"
           :touch="props.touch"
-          :compact="props.touch"
+          compact
           @send="send"
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"
         />
+        <template #tasks="{ active }">
+          <TaskTree
+            :conversation="props.record.sessionId"
+            :title="props.identity?.title ?? null"
+            :profile="props.record.meta?.profileId ?? null"
+            :identities="props.identities ?? null"
+            :active="active"
+            :revision="props.taskPageSource?.revision ?? 0"
+          />
+        </template>
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
+      <DrawerDivider v-if="panelShown && size.max > size.min" :size="size" @resize="remember" />
       <!-- The drawer reads current control state so scrolling into history cannot change the
            controls that apply to the live conversation. -->
       <SessionDrawer
         :from-pane="fromPane"
-        v-if="props.drawerOpen && props.record.meta"
+        v-if="panelShown && props.record.meta"
+        :preview="previewing"
         @open-document="(resourceId) => void openResource(resourceId)"
         :session="props.record.meta"
         :state="control"
         :session-ref="control.ref"
-        :status="control.status"
         :capabilities="props.capabilities"
         :waiting="waitingOnYou"
-        :work="props.work ?? null"
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
-        :fit="fit"
-        @update:tab="(tab) => emit('update:drawerTab', tab)"
+        :fit="size.fit"
+        @close="dismiss"
+        @update:tab="showPanel"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"
-        @open-asset="overlays.openImage"
+        @open-asset="openImage"
         :on-reveal-path="revealPath"
         :on-read-config-file="props.onReadConfigFile"
         @refresh-config="emit('refreshConfig')"
@@ -834,163 +867,70 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         @open-book="(profile) => emit('openBook', profile)"
         @set-approval-mode="(mode) => emit('setApprovalMode', mode)"
         @set-session-setting="(body) => emit('setSessionSetting', body)"
-      />
+      >
+        <template #preview>
+          <ImageViewer
+            v-if="picture"
+            fill-container
+            :path="picture.path"
+            :prompt="picture.prompt"
+            @close="preview.close()"
+          />
+          <CanonicalDocumentViewer
+            v-else-if="showing"
+            :key="showing.resourceId"
+            fill-container
+            panel
+            :resource-id="showing.resourceId"
+            :result="showing.result"
+            :file="showing.file"
+            :title="showing.title"
+            :drawing="showing.drawing"
+            :reveal="props.onRevealResource"
+            :browse="shownHere.openInBrowser"
+            :now="preview.now.value"
+            @renew="preview.renew"
+            @close="preview.close()"
+          >
+            <template #provenance>
+              <FilesLibraryProvenance v-if="library && library.opened.value" :library="library" />
+            </template>
+          </CanonicalDocumentViewer>
+        </template>
+      </SessionDrawer>
     </div>
 
-    <!-- One image, from either entrance. `OverlayHost` owns the chrome — Esc, the backdrop,
-         the focus trap — so this is only the thing on it. -->
-    <OverlayHost v-if="overlays.openFor" label="Image" @close="overlays.viewing = null">
-      <ImageViewer
-        :path="overlays.openFor.path"
-        :prompt="overlays.openFor.prompt"
-        @close="overlays.viewing = null"
-      />
-    </OverlayHost>
-
-    <!-- Workflow documents use the same overlay chrome and Markdown and Raw views. -->
-    <OverlayHost
-      v-if="overlays.workflowFor || overlays.planFor || overlays.toolFor || overlays.backgroundFor"
-      :label="overlays.workflowFor ? 'Workflow' : overlays.planFor ? 'Checklist' : 'Run'"
-      @close="overlays.closePanelRun"
+    <ConversationPanePopups
+      :overlays="overlays"
+      :paths="messagePaths"
+      :tools="toolRowControls"
+      :transcript="transcript"
+      :can-read-tool-answers="canReadToolAnswers"
+      :can-open-output="!!props.onReadWorkflowOutput"
+      :can-open-child="!!props.onReadChildWork"
+      :on-read-child-state="props.onReadChildState"
+      :on-send-to-child="props.onSendToChild"
     >
-      <SheetShell glyph="↳" style="--sheet-width: 780px" @close="overlays.closePanelRun">
-        <template #header
-          ><strong>{{
-            overlays.workflowFor ? 'Workflow' : overlays.planFor ? 'Checklist' : 'Run'
-          }}</strong></template
-        >
-        <template #body>
-          <RunInput
-            v-if="overlays.backgroundFor"
-            :pending-output="
-              !('outcome' in overlays.backgroundFor && overlays.backgroundFor.outcome) &&
-              !('unfinished' in overlays.backgroundFor && overlays.backgroundFor.unfinished) &&
-              overlays.runCopy.background.running.some(
-                (work) => work.id === overlays.backgroundFor?.id,
-              )
-            "
-            :text="overlays.backgroundFor.run?.input"
-            :progress="overlays.backgroundFor.run?.progress"
-            :result="overlays.backgroundFor.run?.result"
-          />
-          <PlanEntry v-if="overlays.planFor?.kind === 'plan'" :item="overlays.planFor" embedded />
-          <ToolEntry
-            v-if="overlays.toolFor?.kind === 'tool'"
-            :key="overlays.toolFor.callId"
-            :item="overlays.toolFor"
-            :paths="messagePaths"
-            opened
-            :tail="tailFor(overlays.toolFor.callId)"
-            :can-watch="canWatchCommands"
-            :output-capability="outputCapability"
-            :background-output-capability="backgroundOutputCapability"
-            :can-stop="canStopBackgroundWork"
-            :stopping="stoppingCall(overlays.toolFor.callId)"
-            :can-read-answer="overlays.canReadToolAnswer(overlays.toolFor.callId, overlays.runFrom)"
-            :can-open-child="!!props.onReadChildWork"
-            :can-open-output="!!props.onReadWorkflowOutput"
-            @open-child="overlays.openChildWork"
-            @open-output="overlays.openWorkflowOutput"
-            @watch="onWatchCommand"
-            @stop="onStopCommand"
-            @open-answer="
-              (callId, name) => {
-                const from = overlays.runFrom
-                overlays.closePanelRun()
-                void overlays.openToolAnswer(callId, name, from)
-              }
-            "
-          />
-          <WorkflowEntry
-            v-if="overlays.workflowFor"
-            embedded
-            :run="overlays.workflowFor"
-            :paths="messagePaths"
-            opened
-            :can-open-child="!!props.onReadChildWork"
-            :can-open-output="!!props.onReadWorkflowOutput"
-            @open-child="overlays.openChildWork"
-            @open-output="overlays.openWorkflowOutput"
-          />
-        </template>
-      </SheetShell>
-    </OverlayHost>
-
-    <OverlayHost
-      v-if="overlays.outputFor"
-      label="Workflow output"
-      @close="overlays.readingOutput = null"
-    >
-      <ChildWorkViewer
-        :output="overlays.outputFor.result"
-        :label="overlays.outputFor.workflow"
-        @close="overlays.readingOutput = null"
-      />
-    </OverlayHost>
-
-    <!-- The shared document overlay uses this conversation for its open resource scope. -->
-    <CanonicalDocumentOverlay
-      ref="documentOverlay"
-      :read="props.onReadResource"
-      :draw="props.onDrawResource"
-      :reveal="props.onRevealResource"
-      :scope="props.record.sessionId"
-    />
-
-    <OverlayHost
-      v-if="overlays.inputsOpen"
-      label="Instructions, memory and tools"
-      @close="overlays.inputsFor = null"
-    >
-      <AgentInputPopup
-        :session-id="props.record.sessionId"
-        :provider="overlays.inputsOpen.provider"
-        :who="who"
-        :profile="profileItRunsAs(overlays.inputsOpen)"
-        :state="control"
-        :start-loaded="controlHoldsTheStart(props.record)"
-        :instructions="overlays.inputsOpen.instructions"
-        :relaunched="props.record.liveFrom !== null"
-        :on-read-instruction="props.onReadInstruction"
-        :on-reveal-path="revealPath"
+      <OverlayHost
+        v-if="overlays.inputsOpen"
+        label="Instructions, memory and tools"
         @close="overlays.inputsFor = null"
-      />
-    </OverlayHost>
-
-    <!-- What one tool answered (462), on the same paper and through the same host as the two above. -->
-    <OverlayHost v-if="overlays.answerFor" label="Tool answer" @close="overlays.closeToolAnswer">
-      <ToolAnswerViewer
-        :name="overlays.answerFor.name"
-        :answer="overlays.answerFor.answer"
-        :can-ask="canReadToolAnswers || overlays.answerFor.answer !== null"
-        :paths="messagePaths"
-        :short-form="overlays.answerFor.shortForm"
-        :call="overlays.answerFor.call"
-        @close="overlays.closeToolAnswer"
-      />
-    </OverlayHost>
-
-    <!-- What one sub-agent did (112), on the same paper and through the same host. -->
-    <OverlayHost
-      v-if="overlays.childFor"
-      label="What a sub-agent did"
-      @close="overlays.readingChild = null"
-    >
-      <ChildWorkViewer
-        :result="overlays.childFor.result"
-        :run="
-          overlays.childFor.agentId
-            ? transcript.subAgentCards.get(overlays.childFor.agentId)?.run
-            : undefined
-        "
-        :label="overlays.childFor.label"
-        :agent="overlays.childFor.agentId"
-        :on-refresh="refreshChildWork"
-        :on-read-state="onReadChildState"
-        :on-send="onSendToChild"
-        @close="overlays.readingChild = null"
-      />
-    </OverlayHost>
+      >
+        <AgentInputPopup
+          :session-id="props.record.sessionId"
+          :provider="overlays.inputsOpen.provider"
+          :who="who"
+          :profile="profileItRunsAs(overlays.inputsOpen)"
+          :state="control"
+          :start-loaded="controlHoldsTheStart(props.record)"
+          :instructions="overlays.inputsOpen.instructions"
+          :relaunched="props.record.liveFrom !== null"
+          :on-read-instruction="props.onReadInstruction"
+          :on-reveal-path="revealPath"
+          @close="overlays.inputsFor = null"
+        />
+      </OverlayHost>
+    </ConversationPanePopups>
   </section>
 </template>
 

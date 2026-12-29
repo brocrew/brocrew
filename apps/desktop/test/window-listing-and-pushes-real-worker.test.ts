@@ -612,6 +612,8 @@ async function exercise(measureAtScale: boolean, signal: AbortSignal) {
       'pieces-given': 400,
       // Card 1512: one starting conversation's scheduling rows, read once for it.
       'schedule-evidence': 400,
+      // The state of one conversation that moved, read alone.
+      'link-state': 400,
     }
     for (const one of readings) {
       expect(one.carriesBrief, one.kind).toBe(false)

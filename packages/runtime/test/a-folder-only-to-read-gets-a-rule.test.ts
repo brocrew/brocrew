@@ -13,7 +13,7 @@ it('writes a path as Claude Code’s rules do', () => {
   expect(inARule('d:/kept')).toBe('/d/kept')
 })
 
-it('a folder behind a link gets a rule for each of its paths, any other one', () => {
+it('a folder behind a link gets a rule for each of its paths, also before it is there, any other one', () => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'reading-')))
   try {
     mkdirSync(join(home, 'real', 'kept'), { recursive: true })
@@ -22,6 +22,10 @@ it('a folder behind a link gets a rule for each of its paths, any other one', ()
     expect(readingRules([join(home, 'link', 'kept')])).toEqual([
       rule('link', 'kept'),
       rule('real', 'kept'),
+    ])
+    expect(readingRules([join(home, 'link', 'later')])).toEqual([
+      rule('link', 'later'),
+      rule('real', 'later'),
     ])
     expect(readingRules([join(home, 'real', 'kept')])).toEqual([rule('real', 'kept')])
   } finally {

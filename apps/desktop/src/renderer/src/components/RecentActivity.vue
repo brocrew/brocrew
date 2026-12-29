@@ -65,7 +65,7 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
     <header class="page-head">
       <div class="head-copy">
         <h1 class="bb-page-title">Recent activity</h1>
-        <p>What your agents finished, started or stopped.</p>
+        <p>Tasks your agents started, finished or stopped.</p>
       </div>
     </header>
 
@@ -98,7 +98,7 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
         </p>
 
         <div v-if="says === 'nothing-recorded'" class="state" data-cy="activity-empty">
-          <p>No tasks between agents in the last {{ windowWords }}.</p>
+          <p>No tasks in the last {{ windowWords }}.</p>
           <p v-if="props.windowMs !== LONGEST_WINDOW_MS" class="hint">Try a longer time window.</p>
         </div>
 

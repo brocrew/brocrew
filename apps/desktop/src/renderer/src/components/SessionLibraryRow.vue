@@ -580,6 +580,7 @@ function provenance(): string {
   align-items: center;
   align-self: center;
   justify-content: flex-end;
+  max-width: 60%;
   gap: var(--space-3);
 }
 
@@ -653,12 +654,13 @@ function provenance(): string {
   border-radius: var(--radius-card);
 }
 /* Where the row has no room beside its words, its actions go on a line of their own under them. */
-@container (max-width: 480px) {
+@container (max-width: 600px) {
   .row {
     flex-wrap: wrap;
   }
   .row-act {
     flex: 1 0 100%;
+    max-width: none;
   }
 }
 </style>

@@ -84,6 +84,10 @@ export class EverythingPaused {
       for (const { ends } of this.forResume.splice(0)) ends()
       const all = [...this.host.slots().values()]
       const left = this.host.leftOnTheirServers()
+      if (act === 'endProcesses') {
+        const ended = new Set([...left, ...this.host.slots().keys()])
+        for (const id of this.host.heldAtAStop()) if (!ended.has(id)) this.host.noteClosed(id, by)
+      }
       const settled = await Promise.allSettled(
         act === 'stopTurns'
           ? [

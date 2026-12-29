@@ -44,10 +44,7 @@ beforeEach(async () => {
   db = openDatabase(join(root, 'app.sqlite'))
   applyMigrations(db, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
   store = createSessionStore(db)
-  store.createAgentIdentity(
-    { slug: 'lark', displayName: null, provider: 'claude' },
-    { by: 'a-person' },
-  )
+  store.createAgentIdentity({ slug: 'lark', provider: 'claude' }, { by: 'a-person' })
   entry = join(claudeAutoMemoryDir(home('claude', 'lark')), 'note.md')
   mkdirSync(dirname(entry), { recursive: true })
   writeFileSync(entry, text)

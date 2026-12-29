@@ -9,6 +9,7 @@ import type {
   ForestConversation,
   ForestParent,
   ForestTask,
+  RootFiles,
   TheWholeForest,
 } from '../../../shared/the-whole-forest'
 import type { ConversationAtWork, WhatIsBeingDone } from '../../../shared/what-is-being-done'
@@ -101,6 +102,8 @@ export interface ForestRow {
   readonly depth: number
   /** ⚑ **The name a person reads** — {@link agentName}, the app's one naming function. */
   readonly name: string
+  /** A conversation row's `W1 · title`, where the menu has named it. */
+  readonly title?: string
   /** ⛔ **The plate.** `unknown` where no live reading names this conversation — never `idle`. */
   readonly facets: AgentFacets
   /**
@@ -132,6 +135,7 @@ export interface ForestRow {
 
 /** ⚑ What only a CONVERSATION row carries. */
 interface ConversationRow {
+  readonly startedAt?: number
   readonly updatedAt?: number
   readonly context?: 'window' | 'limit'
   /**
@@ -148,6 +152,8 @@ interface ConversationRow {
    * ⛔ **Never inferred from `spawnedAt`** — `637` §5's fourth must-not.
    */
   readonly parentNotDrawn: string | null
+  /** The files on its own root; absent where there are none. */
+  readonly rootFiles?: RootFiles | undefined
 }
 
 /** ⚑ What only a TASK row carries — a piece of work, since D-016. */
@@ -175,6 +181,8 @@ interface TaskRow {
    * ⛔ **`givenBy.is`, never `work.from` alone** — `637` §5's fourth must-not, the handoff half.
    */
   readonly giverNotDrawn: string | null
+  /** How many files it holds; absent where there are none. */
+  readonly files?: number | undefined
 }
 
 /**
@@ -425,16 +433,19 @@ export function forestView(input: ForestViewInput): ForestView | null {
       key: node.conversation,
       depth,
       name: named(node.identity),
+      ...(railed?.title === undefined ? {} : { title: railed.title }),
       facets,
       says,
       identity: node.identity,
       ...(railed?.server === undefined ? {} : { server: railed.server }),
       conversationRow: {
+        startedAt: node.startedAt,
         updatedAt: node.updatedAt,
         elsewhere,
         whereSays: elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
         // ⛔ **Only where the parent really is outside this reading** — never where it is the person.
         parentNotDrawn: notDrawn(node.under),
+        rootFiles: node.rootFiles,
       },
       taskRow: null,
     })
@@ -462,6 +473,7 @@ export function forestView(input: ForestViewInput): ForestView | null {
           giver: placed(task.givenBy),
           // ⛔ **`givenBy.is`, never `work.from` alone** — `637` §5's fourth must-not.
           giverNotDrawn: notDrawn(task.givenBy),
+          files: task.files,
         },
       })
     }

@@ -22,6 +22,10 @@ import { THE_GO_AHEAD_TAKEN_BACK, THE_GO_AHEAD_WAS_NOT_SENT } from '../../../sha
 import WorkFacts from './WorkFacts.vue'
 import OutsideCard from './OutsideCard.vue'
 import MarkdownWords from './MarkdownWords.vue'
+import FileRows from './FileRows.vue'
+import type { PathsHere } from '../composables/useMessagePaths'
+import type { FilesOnScreen } from '../lib/files-kept'
+import { wordsAndTheirFiles } from '../lib/words-and-their-files'
 import { workIsWith } from '../lib/where-the-work-is'
 import { fromOutside, inACard, THIS_CONVERSATION } from '../lib/from-outside'
 import { MESSAGE_KIND_WORD } from '../lib/outgoing-card'
@@ -66,6 +70,9 @@ const props = withDefaults(
     holdDisclosure?: import('../../../shared/runtime-ipc').QueuedMessageDisclosure | null
     limitNow?: number
     withinAnswer?: boolean
+    kept?: FilesOnScreen | null
+    canOpenDocument?: boolean
+    paths?: PathsHere | null
     canOpenMoveSource?: (sessionId: string) => boolean
     openMoveSource?: (sessionId: string) => void
     held?: ReadonlySet<string> | null
@@ -142,9 +149,16 @@ const emit = defineEmits<{
    * when they were queued and they go back as one.
    */
   restore: [text: string, attachments: HandedPath[]]
+  openDocument: [resourceId: string]
 }>()
 
 const waiting = (): boolean => props.item.outcome === null
+/** An agent's words or the app's: the files named in them stand as rows. A person's stay as typed. */
+const said = computed(() =>
+  outside.value === null && props.item.appNotice === undefined
+    ? { text: props.item.text, files: [] }
+    : wordsAndTheirFiles(props.item.text, props.kept ?? null),
+)
 
 /** ⚑ **D-017 · R3** — see {@link withItsNextMessage}. */
 const withTheNextMessage = computed(
@@ -284,7 +298,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                   ? MESSAGE_KIND_WORD[item.says]
                   : 'message',
             label: item.report?.label ?? item.label,
-            text: item.text,
+            text: said.text,
             at: item.at,
             state: [
               reading ? workSummary(reading) : null,
@@ -437,14 +451,14 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
           :data-at="clockTime(item.at)"
           :title="fullTime(item.at)"
         >
-          <MarkdownWords v-if="outside" :text="item.text" />
+          <MarkdownWords v-if="outside" :text="said.text" />
           <template v-else-if="keptInAPause"
             >{{ A_BACKGROUND_TASK_ENDED
             }}{{
               waiting() && !withTheNextMessage ? ' The agent hears about it after Resume.' : ''
             }}</template
           >
-          <template v-else>{{ item.text }}</template>
+          <template v-else>{{ said.text }}</template>
         </div>
         <!-- ⛔ **What BroBot would add, shown while it can still be undone** (216 §2, review). Same
            shape and same reasoning as the sent bubble: outside `queued-message`, attributed to
@@ -452,6 +466,12 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
            this is the only surface that says what is about to go, and a waiting message that hid
            its attachments made the injection invisible in the one window that is still undoable. -->
         <AttachmentChips :attachments="item.attachments ?? []" presentation="queued" />
+        <FileRows
+          :files="said.files"
+          :can-open="props.canOpenDocument ?? false"
+          :paths="props.paths"
+          @open-document="(resourceId) => emit('openDocument', resourceId)"
+        />
         <!-- 🔴 **Neither control is offered on a row the person did not write** (406, from the
            review). ⛔ Both are person-only affordances and both are actively wrong here:
            *Cancel it* would destroy a child's already-recorded reply on its way to the parent —

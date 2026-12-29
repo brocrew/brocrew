@@ -95,7 +95,6 @@ describe('what a launch keeps as the last pick', () => {
     await asked(aPerson, {
       kind: 'createAgent',
       slug: 'helper',
-      displayName: null,
       provider: 'claude',
       asAService: true,
       connectionId: 'claude:sign-in',
@@ -109,7 +108,6 @@ describe('what a launch keeps as the last pick', () => {
     await asked(aPerson, {
       kind: 'createAgent',
       slug: 'helper',
-      displayName: null,
       provider: 'claude',
       connectionId: 'claude:sign-in',
       model: 'fern-large',

@@ -2,76 +2,23 @@ import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PieceRow, WorkGivenOut } from '../src/shared/task-contracts'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { WALK_COVERS } from '../src/shared/questions'
-import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { workGivenOut } from '../src/shared/piece-called'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { DEFAULT_PROFILE_LABEL } from '../src/shared/runtime-ipc'
-import { PANEL_EMPTY_WORDS, panelEmptyWords } from '../src/renderer/src/lib/session-panel'
 import { WORK_STATE_WORD, workReading } from '../src/renderer/src/lib/work-report'
-import {
-  NOTHING_GIVEN_OUT,
-  WORK_DOUBT_WORDS,
-  workGivenOutView,
-  type WorkGivenOutReading,
-} from '../src/renderer/src/lib/work-given-out'
-import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
-import type { RuntimeBridge } from '../src/shared/runtime-ipc'
-import { everythingOverTheWire } from './lib/the-wire'
-import { visibleCopy } from './lib/visible-copy'
+import { givenWorkRow } from '../src/renderer/src/lib/work-given-out'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { callOn } from './helpers/call-tool'
-import { emptyStateReads } from './lib/listing-of'
 
 /**
- * ⚑ **A bridge that answers exactly one verb**, with the two subscriptions `createSessionStore`
- * wires at construction. ⛔ Nothing else is stubbed: a call this double does not have is a
- * `TypeError`, which is the honest answer for a test that is about ONE door.
- *
- * 🔴 **And it goes OVER THE WIRE** — `361` §2's rail, and this file is in the derived roster
- * `the-bridge-that-clones-nothing.test.ts` §6 pins. ⛔ *"Every one of them injects an in-process
- * bridge that clones nothing"* is how a payload that would throw at `ipcRenderer.invoke` stayed
- * invisible three times; `everythingOverTheWire` performs the structured clone the shipped app
- * performs, so `{ sessionId }` is measured rather than assumed cloneable.
+ * The work a conversation gave out, with a real host, database and tools: what the store reads, that
+ * the host answers the same, and the words a row says it in.
  */
-const bridgeThat = (over: Record<string, unknown>): RuntimeBridge =>
-  everythingOverTheWire({
-    ...emptyStateReads(),
-    onEvent: () => () => {},
-    onLiveness: () => () => {},
-    ...over,
-  }) as unknown as RuntimeBridge
-
-/**
- * The right panel, where the agent's avatar is, lists the tasks the agent has given out and their
- * live status.
- *
- * ## ⚠️ Where the readings diverge, which is where every section is written
- *
- *  - **§1** the store — a REAL ledger, and the two facts `piecesGivenBy` cannot state: how many
- *    ledgers were opened, and how many of their rows could not be read. ⛔ A test that never plants
- *    an unreadable row passes under both readings.
- *  - **§2** the wire — the host carries the walk rather than recomputing it, and the renderer's
- *    store turns a refusal into `null` and never into an empty list.
- *  - **§3** the fold — the words are `work-report.ts`'s, proved by a census that reads the code
- *    with its prose stripped, and by driving every {@link TASK_STATES} member through both.
- *  - **§4** the panel — the fifth sentence, and the precedence that decides which one it gets.
- *  - **§5** the derivations — the cadence, the age threshold, and the walk word.
- *
- * ⚑ **Real host, real SQLite, real migrations, real tools** — the work has to be given through the
- * door that gives work, because the fold reads a ledger and nothing else.
- */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const rendererLib = join(here, '../src/renderer/src/lib')
-
-const libSource = (name: string): string => readFileSync(join(rendererLib, name), 'utf8')
 
 describe('508 · the work this conversation gave out', () => {
   const world = aToolWatchingWorld({
@@ -418,39 +365,6 @@ describe('508 · the work this conversation gave out', () => {
       )
     })
 
-    it('🔴 the renderer’s store turns a refusal into `null`, and never into an empty walk', async () => {
-      // ⛔ **The fifth read in that store with this shape.** Every empty this reader can answer is a
-      // STATEMENT — this conversation gave nobody work, this app has no ledger — and each is drawn
-      // as its own sentence. A failed call is none of those and must not borrow one of their words.
-      const asked: string[] = []
-      const refusing = createRendererStore(
-        bridgeThat({
-          workGivenBy: async (input: { sessionId: string }) => {
-            asked.push(input.sessionId)
-            throw new Error('the bridge is gone')
-          },
-        }),
-      )
-      await expect(refusing.workGivenBy('sess_pm')).resolves.toBeNull()
-      // ⚠️ Non-vacuity: the door really was knocked on, so `null` is the catch and not a stub.
-      expect(asked).toEqual(['sess_pm'])
-
-      // ⚑ **The paired positive**: an answering bridge's walk reaches the caller, so the `null`
-      // above is a refusal rather than this reader's only answer.
-      const walk = {
-        rows: [],
-        walk: 'every-conversation-this-one-gave-work-to' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-      const answering = createRendererStore(bridgeThat({ workGivenBy: async () => walk }))
-      // ⛔ **`toEqual` and never `toBe`, and the difference is the wire.** `ipcRenderer.invoke`
-      // structured-clones the ANSWER as well as the arguments, so the object the shipped renderer
-      // holds is never the one main built. ⚠️ An identity assertion here would pass against this
-      // double and describe something the app never does.
-      await expect(answering.workGivenBy('sess_pm')).resolves.toEqual(walk)
-    })
-
     it('⚠️ every field of the narrowed row is one a surface reads, and no field of `PieceRow` leaks', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
       const [row] = (await world.host.workGivenBy(pm)).rows
@@ -463,6 +377,7 @@ describe('508 · the work this conversation gave out', () => {
         'definitionOfDone',
         'givenAt',
         'givenToProfile',
+        'holder',
         'label',
         'piece',
         'state',
@@ -498,223 +413,51 @@ describe('508 · the work this conversation gave out', () => {
       title: 'the piece’s title',
       state: 'working',
       givenToProfile: 'worker',
+      holder: 'sess_worker',
       givenAt: AT - 60_000,
       ...over,
     })
-    const readingOf = (
-      rows: readonly WorkGivenOut[],
-      over: Partial<WorkGivenOutReading> = {},
-    ): WorkGivenOutReading => ({
-      conversation: 'sess_pm',
-      walk: {
-        rows,
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: rows.length,
-        rowsUnread: 0,
-      },
-      answered: true,
-      at: AT,
-      ...over,
-    })
-    const view = (
-      rows: readonly WorkGivenOut[],
-      over: Partial<WorkGivenOutReading> = {},
-      now = AT,
-    ) =>
-      workGivenOutView({
-        reading: readingOf(rows, over),
-        forConversation: 'sess_pm',
-        identities: null,
-        now,
-      })
+    const drawn = (over: Partial<WorkGivenOut> = {}) =>
+      givenWorkRow(rowOf(over), { identities: null, now: AT })
 
     it('🔴 every TaskState reads exactly what `work-report.ts` says it reads', () => {
       // ⛔ **Driven over `TASK_STATES` rather than over a list in this file** —
       // `a-loop-over-a-literal-variant-list-is-not-exhaustive`, which is what §2.1 of the dispatch
       // asked for. A sixth state gains a word in one table and this assertion picks it up.
       for (const state of TASK_STATES) {
-        const drawn = view([rowOf({ state })])?.rows[0]
-        expect(drawn?.word, state).toBe(WORK_STATE_WORD[state])
-        expect(drawn?.open, state).toBe(TASK_IS_OPEN[state])
+        expect(drawn({ state }).word, state).toBe(WORK_STATE_WORD[state])
       }
       // ⚑ The control: the vocabulary is not all one string, so the loop above compared something.
       expect(new Set(Object.values(WORK_STATE_WORD)).size).toBe(TASK_STATES.length)
     })
 
     it('⛔ …and a stalled row reads the CAUSE, which is `shared/tasks.ts`’ table and not this one', () => {
-      const drawn = view([rowOf({ state: 'stalled', stalledBecause: 'app_restarted' })])?.rows[0]
-      expect(drawn?.word).toBe(UNDRIVEN_SENTENCES.app_restarted.replace(/\.$/, ''))
+      const { word } = drawn({ state: 'stalled', stalledBecause: 'app_restarted' })
+      expect(word).toBe(UNDRIVEN_SENTENCES.app_restarted.replace(/\.$/, ''))
       // ⚠️ The paired negative: the state word is what a row WITHOUT a cause gets, so the line above
       // is a choice rather than the only thing the fold can say.
-      expect(view([rowOf({ state: 'stalled' })])?.rows[0]?.word).toBe(WORK_STATE_WORD.stalled)
-    })
-
-    it('⛔ the fold spells none of the ten sentences it draws — the census, with two controls', () => {
-      // 🔴 **`222` §4's one-vocabulary rule, enforced rather than promised.** If this file ever
-      // writes one of these strings, two surfaces have begun describing one fold differently.
-      //
-      // ⛔ **It reads STRING LITERALS and not the raw text, and the difference is the whole
-      // instrument.** `WORK_STATE_WORD.answered` is the single word *answered*, which is also a
-      // FIELD name on the reading this file folds — a `toContain` over the source fails on
-      // `reading.answered` and says nothing about the vocabulary. ⚑ What the rule is actually
-      // about is a surface WRITING one of these sentences, and a written sentence is a literal.
-      //
-      // ⛔ **542 · read off the AST rather than a quote regex** (`536` F3). The extractor here used
-      // to be `/'…'|`…`/`, which cannot see a string prettier double-quoted because it contains a
-      // straight `'` — and `WORK_STATE_WORD` is a vocabulary of SENTENCES, which is where
-      // apostrophes live. ⚠️ **Latent rather than live at `542`**: `work-given-out.ts` carries no
-      // double-quoted literal today, so nothing was passing that should have failed. ⚑ It is
-      // repaired anyway, because the day one of these sentences gains an apostrophe is the day the
-      // census would go quiet without saying so (standing rule 27).
-      const path = join(rendererLib, 'work-given-out.ts')
-      const source = libSource('work-given-out.ts')
-      const literals = new Set(visibleCopy(path, source).map((one) => one.text))
-      const owned = [...Object.values(WORK_STATE_WORD), ...Object.values(UNDRIVEN_SENTENCES)]
-      expect(owned.length).toBe(TASK_STATES.length + Object.keys(UNDRIVEN_SENTENCES).length)
-      for (const sentence of owned) {
-        expect([...literals], `work-given-out.ts spells ${sentence}`).not.toContain(sentence)
-      }
-      // ⚠️ **Control 1, in two halves, because the rewrite at `542` split them.** The first line
-      // controls the READ — `libSource` really opened a file with the constant in it — and the
-      // second controls the READER, which is the only one of the two that used to be a regex. ⛔ A
-      // `visibleCopy` that returned nothing passes every line above and fails the second of these.
-      expect(source).toContain('export const NOTHING_GIVEN_OUT')
-      expect(literals).toContain(NOTHING_GIVEN_OUT)
-      // ⚠️ **Control 2, on the EXTRACTOR, now once PER SPELLING** (542, standing rule 12): the same
-      // owned sentence is planted single-quoted and double-quoted, and found both times. ⛔ The
-      // second of these is the one the old extractor could not see.
-      for (const quoted of [
-        `const x = '${WORK_STATE_WORD.stalled}'`,
-        `const x = "${WORK_STATE_WORD.stalled}"`,
-      ]) {
-        expect(visibleCopy('planted.ts', quoted).map((one) => one.text)).toContain(
-          WORK_STATE_WORD.stalled,
-        )
-      }
-    })
-
-    it('🔴 the empty sentence is withheld whenever the reading is in doubt', () => {
-      expect(view([])?.empty).toBe(NOTHING_GIVEN_OUT)
-      // ⛔ *This conversation has given nobody work* and *this list did not answer just now* are two
-      // sentences that deny each other, and both are reachable at once.
-      const refused = view([], { answered: false })
-      expect(refused?.empty).toBeNull()
-      expect(refused?.doubt).toBe('the-read-did-not-answer')
-      expect(WORK_DOUBT_WORDS[refused!.doubt!]).toContain("Couldn't refresh")
-    })
-
-    it('⛔ the tally is absent at zero and counts only OPEN work', () => {
-      expect(view([])?.openCount).toBeNull()
-      expect(view([rowOf({ state: 'answered' })])?.openCount).toBeNull()
-      expect(
-        view([rowOf({ state: 'answered' }), rowOf({ piece: 'work_b', state: 'stalled' })])
-          ?.openCount,
-      ).toBe(1)
+      expect(drawn({ state: 'stalled' }).word).toBe(WORK_STATE_WORD.stalled)
     })
 
     it('⚑ the name is `agentName`’s, and a roster that has never heard of the identity says its slug', () => {
-      expect(view([rowOf({ givenToProfile: 'ops' })])?.rows[0]?.who).toBe('ops')
+      expect(drawn({ givenToProfile: 'ops' }).who).toBe('ops')
       // ⛔ **`null` is *this app has no binding for that conversation*** and folds into the same
       // label `agentName` already gives a null profile.
-      expect(view([rowOf({ givenToProfile: null })])?.rows[0]?.who).toBe(DEFAULT_PROFILE_LABEL)
-    })
-
-    it('⚠️ an answered list says no age, however old; rows kept after a refusal do', () => {
-      // ⚑ D-033 · the list is read again on every move of its work, so an answered reading is the
-      // current one; only a kept one may be behind.
-      expect(view([rowOf()], {}, AT + 3_600_000)?.asOf).toBeNull()
-      expect(view([rowOf()], { answered: false }, AT + 120_000)?.asOf).not.toBeNull()
-    })
-
-    it('⛔ a reading about ANOTHER conversation draws nothing at all', () => {
-      // 🔴 A person can open conversation A and then B inside one round trip; without this guard the
-      // kept-last-good list would draw A's work under B's drawer.
-      expect(
-        workGivenOutView({
-          reading: readingOf([rowOf()]),
-          forConversation: 'sess_someone_else',
-          identities: null,
-          now: AT,
-        }),
-      ).toBeNull()
-    })
-
-    it('⚑ an omitted reading is the same as none — the shape seventeen render files pass', () => {
-      // ⛔ `SessionDrawer` declares `work` as `… | null`, so a mount that OMITS it type-checks and
-      // passes `undefined`. Before this guard the computed THREW and took every such mount down.
-      expect(
-        workGivenOutView({
-          reading: undefined as never,
-          forConversation: 'sess_pm',
-          identities: null,
-          now: AT,
-        }),
-      ).toBeNull()
+      expect(drawn({ givenToProfile: null }).who).toBe(DEFAULT_PROFILE_LABEL)
     })
 
     it('🔴 the row is worded by the SAME function the transcript’s work-report row is', () => {
       // ⛔ Not a claim about two tables agreeing — the same call, over the same fields.
       const row = rowOf({ state: 'answered', outcome: 'done', needsUserAction: true })
-      const drawn = view([row])?.rows[0]
-      const { heading, word, outcome, mark } = workReading(row)
-      expect({
-        heading: drawn?.heading,
-        word: drawn?.word,
-        outcome: drawn?.outcome,
-        mark: drawn?.mark,
-      }).toEqual({ heading, word, outcome, mark })
-      expect(mark).toBe('a person has to act')
+      expect(drawn(row)).toMatchObject(workReading(row))
+      expect(drawn(row).mark).toBe('a person has to act')
     })
 
     it('⚠️ the piece’s TITLE is drawn whole, and an empty title draws nothing', () => {
       // ⚑ **D-016 · a piece has a title**, one line bounded where it is given, so the row draws it
       // verbatim — where it once cut a work message down to its first line.
-      expect(view([rowOf()])?.rows[0]?.said).toBe('the piece’s title')
-      expect(view([rowOf({ title: '' })])?.rows[0]?.said).toBe('')
-    })
-  })
-
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §4 · the panel's fifth sentence
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-
-  describe('§4 · the Open tab names where the list is, and never lists it', () => {
-    const quiet = { stillRunning: false, runningNamed: false, scheduled: false }
-
-    it('🔴 a conversation that gave out work gets the fifth sentence', () => {
-      expect(panelEmptyWords(quiet, true)).toEqual(PANEL_EMPTY_WORDS.gaveWork)
-      expect(PANEL_EMPTY_WORDS.gaveWork.body).toContain('“Work” tab')
-      // ⛔ **It names WHERE** — `239`: a refusal states its own workaround.
-      expect(panelEmptyWords(quiet, false)).toEqual(PANEL_EMPTY_WORDS.quiet)
-    })
-
-    it('⛔ …and it ranks below both of the sentences about THIS conversation', () => {
-      // ⚠️ Running work is in flight here and has a Stop behind it; a schedule is a promise this
-      // conversation will keep itself; work handed out is somewhere else and nothing here can act
-      // on it. A conversation that is all three gets the running paragraph.
-      expect(panelEmptyWords({ ...quiet, scheduled: true }, true)).toEqual(
-        PANEL_EMPTY_WORDS.scheduled,
-      )
-      expect(
-        panelEmptyWords({ stillRunning: true, runningNamed: true, scheduled: true }, true),
-      ).toEqual(PANEL_EMPTY_WORDS.running)
-    })
-
-    it('⚠️ the heading is the same in all five, which is `250`’s ruling and not inertia', () => {
-      // ⚑ **577 changed the WORDS and left the ruling standing.** The arms differ in what else is
-      // going on — detached work, a schedule, work handed out — never in what is OPEN, and what is
-      // open is all the heading claims. ⛔ Derived from the constant rather than listed, so a sixth
-      // arm is covered by this block on the day it is written.
-      const heads = new Set(Object.values(PANEL_EMPTY_WORDS).map((words) => words.head))
-      expect([...heads]).toEqual(['No permissions or questions are on a card here'])
-    })
-
-    it('⛔ the Open tab’s words spell no piece of work and no task state', () => {
-      // 🔴 The boolean is all it is given, so there is nothing for it to describe — see
-      // `SessionPanel.vue`'s `gaveWork` prop. A census, because the temptation is a count.
-      const body = PANEL_EMPTY_WORDS.gaveWork.body
-      for (const word of Object.values(WORK_STATE_WORD)) expect(body).not.toContain(word)
-      expect(body).not.toMatch(/\d/)
+      expect(drawn().said).toBe('the piece’s title')
+      expect(drawn({ title: '' }).said).toBe('')
     })
   })
 

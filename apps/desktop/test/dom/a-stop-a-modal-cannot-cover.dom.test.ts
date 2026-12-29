@@ -5,7 +5,6 @@ import { page } from 'vitest/browser'
 import { assertDrawn, drawnReady } from './drawn'
 import { defineComponent, h, nextTick, type PropType, type VNode } from 'vue'
 import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
-import AllFilesDialog from '../../src/renderer/src/components/AllFilesDialog.vue'
 import AllTasksDialog from '../../src/renderer/src/components/AllTasksDialog.vue'
 import ContextDialog from '../../src/renderer/src/components/ContextDialog.vue'
 import HumanAnswerDialog from '../../src/renderer/src/components/HumanAnswerDialog.vue'
@@ -27,6 +26,7 @@ import CanonicalDocumentViewer from '../../src/renderer/src/components/Canonical
 import type { AgentIdentities } from '../../src/shared/runtime-ipc'
 import { CHILD, OUTPUT } from './overlay-file-results.fixture'
 import { mount, unmountAll, type Mounted } from './harness'
+import { allTasksOf } from './task-source'
 import { aRoster, anIdentity } from './identity-fixture'
 
 const NOW = 1_700_000_000_000
@@ -256,24 +256,18 @@ const PATHS = [
     cy: 'workflow-output-viewer',
     open: () => h(ChildWorkViewer, { output: OUTPUT, label: 'find-flaky-tests' }),
   },
-  // the agent panel's two popups, at their widest: every piece, and every file.
+  // the agent panel's popup, at its widest: every piece.
   {
     host: 'SessionPanel',
     panel: 'AllTasksDialog',
     cy: 'all-tasks-dialog',
     open: () =>
       h(AllTasksDialog, {
-        tasks: [],
-        root: { label: 'W1', title: 'a'.repeat(300) },
+        conversation: 'fictional-holder',
+        source: allTasksOf({ label: 'W1', title: 'a'.repeat(300) }),
         canOpen: false,
         state: createTranscript(),
       }),
-  },
-  {
-    host: 'SessionPanel',
-    panel: 'AllFilesDialog',
-    cy: 'all-files-dialog',
-    open: () => h(AllFilesDialog, { files: [], canOpen: false }),
   },
   // The agent panel's Context popup, opened from the context figure.
   {
@@ -524,7 +518,7 @@ describe('Overlay dialogs', () => {
   })
 
   it('a list dialog takes a phone-width window less a gutter, the input popup too', async () => {
-    for (const cy of ['all-files-dialog', 'input-popup']) {
+    for (const cy of ['all-tasks-dialog', 'input-popup']) {
       unmountAll()
       const path = PATHS.find((one) => one.cy === cy)!
       const m = await overlay(path.open, 390, 760, 'selfHosted' in path)

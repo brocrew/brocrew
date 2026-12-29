@@ -32,6 +32,10 @@ describe('the person’s pause holds every turn', () => {
   let handles: Set<FakeSessionHandle>
   let hosts: RuntimeHost[]
   let compactions: number
+  /** How many of the next starts of a stopped conversation fail. */
+  let startsFail: number
+  /** Holds every start of a stopped conversation while it is set. */
+  let startsWait: Promise<void> | null
   /** Offers the app a notice of its own, as the provider of the newest start does. */
   let offers: ProviderRuntimeContext['keepsNotice']
   let signInGate: { arrived: () => void; open: Promise<void> } | null
@@ -73,6 +77,11 @@ describe('the person’s pause holds every turn', () => {
         }
         runtime.resume = async (ref, options) => {
           offers = options.keepsNotice
+          if (startsFail > 0) {
+            startsFail -= 1
+            throw new Error('the program did not start')
+          }
+          await startsWait
           return kept(await resume(ref, options))
         }
         return runtime
@@ -146,6 +155,8 @@ describe('the person’s pause holds every turn', () => {
     handles = new Set()
     hosts = []
     compactions = 0
+    startsFail = 0
+    startsWait = null
     signInGate = null
     window = new RecordingSink('webContents:1')
   })
@@ -321,6 +332,203 @@ describe('the person’s pause holds every turn', () => {
     expect(waiting(id)).toEqual(['words that waited'])
     await after.pause('resume', window)
     await waitFor(() => turnsOf(id).length === 2, 'what waited sent at Resume')
+  })
+
+  describe('a message whose program has stopped, then a quit', () => {
+    /** Two messages wait under the pause; `stops` ends their program before the app is closed. */
+    const closedWithTwoWaiting = async (stops: (host: RuntimeHost, id: string) => unknown) => {
+      const before = buildHost()
+      const id = await aFinishedTurn(before)
+      await before.pause('pause', window)
+      await before.send(id, 'the first that waited', window)
+      await before.send(id, 'the second that waited', window)
+      await stops(before, id)
+      await settle()
+      expect(waiting(id)).toEqual(['the first that waited', 'the second that waited'])
+      await before.closeAll()
+      return id
+    }
+    const itsProgramEnds = () => [...handles].at(-1)!.simulateError('the program ended', true)
+    const wentOnceInOrder = async (id: string) => {
+      await waitFor(() => waiting(id).length === 0, 'what waited went')
+      const sent = turnsOf(id).slice(1).join()
+      expect(sent.match(/the (first|second) that waited/g)).toEqual([
+        'the first that waited',
+        'the second that waited',
+      ])
+    }
+
+    it('goes at Resume, once and in order', async () => {
+      const id = await closedWithTwoWaiting(itsProgramEnds)
+      const after = buildHost()
+      await settle()
+      expect(turnsOf(id)).toEqual(['a first turn'])
+      await after.pause('resume', window)
+      await wentOnceInOrder(id)
+      await after.closeAll()
+      buildHost()
+      await settle()
+      await wentOnceInOrder(id)
+    })
+
+    it('goes at Resume when its start after the quit failed, and says so until then', async () => {
+      const id = await closedWithTwoWaiting(itsProgramEnds)
+      startsFail = 1
+      const after = buildHost()
+      const itSaysSo = () =>
+        store
+          .events(id)
+          .filter(
+            ({ event }) =>
+              event.type === 'error' &&
+              event.presentation?.message === 'Couldn’t start. Write to try again.',
+          ).length
+      await waitFor(() => itSaysSo() > 0, 'its failed start said')
+      expect(itSaysSo()).toBe(1)
+      expect(waiting(id)).toHaveLength(2)
+      await after.pause('resume', window)
+      await wentOnceInOrder(id)
+    })
+
+    it('stays where a person closed it', async () => {
+      const id = await closedWithTwoWaiting((host, one) => {
+        host.noteUserCommand(one, 'closed', window)
+        return host.close(one, window)
+      })
+      const after = buildHost()
+      await after.pause('resume', window)
+      await settle()
+      expect(waiting(id)).toHaveLength(2)
+    })
+
+    /** Resume has begun to start it; `letItStart` lets that start, and every later one, go on. */
+    const starting = async () => {
+      const host = buildHost()
+      const id = await aFinishedTurn(host)
+      await host.pause('pause', window)
+      await host.send(id, 'the first that waited', window)
+      await host.send(id, 'the second that waited', window)
+      itsProgramEnds()
+      await settle()
+      let letItStart!: () => void
+      startsWait = new Promise((resolve) => {
+        letItStart = () => {
+          startsWait = null
+          resolve()
+        }
+      })
+      await host.pause('resume', window)
+      await settle()
+      const quits = async () => {
+        const closing = host.closeAll()
+        letItStart()
+        await closing
+      }
+      return { host, id, letItStart, quits }
+    }
+
+    it('goes after a quit that came while it was starting, once and in order', async () => {
+      const { id, quits } = await starting()
+      await quits()
+      expect(waiting(id)).toHaveLength(2)
+      const after = buildHost()
+      await wentOnceInOrder(id)
+      await after.closeAll()
+      buildHost()
+      await settle()
+      await wentOnceInOrder(id)
+    })
+
+    const presses = {
+      Stop: (host: RuntimeHost, id: string) => {
+        host.noteUserCommand(id, 'interrupted', window)
+        return host.interrupt(id, window)
+      },
+      Close: (host: RuntimeHost, id: string) => {
+        host.noteUserCommand(id, 'closed', window)
+        return host.close(id, window)
+      },
+      'Emergency stop': (host: RuntimeHost) => host.pause('endProcesses', window),
+    }
+
+    for (const [name, press] of Object.entries(presses))
+      for (const end of ['a quit', 'a quit once that start is over', 'a hard end'])
+        it(`stays after ${name} while it was starting, then ${end}`, async () => {
+          const { host, id, letItStart, quits } = await starting()
+          const pressed = press(host, id)
+          if (end === 'a quit once that start is over') {
+            letItStart()
+            await pressed
+            await settle()
+          }
+          if (end !== 'a hard end') await quits()
+          const after = buildHost()
+          startsWait = null
+          await settle()
+          await after.pause('pause', window)
+          await after.pause('resume', window)
+          await settle()
+          expect(turnsOf(id)).toEqual(['a first turn'])
+          expect(waiting(id)).toHaveLength(2)
+          letItStart()
+          await pressed
+        })
+
+    it('goes after a Stop while it was starting once a person writes there again', async () => {
+      const { host, id, letItStart } = await starting()
+      const pressed = presses.Stop(host, id)
+      letItStart()
+      await pressed
+      await host.pause('pause', window)
+      await host.startAndSend(id, 'written after the Stop', window)
+      await settle()
+      itsProgramEnds()
+      await settle()
+      await host.closeAll()
+      const after = buildHost()
+      await after.pause('resume', window)
+      await wentOnceInOrder(id)
+      expect(turnsOf(id).join()).toContain('written after the Stop')
+    })
+
+    for (const [name, press] of Object.entries(presses))
+      it(`stays after ${name} while it was starting after the quit, also at Resume`, async () => {
+        const id = await closedWithTwoWaiting(itsProgramEnds)
+        let letItStart!: () => void
+        startsWait = new Promise((resolve) => (letItStart = resolve))
+        const after = buildHost()
+        await settle()
+        const pressed = press(after, id)
+        letItStart()
+        await pressed
+        await settle()
+        await after.pause('resume', window)
+        await settle()
+        expect(turnsOf(id)).toEqual(['a first turn'])
+        expect(waiting(id)).toHaveLength(2)
+      })
+
+    it('goes at Resume after an Emergency stop while it was starting, with no quit', async () => {
+      const { host, id, letItStart } = await starting()
+      const pressed = presses['Emergency stop'](host)
+      letItStart()
+      await pressed
+      expect(turnsOf(id)).toEqual(['a first turn'])
+      await host.pause('resume', window)
+      await wentOnceInOrder(id)
+    })
+
+    it('stays after an Emergency stop whose quit came before Resume', async () => {
+      const id = await closedWithTwoWaiting(async (host) => {
+        itsProgramEnds()
+        await settle()
+        await host.pause('endProcesses', window)
+      })
+      const after = buildHost()
+      await after.pause('resume', window)
+      await settle()
+      expect(waiting(id)).toHaveLength(2)
+    })
   })
 
   describe('a provider’s own notice that background work ended', () => {

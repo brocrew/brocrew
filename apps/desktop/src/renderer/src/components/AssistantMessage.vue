@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
+import { shownKey, SHOWN_FILES } from '../lib/shown-files'
+import FileRows from './FileRows.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import QuestionCard from './QuestionCard.vue'
 import type { UserInputResponse } from '../../../shared/runtime-ipc'
@@ -14,11 +16,12 @@ import {
   type AskedWithoutWaiting,
 } from '../lib/asked-without-waiting'
 import type { PathsHere } from '../composables/useMessagePaths'
+import { useReadAloud } from '../composables/useReadAloud'
 import type { AssistantItem, TranscriptItem } from '../lib/transcript'
 
 /** Growing and settled replies share the conversation formatter. */
 const props = defineProps<{
-  item: AssistantItem & Pick<TranscriptItem, 'at'>
+  item: AssistantItem & Pick<TranscriptItem, 'at' | 'ordinal'>
   /** Who is speaking, as the header shows it. */
   who?: string
   /** App-provided document ids for links; absent rosters draw no document controls. */
@@ -119,6 +122,16 @@ function answer(question: AskedWithoutWaiting, response: UserInputResponse): voi
   if (typeof first === 'string') choose(question, first)
 }
 
+/** What a press on a file shown in this answer does; absent on a surface that opens none. */
+const shownHere = inject(SHOWN_FILES, null)
+function openShown(key: string): void {
+  const file = props.item.shown?.find((one) => shownKey(one) === key)
+  if (file) void shownHere?.open({ id: key, title: file.title, opens: file.opens, path: file.path })
+}
+
+const aloud = useReadAloud(() => props.item)
+const stops = computed(() => aloud.value?.now && aloud.value.now !== 'failed')
+
 /** Distinct per message, so each choice group names the note that explains it. */
 const noteId = computed(() => `asked-note-${props.item.id}`)
 </script>
@@ -142,8 +155,27 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         <!-- No clock while it is still being written: a time on an unfinished block reads as if
              the message had already landed. -->
         <span v-else class="time">{{ clockTime(item.at) }}</span>
+        <span v-if="aloud" class="aloud">
+          <span v-if="aloud.now === 'waiting'" data-cy="read-aloud-waits"
+            >Waiting for an agent to finish speaking</span
+          >
+          <button
+            type="button"
+            class="bb-button"
+            :class="{ sounding: aloud.now === 'playing' }"
+            data-cy="read-aloud"
+            :disabled="!aloud.canPress"
+            @click="aloud.press()"
+          >
+            <svg class="icon" aria-hidden="true">
+              <use :href="stops ? '#i-square' : '#i-play'" />
+            </svg>
+            {{ stops ? 'Stop' : 'Read aloud' }}
+          </button>
+        </span>
       </div>
       <div
+        v-if="item.streaming || item.text !== '' || !item.shown"
         class="msg-body"
         data-cy="assistant-message"
         :data-streaming="item.streaming ? 'true' : 'false'"
@@ -161,6 +193,26 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         />
         <span v-if="item.streaming" class="stream-caret" aria-hidden="true"></span>
       </div>
+      <p
+        v-if="aloud?.why"
+        class="bb-notice bb-notice--waiting"
+        role="alert"
+        data-cy="read-aloud-why"
+      >
+        {{ aloud.why }}
+      </p>
+      <FileRows
+        v-if="item.shown"
+        collection="answer"
+        :files="item.shown"
+        :can-open="shownHere?.canOpen ?? false"
+        :beside="shownHere?.beside"
+        :can-reveal="shownHere?.canReveal ?? false"
+        :failures="shownHere?.failures"
+        :opening="shownHere?.opening"
+        @open-document="openShown"
+        @reveal-document="(document) => void shownHere?.reveal(document)"
+      />
       <div
         v-if="displayedQuestions.length > 0"
         class="asked"
@@ -205,6 +257,17 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
 .msg-body :deep(.open-the-document:hover),
 .msg-body :deep(.open-the-document:focus-visible) {
   color: var(--accent-text-soft);
+}
+
+.aloud {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  gap: var(--space-4);
+}
+.aloud .sounding {
+  background: var(--accent-solid-bg);
+  color: var(--accent-ink);
 }
 
 .asked {

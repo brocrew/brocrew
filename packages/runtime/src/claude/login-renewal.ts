@@ -303,7 +303,10 @@ export async function renewClaudeCodeLogin(
 /** What each login this app renewed became. In memory only: after a restart nothing is known of it. */
 const renewedInto = new Map<string, string>()
 
-/** Whether renewals this app ran, and nothing else, led from a launch's login to the one now. */
+/**
+ * Whether renewals this app ran, and nothing else, led from a launch's login to the one now.
+ * Claude's login names no account: only one this app renewed is certainly the same one's.
+ */
 export async function onlyRenewedHere(
   launched: string | null,
   loginNow?: () => Promise<string | null>,

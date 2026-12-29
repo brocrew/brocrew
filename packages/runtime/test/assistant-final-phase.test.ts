@@ -37,6 +37,8 @@ describe('provider-marked final messages', () => {
         type: 'assistant_message',
         text: '**Answer**',
         ...(expected ? { phase: expected } : {}),
+        // Words not marked as the answer can still turn out to be it.
+        ...(expected === 'final' ? {} : { messageId: 'u/m' }),
       })
     }
   })

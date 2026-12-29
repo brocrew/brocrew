@@ -10,6 +10,7 @@ import { OPEN_REQUEST_MISSED, type AttentionRequest } from '../lib/attention'
 import { type PersonsQueue, type PersonsQueueRow } from '../lib/persons-queue'
 import { OPEN_BRIEF_MISSED } from '../lib/outgoing-card'
 import type { SessionStore } from '../lib/session-store'
+import { useModalDepth } from '../components/OverlayHost.vue'
 import type CanonicalDocumentOverlay from '../components/CanonicalDocumentOverlay.vue'
 import type ConversationPane from '../components/ConversationPane.vue'
 import type SideRail from '../components/SideRail.vue'
@@ -58,6 +59,7 @@ export function useRuntimeQueueActions({
     decision: 'move' | 'here',
   ) => Promise<string | null>
 }) {
+  const modalDepth = useModalDepth()
   const {
     needsYou,
     pendingCards,
@@ -108,32 +110,33 @@ export function useRuntimeQueueActions({
     lastJump++
   })
 
-  async function goToCard(sessionId: string, target: TranscriptTarget): Promise<void> {
+  async function goToCard(sessionId: string, target: TranscriptTarget): Promise<boolean> {
     const key = jumpKey(sessionId, target)
-    if (pendingJumps.has(key)) return
+    if (pendingJumps.has(key)) return false
     const jump = ++lastJump
     destinationLoad.value = null
     pendingJumps.add(key)
     try {
       const opensConversation = onScreenNow.value !== sessionId || pane.value === null
       if (opensConversation) {
-        if (!(await conversationOpenerFromHere()(sessionId, () => jump === lastJump))) return
+        if (!(await conversationOpenerFromHere()(sessionId, () => jump === lastJump))) return false
       }
-      if (jump !== lastJump || onScreenNow.value !== sessionId) return
+      if (jump !== lastJump || onScreenNow.value !== sessionId) return false
       const stillHere = stayAtThisNavigation()
       const current = () => jump === lastJump && stillHere()
       if (opensConversation) destinationLoad.value = { sessionId, kind: target.kind, current }
       const result = await store.ensureTargetWindow(sessionId, target, current)
-      if (result === null || !current()) return
+      if (result === null || !current()) return false
       await nextTick()
-      if (!current()) return
-      if (typeof result === 'object' && pane.value?.focus(result.itemId, 'instant')) return
+      if (!current()) return false
+      if (typeof result === 'object' && pane.value?.focus(result.itemId, 'instant')) return true
       if (result === 'read-failed') {
         const card = target.kind === 'brief' ? 'brief' : 'question'
         say(`Couldn’t load that ${card}.`)
       } else {
         say(target.kind === 'brief' ? OPEN_BRIEF_MISSED : OPEN_REQUEST_MISSED)
       }
+      return false
     } finally {
       pendingJumps.delete(key)
       if (jump === lastJump) destinationLoad.value = null
@@ -173,7 +176,7 @@ export function useRuntimeQueueActions({
         travel: (row) =>
           void goToCard(row.sessionId, { kind: 'question', requestId: row.requestId }),
         settle: (row, decision) => settleFromTheQueue(row, decision),
-        answer: (row, response) => answerFromTheQueue(row, response),
+        answer: answerFromTheQueue,
         move: (row, decision) => moveRequest(row.sessionId, row.requestId, decision),
         takeOver: (row) => void takeOverForTheQueue(row),
         open: (sessionId) => void goToTheWork(sessionId),
@@ -183,7 +186,11 @@ export function useRuntimeQueueActions({
           answerTodoFromTheQueue(() => store.answerAction(sessionId, request, done, note)).catch(
             readableError,
           ),
-        openFile: (resource) => void todoDocument.value?.open(resource),
+        openFile: (resource) => {
+          // The queue also lives inside dialogs. A panel behind one cannot receive the file.
+          if (pane.value && modalDepth.value === 0) void pane.value.openResource(resource)
+          else void todoDocument.value?.open(resource)
+        },
         closeWork: async (piece) => {
           const said = await closeWorkThrough(() => runtime().closeWork({ piece }))
           void lookForWhatIsYours()
@@ -237,6 +244,7 @@ export function useRuntimeQueueActions({
   }
 
   return {
+    goToCard,
     goToTheWork,
     openRequest,
     decideFromOverview,

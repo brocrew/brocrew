@@ -13,6 +13,7 @@ import type { RuntimeEvent } from '@brobot2/runtime'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { LaunchRegistry } from '../launch-registry'
 import type { Provider } from '@brobot2/shared'
+import type { SignInWait } from '../../../shared/runtime-ipc'
 
 /** The live RuntimeHost state and operations these doors use. */
 export interface WaitsStaleAndLevelsHost {
@@ -43,21 +44,25 @@ export class WaitsStaleAndLevels {
 
   whyItWaitsForItsSignIn(sessionId: string): string | null {
     const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session ?? null
-    if (session === null || session.itsSignInMovedOn !== true) return null
+    const waitsFor = session === null ? null : this.whatItsSignInWaitsFor(session)
+    if (session === null || waitsFor === null) return null
     const limit = this.host.whatItsLimitHolds(
       session.provider,
       true,
       this.host.limitAccountOf(session.id, this.host.now()),
     )
-    const reopens = (waitsFor: keyof typeof A_REOPEN_WAITS_FOR): string => {
-      const { reopens: when, then, sooner } = A_REOPEN_WAITS_FOR[waitsFor]
-      const first = limit === null ? `${when}${then ?? ''}.` : `${when}.`
-      const said = [theSignInChanged(session.provider), first]
-      if (sooner !== undefined) said.push(sooner)
-      if (limit !== null) said.push(limit)
-      return said.join(' ')
-    }
-    if (session.reopeningOnTheCurrentSignIn === true) return reopens('nothing')
+    const { reopens: when, then, sooner } = A_REOPEN_WAITS_FOR[waitsFor]
+    const first = limit === null ? `${when}${then ?? ''}.` : `${when}.`
+    const said = [theSignInChanged(session.provider), first]
+    if (sooner !== undefined) said.push(sooner)
+    if (limit !== null) said.push(limit)
+    return said.join(' ')
+  }
+
+  /** What a changed sign-in holds its words for, said to agents and to windows alike. */
+  whatItsSignInWaitsFor(session: HostedSession): SignInWait | null {
+    if (session.itsSignInMovedOn !== true) return null
+    if (session.reopeningOnTheCurrentSignIn === true) return 'nothing'
     if (
       this.host.launches().closed ||
       this.host.itStoppedUnder(session) ||
@@ -65,10 +70,9 @@ export class WaitsStaleAndLevels {
     ) {
       return null
     }
-    const waitsFor = this.host.itsReopenDidNotHelp(session)
+    return this.host.itsReopenDidNotHelp(session)
       ? 'a-person-to-reopen-it'
       : (this.host.whatAReopenWaitsFor(session) ?? 'nothing')
-    return reopens(waitsFor)
   }
 
   whyWhatIsHeldWaits(sessionId: string, itsStopIsSaid = false): string | null {
@@ -147,9 +151,10 @@ export class WaitsStaleAndLevels {
     const asked = this.host.deps().store.newestOfType?.(sessionId, 'permission_request')?.event
     if (asked?.type === 'permission_request' && asked.id === requestId) {
       const what = oneLine(asked.summary ?? asked.detail)
+      const tool = asked.toolSaid ?? asked.action
       return what === '' || what === asked.action
-        ? `its request to use ${asked.action}`
-        : `its request to use ${asked.action} (${what})`
+        ? `its request to use ${tool}`
+        : `its request to use ${tool} (${what})`
     }
     if (permissionOnly) return null
     const question = this.host.deps().store.newestOfType?.(sessionId, 'user_input_request')?.event

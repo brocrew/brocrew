@@ -1,6 +1,15 @@
 import { useClientApi } from '../client-provider/injection'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
-import { computed, ref, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
+import {
+  computed,
+  inject,
+  ref,
+  shallowReactive,
+  watch,
+  type ComputedRef,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
 import { copyText } from '../lib/copy-text'
 import { keptIfSame } from '../lib/kept-if-same'
 import {
@@ -8,11 +17,13 @@ import {
   MAX_MESSAGE_PATHS,
   type MessagePath,
 } from '../../../shared/runtime-ipc'
-import { answerFor, fileManagerWord, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { answerFor, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { fileManagerHere } from '../lib/this-computer'
 import { escaped } from '../lib/named-in-a-reply'
 import {
   LINK_COPY_ATTRIBUTE,
   markPathsIn,
+  namePressed,
   pathClicked,
   pathsNamedIn,
   type PathWords,
@@ -34,9 +45,17 @@ export interface PathsHere {
   ask(texts: readonly string[]): void
   /**
    * Opens the path a text names, or shows it where main will not open it or the window may not.
-   * Resolves to the line to show when it did not work; `yours` is a file the person attached.
+   * Resolves to the line to show when it did not work, or to undefined once something else was
+   * pressed or opened, which then speaks;
+   * `yours` is a file the person attached.
+   * `inThePanel`: a file the window's panel can show opens there instead.
    */
-  press(text: string, kindHint?: 'file' | 'folder', yours?: boolean): Promise<string | null>
+  press(
+    text: string,
+    kindHint?: 'file' | 'folder',
+    yours?: boolean,
+    inThePanel?: boolean,
+  ): Promise<string | null | undefined>
 }
 
 /** The captured client's path calls. */
@@ -50,6 +69,22 @@ export function runtimePathCalls(
   }
 }
 
+/** The panel beside a conversation, as a press on a file's name uses it. */
+export interface FilePanel {
+  /** Shows the file kept or read under an id. */
+  open(resourceId: string): void
+  /**
+   * Said at the press; what it gives back tells whether that is still the last one, and the person
+   * still in the conversation.
+   */
+  pressed(): () => boolean
+  /** Whether a person sees it now: a popup covers it. Asked at the press, so no message waits on it. */
+  inSight(): boolean
+}
+
+/** The panel of the pane around this; null without one. */
+export const FILE_PANEL: InjectionKey<Ref<FilePanel | null>> = Symbol('the panel for files')
+
 /** Capture this client during setup; bind its path operations only when they are enabled. */
 export function useClientMessagePaths(
   sessionId: () => string | null,
@@ -57,6 +92,7 @@ export function useClientMessagePaths(
   onServer: ServerPaths = {},
 ): ComputedRef<PathsHere | null> {
   const client = useClientApi()
+  const around = inject(FILE_PANEL, null)
   let calls: PathCalls | undefined
   if (enabled()) calls = runtimePathCalls(client.sessions)
   return useMessagePaths(
@@ -66,20 +102,18 @@ export function useClientMessagePaths(
       if (calls === undefined) calls = runtimePathCalls(client.sessions)
       return calls
     },
-    onServer,
+    { panel: () => around?.value ?? null, ...onServer },
   )
 }
 
-/** What a pane adds for a conversation on a server. */
+/** What a pane adds: for a conversation on a server, and in a browser. */
 interface ServerPaths {
   /** Whether its server is away. Once it is back, what it could not answer is asked again. */
   readonly away?: () => boolean
-  /** Opens the copy of a server's file, kept under this id. */
-  readonly open?: (resourceId: string) => void
-}
-
-function fileManagerHere(): string {
-  return fileManagerWord(typeof navigator === 'undefined' ? '' : navigator.platform)
+  /** Shows a file in the panel by its id: a server's as the copy kept of it. Null without a panel. */
+  readonly panel?: () => FilePanel | null
+  /** A web link stays the link it is, which a phone's browser opens beside the page. */
+  readonly plainLinks?: boolean
 }
 
 /**
@@ -96,6 +130,7 @@ export function useMessagePaths(
 ): ComputedRef<PathsHere | null> {
   const answers = shallowReactive(new Map<string, MessagePath>())
   const asking = new Set<string>()
+  let presses = 0
   const fileManager = fileManagerHere()
   const keyOf = (session: string | null, text: string): string => `${session ?? ''}\n${text}`
   // A conversation's state is replaced with every word of how it stands. Only a different answer
@@ -108,7 +143,13 @@ export function useMessagePaths(
     if (here === null) return null
     const session = itsId.value
     const away = itsServerIsAway.value
-    const words: PathWords = { canOpen: here.open !== null, fileManager }
+    const panel = onServer.panel?.() ?? null
+    const words: PathWords = {
+      canOpen: here.open !== null,
+      panel: panel !== null,
+      fileManager,
+      plainLinks: onServer.plainLinks,
+    }
     const known = (text: string): MessagePath | undefined => answers.get(keyOf(session, text))
 
     const settle = (texts: readonly string[], said: readonly MessagePath[]): void => {
@@ -144,26 +185,34 @@ export function useMessagePaths(
           },
         )
       },
-      async press(text, kindHint = 'file', yours = false) {
+      async press(text, kindHint = 'file', yours = false, inThePanel = false) {
         if (text === '') return null
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
-        const opening = here.open !== null
-        try {
-          if (here.open !== null) {
-            const did = await here.open({ sessionId: session, text })
-            if (did.ok) {
-              if (did.did !== 'kept') return null
-              onServer.open?.(did.resourceId)
-              return onServer.open === undefined ? 'The copy is under Files.' : null
-            }
-            return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
+        const { open, reveal } = here
+        const seen = panel?.inSight() ? panel : null
+        const mine = ++presses
+        const isLast = panel?.pressed() ?? (() => mine === presses)
+        const asked = { sessionId: session, text }
+        const go = async (): Promise<string | null> => {
+          if (open === null) {
+            const shown = await reveal(asked)
+            return shown.ok
+              ? null
+              : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
           }
-          const shown = await here.reveal({ sessionId: session, text })
-          return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
-        } catch {
-          return pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
+          const did = await open(inThePanel && seen !== null ? { ...asked, panel: true } : asked)
+          if (!did.ok)
+            return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
+          if (did.did !== 'kept' && did.did !== 'panel') return null
+          if (seen === null) return 'Copy saved. Find it in Graph, under Attachments.'
+          if (isLast()) seen.open(did.resourceId)
+          return null
         }
+        const said = await go().catch(() =>
+          pressFailedWords('failed', kind, fileManager, open === null ? 'show' : 'open'),
+        )
+        return isLast() ? said : undefined
       },
     }
   })
@@ -224,6 +273,31 @@ export function copyPressed(event: MouseEvent): Promise<string | null> | null {
   })
 }
 
+const markedText = (): string => window.getSelection()?.toString() ?? ''
+/** What was marked when the mouse went down: a press on marked text lets go of it only afterwards. */
+let markedBefore = ''
+/** Whether a click ends the marking of text rather than being a press. A key's has no `detail`. */
+const marksText = (event: MouseEvent): boolean =>
+  event.detail > 0 && markedText() !== '' && markedText() !== markedBefore
+
+let namesAreHeard = false
+/**
+ * Enter opens a name as it opens a link, and marking text in one opens nothing. One listener of each
+ * for the window, whatever draws the names.
+ */
+function hearNames(): void {
+  if (namesAreHeard || typeof document === 'undefined') return
+  namesAreHeard = true
+  document.addEventListener('mousedown', () => (markedBefore = markedText()), { capture: true })
+  document.addEventListener('keydown', (event) => {
+    const { target } = event
+    if (event.key !== 'Enter' || event.repeat || event.defaultPrevented) return
+    if (!(target instanceof HTMLElement) || namePressed(target) !== target) return
+    event.preventDefault()
+    target.click()
+  })
+}
+
 /**
  * Asks about one message's paths once it has settled, and only again if its texts change.
  *
@@ -237,6 +311,7 @@ export function usePathsIn(
   htmls: () => readonly string[],
   bareNames: () => boolean = () => false,
 ): PathsInAMessage {
+  hearNames()
   const failure = ref<string | null>(null)
   const texts = computed(() => {
     if (!paths()) return []
@@ -273,6 +348,7 @@ export function usePathsIn(
       const hit = here ? pathClicked(event.target) : null
       if (!here || hit === null) return
       event.preventDefault()
+      if (marksText(event) && namePressed(event.target)) return
       failure.value = null
       if (hit.pressed === 'copy') {
         void copyPressed(event)?.then((said) => {
@@ -286,9 +362,12 @@ export function usePathsIn(
         window.open(hit.text, '_blank', 'noopener')
         return
       }
-      void here.press(hit.text).then((said) => {
-        failure.value = said
-      })
+      const named = namePressed(event.target) !== null
+      void (named ? here.press(hit.text, undefined, undefined, true) : here.press(hit.text)).then(
+        (said) => {
+          if (said !== undefined) failure.value = said
+        },
+      )
     },
   }
 }

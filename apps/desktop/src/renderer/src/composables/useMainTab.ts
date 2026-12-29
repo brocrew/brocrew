@@ -1,7 +1,7 @@
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 
 /** The tabs a conversation's main area shows. */
-export type MainTab = 'conversation' | 'graph' | 'files' | 'waiting'
+export type MainTab = 'conversation' | 'tasks' | 'graph' | 'files' | 'waiting'
 
 const MAIN_TAB: InjectionKey<Ref<MainTab>> = Symbol('main tab')
 
@@ -15,4 +15,18 @@ export function provideMainTab(tab: Ref<MainTab>): void {
 
 export function useMainTab(): Ref<MainTab> {
   return inject(MAIN_TAB, () => ref<MainTab>('conversation'), true)
+}
+
+/** The tabs of the Team page. */
+export type TeamTab = 'roster' | 'forest' | 'profile-graph'
+
+const TEAM_TAB: InjectionKey<Ref<TeamTab>> = Symbol('team tab')
+
+/** The tab the Team page shows, held by the screen as a conversation's is. */
+export function provideTeamTab(tab: Ref<TeamTab>): void {
+  provide(TEAM_TAB, tab)
+}
+
+export function useTeamTab(): Ref<TeamTab> {
+  return inject(TEAM_TAB, () => ref<TeamTab>('roster'), true)
 }

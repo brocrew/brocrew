@@ -86,17 +86,23 @@ const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame((
  * Read the strip after its font has loaded and both dimensions stay unchanged for at least 150 ms.
  * Width changes can wrap a cell even when an intervening height returns to the earlier value.
  */
-async function steadyHeight(el: Element): Promise<number> {
+async function steadyHeight(
+  el: Element,
+  clock: { frame: () => Promise<void> | void; now: () => number } = {
+    frame,
+    now: () => performance.now(),
+  },
+): Promise<number> {
   await drawnReady()
   let before = el.getBoundingClientRect()
-  let steadySince = performance.now()
+  let steadySince = clock.now()
   const sizes: string[] = []
   for (let i = 0; i < 180; i += 1) {
-    await frame()
+    await clock.frame()
     const now = el.getBoundingClientRect()
     sizes.push(`${now.width} × ${now.height}`)
-    if (now.width !== before.width || now.height !== before.height) steadySince = performance.now()
-    if (performance.now() - steadySince >= 150) return now.height
+    if (now.width !== before.width || now.height !== before.height) steadySince = clock.now()
+    if (clock.now() - steadySince >= 150) return now.height
     before = now
   }
   throw new Error(`the strip size never settled; last reads ${sizes.slice(-6).join(', ')}`)
@@ -197,22 +203,22 @@ describe('the shelf says each provider’s usage', () => {
   })
 
   it('waits through a delayed resize after an initially steady layout', async () => {
-    await drawnReady()
     const box = document.createElement('div')
     box.style.cssText = 'width: 100px; height: 10px'
     document.body.append(box)
-    let resize: number
+    let elapsed = 0
     let frames = 0
-    const later = (): void => {
-      frames += 1
-      if (frames === 5) box.style.height = '30px'
-      else resize = requestAnimationFrame(later)
+    const clock = {
+      now: () => elapsed,
+      frame: () => {
+        elapsed += 16
+        frames += 1
+        if (frames === 5) box.style.height = '30px'
+      },
     }
-    resize = requestAnimationFrame(later)
     try {
-      expect(await steadyHeight(box)).toBe(30)
+      expect(await steadyHeight(box, clock)).toBe(30)
     } finally {
-      cancelAnimationFrame(resize)
       box.remove()
     }
   })

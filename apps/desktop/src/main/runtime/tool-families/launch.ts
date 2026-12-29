@@ -332,8 +332,6 @@ export function createCreateAgentTool(
       }
       const said: NewAgent = {
         slug: slug as string,
-        // Agents never choose the name; the app assigns one when this is null.
-        displayName: null,
         provider: provider === undefined ? null : (provider as Provider),
         ...(kind === 'service' ? { asAService: true as const } : {}),
         ...(typeof connectionId === 'string' ? { connectionId } : {}),

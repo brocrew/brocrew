@@ -74,7 +74,7 @@ export async function servePhoneOver(
   options: Partial<
     Pick<
       Parameters<typeof servePhone>[0],
-      'handFile' | 'sentPicture' | 'beat' | 'themes' | 'localZone' | 'port' | 'host'
+      'handFile' | 'sentPicture' | 'givenFile' | 'beat' | 'themes' | 'localZone' | 'port' | 'host'
     >
   > = {},
 ): Promise<PhoneAccess> {

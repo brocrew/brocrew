@@ -409,7 +409,9 @@ describe('§1 · one instruction set', () => {
     const said = composeProfileBundle(context())
     expect(said).not.toMatch(/knows only what you tell it/i)
     expect(said).not.toMatch(/cannot see other agents/i)
-    expect(said).toContain('Keep finished files on the piece so agents can find them.')
+    expect(said).toContain(
+      'Keep results and evidence on a piece you hand back so agents can find them.',
+    )
   })
 })
 
@@ -417,7 +419,9 @@ describe('§2 · the common rules reach every agent', () => {
   it('⚠️ every common rule applies to every agent, because none of them is about being a worker', () => {
     const unknown = composeProfileBundle(context())
     expect(unknown).toContain('Write to the person as a thoughtful colleague would:')
-    expect(unknown).toContain('Keep finished files on the piece so agents can find them.')
+    expect(unknown).toContain(
+      'Keep results and evidence on a piece you hand back so agents can find them.',
+    )
     expect(unknown).toContain('Use the assigned folder; create one only for saved work.')
     expect(unknown).not.toMatch(/Work inside your working directory/)
     expect(unknown).toContain(APPROVALS_ARE_THE_PERSONS)
@@ -920,7 +924,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     for (const slug of [PROJECT_MANAGER_PROFILE_ID, 'reviewer']) {
       expect(
         store.createAgentIdentity(
-          { slug, displayName: null, provider: null },
+          { slug, provider: null },
           { by: 'an-agent', agent: DEFAULT_PROFILE_ID },
         ),
       ).not.toBeNull()

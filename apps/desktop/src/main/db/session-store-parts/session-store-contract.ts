@@ -128,19 +128,19 @@ import type {
   TurnEndReason,
 } from './session-store-rows'
 
+import type { PersonDocumentStore } from '../../database/sqlite/workspace/person-documents'
 import type { ScheduledWorkStore } from '../../database/sqlite/workspace/scheduled-work'
 
 export interface SessionStore
   extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared, SessionModelsStore {
   scheduledWork(): ScheduledWorkStore
+  personDocuments(): PersonDocumentStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
   instructionAsksWaitingIn(
     conversation: string,
     unread: RowsUnread,
   ): readonly InstructionAskWaiting[] | null
-  /** Newest closed turn's id when it ended in '?' and raised no request for a person; else null. */
-  replyQuestionWithoutARequest(conversation: string): string | null
   /** True when none of this store's tracked iterating statements is still mid-read. */
   canReadFreshSnapshot?(): boolean
   create(record: NewSessionRecord): void
@@ -749,7 +749,13 @@ export interface SessionStore
    * row at or after `notBefore`.
    */
   whatTheCrashLeftOpen(notBefore: number, running: ReadonlySet<string>): readonly string[]
-  restartedWorkLate(conversation: string, pieces: readonly string[], at: number): void
+  /** `inARow`: its turn was cut off several times in a row, so nothing goes on with it by itself. */
+  restartedWorkLate(
+    conversation: string,
+    pieces: readonly string[],
+    at: number,
+    inARow?: true,
+  ): void
   backgroundTheRestartStopped(
     alsoTheseDied: readonly string[],
     before: number,

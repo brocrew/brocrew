@@ -75,8 +75,8 @@ const at = (parts: readonly AsSentPart[], author: AsSentPart['author']) =>
 
 describe('a turn’s context sections, as its model got them', () => {
   it('the snapshots say which of this build’s models take a context message', () => {
-    expect(takesAContextMessage(snapshotFor('claude', 'claude-opus-5-5'))).toBe(true)
-    expect(takesAContextMessage(snapshotFor('claude', 'claude-sonnet-5-5'))).toBe(true)
+    expect(takesAContextMessage(snapshotFor('claude', 'claude-opus-5-6'))).toBe(true)
+    expect(takesAContextMessage(snapshotFor('claude', 'claude-sonnet-5-6'))).toBe(true)
     expect(takesAContextMessage(snapshotFor('claude', 'claude-haiku-5-5'))).toBe(true)
     expect(takesAContextMessage(snapshotFor('claude', 'claude-fable-5-2'))).toBe(true)
     expect(takesAContextMessage(snapshotFor('claude', 'claude-haiku-4-5-20251001'))).toBeNull()
@@ -84,7 +84,7 @@ describe('a turn’s context sections, as its model got them', () => {
     expect(takesAContextMessage(undefined)).toBeNull()
   })
 
-  it.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-fable-5-2'])(
+  it.each(['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2'])(
     '%s takes a context message: after the message, without their reminder lines',
     (model) => {
       const turn = found(readTheFirst(answeredBy(model), asTheHostAsks))

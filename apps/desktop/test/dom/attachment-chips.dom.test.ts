@@ -108,8 +108,9 @@ it('falls back to an image glyph when a thumbnail cannot load, without losing Op
 it('reports missing files beside the attachments and a clipboard failure on its control', async () => {
   const { view } = bubble(files, true)
   view.all('attachment-open')[1]!.click()
-  await settle()
-  expect(view.q('attachment-failure').textContent).toContain('That file is gone')
+  await expect
+    .poll(() => view.all('attachment-failure')[0]?.textContent)
+    .toContain('File not found.')
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('clipboard unavailable'))
   view.all('attachment-copy')[0]!.click()
   await settle()

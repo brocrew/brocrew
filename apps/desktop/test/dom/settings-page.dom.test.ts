@@ -55,6 +55,7 @@ async function settings(
     ...window.api,
     storage: {
       freeSpace: async () => 0,
+      nearlyFull: async () => false,
       measure: async () => ({
         totalBytes: 0,
         freeBytes: 0,

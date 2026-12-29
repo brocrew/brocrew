@@ -52,6 +52,7 @@ import { provideConversationStars } from '../composables/useConversationStars'
 import { libraryConversationTitle } from '../lib/conversation-row'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { applyReading } from '../lib/window-theme'
+import { OPENS_BESIDE } from '../lib/shown-files'
 import { SENT_PICTURE_URL } from '../lib/sent-pictures'
 import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
 import { useMinuteClock } from '../composables/useMinuteClock'
@@ -64,13 +65,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
 import type { SessionSnapshot } from '../lib/session-store-contract'
 import { drawnWhileNothingRanIt, readableError } from '../lib/session-record'
-import {
-  createDraftBook,
-  draftSlot,
-  joiningTheBox,
-  sendPastTheBox,
-  takenOutOfTheBox,
-} from '../lib/drafts'
+import { createDraftBook, draftSlot, joiningTheBox, takenOutOfTheBox } from '../lib/drafts'
 import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
@@ -150,6 +145,7 @@ async function pressIn<T>(
   if (conversationStore.value !== store && said !== null) saidLate.set(sessionId, said)
   return result
 }
+provide(OPENS_BESIDE, wire.openNamed)
 provide(SENT_PICTURE_URL, (...place) => wire.sentPictureUrl(active.value!.sessionId, ...place))
 const savedTitles = followSavedTitles()
 const identityRevision = savedTitles.revision
@@ -196,11 +192,7 @@ function bringBackTheWords(words: string | null): void {
   // One that was on its way is still being sent until the Mac says what became of it.
   for (const sessionId of new Set(kept.messages.map((message) => message.sessionId))) {
     const messages = kept.messages.filter((message) => message.sessionId === sessionId)
-    void drafts.send(draftSlot(sessionId), async () => {
-      await Promise.all(messages.map(settle))
-      // Each that went has left the box already.
-      return false
-    })
+    drafts.holdFor(draftSlot(sessionId), Promise.all(messages.map(settle)))
   }
 }
 async function settle(message: PhoneMessageOnItsWay): Promise<void> {
@@ -258,6 +250,7 @@ async function start(
         door: 'front-door',
         approvalChosen: identities.value?.defaultApprovalModeChosen,
         saveApproval: (mode) => agentStore.setApprovalDefault(mode),
+        lists: modelLists,
         opened(id) {
           opened(id)
           starting.value = false
@@ -451,7 +444,7 @@ async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
   const store = conversationStore.value
   const id = selected.value
   if (!id || !store) return
-  await sendPastTheBox(drafts, draftSlot(id), text, () => submitTo(store, id, text, intent, []))
+  await drafts.sendPastTheBox(draftSlot(id), text, () => submitTo(store, id, text, intent, []))
 }
 
 async function checkStatus(sessionId: string): Promise<void> {
@@ -503,11 +496,12 @@ const {
   say,
 })
 
-/**
- * Every door but the file's, for which the phone has no viewer. Required, so a press the queue
- * gains is not drawn here with nothing behind it.
- */
-const doors: Omit<Required<PersonsQueueDoors>, 'openFile'> = {
+/** Every door. Required, so a press the queue gains is not drawn here with nothing behind it. */
+const doors: Required<PersonsQueueDoors> = {
+  openFile(kept) {
+    const why = wire.openFile({ kept })
+    if (why !== null) say(why)
+  },
   travel: (row) => open(row.sessionId),
   takeOver: (row) => open(row.sessionId),
   open,
@@ -645,6 +639,7 @@ function connect(): void {
   socket = next
 }
 function wake(): void {
+  wire.wentOn()
   retry = 0
   connect()
 }

@@ -70,7 +70,7 @@ import type { ArchivedConversations } from '../../archived-file'
 import type { WorkReads, TurnBlockFacts } from '../work-reads'
 import type { AgentCard } from '../agent-directory'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
+import type { DueReminder, ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 
 /** What TurnWords reaches in RuntimeHost, each read only when called. */
 interface TurnWordsHost {
@@ -90,6 +90,9 @@ interface TurnWordsHost {
   itIsAService(conversation: string): boolean
   whatToCallTheConversation(conversation: string): string
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
+  dueReminders(conversation: string): readonly DueReminder[]
+  onScreenFor(conversation: string): string | null
+  isTheAssistant(conversation: string): boolean
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
 }
@@ -133,6 +136,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
   private whatThisAppAddsAtItsEnd(session: HostedSession, facts: TurnBlockFacts): string {
     const now = this.host.now()
     const aPersonStartedIt = session.aPersonsWordsOpenedIt
+    const onScreen = aPersonStartedIt ? this.host.onScreenFor(session.id) : null
     const changed = turnBlockChanges(
       {
         ...facts,
@@ -144,12 +148,14 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
             : ''
         }`,
         now,
+        dueReminders: this.host.dueReminders(session.id),
       },
       session.turnBlockSnapshot,
     )
     session.pendingTurnBlock = {
       next: changed.next,
       words: '',
+      onScreen,
     }
     return whatThisAppAddsToATurn({
       now,
@@ -162,6 +168,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           : facts.waiting,
       extra: {
         ...changed.extra,
+        onScreen,
         openHeldCount: facts.openHeldCount,
         currentRules: currentRulesIn(this.deps.store, session.id),
         currentContext: this.host.contextSizeOf(session.id)?.percentUsed ?? null,
@@ -484,6 +491,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           }
     return {
       ...(messageSender === undefined ? {} : { messageSender }),
+      receiverIsTheAssistant: this.host.isTheAssistant(receiver),
       name:
         sender.profile === null
           ? null

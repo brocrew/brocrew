@@ -25,6 +25,8 @@ function fixture() {
   }
   const transport = {
     providerUsage: vi.fn<ClientProviderApi['providerUsage']>(),
+    keptOnThePreviousAccount: vi.fn<ClientProviderApi['keptOnThePreviousAccount']>(),
+    moveToTheCurrentAccount: vi.fn<ClientProviderApi['moveToTheCurrentAccount']>(),
     providerCatalogue: vi.fn(async () => [{ ...PROVIDER_DESCRIPTORS[0], displayName: 'Fable' }]),
     modelList: vi.fn(async () => list),
     providerLaunchChoices: vi.fn<ClientProviderApi['providerLaunchChoices']>(async () => ({
@@ -60,7 +62,6 @@ function fixture() {
     removeApiKey: vi.fn<ClientProviderApi['removeApiKey']>(),
     checkApiKey: vi.fn<ClientProviderApi['checkApiKey']>(),
     reprovisionProviderAuth: vi.fn<ClientProviderApi['reprovisionProviderAuth']>(),
-    reprovisionProviderHomes: vi.fn<ClientProviderApi['reprovisionProviderHomes']>(),
     signInProvider: vi.fn<ClientProviderApi['signInProvider']>(async () => ({
       success: true,
       state: { state: 'usable', login: 'account', expiresAt: null },
@@ -249,11 +250,6 @@ const operationCases = [
     'reprovisionProviderAuth',
     { provider: 'claude' as const, profileId: 'fictional-profile' },
     (api, input) => api.reprovisionProviderAuth(input),
-  ),
-  operationCase(
-    'reprovisionProviderHomes',
-    { provider: 'claude' as const, statusOnly: true },
-    (api, input) => api.reprovisionProviderHomes(input),
   ),
 ]
 for (const row of operationCases) {

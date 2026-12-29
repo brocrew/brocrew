@@ -1,4 +1,7 @@
 import { claudeToolCallLimitMs } from '../src/claude/agent-tools'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
@@ -6,7 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { McpServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { RemoteLink } from '@brobot2/shared/remote-link'
-import type { AgentToolset } from '../src/index'
+import type { AgentToolset, RuntimeEvent } from '../src/index'
 import type { ManagedPluginMcpServer } from '../src/managed-plugin-mcp'
 import { createRemoteRuntime } from '../src/remote/runtime'
 import { turnOperations } from '../src/remote/server'
@@ -14,7 +17,7 @@ import {
   PLUGIN_ATTACHMENT_WAIT_MS,
   withManagedPluginAttachments,
 } from '../src/managed-plugin-session'
-import { recordingClaudeRuntime } from './fake-claude-query'
+import { guardDecides, recordingClaudeRuntime, toolOpts } from './fake-claude-query'
 import { startLocalMcpServer } from './helpers/local-mcp-server'
 
 /**
@@ -139,6 +142,39 @@ it.each(['start', 'resume'] as const)(
     // And those addresses answer: each reaches its server on the app's machine over the link.
     expect(await toolsAt(servers['plugin-fictional'])).toEqual(['screenshot'])
     expect(await toolsAt(servers['hub'])).toEqual(['lookup'])
+  },
+)
+
+it.each([false, true])(
+  'a file handed to BroCrew is asked about where it lies, and the question reaches the app (app host: %s)',
+  async (onTheAppsMachine) => {
+    const folder = mkdtempSync(join(tmpdir(), 'handed-on-a-server-'))
+    ends.push(() => rmSync(folder, { recursive: true, force: true }))
+    const [free, other] = ['free.md', 'other.md'].map((name) => join(folder, name)) as [
+      string,
+      string,
+    ]
+    for (const file of [free, other]) writeFileSync(file, 'words')
+    const { claude, runtime, given } = await aClaudeBehindAHost(onTheAppsMachine)
+    Object.assign(claude.fq, { readFile: async (path: string) => (path === free ? {} : null) })
+    const handle = await runtime.start({ cwd: folder, ...given, approvalMode: 'ask' })
+    ends.push(() => handle.close())
+    const cards: RuntimeEvent[] = []
+    void (async () => {
+      for await (const event of handle.events())
+        if (event.type === 'permission_request') cards.push(event)
+    })()
+    const decides = (file: string) =>
+      guardDecides(claude.options()!, 'mcp__brobot__read', { resources: [file] })
+    expect(await decides(free)).toBe('allow')
+    expect(await decides(other)).toBe('ask')
+    const input = { resources: [free, other] }
+    const { canUseTool } = claude.options()!
+    const answer = canUseTool!('mcp__brobot__read', input, toolOpts('tu_1') as never)
+    await vi.waitFor(() => expect(cards).toHaveLength(1))
+    expect(cards[0]).toMatchObject({ asks: 'hand-over-files', scope: { paths: [other] } })
+    await handle.respondPermission('tu_1', { outcome: 'deny' })
+    expect(await answer).toMatchObject({ behavior: 'deny' })
   },
 )
 

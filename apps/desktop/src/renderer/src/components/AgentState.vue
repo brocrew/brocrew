@@ -74,6 +74,8 @@ const props = defineProps<{
   silentSeconds?: number
   /** The accessible name's subject. */
   label?: string
+  /** The name is written beside the picture. */
+  nameBeside?: boolean
 }>()
 
 const px = computed(() => platePx(props.size))
@@ -108,6 +110,7 @@ const ariaLabel = computed(() =>
   accessibleName({
     ...facets.value,
     ...(props.label !== undefined ? { label: props.label } : {}),
+    nameBeside: props.nameBeside,
     ...(props.silentSeconds !== undefined ? { silentSeconds: props.silentSeconds } : {}),
   }),
 )

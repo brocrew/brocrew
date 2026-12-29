@@ -17,6 +17,8 @@ type ProviderTransport = Pick<
   RuntimeBridge,
   | 'providerCatalogue'
   | 'providerUsage'
+  | 'keptOnThePreviousAccount'
+  | 'moveToTheCurrentAccount'
   | 'providerSetup'
   | 'providerVersions'
   | 'providerResources'
@@ -37,7 +39,6 @@ type ProviderTransport = Pick<
   | 'removeApiKey'
   | 'checkApiKey'
   | 'reprovisionProviderAuth'
-  | 'reprovisionProviderHomes'
   | 'signInProvider'
   | 'cancelProviderSignIn'
   | 'onProvidersChanged'
@@ -68,6 +69,8 @@ export function createDesktopProviderApi(
   return Object.freeze({
     providerCatalogue: () => runtime().providerCatalogue(),
     providerUsage: () => runtime().providerUsage(),
+    keptOnThePreviousAccount: () => runtime().keptOnThePreviousAccount(),
+    moveToTheCurrentAccount: (input) => runtime().moveToTheCurrentAccount(input),
     providerSetup: () => runtime().providerSetup(),
     providerVersions: (...tried) => runtime().providerVersions(...tried),
     providerResources: () => runtime().providerResources(),
@@ -88,7 +91,6 @@ export function createDesktopProviderApi(
     removeApiKey: (input) => runtime().removeApiKey(input),
     checkApiKey: (input) => runtime().checkApiKey(input),
     reprovisionProviderAuth: (input) => runtime().reprovisionProviderAuth(input),
-    reprovisionProviderHomes: (input) => runtime().reprovisionProviderHomes(input),
     signInProvider: (input) => runtime().signInProvider(input),
     cancelProviderSignIn: (input) => runtime().cancelProviderSignIn(input),
     onProvidersChanged: (listener) => runtime().onProvidersChanged(listener),
