@@ -115,13 +115,12 @@ const AFTER_A_ROW: Readonly<Record<TranscriptEvent['type'], 'read again' | 'cann
   }
 
 /** The giver's facts for a turn, prepared while `write` runs after each of the worker's answers. */
-async function preparedWhile(write: Write, before: Write = () => {}) {
+async function preparedWhile(write: Write) {
   const f = filesLibraryFixture()
   cleanup.push(() => f.close())
   for (const id of ['giver', 'holder', 'below', 'unrelated']) f.owner(id)
   give(f, 'given', 1, 'Fictional work')
   give(f, 'deep', 1, 'Work a helper gave', 'below', 'holder')
-  before(f, 0)
   const engine = new WindowReadEngine(f.file)
   let attempts = 0
   const host = aLibraryHost(f.directory, {
@@ -143,7 +142,7 @@ async function preparedWhile(write: Write, before: Write = () => {}) {
     null,
   )
   const said = warned.mock.calls.map(([line]) => String(line))
-  return { f, prepared, attempts, said: said.filter((line) => line.startsWith('turn block')) }
+  return { prepared, attempts, said: said.filter((line) => line.startsWith('turn block')) }
 }
 
 it.each(['unrelated', 'holder', 'below'])(
@@ -191,32 +190,6 @@ it.each<[string, Write]>([
     expect.stringMatching(/^turn block overtaken twice for giver after 2 reads in \d+ ms$/),
   ])
 })
-
-it.each([
-  ['Shall I go on?', 'Done.', false],
-  ['Done.', 'Shall I go on?', true],
-])(
-  'takes a reply that ends its turn with %j and then still says %j as it reads at last',
-  async (first, late, asks) => {
-    const { f, prepared, attempts } = await preparedWhile(
-      () => {},
-      appended(
-        'giver',
-        { type: 'user_turn', text: 'Water the plants.', humanInitiated: true },
-        { type: 'assistant_message', text: first, messageId: 'first' },
-        { type: 'turn', state: 'completed' },
-      ),
-    )
-    expect(attempts).toBe(1)
-    expect(prepared.facts).toMatchObject({ nobodyWaiting: true, helpersIncomplete: false })
-    expect(prepared.facts.replyQuestionTurn === null).toBe(asks)
-    // No turn is open, so these words still join the one that has ended.
-    appended('giver', { type: 'assistant_message', text: late, messageId: 'late' })(f, 0)
-    const used = prepared.atUse()
-    expect(used.replyQuestionTurn === null).toBe(!asks)
-    expect(used.helpers.map((row) => row.piece)).toEqual(['given'])
-  },
-)
 
 it('counts every kind of row as decided, and one nobody decided as a change', () => {
   const f = filesLibraryFixture()

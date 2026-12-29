@@ -141,8 +141,6 @@ export interface SessionStore
     conversation: string,
     unread: RowsUnread,
   ): readonly InstructionAskWaiting[] | null
-  /** Newest closed turn's id when it ended in '?' and raised no request for a person; else null. */
-  replyQuestionWithoutARequest(conversation: string): string | null
   /** True when none of this store's tracked iterating statements is still mid-read. */
   canReadFreshSnapshot?(): boolean
   create(record: NewSessionRecord): void

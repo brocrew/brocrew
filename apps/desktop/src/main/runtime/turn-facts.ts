@@ -44,7 +44,6 @@ export interface TurnFactSources {
     | 'rootOf'
     | 'turnBlockRootLines'
     | 'instructionAsksWaitingIn'
-    | 'replyQuestionWithoutARequest'
     | 'piecesOwnedBy'
     | 'questionsRoutedTo'
     | 'lastEndedTurn'
@@ -191,10 +190,7 @@ export class TurnFacts {
       unmoved,
       atUse: () => {
         this.sources.checkCommitted()
-        // A reply can still arrive in a turn that has ended, and only as a message, which does not
-        // move the facts: what it asks is read again.
-        if (unmoved())
-          return { ...facts, replyQuestionTurn: this.replyQuestion(conversation, facts) }
+        if (unmoved()) return facts
         if (!facts.helpersIncomplete)
           console.warn(`turn block overtaken before use for ${conversation}`)
         return this.localTurnFacts(conversation, currentPiece).facts
@@ -277,20 +273,6 @@ export class TurnFacts {
     )
     // None of the mixed pages may escape. The established incomplete block keeps the turn usable.
     return incomplete()
-  }
-
-  /** The ended turn whose reply asks the person something nobody recorded, if none waits on them. */
-  private replyQuestion(
-    conversation: string,
-    { nobodyWaiting }: Pick<TurnBlockFacts, 'nobodyWaiting'>,
-  ): string | null {
-    if (!nobodyWaiting) return null
-    try {
-      return this.sources.currentStore().replyQuestionWithoutARequest(conversation)
-    } catch {
-      // An unread reply supplies no hint; the independently read queue stays known.
-      return null
-    }
   }
 
   /** Read bounded current work and waits without staging or committing a turn snapshot. */
@@ -404,7 +386,6 @@ export class TurnFacts {
     const { mine, instructions, personRequests } = local
     let personWait: string | null = null
     let nobodyWaiting = false
-    let replyQuestionTurn: string | null = null
     if (instructions === undefined || personRequests === undefined) return local.facts
     try {
       await readOpenWork([...itsIds(conversation)], true)
@@ -515,7 +496,6 @@ export class TurnFacts {
       ].sort()
       personWait = JSON.stringify(waitKeys)
       nobodyWaiting = waitKeys.length === 0
-      replyQuestionTurn = this.replyQuestion(conversation, { nobodyWaiting })
       return {
         helpers: [...helperRows.values()],
         waiting: local.facts.waiting,
@@ -523,7 +503,6 @@ export class TurnFacts {
         questions,
         personWait,
         nobodyWaiting,
-        replyQuestionTurn,
         current,
         openHeldCount,
       }
@@ -537,7 +516,6 @@ export class TurnFacts {
         questions,
         personWait,
         nobodyWaiting,
-        replyQuestionTurn,
         current,
         openHeldCount,
       }
@@ -611,7 +589,6 @@ export interface TurnBlockFacts {
   readonly questions: readonly AQuestionItHasOpen[] | null
   readonly personWait: string | null
   readonly nobodyWaiting: boolean
-  readonly replyQuestionTurn: string | null
   readonly current: CurrentWorkInTheTurn
   readonly openHeldCount: number
   readonly shown?: readonly ShownLately[]
@@ -630,7 +607,6 @@ export function incompleteTurnBlock(): TurnBlockFacts {
     questions: null,
     personWait: null,
     nobodyWaiting: false,
-    replyQuestionTurn: null,
     current: { kind: 'unavailable' },
     openHeldCount: 0,
   }

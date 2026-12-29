@@ -27,13 +27,7 @@ import { profileIsKnown } from '../profile-is-known'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import { aStoredObject, noteUnreadRow } from '../stored-event-codec'
 import type { SessionStore } from './session-store-contract'
-import type {
-  ClosedTurnRow,
-  ExchangeRow,
-  PieceForAName,
-  PieceNamingStatus,
-  WorkDbRow,
-} from './session-store-rows'
+import type { ExchangeRow, PieceForAName, PieceNamingStatus, WorkDbRow } from './session-store-rows'
 import type { createTurnReadsPart } from './turn-reads'
 import type { createWorkStatementsPart } from './work-statements'
 import type { createLedgerEventsPart } from './ledger-events'
@@ -44,11 +38,7 @@ import { INLINE_TEXT_CHARS } from '../../../shared/text-budgets'
 
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
-  | 'activeGeneration'
-  | 'namedByAPiece'
-  | 'selectMaxOrdinal'
-  | 'selectTheTurnsOpening'
-  | 'theFoldsMayBeKept'
+  'activeGeneration' | 'namedByAPiece' | 'selectMaxOrdinal' | 'theFoldsMayBeKept'
 >
 
 type FromWorkStatements = Pick<
@@ -117,7 +107,6 @@ type WorkReadsMethods = Pick<
   | 'countChildrenAfter'
   | 'pieceOfItsChainHeldBy'
   | 'instructionAsksWaitingIn'
-  | 'replyQuestionWithoutARequest'
   | 'searchPastWork'
   | 'pastWorkSearchSource'
   | 'knowsProfile'
@@ -152,7 +141,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     selectMaxOrdinal,
     selectServiceBorn,
     selectServicesBorn,
-    selectTheTurnsOpening,
     theFoldsMayBeKept,
     titleNow,
     turnBlockPiecesOfSession,
@@ -178,21 +166,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
                  THEN json_extract(payload, '$.parentToolCallId') IS NULL
                  ELSE 1
             END)`
-  const selectReplyQuestion = db.prepare(
-    `SELECT json_valid(payload) AS readable,
-       CASE WHEN json_valid(payload) THEN
-         CASE WHEN json_type(payload, '$.text') = 'text'
-           THEN substr(rtrim(json_extract(payload, '$.text'), ?), -1) = '?' ELSE NULL END
-         ELSE NULL END AS question
-       FROM events WHERE turn_id = ? AND ${MAIN_THREAD_WORDS} ORDER BY ordinal DESC LIMIT 1`,
-  )
-  const selectPersonRequestInTurn = db.prepare(
-    `SELECT 1 FROM events WHERE turn_id = ? AND (
-       type IN ('permission_request', 'instruction_proposed', 'mcp_server_requested') OR
-       (type = 'request_routed' AND CASE WHEN json_valid(payload)
-         THEN json_extract(payload, '$.to') = 'a-person' ELSE 1 END)) LIMIT 1`,
-  )
-  const selectClosedTurnReason = db.prepare('SELECT end_reason FROM turn WHERE id = ?')
   const selectFirstReceived = db.prepare(
     `SELECT CASE WHEN json_valid(payload) THEN payload END AS payload, ordinal FROM events
       WHERE session_id = @conversation AND generation = @generation AND type = 'user_turn'
@@ -318,28 +291,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
       theRootThatNames(conversation, generation) ??
       theWorkThatNamesItAmong(piecesForAName(conversation, generation, unread))
     )
-  }
-
-  function replyQuestionWithoutARequest(conversation: string): string | null {
-    const generation = activeGeneration(conversation)
-    const closed = selectLastClosedTurn.get(conversation, generation) as ClosedTurnRow | undefined
-    if (
-      closed === undefined ||
-      (selectClosedTurnReason.get(closed.id) as { end_reason: string }).end_reason !== 'completed'
-    )
-      return null
-    const opening = selectTheTurnsOpening.get(closed.id, conversation, generation) as
-      ExchangeRow | undefined
-    if (opening === undefined) return null
-    const received = receivedOn(conversation, opening, 0)
-    if (![received, ...(received.cameWith ?? [])].some((one) => one.from.is === 'a-person'))
-      return null
-    if (selectPersonRequestInTurn.get(closed.id) !== undefined) return null
-    const tail = selectReplyQuestion.get(
-      ' \t\n\r\v\f\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff',
-      closed.id,
-    ) as { readable: number; question: number | null } | undefined
-    return tail?.readable === 1 && tail.question === 1 ? closed.id : null
   }
 
   function receivedOn(sessionId: string, row: ExchangeRow, cap = WORDS_CAP): ReceivedInATurn {
@@ -647,8 +598,6 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
         }),
       )
     },
-
-    replyQuestionWithoutARequest,
 
     searchPastWork(caller, words, profile, cursor, transcript) {
       return searchPastWork(connection, this, caller, words, undefined, profile, cursor, transcript)
