@@ -4,7 +4,7 @@ import { onMounted, onUnmounted } from 'vue'
  * Whether a menu is open in front. The browser closes it on Escape, as long as the key is left
  * alone. One left open on a page out of sight is not in front.
  */
-const aMenuIsOpen = (): boolean =>
+export const aMenuIsOpen = (): boolean =>
   [...document.querySelectorAll('[popover="auto"]:popover-open')].some((one) =>
     one.checkVisibility(),
   )

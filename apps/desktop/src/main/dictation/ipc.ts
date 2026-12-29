@@ -6,7 +6,7 @@ import type { DictationService } from './service'
 export function registerDictationIpc(
   ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
   service: DictationService,
-  microphone: () => Promise<boolean>,
+  microphone: (ask: boolean) => Promise<boolean>,
   isAppWindow: (event: IpcMainInvokeEvent) => boolean,
 ): () => void {
   const only = (event: IpcMainInvokeEvent): void => {
@@ -21,13 +21,19 @@ export function registerDictationIpc(
     if (plugin !== null && typeof plugin !== 'string') throw new Error('Invalid dictation choice.')
     return service.choose(plugin)
   })
-  ipc.handle(DICTATION_CHANNELS.microphone, (event) => {
+  ipc.handle(DICTATION_CHANNELS.microphone, (event, ask: unknown) => {
     only(event)
-    return microphone()
+    return microphone(ask !== false)
   })
   ipc.handle(
     DICTATION_CHANNELS.transcribe,
-    (event, id: unknown, plugin: unknown, recording: unknown): Promise<DictationResult> => {
+    (
+      event,
+      id: unknown,
+      plugin: unknown,
+      recording: unknown,
+      soFar: unknown,
+    ): Promise<DictationResult> => {
       only(event)
       if (
         !isDictationId(id) ||
@@ -39,7 +45,7 @@ export function registerDictationIpc(
       return whileTheWindowLasts(
         event.sender,
         () => service.cancel(id),
-        () => service.transcribe(id, plugin, new Uint8Array(recording)),
+        () => service.transcribe(id, plugin, new Uint8Array(recording), soFar === true),
       )
     },
   )

@@ -90,6 +90,7 @@ import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
+import { TheAssistant } from './the-assistant'
 import { catalogueMoves, ModelCatalogues } from '../models/catalogues'
 import type { ALaunch, PickAsked } from '../models/model-picks'
 import { ModelProbe } from './host-split/model-probe'
@@ -197,6 +198,7 @@ import type {
   RulesOnARecord,
   ConversationOnARecord,
   PieceOnARecord,
+  WhatThePersonCanEnd,
 } from './agent-records'
 export type { ProfileReading } from './agent-records'
 import {
@@ -2150,10 +2152,7 @@ export class RuntimeHost implements LiveHost {
     },
     currentConversation: (id) => this.deliveryAndWindow.theOneInItsPlace(id),
     name: (id) => this.whatToCallTheConversation(id),
-    named: (id) => {
-      const { address, title } = this.perAnswerReads.conversationForRead(id)
-      return `${address} · ${title}`
-    },
+    named: (id) => this.asItsHeaderNames(id),
     held: (id) => {
       if (this.finalizeAndArchive.keptStopped(id)) return 'archived'
       if (this.deps.store.recordedOne(id) === null) return 'unavailable'
@@ -2171,18 +2170,7 @@ export class RuntimeHost implements LiveHost {
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
     ledger: () => this.ledgerWrites,
     tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
-    tellNow: async (conversation, words, facts) => {
-      try {
-        await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
-      } catch (error) {
-        // Kept already: it goes when its start is tried again. What may have arrived is not said
-        // twice.
-        if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
-        if (aServerNotReached(error) === null) throw error
-        // Held, it goes by itself once the server is met again.
-        await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
-      }
-    },
+    tellNow: (...args) => this.tellNow(...args),
     isArchived: (conversation) => this.isArchivedOrBeing(conversation),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
@@ -2750,6 +2738,10 @@ export class RuntimeHost implements LiveHost {
     return this.agentDirectoryReads.whenItWasArchived(id)
   }
 
+  whatThePersonCanEnd(id: string): WhatThePersonCanEnd {
+    return this.agentDirectoryReads.whatThePersonCanEnd(id)
+  }
+
   whatOpenedItsLastTurn(id: string): {
     readonly took: ReceivedInATurn | null
     readonly readAt: number
@@ -2792,6 +2784,10 @@ export class RuntimeHost implements LiveHost {
 
   profilesVisibleTo(after = ''): ProfileReading {
     return this.agentDirectoryReads.profilesVisibleTo(after)
+  }
+
+  profilesCalled(called: string): readonly string[] {
+    return this.agentDirectoryReads.profilesCalled(called)
   }
 
   /** Read an agent’s conversations and work; keep the existing standing-rules check. */
@@ -4503,6 +4499,10 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly turnWords: TurnWords = new TurnWords(() => this.deps, {
+    onScreenFor: (conversation) => this.assistant.onScreenFor(conversation),
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
+    whatACutTurnPassedOn: (conversation) => this.assistant.whatACutTurnPassedOn(conversation),
+    itsTurnEnded: (...args) => this.assistant.itsTurnEnded(...args),
     archived: () => this.archived,
     replacedBy: () => this.replacedBy,
     slots: () => this.slots,
@@ -4526,7 +4526,9 @@ export class RuntimeHost implements LiveHost {
 
   private async prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
     const [block, shown] = await Promise.all([
-      this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads),
+      this.assistant.isIt(session.id)
+        ? this.workReads.turnBlockWithoutWorkGiven(session.id, currentPiece)
+        : this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads),
       this.personDocuments.lately(session.id),
     ])
     return { ...block, atUse: () => ({ ...block.atUse(), shown }) }
@@ -4538,6 +4540,7 @@ export class RuntimeHost implements LiveHost {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
       cancelQueuedMessage: (...args) => this.cancelQueuedMessage(...args),
+      theScreenWasTold: (...told) => this.assistant.wasTold(...told),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
       sendAs: (...args) => this.sendBlock.sendAs(...args),
@@ -6057,6 +6060,7 @@ export class RuntimeHost implements LiveHost {
         this.questionDelivery.tellAskersTheirAnswererWasArchived(answerers),
       tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
       archived: () => this.archived,
+      areArchived: (conversations) => this.assistant.areArchived(conversations),
       bringingBack: () => this.bringingBack,
       heldAtAStop: () => this.heldAtAStop,
       launches: () => this.launches,
@@ -6648,6 +6652,62 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
   })
 
+  assistantConversation(): string | null {
+    return this.assistant.conversation()
+  }
+
+  isTheAssistant(by: Caller): boolean {
+    const speaking = sessionSpeakingAs(by)
+    return speaking !== null && this.assistant.isIt(speaking)
+  }
+
+  chooseAssistant(sessionId: string | null): string | null {
+    return this.assistant.choose(sessionId)
+  }
+
+  assistantSees(sessionId: string, onScreen: string): void {
+    this.assistant.sees(sessionId, onScreen)
+  }
+
+  /** "W2.1 · Weekly report". */
+  private asItsHeaderNames(id: string): string {
+    const { address, title } = this.perAnswerReads.conversationForRead(id)
+    return `${address} · ${title}`
+  }
+
+  /** A notice that starts a turn there, or goes as its next. */
+  private async tellNow(
+    conversation: string,
+    words: string,
+    facts: FactsAQueueCarries,
+  ): Promise<void> {
+    try {
+      await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
+    } catch (error) {
+      // Kept already: it goes when its start is tried again. What may have arrived is not said
+      // twice.
+      if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
+      if (aServerNotReached(error) === null) throw error
+      // Held, it goes by itself once the server is met again.
+      await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
+    }
+  }
+
+  private readonly assistant = new TheAssistant({
+    kept: () => this.deps.assistant,
+    now: (conversation) => {
+      const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
+      return this.deps.store.recordedOne(now) === null || this.archived.has(now) ? null : now
+    },
+    stopOnceIdle: (conversation, why) => {
+      if (this.slots.has(conversation)) this.conversationIdle.stopOnceIdle(conversation, why)
+    },
+    named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
+    lastExchange: (id) => this.deps.store.lastExchange(id),
+    tellNow: (conversation, words) =>
+      this.tellNow(conversation, words, { appNotice: 'what-was-passed-on-was-answered' }),
+  })
+
   private agentToolsForSession(sessionId: string): AgentToolset {
     return agentToolsFor(
       this,
@@ -6655,6 +6715,9 @@ export class RuntimeHost implements LiveHost {
       this.agentBookAndModels.theListsAsLastRead(sessionId),
       () => this.agentBookAndModels.connectionsForAgents(sessionId),
       (one) => this.modelCatalogues.theListsAsLastRead(one.provider, one.id)[one.provider],
+      this.deps.askWindow && this.assistant.isIt(sessionId)
+        ? this.assistant.asking(sessionId, this.deps.askWindow)
+        : undefined,
     )
   }
 
@@ -8269,6 +8332,7 @@ export class RuntimeHost implements LiveHost {
     wakeForOwedQuestions: (session, terminal) =>
       this.questionDelivery.wakeForOwedQuestions(session, terminal),
     whatItsTurnWasFor: (session) => this.whatItsTurnWasFor(session),
+    whatWasPassedOnEnded: (...args) => this.assistant.whatWasPassedOnEnded(...args),
   })
 
   private deliver(session: HostedSession, given: RuntimeEvent): void {

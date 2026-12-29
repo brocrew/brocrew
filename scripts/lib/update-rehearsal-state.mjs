@@ -13,6 +13,7 @@ export const STATE_FILES = [
   'dock-label.json',
   'drafts.json',
   'archived.json',
+  'assistant.json',
   'sign-in-changes.json',
   'provider-usage.json',
   'schedule-attempts.json',

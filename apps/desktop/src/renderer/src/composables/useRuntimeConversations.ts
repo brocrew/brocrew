@@ -22,7 +22,6 @@ import {
   draftKey,
   draftSlot,
   handRefusedBack,
-  sendPastTheBox,
   sweepDrafts,
 } from '../lib/drafts'
 import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
@@ -33,6 +32,7 @@ import { LAUNCHER, type Surface } from './useSurface'
 import type { useRuntimeNavigation } from './useRuntimeNavigation'
 import type { useFirstConversationChoice } from './useFirstConversationChoice'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
+import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import type SessionLibrary from '../components/SessionLibrary.vue'
 import {
   archiveConversation,
@@ -47,6 +47,13 @@ import type ConversationPane from '../components/ConversationPane.vue'
 import type { SheetStart } from '../components/RuntimeOverlaySheets.vue'
 
 export { firstMessageBelongsTo } from '../lib/start-conversation'
+
+/** How a start the person didn't press themselves went; `why` is the app's own sentence. */
+export type StartEnded =
+  | { readonly is: 'sent' }
+  | { readonly is: 'not-started'; readonly why: string | null }
+  /** It opened, but the words didn't go. */
+  | { readonly is: 'not-sent'; readonly why: string | null; readonly inItsBox: boolean }
 
 /** Keeps conversation drafts through launch, send, queue, archive, deletion and sign-in reopen outcomes. */
 export function useRuntimeConversations({
@@ -147,6 +154,7 @@ export function useRuntimeConversations({
     navigated?(): void
     opened?(sessionId: string): void
     refused?: LaunchRefused | undefined
+    restored?(): void
   }
 
   const frontDoorLaunch = createLaunchGuard()
@@ -206,8 +214,29 @@ export function useRuntimeConversations({
         }
         void refreshProfiles()
       },
-      restore: (id, text, paths) => restoreRefused(draftKey(id), text, paths),
+      restore: (id, text, paths) => {
+        told.restored?.()
+        restoreRefused(draftKey(id), text, paths)
+      },
     })
+  }
+
+  /** Starts a conversation with words the person's assistant passes on, and says how that went. */
+  async function startForThePerson(
+    input: CreateSessionInput & { passedOnBy: string },
+    words: string,
+  ): Promise<StartEnded> {
+    let opened: string | null = null
+    let why: string | null = null
+    let inItsBox = false
+    const sent = await start(input, words, [], 'sheet', {
+      opened: (sessionId) => (opened = sessionId),
+      refused: (sentence) => (why = sentence),
+      restored: () => (inItsBox = true),
+    })
+    if (opened === null) return { is: 'not-started', why }
+    if (sent && !inItsBox) return { is: 'sent' }
+    return { is: 'not-sent', why: store.get(opened)?.error ?? null, inItsBox }
   }
 
   /** Closing and reopening moves the conversation onto the machine's current sign-in. */
@@ -249,17 +278,26 @@ export function useRuntimeConversations({
     intent: SendIntent,
     attachments: HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<boolean> =>
-    sendFromConversation(store, sessionId, text, intent, attachments, {
-      firstChoice,
-      choice,
-      continueIt: (selected) => continueIt(sessionId, text, attachments, selected),
-    })
+    sendFromConversation(
+      store,
+      sessionId,
+      text,
+      intent,
+      attachments,
+      {
+        firstChoice,
+        choice,
+        continueIt: (selected) => continueIt(sessionId, text, attachments, selected, onScreen),
+      },
+      onScreen,
+    )
 
   /** A suggested answer pressed under a message. */
   async function sendAnswer(text: string, intent: SendIntent): Promise<void> {
     const id = activeId.value
-    if (id) await sendPastTheBox(drafts, draftKey(id), text, () => submitTo(id, text, intent, []))
+    if (id) await drafts.sendPastTheBox(draftKey(id), text, () => submitTo(id, text, intent, []))
   }
 
   /** Keep the pair shown when an attaching file outlives its composer. */
@@ -272,17 +310,19 @@ export function useRuntimeConversations({
     text: string,
     attachments: HandedPath[],
     choice?: ConversationStartChoice,
+    onScreen?: string,
   ): Promise<boolean> {
     const from = view()
     // A send finished after the person left its conversation never moves them back to one.
     const watching = activeId.value === sessionId
     const answer: { came: FirstMessageCameTo | null } = { came: null }
     await draftSweep.reopening(sessionId, async () => {
-      answer.came = await store.startAndSend(sessionId, text, attachments, choice)
+      answer.came = await store.startAndSend(sessionId, text, attachments, choice, onScreen)
       return answer.came?.openHere ?? false
     })
     const came = answer.came
-    if (came?.tookItsPlace !== undefined && !came.sent) {
+    // The assistant's small window, which alone says what is on the screen, takes its words back itself.
+    if (came?.tookItsPlace !== undefined && !came.sent && onScreen === undefined) {
       restoreRefused(draftKey(came.tookItsPlace), text, attachments)
     }
     if (watching && came?.tookItsPlace !== undefined && came.openHere)
@@ -295,11 +335,10 @@ export function useRuntimeConversations({
     if (sessionId) void store.compact(sessionId)
   }
 
-  function stopIt(): void {
-    const sessionId = activeId.value
+  async function stopIt(sessionId = activeId.value): Promise<void> {
     if (!sessionId) return
-    if (store.isLaunching(sessionId)) void store.cancelLaunch(sessionId)
-    else void store.interrupt(sessionId)
+    if (store.isLaunching(sessionId)) await store.cancelLaunch(sessionId)
+    else await store.interrupt(sessionId)
   }
 
   function cancelQueued(messageId: string): void {
@@ -350,18 +389,20 @@ export function useRuntimeConversations({
     theyLeft(conversations)
   }
 
-  /**
-   * Archive the conversation on screen: resolves to the refusal, or null once it and its
-   * helpers are archived and their views closed.
-   */
+  /** Archives this conversation and the helpers below it, and closes their views. */
+  async function archive(sessionId: string): Promise<ArchiveOutcome> {
+    const outcome = await archiveConversation(runtime(), sessionId)
+    if (outcome.done) archivedFromTheSheet(outcome.conversations)
+    return outcome
+  }
+
+  /** The Archive press on the conversation on screen: resolves to the refusal, or null. */
   const archiveOfActive = computed(() => {
     const sessionId = active.value?.sessionId
     if (sessionId === undefined) return undefined
     return async (): Promise<string | null> => {
-      const outcome = await archiveConversation(runtime(), sessionId)
-      if (!outcome.done) return outcome.refusal
-      archivedHere(outcome.conversations)
-      return null
+      const outcome = await archive(sessionId)
+      return outcome.done ? null : outcome.refusal
     }
   })
 
@@ -387,6 +428,7 @@ export function useRuntimeConversations({
     checkStatus,
     handBack,
     archivedHere,
+    archive,
     archiveOfActive,
     archivedFromTheSheet,
     deletedHere,
@@ -398,12 +440,14 @@ export function useRuntimeConversations({
     frontDoorLaunch,
     startFromFrontDoor,
     startFromSheet,
+    startForThePerson,
     send,
     sendAnswer,
     sendAfterAttaching,
     reopenSignIn,
     compactNow,
     stopIt,
+    submitTo,
     cancelQueued,
     stopQueued,
   }

@@ -270,15 +270,15 @@ export function tellItsRefusal(
   if (own === null) return null
   const cutAt = RECEIPT_CUT.exec(summary)?.index ?? 0
   const clipped = cutAt >= TOOL_RECEIPT_CUTOFF
-  const answer = clipped ? summary.slice(0, cutAt) : summary
+  const answer = onOneLine(clipped ? summary.slice(0, cutAt) : summary)
   const matching = state.refusalsAwaitingReceipt.filter((waiting) => {
     if (waiting.tool !== own) return false
     const lead = `refused (${waiting.rail}): `
     const named = answer.startsWith(lead)
     if (!named && answer.startsWith('refused (')) return false
     const head = named ? answer.slice(lead.length) : answer
-    const quote = waiting.told?.text
-    if (quote === undefined) return named
+    if (waiting.told === null) return named
+    const quote = onOneLine(waiting.told.text)
     return head.startsWith(quote) || (clipped && quote.startsWith(head))
   })
   const [first, ...others] = matching
@@ -302,6 +302,9 @@ export function tellItsRefusal(
   if (cut !== null) only.notice.toldInPart = true
   return null
 }
+
+/** Codex hands an answer back with its line breaks as spaces. */
+const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** An answer that ends in `…` of its own is shorter than the runtime's cut. */
 const TOOL_RECEIPT_CUTOFF = 199

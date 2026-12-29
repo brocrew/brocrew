@@ -111,6 +111,9 @@ export const WORDS_CAP = 4 * 1024
 export const TURNS_BACK_MAX = 20
 export const TURNS_BACK_DEFAULT = 3
 
+/** How much of a conversation's latest words `last_answer` hands back in the reply itself. */
+export const LAST_ANSWER_CHARACTERS = 6_000
+
 /** Who wrote a message, as `read_transcript`'s `from` names it. */
 export type TranscriptAuthor =
   | { readonly is: 'a-person' }
@@ -130,6 +133,8 @@ export interface TranscriptAsked {
   /** A task label. */
   readonly about?: string
   readonly kind?: 'received' | 'answers'
+  /** Only the latest words it said, whole, and no turn. */
+  readonly lastAnswer?: true
 }
 
 /** Which turns `read_transcript` reads: every filter given must hold. */
@@ -146,6 +151,8 @@ export interface TranscriptRead {
   readonly about?: string
   /** Search only the messages received, or only the answers. */
   readonly kind?: 'received' | 'answers'
+  /** Only the latest words it said, whole, and no turn. */
+  readonly lastAnswer?: true
 }
 
 /** The turns a transcript read found, and whether older ones were left out. */
@@ -153,6 +160,8 @@ export interface TranscriptPage {
   readonly turns: readonly TranscriptTurn[]
   readonly older: boolean
   readonly matched: number
+  /** With `lastAnswer`: the latest words it said and when, or `null` when it has said nothing. */
+  readonly lastAnswer?: { readonly words: Words; readonly at: number } | null
 }
 
 /** A transcript read as the worker answers it: the page, when it was read and the last exchange. */
