@@ -80,11 +80,16 @@ export function standInProgram(
 ) {
   const notes = path.join(folder, 'notes')
   fs.writeFileSync(notes, '')
-  const file = path.join(folder, 'speech-engine')
-  fs.writeFileSync(
-    file,
-    script ??
-      `#!${process.execPath}
+  const windows = process.platform === 'win32'
+  const file = path.join(folder, windows ? 'speech-engine.exe' : 'speech-engine')
+  // Windows starts no scripts, and can wait for ever over a message about one. There a small
+  // program of its own, which ends at once, stands for an engine that doesn't start.
+  if (windows) fs.copyFileSync(path.join(process.env.SystemRoot!, 'System32/where.exe'), file)
+  else
+    fs.writeFileSync(
+      file,
+      script ??
+        `#!${process.execPath}
 const fs = require('node:fs')
 const { createServer } = require('node:http')
 const option = (name) => process.argv[process.argv.indexOf(name) + 1]
@@ -102,7 +107,7 @@ createServer(async (req, res) => {
   res.end(JSON.stringify({ choices: [{ message: { content: ++heard === 2 && ${wordless} ? '<|im_end|>' : 'language En<asr_text>piece ' + heard + '<|im_end|>' } }] }))
 }).listen(Number(option('--port')), '127.0.0.1')
 `,
-  )
+    )
   return {
     path: file,
     sha256: sha256(fs.readFileSync(file)),
