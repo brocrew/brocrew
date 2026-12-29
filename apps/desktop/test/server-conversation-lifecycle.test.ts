@@ -334,6 +334,23 @@ it('a Stop while disconnected says Stop requested and goes once Check again reat
   }
 })
 
+it('a Stop of that conversation is recorded once beside Stop now while disconnected', async () => {
+  const turn = await aStoppableServerTurn(Promise.resolve())
+  const { app, sessionId, asks } = turn
+  const window = new RecordingSink('webContents:1')
+  try {
+    await turn.disconnect()
+    await executeRuntimeCommand(app, window, { kind: 'pause', act: 'stopTurns' })
+    await executeRuntimeCommand(app, window, { kind: 'interrupt', sessionId })
+    await executeRuntimeCommand(app, window, { kind: 'interrupt', sessionId })
+    expect(asks()).toHaveLength(2)
+    expect(asks()[0]?.event).toMatchObject({ by: 'a-person', everyAgent: true })
+    expect(asks()[1]?.event).not.toHaveProperty('everyAgent')
+  } finally {
+    await turn.done()
+  }
+})
+
 it('keeps a named agent Stop reason while a server turn is disconnected', async () => {
   const answer = deferredRelease()
   const turn = await aStoppableServerTurn(answer.promise)

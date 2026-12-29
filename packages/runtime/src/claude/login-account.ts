@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { sessionAccountFrom } from '../session-account'
+import { type SessionAccount, sessionAccountFrom } from '../session-account'
 import { claudeRenewalEnv } from './login-renewal'
 
 const TIME_LIMIT_MS = 15_000
@@ -25,11 +25,11 @@ export interface ClaudeLoginAccountSeams {
 
 /**
  * Which account this computer's Claude Code is signed in to now, asked with its own status command:
- * a fingerprint of the email and the organization, only good for telling two accounts apart. A
+ * fingerprints of the email and the organization, only good for telling two accounts apart. A
  * conversation started on a token is never told whose it is. Null when the program doesn't say.
  * What it printed is neither kept nor logged.
  */
-export function claudeLoginAccount(seams: ClaudeLoginAccountSeams): Promise<string | null> {
+export function claudeLoginAccount(seams: ClaudeLoginAccountSeams): Promise<SessionAccount | null> {
   const program = seams.findProgram()
   if (program === null) return Promise.resolve(null)
   return new Promise((resolve) => {
@@ -48,16 +48,21 @@ export function claudeLoginAccount(seams: ClaudeLoginAccountSeams): Promise<stri
   })
 }
 
-/** The email alone isn't enough: one person can have accounts in two organizations. */
-function accountIn(said: string): string | null {
+const fingerprint = (field: string): string => createHash('sha256').update(field).digest('hex')
+
+/** With its organization, where it says one: one person can have accounts in two. */
+function accountIn(said: string): SessionAccount | null {
   try {
     const status = JSON.parse(said) as Record<string, unknown>
     if (status['loggedIn'] !== true || status['authMethod'] !== 'claude.ai') return null
     const account = sessionAccountFrom({ email: status['email'], organization: status['orgId'] })
-    if (account?.organization === undefined) return null
-    return createHash('sha256')
-      .update(JSON.stringify([account.email, account.organization]))
-      .digest('hex')
+    if (account === null) return null
+    return {
+      email: fingerprint(account.email),
+      ...(account.organization === undefined
+        ? {}
+        : { organization: fingerprint(account.organization) }),
+    }
   } catch {
     return null
   }
