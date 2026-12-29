@@ -18,6 +18,7 @@ import {
   forgetProfileSignIns,
   useProfileSignIn,
 } from '../../src/renderer/src/composables/useProfileSignIn'
+import { useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { mount, META } from './harness'
 import { unresumableRow } from './unresumable-row-fixture'
 import { settleFrames as settle } from './settle-dom'
@@ -77,26 +78,28 @@ afterEach(() => {
 })
 
 /** The screen, showing one conversation with `messages` lines, and its Back and Forward. */
-async function screen(messages = 1) {
-  runtime.attachOpen.mockResolvedValueOnce([
-    {
-      ...META,
-      sessionId: 'fictional-source',
-      handover: 'attached',
-      history: {
-        entries: Array.from({ length: messages }, (_, ordinal) => ({
-          ordinal,
-          at: 1 + ordinal,
-          event: {
-            type: 'assistant_message',
-            text: `A fictional line of the conversation, number ${String(ordinal + 1)}, long enough to wrap.`,
-          } as never,
-        })),
-        from: 0,
-        hasOlder: false,
-        turnAligned: true,
-      },
+async function screen(messages = 1, other?: string) {
+  const attached = (sessionId: string, lines: number) => ({
+    ...META,
+    sessionId,
+    handover: 'attached' as const,
+    history: {
+      entries: Array.from({ length: lines }, (_, ordinal) => ({
+        ordinal,
+        at: 1 + ordinal,
+        event: {
+          type: 'assistant_message',
+          text: `A fictional line of the conversation, number ${String(ordinal + 1)}, long enough to wrap.`,
+        } as never,
+      })),
+      from: 0,
+      hasOlder: false,
+      turnAligned: true,
     },
+  })
+  runtime.attachOpen.mockResolvedValueOnce([
+    attached('fictional-source', messages),
+    ...(other ? [attached(other, 1)] : []),
   ])
   await sessions.attachOpen()
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
@@ -188,6 +191,23 @@ it('a conversation’s tab is part of its place: kept, and never a step of its o
   await press('nav-back')
   expect(m.q('main-tab-files').getAttribute('aria-selected')).toBe('true')
   expect(back().disabled).toBe(true)
+})
+
+it('Back and Forward bring back the tab the panel beside a conversation showed', async () => {
+  const { m, press } = await screen(1, 'fictional-other')
+  const shown = () => m.q('conversation-pane').dataset.sessionId
+  const first = shown()
+  const next = first === 'fictional-other' ? 'fictional-source' : 'fictional-other'
+  const chosen = (tab: string) => m.q(`drawer-tab-${tab}`).getAttribute('aria-selected')
+  await press('drawer-tab-work')
+  await useWhoCalledWhom().goTo.value!(next)
+  await expect.poll(shown).toBe(next)
+  await press('drawer-tab-open')
+  await press('nav-back')
+  await expect.poll(shown).toBe(first)
+  expect(chosen('work')).toBe('true')
+  await press('nav-forward')
+  expect([shown(), chosen('open')]).toEqual([next, 'true'])
 })
 
 it('Settings tabs stay in one history place and Back returns to the conversation', async () => {

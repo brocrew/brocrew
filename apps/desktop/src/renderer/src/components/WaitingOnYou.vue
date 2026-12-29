@@ -321,6 +321,7 @@ useFocusThatStays(() => page.value, '.one-card')
   <section
     ref="page"
     class="waiting-surface bb-conversation-ground"
+    :class="{ 'in-a-tab': props.within }"
     data-wired="true"
     data-cy="waiting-on-you"
     data-chat-theme="light"
@@ -662,6 +663,11 @@ useFocusThatStays(() => page.value, '.one-card')
 
 .attention-list[data-list='all'] {
   padding-inline: var(--space-3);
+}
+
+/* In a conversation's tab it has the room the tabs beside it have. */
+.in-a-tab > .attention-list {
+  padding: var(--space-6) var(--space-11) 0;
 }
 
 .attention-list > * {

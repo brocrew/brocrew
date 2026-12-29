@@ -7,6 +7,8 @@
  * return to; going back to the place already current only updates its tab.
  */
 
+import type { DrawerTab } from './drawer'
+
 /** One place. `key` says which place it is; the rest is how it was left. */
 export interface Place {
   /** The same for the same place, whatever its tab or scroll. */
@@ -19,6 +21,8 @@ export interface Place {
   readonly identity: string | null
   /** The conversation's tab: Conversation, Graph or Files. */
   readonly tab: string | null
+  /** The tab of the panel beside a conversation. */
+  readonly panel?: DrawerTab
   /** What the screen needs to show it again, where its ids are not enough: a page already read. */
   readonly payload?: unknown
 }
