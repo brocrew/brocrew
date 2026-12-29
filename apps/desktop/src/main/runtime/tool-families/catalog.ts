@@ -248,8 +248,8 @@ export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
   'stop-background':
     "'stop-background' asks one helper or command to stop that runs in the background of a conversation.",
   pause:
-    "'pause' lets no agent start anything new, you too: once your turn ends, only they can end the pause, with Paused at the top of the window. Tell them.",
-  resume: "'resume' ends the pause.",
+    "'pause' lets no agent start anything new, you too. 'resume' still works for the rest of this turn. After it, only they can end the pause, by pressing Paused at the top of the window. Tell them.",
+  resume: "'resume' ends a pause while your turn still runs.",
   'stop-now':
     "'stop-now' pauses and stops every agent, you too. Say first that you do it: your turn can end before you hear how it went.",
   'emergency-stop': "'emergency-stop' does the same and ends their programs and commands.",
