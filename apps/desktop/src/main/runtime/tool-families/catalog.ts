@@ -201,6 +201,8 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'open-workspace': "'open-workspace' opens another workspace in a window of its own.",
   'create-workspace': "'create-workspace' makes a new workspace and opens it.",
   'rename-workspace': "'rename-workspace' renames the workspace this window is in, and no other.",
+  'unlist-workspace':
+    "'unlist-workspace' takes a workspace whose folder is gone off the list. It deletes nothing.",
   'check-updates':
     "'check-updates' looks for a new version of BroCrew, and says where an update stands.",
   'download-update':

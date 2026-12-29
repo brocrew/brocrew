@@ -23,6 +23,7 @@ export const WHAT_CHANGES_NEED = {
   'open-workspace': ['target'],
   'create-workspace': ['name'],
   'rename-workspace': ['name'],
+  'unlist-workspace': ['target'],
   'check-updates': [],
   'download-update': [],
   'update-when-quiet': [],

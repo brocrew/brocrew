@@ -35,6 +35,7 @@ const workspaces = {
   open: vi.fn(),
   create: vi.fn(),
   rename: vi.fn(),
+  remove: vi.fn(async () => ({ done: true as const })),
   folderFor: vi.fn(async (name: string) => `/fictional/${name}`),
 }
 /** Puts the update there, as main does before it answers a press. */
@@ -120,6 +121,32 @@ it('opens nothing for a name that is not there, is there twice or is this one', 
     done: true,
   })
   expect(workspaces.open.mock.calls).toEqual([['/elsewhere/Personal']])
+})
+
+it('opens a folder that is not in the list, by its full path only', async () => {
+  await askedScreen()
+  for (const folder of ['/elsewhere/Garden', 'D:\\Garden'])
+    await expect(change('open-workspace', folder)).resolves.toEqual({
+      done: true,
+      says: `${folder} is opening in a window of its own.`,
+    })
+  expect(workspaces.open.mock.calls).toEqual([['/elsewhere/Garden'], ['D:\\Garden']])
+  workspaces.open.mockResolvedValue({ opened: false, refusal: 'a fictional reason' })
+  await expect(change('open-workspace', '/elsewhere/Fern')).resolves.toEqual(
+    refused('a fictional reason'),
+  )
+})
+
+it('takes a workspace off the list only where its folder is gone', async () => {
+  await askedScreen()
+  await expect(change('unlist-workspace', 'Personal')).resolves.toEqual(refused('is still there'))
+  expect(workspaces.remove).not.toHaveBeenCalled()
+  rows = [...rows, aWorkspace('Garden', { state: 'missing' })]
+  await expect(change('unlist-workspace', 'garden')).resolves.toEqual({
+    done: true,
+    says: 'Garden is no longer in the list.',
+  })
+  expect(workspaces.remove.mock.calls).toEqual([['/fictional/Garden']])
 })
 
 it('passes on why a workspace was not opened, made or renamed', async () => {

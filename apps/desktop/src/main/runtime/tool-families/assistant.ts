@@ -280,7 +280,7 @@ export function createChangeForPersonTool(
         .string()
         .optional()
         .describe(
-          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, an agent or a skill, its name. For who speaks or writes down, the plugin’s name, This Mac or This PC. For a goal or an export, the conversation’s address, id or link; for import-conversation, the file’s full path.',
+          'For open-workspace and unlist-workspace, its name, or its folder’s full path where several have that name or it isn’t in the list. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, an agent or a skill, its name. For who speaks or writes down, the plugin’s name, This Mac or This PC. For a goal or an export, the conversation’s address, id or link; for import-conversation, the file’s full path.',
         ),
       name: z
         .string()
