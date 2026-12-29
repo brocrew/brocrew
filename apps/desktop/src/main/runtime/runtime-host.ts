@@ -1561,6 +1561,7 @@ export class RuntimeHost implements LiveHost {
       }
     }
     const activateAfterRepairs = (): void => {
+      const plannedBefore = this.startComingAfterTheRestart.size
       const foreign = new Set([...elsewhere, ...workRunningElsewhere(this)])
       const running = new Set([...foreign, ...this.slots.keys()])
       if (listening) {
@@ -1573,6 +1574,7 @@ export class RuntimeHost implements LiveHost {
           foreign,
         )
       }
+      if (this.startComingAfterTheRestart.size !== plannedBefore) this.theWorldMoved('persons')
       this.startupAfterRestart.wakeForBriefsTheQuitLeft(quitClosed, running)
       try {
         for (const one of this.deps.store.servicesBorn()) {
@@ -1741,6 +1743,7 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly restartCuts: RestartCuts = new RestartCuts(() => this.deps, {
+    personQueueMoved: () => this.theWorldMoved('persons'),
     aProgramsWakeComes: (...args) => this.cutTurnContinuations.aProgramsWakeComes(...args),
     askItsGiversAgain: (...args) => this.startupAfterRestart.askItsGiversAgain(...args),
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
@@ -3542,6 +3545,7 @@ export class RuntimeHost implements LiveHost {
       reconciliationReading: (...args) => this.reconciliation.reconciliationReading(...args),
       reconciliationReceiptsFor: (...args) =>
         this.reconciliation.reconciliationReceiptsFor(...args),
+      resumesTheInterruptedPiece: (...args) => this.restartCuts.resumesTheInterruptedPiece(...args),
       runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
       shown: (...args) => this.workspaceReads.shown(...args),
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
