@@ -1658,7 +1658,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly startupAfterRestart = new StartupAfterRestart(() => this.deps, {
     aCutToContinue: (...args) => this.restartCuts.aCutToContinue(...args),
-    aPersonEndedItSinceItsWords: (...args) => this.heldQueue.aPersonEndedItSinceItsWords(...args),
+    aPersonEndedItAlone: (...args) => this.heldQueue.aPersonEndedItAlone(...args),
     aPacedStartEnded: (...args) => this.restartCuts.aPacedStartEnded(...args),
     aStoppedConversation: (...args) => this.resuming.aStoppedConversation(...args),
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
