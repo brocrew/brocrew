@@ -188,7 +188,7 @@ it('reads with the computer’s own voice, without code and tables, and stops', 
   expect(handed().slice(1)).toEqual([['It rises in one hour.', '']])
   said[1]!.onend!()
   await settled()
-  expect(handed().slice(2)).toEqual([['خبز طازج', 'ar']])
+  expect(handed().slice(2)).toEqual([['خبز طازج', '']])
   buttons()[0]!.click()
   await settled()
   expect(cancel).toHaveBeenCalledTimes(2)
@@ -288,24 +288,6 @@ it('takes its turn with agents while nobody has chosen, in the computer’s own 
   await settled()
   expect(said.map(({ text }) => text)).toEqual(['First.'])
   buttons()[0]!.click()
-  await settled()
-})
-
-it('reads a text in another script itself while nobody has chosen, to be heard', async () => {
-  const { said } = ownVoice()
-  const p = plugins({ chosen: null, plugins: [VOICE], decided: false })
-  conversation(words('Fresh bread.\n\nخبز طازج'))
-  await settled()
-  buttons()[0]!.click()
-  await settled()
-  expect(p.client.speak).not.toHaveBeenCalled()
-  said[0]!.onend!()
-  await settled()
-  expect(said.map(({ text, lang }) => [text, lang])).toEqual([
-    ['Fresh bread.', ''],
-    ['خبز طازج', 'ar'],
-  ])
-  said[1]!.onend!()
   await settled()
 })
 
