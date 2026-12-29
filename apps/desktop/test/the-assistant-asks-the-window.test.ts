@@ -516,31 +516,33 @@ describe.each(['claude', 'codex'] as const)(
       await isCut(() => {
         void call('write_for_person', { to: 'new', agent: 'Ada', message: 'read' })
       })
-      expect(await isTold('one')).toContain('New conversation with Ada, “read”: Still being done.')
+      expect(await isTold('the first line')).toContain(
+        'New conversation with Ada, “read”: Still being done.',
+      )
       await isCut(() => {})
-      expect(await isTold('two')).toContain('Still being done.')
+      expect(await isTold('the second line')).toContain('Still being done.')
       end({ done: true, says: SENT })
       await sending
-      expect(await isTold('three')).toContain(SENT)
-      expect(await isTold('four')).not.toContain('Ada')
+      expect(await isTold('the third line')).toContain(SENT)
+      expect(await isTold('the fourth line')).not.toContain('Ada')
     })
 
     it('says so too of a call that comes in just after the stop, with the next turn begun', async () => {
       const { call, isTold, isCut, aTurn } = await anAssistant(async () => OPEN)
       await isCut(() => {})
       await aTurn(() => call('write_for_person', { to: 'W1.2', message: 'read' }), 'completed')
-      expect(await isTold('one')).toContain('Message to W1.2, “read”')
-      expect(await isTold('two')).not.toContain('W1.2')
+      expect(await isTold('the first line')).toContain('Message to W1.2, “read”')
+      expect(await isTold('the second line')).not.toContain('W1.2')
     })
 
     it('says nothing where nothing was passed on, and where its calls were answered', async () => {
       const { call, isTold, isCut, aTurn } = await anAssistant(async () => OPEN)
       await isCut(() => call('open_in_window', ASKED))
-      expect(await isTold('one')).not.toContain('cut short')
+      expect(await isTold('the first line')).not.toContain('cut short')
       await aTurn(() => call('write_for_person', { to: 'W1.2', message: 'read' }), 'completed')
-      expect(await isTold('two')).not.toContain('cut short')
+      expect(await isTold('the second line')).not.toContain('cut short')
       await isCut(() => {})
-      expect(await isTold('three')).not.toContain('cut short')
+      expect(await isTold('the third line')).not.toContain('cut short')
     })
   },
 )
