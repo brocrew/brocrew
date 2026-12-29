@@ -42,6 +42,9 @@ export const CHANGES = [
   'set-agent-provider',
   'turn-skill-on',
   'turn-skill-off',
+  'export-conversation',
+  'export-provider-file',
+  'import-conversation',
 ] as const
 
 export type AskedOfWindow =

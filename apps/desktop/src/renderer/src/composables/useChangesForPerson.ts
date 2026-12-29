@@ -3,12 +3,14 @@ import { CHANGES, type AskedOfWindow, type WindowDid } from '../../../shared/ask
 import { afterTheUpdateSays, type UpdateState } from '../../../shared/updates'
 import type { WorkspaceOpened, WorkspaceRow } from '../../../shared/workspaces'
 import { useClientApi } from '../client-provider/injection'
+import type { ResolveMessageLink } from '../lib/message-links'
 import { readableError } from '../lib/session-record'
 import { renameThisWorkspace } from '../lib/this-workspace'
 import { NO_UPDATES_HERE, stopsSays } from '../lib/update-words'
 import { did, not } from '../lib/window-did'
 import { useAgentChanges } from './useAgentChanges'
 import { useConnectionChanges } from './useConnectionChanges'
+import { useConversationFiles } from './useConversationFiles'
 import { useSettingsChanges, type OpensPage } from './useSettingsChanges'
 import { useUpdates } from './useUpdates'
 
@@ -27,6 +29,9 @@ const isDownloaded = (state: UpdateState | undefined) =>
 /** Does the rarer things the assistant is told to, with what the person's own presses use. */
 export function useChangesForPerson(does: {
   readonly openPage: OpensPage
+  readonly resolveLink: ResolveMessageLink
+  /** Reads All conversations again where it is open. */
+  readonly rereadLibrary: () => Promise<void>
 }): (asked: Change) => Promise<WindowDid> {
   const changes = {
     ...useWorkspaceChanges(),
@@ -34,6 +39,7 @@ export function useChangesForPerson(does: {
     ...useConnectionChanges(() => does.openPage('providers')),
     ...useSettingsChanges(does.openPage),
     ...useAgentChanges(),
+    ...useConversationFiles(does),
   }
   return async (asked) => {
     try {

@@ -78,6 +78,7 @@ export function useAskedOfWindow({
   queueMessage,
   startAs,
   conversations,
+  rereadLibrary,
 }: {
   persons: PersonsQueue
   /** What Waiting on you lists, one line each. */
@@ -107,10 +108,14 @@ export function useAskedOfWindow({
   /** A new conversation with this agent, as its own form starts it. */
   startAs: (profileId: string, words: string) => Promise<StartEnded>
   conversations: ConversationPresses
+  /** Reads All conversations again where it is open. */
+  rereadLibrary: () => Promise<void>
 }): AsksWindow {
   const press = usePressesForPerson({ resolveLink, ...conversations })
   const change = useChangesForPerson({
     openPage: (page) => open({ kind: 'page', target: page }),
+    resolveLink,
+    rereadLibrary,
   })
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)

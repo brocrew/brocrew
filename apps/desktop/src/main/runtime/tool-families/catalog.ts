@@ -225,6 +225,11 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
     "'set-agent-provider' sets an agent's default provider; without a provider it takes that choice away.",
   'turn-skill-on': "'turn-skill-on' turns a shared skill on for every agent.",
   'turn-skill-off': "'turn-skill-off' turns it off for every agent.",
+  'export-conversation':
+    "'export-conversation' writes a conversation to a file that 'import-conversation' can bring back.",
+  'export-provider-file': "'export-provider-file' copies the provider's own file of it instead.",
+  'import-conversation':
+    "'import-conversation' brings back a conversation from an exported file, to read only.",
 })
 
 /**

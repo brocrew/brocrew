@@ -75,6 +75,9 @@ const SAYS_WHICH = new Set<Change>([
   'set-agent-provider',
   'turn-skill-on',
   'turn-skill-off',
+  'export-conversation',
+  'export-provider-file',
+  'import-conversation',
 ])
 /** A name may be left out here. */
 const MAY_TAKE_A_NAME = new Set<Change>(['add-server', 'rename-agent'])
@@ -215,7 +218,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces, updates of BroCrew, servers, plugins, phone access, agents and skills, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -245,14 +248,14 @@ export function createChangeForPersonTool(
   return {
     name: 'change_for_person',
     description:
-      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, turn phone access on or off, rename or remove an agent or set its provider, or turn a skill on or off, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
+      'Open, make or rename a workspace, update BroCrew, add, rename or remove a server or connection, update, install or set up a plugin, turn phone access on or off, rename or remove an agent or set its provider, turn a skill on or off, or export or import a conversation, for the person you are talking with, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again.',
     input: {
       change: documentedToolEnum(CHANGES_INPUT, 'What to do.'),
       target: z
         .string()
         .optional()
         .describe(
-          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, an agent or a skill, its name.',
+          'For open-workspace, its name, or its folder where several have that name. For rename-workspace, the name it has now, if they said it. For add-server, its SSH address, such as build-box or you@host. For rename-connection and remove-server, its name, or a server’s address. For a plugin, an agent or a skill, its name. For an export, the conversation’s address, id or link; for import-conversation, the file’s full path.',
         ),
       name: z
         .string()

@@ -8,7 +8,7 @@ import {
 } from '../shared/asked-of-window'
 
 const ANSWERS_WITHIN_MS = 30_000
-/** These start or end programs, or wait for a download, a server or a message box. */
+/** These start or end programs, wait for a download, a server or a message box, or go through a file. */
 const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set([
   'write',
   'start',
@@ -23,6 +23,9 @@ const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set([
   'install-plugin',
   'set-up-plugin',
   'start-phone-access',
+  'export-conversation',
+  'export-provider-file',
+  'import-conversation',
 ])
 const SLOW_WITHIN_MS = 5 * 60_000
 

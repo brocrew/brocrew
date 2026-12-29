@@ -3,6 +3,18 @@ import type { ClientApi } from '../../../shared/client-api'
 import type { ImportedBundle } from '../../../shared/runtime-ipc'
 import { readableError } from './session-record'
 
+/**
+ * What a restore did, in one sentence. The host says whether we had it already and whether the
+ * file is newer than what we hold; that newer half is reported rather than taken in.
+ */
+export function restoredSays(result: ImportedBundle): string {
+  if (!result.ok) return result.reason
+  if (result.behind) return 'This file is newer than your copy. Nothing changed.'
+  return result.already
+    ? 'You already have this conversation.'
+    : `Restored ${result.events} entries. Read only; can’t be resumed.`
+}
+
 export function useBundleImport(client: Pick<ClientApi, 'sessions'>, load: () => Promise<void>) {
   const bundlePath = ref('')
   const restoring = ref(false)
