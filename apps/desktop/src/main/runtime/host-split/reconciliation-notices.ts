@@ -1,5 +1,6 @@
 import type { ProviderFailureAt, WorkRow, SessionStore } from '../../db/session-store'
 import type { WindowIncidentReads } from '../../database/index'
+import type { StopsRead } from '../../../shared/how-work-stopped'
 import type { WaitOn } from '../../../shared/task-events'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -116,13 +117,14 @@ export function aPersonsStopStands(
 
 /**
  * Whether a person asked this conversation to stop and no words have reached it since, anyone's. A
- * turn its provider starts by itself brings none.
+ * turn its provider starts by itself brings none. `stops` names which asks to stop count.
  */
 export function noWordsSinceAPersonsStop(
   store: Pick<SessionStore, 'lastAskToStop' | 'newestOfType'>,
   target: string,
+  stops?: StopsRead,
 ): boolean {
-  const stop = store.lastAskToStop(target)
+  const stop = store.lastAskToStop(target, undefined, stops)
   return stop?.by === 'a-person' && (store.newestOfType?.(target, 'user_turn')?.at ?? -1) <= stop.at
 }
 

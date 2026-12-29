@@ -83,7 +83,11 @@ import type { CheckpointRow } from '../window-fold-checkpoint'
 import { type LedgerWriteStamp } from '../ledger-write-stamp'
 import { type OpenTurn, type LeftRunning, type TurnAsItEnded } from '../turn-evidence-read'
 import { type WorkThatNamesIt } from '../../../shared/piece-called'
-import { type AskToStop, type LastEndedTurn } from '../../../shared/how-work-stopped'
+import {
+  type AskToStop,
+  type LastEndedTurn,
+  type StopsRead,
+} from '../../../shared/how-work-stopped'
 import {
   type Exchange,
   type ReceivedInATurn,
@@ -717,11 +721,7 @@ export interface SessionStore
   lastExchangeForTaskRecord(sessionId: string): TaskRecordExchange
   whatOpenedTheLastEndedTurn(sessionId: string): ReceivedInATurn | null
   transcript(sessionId: string, read: TranscriptRead): TranscriptPage
-  lastAskToStop(
-    sessionId: string,
-    unread?: RowsUnread,
-    source?: 'work_interrupted',
-  ): AskToStop | null
+  lastAskToStop(sessionId: string, unread?: RowsUnread, source?: StopsRead): AskToStop | null
   lastExplicitStopRequest(
     sessionId: string,
   ): { readonly asker: string; readonly reason: string } | null
