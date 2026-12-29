@@ -120,13 +120,19 @@
               "delete-profile",
               "helper-on",
               "set-flags",
-              "rename-profile"
+              "rename-profile",
+              "block-site",
+              "unblock-site"
             ],
             "maxLength": 32
           },
           "profile": {
             "type": "string",
             "maxLength": 32
+          },
+          "site": {
+            "type": "string",
+            "maxLength": 2048
           },
           "newName": {
             "type": "string",
@@ -153,7 +159,7 @@
             "type": "boolean"
           }
         },
-        "required": ["action", "profile"],
+        "required": ["action"],
         "additionalProperties": false
       }
     },

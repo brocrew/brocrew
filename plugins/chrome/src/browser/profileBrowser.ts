@@ -1,4 +1,5 @@
 import type { Page, Download } from 'playwright-core'
+import type { BlockGap } from '../blockedSites.js'
 import type { HelperState } from './brocrewHelper.js'
 export interface ProfileBrowser {
   /** One admitted agent call; private routing covers its entire lifetime. */
@@ -48,6 +49,8 @@ export interface ProfileBrowser {
   windowId(profile: string, page: Page, signal?: AbortSignal): Promise<number>
   /** The person renamed the profile; a running browser shows the new name. */
   profileRenamed(profile: string): void
+  /** Gives a running Chrome the person's blocked sites; answers what keeps this profile from holding them. */
+  blockSites?(profile: string, signal?: AbortSignal): Promise<BlockGap | undefined>
   /** The person turned the BroCrew helper on in the Chrome panel. */
   turnHelperOn(profile: string, signal?: AbortSignal): Promise<void>
   usePage(profile: string, page: Page, signal?: AbortSignal): Promise<void>

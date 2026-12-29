@@ -848,3 +848,17 @@ it('a profile saved with keep running on loads like any other, in the local and 
     next.profiles.find((one: { name: string }) => one.name === 'birch').perWorkspace.alpha,
   ).toMatchObject({ enabled: false, keepRunning: false })
 })
+it('keeps one list of blocked sites for every workspace, through other changes and restarts', () => {
+  const f = fixture()
+  const a = f.open()
+  const b = f.open('beta')
+  expect(a.blockedSites()).toEqual([])
+  a.setBlockedSite('blocked.example', true)
+  b.setBlockedSite('another.example', true)
+  b.setBlockedSite('another.example', true)
+  a.create('fern', 'panel')
+  b.create('throwaway', 'agent', { temporary: true })
+  expect(f.open('gamma').blockedSites()).toEqual(['blocked.example', 'another.example'])
+  b.setBlockedSite('blocked.example', false)
+  expect(a.blockedSites()).toEqual(['another.example'])
+})

@@ -85,7 +85,10 @@ export async function buildChromePackage(
   fs.cpSync(path.join(root, '../shared/ui'), path.join(payload, 'ui'), { recursive: true })
   // The BroCrew helper extension, loaded into visible profiles. Exactly these files, never links.
   fs.mkdirSync(path.join(payload, 'helper'))
-  for (const name of ['manifest.json', 'worker.js']) {
+  const { background } = JSON.parse(
+    fs.readFileSync(path.join(root, 'helper/manifest.json'), 'utf8'),
+  )
+  for (const name of ['manifest.json', background.service_worker]) {
     const from = path.join(root, 'helper', name)
     if (!fs.lstatSync(from).isFile()) throw new Error('Helper files must be regular files')
     fs.copyFileSync(from, path.join(payload, 'helper', name))

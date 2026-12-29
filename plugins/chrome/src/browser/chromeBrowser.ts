@@ -1,5 +1,6 @@
 import { ChromiumWindows } from '../shared/browser/chromiumWindows.js'
 import { BrocrewHelper, offInLastSession } from './brocrewHelper.js'
+import type { BlockGap } from '../blockedSites.js'
 import type { HelperSwitch, SharedCloseTarget, SharedLeaseHandle } from '../profiles/sharedTypes.js'
 import { privateFolder } from '../privatePaths.js'
 import { assertOwnProfileDir } from '../shared/browser/launchGuard.js'
@@ -16,13 +17,13 @@ import {
 import type { KeyedSerializer, TransitionBarrier } from '../shared/browser/browser-lease.js'
 import { OWN_SIGNALS, browserChoice, launchTarget } from '../shared/browser/launchConfig.js'
 import type { BrowserChoice } from '../shared/browser/launchConfig.js'
-import { allPagesClosed } from '../shared/browser/pagesClosed.js'
+import { allPagesClosed, isBlank } from '../shared/browser/pagesClosed.js'
 import type { Logger } from '../logger.js'
 import { silentLogger } from '../logger.js'
 import { settledWithin } from '../settled.js'
 import { launchArgs } from './launchArgs.js'
 import { PrivateDownloadFiles } from './privateDownloadFiles.js'
-import { DownloadRouter } from './downloadRouter.js'
+import { DownloadRouter, frameIdsOf, type FrameTree } from './downloadRouter.js'
 import {
   BROWSER_MISSING,
   BrowserNotFoundError,
@@ -72,6 +73,8 @@ export interface ChromeBrowserOptions {
   rememberHelper?: (profile: string, helper: HelperSwitch) => void
   /** The profile's current name as the person knows it, for the helper's menu. */
   nameOf?: (profile: string) => string | undefined
+  /** The sites the person blocked in every profile. */
+  blockedSites?: () => readonly string[]
   noSandbox?: boolean
   noTestType?: boolean
   browser?: BrowserChoice
@@ -118,20 +121,6 @@ interface Entry {
     pending: number[]
     router: DownloadRouter
   } | null
-}
-interface FrameTree {
-  frame: {
-    id: string
-  }
-  childFrames?: FrameTree[]
-}
-function frameIdsOf(tree: FrameTree, into = new Set<string>()): Set<string> {
-  into.add(tree.frame.id)
-  for (const child of tree.childFrames ?? []) frameIdsOf(child, into)
-  return into
-}
-function isBlank(page: Page): boolean {
-  return !page.isClosed() && page.url() === 'about:blank'
 }
 export class ChromeBrowser implements ProfileBrowser {
   private readonly entries = new Map<string, Entry>()
@@ -304,7 +293,8 @@ export class ChromeBrowser implements ProfileBrowser {
       args: launchArgs({
         profileDir: dir,
         channel: this.choice.channel,
-        background,
+        // With a window at once, tabs of the last time would load before Chrome holds the list.
+        background: background || !!this.opts.blockedSites?.().length,
         sync,
         extensions,
         noSandbox: this.opts.noSandbox === true,
@@ -866,6 +856,14 @@ export class ChromeBrowser implements ProfileBrowser {
   profileRenamed(profile: string): void {
     void this.entries.get(profile)?.helper?.renamed()
   }
+  async blockSites(profile: string, signal?: AbortSignal): Promise<BlockGap | undefined> {
+    const e = this.entries.get(profile)
+    const sites = () => this.opts.blockedSites?.() ?? []
+    if (e?.ctx && e.helper) return e.helper.block(sites, signal)
+    if (!sites().length) return undefined
+    if (e?.ctx || this.opts.extensionsFor?.(profile) !== true) return 'extensions-off'
+    return this.opts.helperFor?.(profile) === 'off' ? 'off' : undefined
+  }
   /** The person turned the helper on: installed now in a running visible profile, else at its next. */
   async turnHelperOn(profile: string, signal?: AbortSignal): Promise<void> {
     const e = this.entries.get(profile)
@@ -873,7 +871,9 @@ export class ChromeBrowser implements ProfileBrowser {
     if (e?.ctx && !this.authorized(e)) throw new Error('profile authorization changed')
     this.opts.rememberHelper?.(profile, 'turning-on')
     const turningOn = e?.helper?.turnOn()
-    if (turningOn) await (signal ? untilAbort(turningOn, signal) : turningOn)
+    if (!turningOn) return
+    await (signal ? untilAbort(turningOn, signal) : turningOn)
+    await this.blockSites(profile, signal)
   }
   knownWindowId(profile: string, page: Page): number | undefined {
     return this.entries.get(profile)?.windows?.knownWindowId(page)

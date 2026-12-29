@@ -66,6 +66,17 @@ export interface RouterOptions {
   privateActive?: () => boolean
   onPolicyFailure: () => Promise<void>
 }
+export interface FrameTree {
+  frame: {
+    id: string
+  }
+  childFrames?: FrameTree[]
+}
+export function frameIdsOf(tree: FrameTree, into = new Set<string>()): Set<string> {
+  into.add(tree.frame.id)
+  for (const child of tree.childFrames ?? []) frameIdsOf(child, into)
+  return into
+}
 export class DownloadRouter {
   private readonly files: PrivateDownloadFiles
   private readonly refused = new Set<string>()

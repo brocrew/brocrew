@@ -1,5 +1,6 @@
 import { fenceToolDefs } from './authorization.js'
 import path from 'node:path'
+import { readableSites } from '../blockedSites.js'
 import { openGuardedFile } from '../localFileGuard.js'
 import { listExtensions, webStoreId, webStoreUrl } from '../extensions.js'
 import { SETTING_KEYS, readSettings, validateSetting, writeSetting } from '../prefs.js'
@@ -150,7 +151,7 @@ export function buildProfileToolDefs(): ToolDef[] {
     {
       spec: {
         name: 'get_settings',
-        description: `Read the Chrome settings an agent may manage in a profile (${SETTING_KEYS.join(', ')}); null = Chrome's default.`,
+        description: `Read the Chrome settings an agent may manage in a profile (${SETTING_KEYS.join(', ')}); null = Chrome's default. blockedSites are the sites the person keeps closed in every profile, with everything in front of them; only they can change that list, in Settings → Plugins → Chrome.`,
         props: { profile: profileName },
         required: ['profile'],
       },
@@ -161,6 +162,7 @@ export function buildProfileToolDefs(): ToolDef[] {
             settings: diskAccess(deps, a.profile as string, false, () =>
               readSettings(deps.browser.dir(a.profile as string)),
             ),
+            blockedSites: readableSites(deps.store.blockedSites()),
           },
         }
       },

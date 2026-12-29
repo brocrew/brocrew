@@ -20,10 +20,12 @@ import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 import { holdBriefly } from '../../shared/test/held-file.js'
 
 const shipped = fileURLToPath(new URL('../helper/', import.meta.url))
-const workerSource = fs.readFileSync(path.join(shipped, 'worker.js'), 'utf8')
+const WORKER = HELPER_FILES[1]!.name
+const workerSource = fs.readFileSync(path.join(shipped, WORKER), 'utf8')
 const MARKER = 'about:blank#new-tab-0f8fad5b-d9cb-469f-a165-70867728950e'
 
-/** A worker that runs the shipped worker.js, with Chrome's tabs API faked. */
+type Rule = { id: number; condition: { requestDomains: string[] } }
+/** A worker that runs the shipped worker, with Chrome's tabs API faked. */
 class FakeWorker extends EventEmitter {
   created: Array<Record<string, unknown>> = []
   menu = new Map<string, Record<string, unknown>>()
@@ -32,7 +34,7 @@ class FakeWorker extends EventEmitter {
   crashed = false
   constructor(
     readonly fixture: Fixture,
-    readonly address = `chrome-extension://${HELPER_ID}/worker.js`,
+    readonly address = `chrome-extension://${HELPER_ID}/${WORKER}`,
   ) {
     super()
     const runtime: { lastError?: { message: string } } = {}
@@ -52,6 +54,15 @@ class FakeWorker extends EventEmitter {
           update: async (id: string, changes: Record<string, unknown>) => {
             if (fixture.menuFails) throw new Error('Cannot update menu')
             this.menu.set(id, { ...this.menu.get(id), ...changes })
+          },
+        },
+        // Chrome keeps the rules itself: a new worker finds them, a removed helper doesn't.
+        declarativeNetRequest: {
+          updateSessionRules: async (change: { removeRuleIds: number[]; addRules: Rule[] }) => {
+            fixture.rules = [
+              ...fixture.rules.filter((rule) => !change.removeRuleIds.includes(rule.id)),
+              ...change.addRules,
+            ]
           },
         },
         tabs: {
@@ -79,6 +90,7 @@ class Fixture extends EventEmitter {
   workers: FakeWorker[] = []
   sent: Array<{ method: string; params?: Record<string, unknown> }> = []
   evaluated: unknown[] = []
+  rules: Rule[] = []
   sessions = 0
   detached = 0
   installed: boolean | undefined = undefined
@@ -94,6 +106,28 @@ class Fixture extends EventEmitter {
   evaluateFails = false
   evaluateHangs = false
   detachHangs = false
+  /** Service workers that sites keep in this Chrome, by address; asked for through a page. */
+  siteWorkers: string[] = []
+  pageOpen = false
+  pages() {
+    return this.pageOpen ? [{ context: () => this }] : []
+  }
+  async newCDPSession() {
+    const heard = new EventEmitter()
+    return Object.assign(heard, {
+      detach: async () => undefined,
+      send: async (method: string, params?: { scopeURL: string }) => {
+        if (method === 'ServiceWorker.unregister')
+          this.siteWorkers = this.siteWorkers.filter((one) => one !== params!.scopeURL)
+        else
+          setTimeout(() =>
+            heard.emit('ServiceWorker.workerRegistrationUpdated', {
+              registrations: this.siteWorkers.map((scopeURL) => ({ scopeURL })),
+            }),
+          )
+      },
+    })
+  }
   serviceWorkers() {
     return this.workers as unknown as ReturnType<BrowserContext['serviceWorkers']>
   }
@@ -134,6 +168,7 @@ class Fixture extends EventEmitter {
               }
             if (method === 'Extensions.uninstall') {
               this.installed = undefined
+              this.rules = []
               for (const worker of this.workers.splice(0)) worker.emit('close')
               return {}
             }
@@ -211,14 +246,14 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
 const methods = (fixture: Fixture) => fixture.sent.map((s) => s.method)
 
 describe('the shipped helper extension', () => {
-  it('has the fixed id, only the menu permission, one worker, and the checked hashes', () => {
+  it('has the fixed id, only the menu and blocking permissions, one worker, and the checked hashes', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(shipped, 'manifest.json'), 'utf8'))
     expect(manifest).toMatchObject({
       manifest_version: 3,
       name: 'BroCrew helper',
-      background: { service_worker: 'worker.js' },
+      background: { service_worker: WORKER },
     })
-    expect(manifest.permissions).toEqual(['contextMenus'])
+    expect(manifest.permissions).toEqual(['contextMenus', 'declarativeNetRequest'])
     // An action key would make a click run it instead of opening the menu.
     expect(manifest.action).toBeUndefined()
     expect(manifest.host_permissions).toBeUndefined()
@@ -233,6 +268,9 @@ describe('the shipped helper extension', () => {
           .update(fs.readFileSync(path.join(shipped, file.name)))
           .digest('hex'),
       ).toBe(file.sha256)
+    expect(WORKER, 'a changed worker needs a new name').toBe(
+      `worker-${HELPER_FILES[1]!.sha256.slice(0, 8)}.js`,
+    )
   })
   it('place-tab opens an inactive tab in the given window and refuses anything else', async () => {
     const fixture = new Fixture()
@@ -259,6 +297,7 @@ describe('the shipped helper extension', () => {
     expect(worker.created).toHaveLength(1)
     expect(vm.runInContext('globalThis.brocrewHelper.jobs', worker.sandbox)).toEqual([
       'profile-name',
+      'block-sites',
       'place-tab',
     ])
   })
@@ -362,10 +401,10 @@ describe('installing the helper', () => {
     fs.mkdirSync(folder, { recursive: true })
     fs.writeFileSync(path.join(folder, 'extra.js'), 'planted')
     fs.writeFileSync(path.join(home, 'elsewhere.js'), 'outside')
-    fs.symlinkSync(path.join(home, 'elsewhere.js'), path.join(folder, 'worker.js'))
+    fs.symlinkSync(path.join(home, 'elsewhere.js'), path.join(folder, WORKER))
     expect(await helper.install()).toBe('unavailable')
-    expect(fs.readdirSync(folder).sort()).toEqual(['extra.js', 'worker.js'])
-    expect(fs.lstatSync(path.join(folder, 'worker.js')).isSymbolicLink()).toBe(true)
+    expect(fs.readdirSync(folder).sort()).toEqual(['extra.js', WORKER])
+    expect(fs.lstatSync(path.join(folder, WORKER)).isSymbolicLink()).toBe(true)
     expect(fs.readFileSync(path.join(home, 'elsewhere.js'), 'utf8')).toBe('outside')
   })
   it('refuses changed shipped bytes, a linked shipped file and a linked folder, loading nothing', () => {
@@ -374,10 +413,10 @@ describe('installing the helper', () => {
     fs.mkdirSync(copy)
     for (const file of HELPER_FILES)
       fs.copyFileSync(path.join(shipped, file.name), path.join(copy, file.name))
-    fs.appendFileSync(path.join(copy, 'worker.js'), '\n// changed')
+    fs.appendFileSync(path.join(copy, WORKER), '\n// changed')
     expect(() => copyHelper(copy, profileDir)).toThrow()
-    fs.rmSync(path.join(copy, 'worker.js'))
-    fs.symlinkSync(path.join(shipped, 'worker.js'), path.join(copy, 'worker.js'))
+    fs.rmSync(path.join(copy, WORKER))
+    fs.symlinkSync(path.join(shipped, WORKER), path.join(copy, WORKER))
     expect(() => copyHelper(copy, profileDir)).toThrow()
     fs.rmSync(path.join(profileDir, 'brocrew-helper'), { recursive: true, force: true })
     fs.symlinkSync(home, path.join(profileDir, 'brocrew-helper'))
@@ -389,11 +428,11 @@ describe('installing the helper', () => {
       const { profileDir } = setup()
       const rename = fs.renameSync
       vi.spyOn(fs, 'renameSync').mockImplementationOnce((from, to) => {
-        holdBriefly(path.join(String(from), 'worker.js'))
+        holdBriefly(path.join(String(from), WORKER))
         rename(from, to)
       })
       const folder = copyHelper(shipped, profileDir)
-      expect(fs.readdirSync(folder).sort()).toEqual(['manifest.json', 'worker.js'])
+      expect(fs.readdirSync(folder).sort()).toEqual(['manifest.json', WORKER])
       expect(fs.readdirSync(path.dirname(folder))).toEqual([HELPER_VERSION])
     },
     90_000,
@@ -417,17 +456,17 @@ describe('installing the helper', () => {
     fs.mkdirSync(root)
     const old = path.join(root, 'p1-old-version')
     fs.mkdirSync(old)
-    fs.writeFileSync(path.join(old, 'worker.js'), 'fictional old holder')
+    fs.writeFileSync(path.join(old, WORKER), 'fictional old holder')
     const folder = copyHelper(shipped, profileDir, root)
     expect(HELPER_PROTOCOL).toBe(1)
     expect(folder).toBe(path.join(root, HELPER_VERSION))
-    const inode = fs.statSync(path.join(folder, 'worker.js')).ino
+    const inode = fs.statSync(path.join(folder, WORKER)).ino
     expect(copyHelper(shipped, profileDir, root)).toBe(folder)
-    expect(fs.statSync(path.join(folder, 'worker.js')).ino).toBe(inode)
-    expect(fs.readFileSync(path.join(old, 'worker.js'), 'utf8')).toBe('fictional old holder')
-    fs.appendFileSync(path.join(folder, 'worker.js'), 'tampered')
+    expect(fs.statSync(path.join(folder, WORKER)).ino).toBe(inode)
+    expect(fs.readFileSync(path.join(old, WORKER), 'utf8')).toBe('fictional old holder')
+    fs.appendFileSync(path.join(folder, WORKER), 'tampered')
     expect(() => copyHelper(shipped, profileDir, root)).toThrow()
-    expect(fs.readFileSync(path.join(folder, 'worker.js'), 'utf8')).toContain('tampered')
+    expect(fs.readFileSync(path.join(folder, WORKER), 'utf8')).toContain('tampered')
   })
   it('does not load after extensions are revoked during helper inspection', async () => {
     let allowed = true
@@ -705,5 +744,107 @@ describe('placing a tab with the helper', () => {
       helper: 'unavailable',
     })
     expect(fixture.evaluated).toHaveLength(before)
+  })
+})
+
+describe('blocked sites', () => {
+  const held = (fixture: Fixture) => fixture.rules.flatMap((rule) => rule.condition.requestDomains)
+  it('gives Chrome the list as it stands, and asks nothing while there is none', async () => {
+    const { helper, fixture, installed } = setup()
+    await installed()
+    const before = fixture.sent.length
+    expect(await helper.block(() => [])).toBeUndefined()
+    expect(fixture.sent).toHaveLength(before)
+    expect(await helper.block(() => ['blocked.example'])).toBeUndefined()
+    expect(fixture.rules).toEqual([
+      {
+        id: 1,
+        action: { type: 'block' },
+        condition: {
+          requestDomains: ['blocked.example'],
+          resourceTypes: ['main_frame', 'sub_frame', 'object'],
+        },
+      },
+    ])
+    const jobs = fixture.evaluated.length
+    expect(await helper.block(() => ['blocked.example'])).toBeUndefined()
+    expect(fixture.evaluated, 'an unchanged list is not sent again').toHaveLength(jobs)
+    expect(await helper.block(() => [])).toBeUndefined()
+    expect(fixture.rules).toEqual([])
+  })
+  it('waits for the helper that is still starting, and wakes a sleeping one', async () => {
+    const { helper, fixture } = setup()
+    fixture.workerDelayMs = 30
+    void helper.install()
+    expect(await helper.block(() => ['blocked.example'])).toBeUndefined()
+    fixture.sleep()
+    expect(await helper.block(() => ['blocked.example', 'another.example'])).toBeUndefined()
+    expect(held(fixture)).toEqual(['blocked.example', 'another.example'])
+  })
+  it('says so when the person switched the helper off, also while its worker slept', async () => {
+    const { helper, fixture, installed, remembered } = setup()
+    await installed()
+    await helper.block(() => ['blocked.example'])
+    fixture.sleep()
+    fixture.installed = false
+    expect(await helper.block(() => ['blocked.example'])).toBe('off')
+    expect(remembered.off).toBe(true)
+    expect(await helper.block(() => []), 'nothing to block, nothing to miss').toBeUndefined()
+  })
+  it('takes away what listed sites keep to answer without the network, as soon as a page is there', async () => {
+    const { helper, fixture, installed } = setup()
+    await installed()
+    const own = `chrome-extension://${HELPER_ID}/`
+    const sites = ['https://blocked.example/', 'https://mail.blocked.example/box/']
+    fixture.siteWorkers = [own, ...sites, 'https://notblocked.example/']
+    expect(await helper.block(() => ['blocked.example'])).toBeUndefined()
+    expect(fixture.siteWorkers, 'without a page nothing can open').toHaveLength(4)
+    fixture.pageOpen = true
+    expect(await helper.block(() => ['blocked.example'])).toBeUndefined()
+    expect(fixture.siteWorkers).toEqual([own, 'https://notblocked.example/'])
+  })
+  it('takes away again what a listed site left while the helper was off', async () => {
+    const { helper, fixture, installed } = setup()
+    await installed()
+    fixture.pageOpen = true
+    const leave = () => (fixture.siteWorkers = ['https://blocked.example/'])
+    leave()
+    await helper.block(() => ['blocked.example'])
+    expect(fixture.siteWorkers).toEqual([])
+    // Off and on in Chrome's own page.
+    fixture.installed = false
+    expect(await helper.block(() => ['blocked.example'])).toBe('off')
+    leave()
+    fixture.installed = true
+    await helper.block(() => ['blocked.example'])
+    expect(fixture.siteWorkers).toEqual([])
+    // On again from Settings, before anything noticed it was off.
+    leave()
+    await helper.turnOn()
+    await helper.block(() => ['blocked.example'])
+    expect(fixture.siteWorkers).toEqual([])
+  })
+  it('sets the list again after a fresh install, which took the old one with it', async () => {
+    const { helper, fixture, installed } = setup()
+    await installed()
+    await helper.block(() => ['blocked.example'])
+    await helper.turnOn()
+    expect(held(fixture)).toEqual([])
+    expect(await helper.block(() => ['blocked.example'])).toBeUndefined()
+    expect(held(fixture)).toEqual(['blocked.example'])
+  })
+  it.each([
+    ['cannot be loaded', (fixture: Fixture) => (fixture.loadFails = true)],
+    ['does not take the list', (fixture: Fixture) => (fixture.evaluateFails = true)],
+  ])('says so when the helper %s, and ends with the call that asked', async (_what, breaks) => {
+    const { helper, fixture } = setup()
+    breaks(fixture)
+    await helper.install()
+    expect(await helper.block(() => ['blocked.example'])).toBe('unavailable')
+    const stop = new AbortController()
+    stop.abort(new Error('the call ended'))
+    await expect(helper.block(() => ['blocked.example'], stop.signal)).rejects.toThrow(
+      'the call ended',
+    )
   })
 })

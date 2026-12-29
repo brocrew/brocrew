@@ -4,27 +4,38 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { BrowserContext, CDPSession, Worker } from 'playwright-core'
 import { retry } from '../../../shared/atomic-file.js'
+import { listedSite, type BlockGap } from '../blockedSites.js'
 import { HELPER_ID, listExtensions } from '../extensions.js'
 import type { Logger } from '../logger.js'
 import { privateFolder } from '../privatePaths.js'
 import { settledWithin } from '../settled.js'
+import { removeSiteWorkers } from './siteWorkers.js'
 import { untilAbort } from './waitForBrowser.js'
 
-/** The files this plugin ships for the helper. A copy is loaded only when its bytes match. */
+/**
+ * The files this plugin ships for the helper. A copy is loaded only when its bytes match. The
+ * worker's name carries its content: in a profile that had a worker of the same name before,
+ * Chrome goes on running the one it stored.
+ */
 export const HELPER_FILES = Object.freeze([
   {
     name: 'manifest.json',
-    sha256: '0e347f03a0e8feeb816684f0eb2eb43320c51a6866481757e0a8e38eb14ba0ff',
+    sha256: 'eedff2d9b6a089667936e74d7f2002df0612be85f90d2743f2c0bd5fc32e8fda',
   },
-  { name: 'worker.js', sha256: '87532da2c5d84b81c63cb6fc3e9c06a6c4fea46749dad052301de538bc0643e7' },
+  {
+    name: 'worker-efb397b0.js',
+    sha256: 'efb397b082873bbbd5138e8d17de48fe48a98fce0648bddf073c2121e9ac6afa',
+  },
 ])
 export const HELPER_PROTOCOL = 1
 export const HELPER_VERSION = `p${HELPER_PROTOCOL}-${createHash('sha256').update(JSON.stringify(HELPER_FILES)).digest('hex')}`
 const HELPER_FOLDER = 'brocrew-helper'
-const WORKER_URL = `chrome-extension://${HELPER_ID}/worker.js`
+const WORKER_URL = `chrome-extension://${HELPER_ID}/${HELPER_FILES[1]!.name}`
 const MAX_FILE_BYTES = 64 * 1024
 // Detach is best-effort cleanup. A missing reply must not hold a completed browser operation.
 const DETACH_MS = 100
+// A helper that never answers must not hold up the person's own window for longer.
+const BLOCK_MS = 10_000
 
 export type HelperState = 'ready' | 'off' | 'unavailable'
 /** created: false means nothing was created. A thrown error means a tab may still arrive. */
@@ -114,6 +125,10 @@ export class BrocrewHelper implements TabPlacer {
   private folder: string | undefined
   private installing: Installation | undefined
   private waking: Promise<Worker | undefined> | undefined
+  /** The blocked sites this Chrome holds. They outlive the worker, but not the helper's removal. */
+  private held = '[]'
+  /** The list whose sites' own service workers are gone from this Chrome. */
+  private cleared = '[]'
   private readonly closed = new AbortController()
   constructor(
     private readonly o: {
@@ -191,6 +206,8 @@ export class BrocrewHelper implements TabPlacer {
   private turnedOff(): void {
     this.recheck()
     this.set('off')
+    // Sites can open now, and leave a service worker again.
+    this.cleared = '[]'
     this.o.remember(true)
   }
   /** A stopped worker may mean the person switched the helper off; ask Chrome once. */
@@ -281,6 +298,7 @@ export class BrocrewHelper implements TabPlacer {
           await this.wait(session.send('Extensions.uninstall', { id: HELPER_ID }), signal).catch(
             () => undefined,
           )
+          this.held = this.cleared = '[]'
         } else if ((await this.enabled(session, signal)) === false) {
           signal.throwIfAborted()
           this.turnedOff()
@@ -369,6 +387,56 @@ export class BrocrewHelper implements TabPlacer {
     // Waking a stopped worker sets the name.
     if (worker) await this.showName(worker)
     else await this.wake()
+  }
+  /**
+   * Gives Chrome the person's blocked sites as they stand now, and says what keeps it from holding
+   * them. Without any it asks Chrome nothing.
+   */
+  async block(
+    sites: () => readonly string[],
+    request?: AbortSignal,
+  ): Promise<BlockGap | undefined> {
+    if (!sites().length && this.held === '[]') return undefined
+    const signal = AbortSignal.any([
+      this.closed.signal,
+      AbortSignal.timeout(BLOCK_MS),
+      ...(request ? [request] : []),
+    ])
+    try {
+      while (this.installing) await untilAbort(this.installing.ready, signal)
+      // Asked each time: the person can switch the helper off while its worker sleeps.
+      const enabled = await this.withSession((session) => this.enabled(session, signal), signal)
+      if (enabled === false) this.cleared = '[]'
+      if (enabled === false && this.current !== 'off') this.turnedOff()
+      if (enabled === true) {
+        if (this.held !== JSON.stringify(sites())) {
+          const worker =
+            (await this.withSession((session) => this.running(session, signal), signal)) ??
+            (await untilAbort(this.wake(), signal))
+          const list = sites()
+          const answer = (await (worker &&
+            this.wait(this.run(worker, 'block-sites', { sites: list }), signal))) as
+            { ok?: unknown } | undefined
+          if (answer?.ok !== true) throw new HelperProblem('refused')
+          this.held = JSON.stringify(list)
+        }
+        // Only a page can ask for them. While there is none, no site can open either.
+        const page = this.o.context.pages()[0]
+        if (page && this.cleared !== this.held) {
+          const list = sites()
+          await removeSiteWorkers(page, (address) => !!listedSite(list, address), signal)
+          this.cleared = JSON.stringify(list)
+        }
+        return undefined
+      }
+    } catch (error) {
+      request?.throwIfAborted()
+      this.o.logger.warn('blocked sites not set', {
+        reason: error instanceof HelperProblem ? error.code : 'chrome',
+      })
+    }
+    if (!sites().length) return undefined
+    return this.current === 'off' ? 'off' : 'unavailable'
   }
   async place(windowId: number, url: string, request?: AbortSignal): Promise<Placement> {
     const signal = request ? AbortSignal.any([request, this.closed.signal]) : this.closed.signal

@@ -1,11 +1,12 @@
 import { browserIdentity, policyWait } from './authorization.js'
+import { blockingWorks, stoppedLine } from './blocking.js'
 import {
   DEFAULT_TIMEOUT_MS,
   cacheTabTitle,
-  checkUrl,
   describeError,
   generationOf,
   openDialogNote,
+  openableUrl,
   profileName,
   tabId,
   titleAfterLoad,
@@ -42,7 +43,7 @@ export const openTab: ToolDef = {
   },
   async run(a, deps) {
     const name = a.profile as string
-    const target = checkUrl(a.url as string)
+    const target = openableUrl(deps, a.url as string)
     if (a.windowOf !== undefined && a.newWindow === true)
       throw new ToolError('give either newWindow:true or windowOf, not both')
     const selectedAnchor = () => {
@@ -67,9 +68,12 @@ export const openTab: ToolDef = {
         deps.signal?.throwIfAborted()
         usableProfile(deps, name)
         selectedAnchor()
+        // Not even started for a call it would refuse: Chrome can bring tabs of the last time back.
+        if (!deps.browser.state(name)) await blockingWorks(deps, name)
         const { generation } = await deps.browser.ensure(name, deps.signal)
         deps.activity?.('browser-ready')
         usableProfile(deps, name)
+        await blockingWorks(deps, name)
         let openingNote: string | undefined
         const page = await deps.browser.newPage(name, {
           newWindow: a.newWindow === true,
@@ -81,6 +85,8 @@ export const openTab: ToolDef = {
         })
         const tab = deps.tabs.add(name, generation, page)
         try {
+          // Again with a page there: only now can a listed site's own service worker be taken away.
+          await blockingWorks(deps, name)
           const windowId =
             deps.browser.knownWindowId?.(name, page) ??
             (await deps.browser.windowId(name, page, deps.signal))
@@ -105,7 +111,8 @@ export const openTab: ToolDef = {
               })
               await cacheTabTitle(tab, titleAfterLoad)
             } catch (error) {
-              if (!tab.closed && !openDialogNote(tab)) tab.notes.push(describeError(error))
+              if (!tab.closed && !openDialogNote(tab))
+                tab.notes.push((await stoppedLine(deps, tab, error)) ?? describeError(error))
             }
           }
           return { navigation: navigation() }
