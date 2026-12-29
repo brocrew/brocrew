@@ -86,6 +86,7 @@ describe('window incident dependency reuse', () => {
               attachments: [],
               authorship: {},
               at: 1,
+              ordinal: 1,
             },
           ],
           stop: null,
@@ -260,7 +261,15 @@ describe('window incident dependency reuse', () => {
   it('does not retain an oversized value, and evicts by the combined byte budget', () => {
     const f = fixture()
     const message = (text: string): ReturnType<SessionStore['messagesWaitingIn']> => [
-      { messageId: 'fictional', kind: 'work', text, attachments: [], authorship: {}, at: 1 },
+      {
+        messageId: 'fictional',
+        kind: 'work',
+        text,
+        attachments: [],
+        authorship: {},
+        at: 1,
+        ordinal: 1,
+      },
     ]
     f.held.mockReturnValue(message('x'.repeat(INCIDENT_READ_LIMIT.bytes)))
     f.cache.run(() => f.store.messagesWaitingIn('large'))

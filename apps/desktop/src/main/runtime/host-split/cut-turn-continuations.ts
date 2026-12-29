@@ -13,6 +13,7 @@ import {
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
 } from './wakes-and-restarts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { inATurn } from './everything-paused'
 import { noWordsSinceAPersonsStop } from './reconciliation-notices'
 import { SEND_A_MESSAGE_TO_CARRY_ON } from '../../error-presentation'
 import {
@@ -99,6 +100,7 @@ interface CutTurnContinuationsHost {
     rootlessReading?: () => boolean | undefined,
   ): string | 'unknown' | null
   watchingTheCut(): Map<string, RuntimeEventSink>
+  writeAtOnce: LedgerWrites['writeAtOnce']
   writeIntoItsLedger: LedgerWrites['writeIntoItsLedger']
 }
 
@@ -598,16 +600,29 @@ export class CutTurnContinuations {
     this.host.publishStateIfChanged(session)
   }
 
+  /** Whether the turn a refused login cut is the last there: none has run or been sent since. */
+  itsRefusedTurnIsTheLast(conversation: string): boolean {
+    const session = this.host.slots().get(conversation)?.session
+    if (session && (inATurn(session) || this.host.somethingIsOnItsWayTo(session))) return false
+    const newest = this.deps.store.newestOfType
+    const ended = newest?.(conversation, 'turn')
+    return (
+      ended?.event.type === 'turn' &&
+      ended.event.loginRefused === true &&
+      (newest?.(conversation, 'user_turn')?.ordinal ?? -1) < ended.ordinal
+    )
+  }
+
   /** A person stopped what would have gone on by itself after a sign-in change. */
   aPersonEndedItsCarryOn(conversation: string, by: Caller): void {
     const stops = everyAgentIn(by).everyAgent ? undefined : 'of-it-alone'
     // A stop after new words is one more, also where they still wait.
     const written = Math.max(
       -1,
-      ...this.deps.store.messagesWaitingIn(conversation).map(({ at }) => at),
+      ...this.deps.store.messagesWaitingIn(conversation).map(({ ordinal }) => ordinal),
     )
     if (noWordsSinceAPersonsStop(this.deps.store, conversation, stops, written)) return
-    this.host.writeIntoItsLedger(conversation, {
+    this.host.writeAtOnce(conversation, {
       type: 'work_interrupted',
       by: 'a-person',
       ...everyAgentIn(by),
@@ -617,7 +632,7 @@ export class CutTurnContinuations {
   }
 
   private saySendAMessageToCarryOn(conversation: string): void {
-    this.host.writeIntoItsLedger(conversation, {
+    this.host.writeAtOnce(conversation, {
       type: 'error',
       message: SEND_A_MESSAGE_TO_CARRY_ON,
       presentation: { message: SEND_A_MESSAGE_TO_CARRY_ON },

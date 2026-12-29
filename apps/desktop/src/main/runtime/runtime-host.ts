@@ -604,7 +604,7 @@ import {
   RULES_BEGIN_CHARS,
   NOT_STARTED_A_SERVICE,
 } from './host-split/services-and-records'
-import { type SessionSlot, onItsWayOut } from './host-split/session-slot'
+import { aStartAPersonMayStop, type SessionSlot, onItsWayOut } from './host-split/session-slot'
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
 import type { SessionSettingRows } from '../database/session-settings'
@@ -1877,6 +1877,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly cutTurnContinuations = new CutTurnContinuations(() => this.deps, {
+    writeAtOnce: (...args) => this.ledgerWrites.writeAtOnce(...args),
     writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     aTurnWentIn: () => this.aTurnWentIn,
     arrivals: () => this.arrivals,
@@ -4838,7 +4839,7 @@ export class RuntimeHost implements LiveHost {
       this.pieceEndings.whatItsLedgerHoldsForItsStart(sessionId),
     takeBackInItsRecord: (...args) => this.pieceEndings.takeBackInItsRecord(...args),
     writeIntoItsLedger: (sessionId, row) => this.ledgerWrites.writeIntoItsLedger(sessionId, row),
-    appendIntoItsLedger: (...args) => this.ledgerWrites.appendIntoItsLedger(...args),
+    writeAtOnce: (...args) => this.ledgerWrites.writeAtOnce(...args),
     interruptWaitMs: () => this.interruptWaitMs,
     cardReads: () => this.workCardReads.cardReads(),
     isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
@@ -5647,8 +5648,7 @@ export class RuntimeHost implements LiveHost {
     if (
       aPersonIsAsking(by) &&
       this.aPersonStopsItsCarryOn(sessionId, by) &&
-      !this.startsInFlight.has(sessionId) &&
-      (this.slots.get(sessionId)?.session?.handle.status() ?? 'idle') === 'idle'
+      !aStartAPersonMayStop(this.slots.get(sessionId), this.startsInFlight.has(sessionId))
     )
       return Promise.resolve()
     return this.stopAsks.interrupt(sessionId, by)
@@ -5663,8 +5663,12 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     aPersonStoppedEveryTurn: (by) => {
       this.cutTurnContinuations.aPersonStoppedEveryTurn()
-      for (const id of [...this.aReopenIsBeingDecidedFor.keys(), ...this.goingOnAfterResume])
-        this.aPersonStopsItsCarryOn(id, by)
+      const mayGoOn = new Set([
+        ...this.aReopenIsBeingDecidedFor.keys(),
+        ...this.goingOnAfterResume,
+        ...this.everythingPaused.keepATurn(),
+      ])
+      for (const id of mayGoOn) this.aPersonStopsItsCarryOn(id, by)
     },
     now: () => this.now(),
     leftOnTheirServers: (): readonly string[] => this.serverConversations.leftOnTheirServers(),
@@ -7776,18 +7780,19 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
-  /** Whether its cut turn could still have gone on by itself, which this ends. */
+  /**
+   * Ends what would go on by itself in it after a sign-in change. Answers whether that was all there
+   * is to stop: once a turn runs or its words are on their way, the stop goes to its provider.
+   */
   private aPersonStopsItsCarryOn(sessionId: string, by: Caller): boolean {
-    if (this.everythingPaused.endsWhatItKeeps(sessionId, by)) return true
     const pending =
       this.aReopenIsBeingDecidedFor.has(sessionId) || this.goingOnAfterResume.has(sessionId)
-    // Once its words are on their way, a stop goes to its provider.
-    if (!pending || this.slots.get(sessionId)?.session?.itCarriedOnAfterARepair === true)
-      return false
-    this.stoppedBeforeGoingOn.add(sessionId)
-    // At once: after a quit, its record alone says so.
-    this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId, by)
-    return true
+    if (!pending && !this.everythingPaused.keepsATurnOf(sessionId)) return false
+    const waits = this.cutTurnContinuations.itsRefusedTurnIsTheLast(sessionId)
+    if (pending) this.stoppedBeforeGoingOn.add(sessionId)
+    if (waits) this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId, by)
+    this.everythingPaused.letsGoOfItsTurn(sessionId)
+    return waits
   }
 
   private aReopenIsDecided(sessionId: string): void {
@@ -7893,10 +7898,7 @@ export class RuntimeHost implements LiveHost {
         return null
       return session
     }
-    const ends = (by: Caller): void => {
-      this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId, by)
-      this.itNoLongerWaitsForResume(sessionId)
-    }
+    const ends = (): void => this.itNoLongerWaitsForResume(sessionId)
     // A person's stop after the turn was refused ends it, whenever Resume comes.
     const stopped = (): boolean => this.stoppedBeforeGoingOn.has(sessionId)
     const account = continuation?.namedAccount
@@ -7944,7 +7946,7 @@ export class RuntimeHost implements LiveHost {
         { aPersons: aPersonsOwnWords(turn), names: thePiecesTheTurnNames([turn]) },
         false,
       )
-      if (continuation === undefined) await session.handle.carryOn!()
+      if (continuation === undefined) await this.turnHandover.carryOn(session)
       else await this.turnHandover.sendTheAppsWords(session, continuation.text)
     } catch (error) {
       console.warn(`runtime host did not carry ${sessionId} on: ${errorMessage(error)}`)

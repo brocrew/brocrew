@@ -595,6 +595,21 @@ describe('a Codex give refused after its profile changed account carries on once
         await heldUntilResume(helper)
       })
 
+      it('Stop now reaches Codex once the repaired turn is on its way there', async () => {
+        await given()
+        const carryOn = vi.fn(() => new Promise<void>(() => {}))
+        codex.asItResumes = (handle) => {
+          Object.assign(handle, { carryOn })
+        }
+        switchAndRefuse()
+        await soon(() => expect(carryOn).toHaveBeenCalledOnce())
+        const handle = codex.handles.at(-1)!
+        const interrupt = vi.spyOn(handle, 'interrupt').mockResolvedValue(undefined)
+        expect(handle.status()).toBe('idle')
+        await host.pause('stopTurns', watching)
+        expect(interrupt).toHaveBeenCalledOnce()
+      })
+
       it('a second refusal never carries the brief on again', async () => {
         const { helper } = await given()
         codex.carryOnIsRefusedAtOnce = true

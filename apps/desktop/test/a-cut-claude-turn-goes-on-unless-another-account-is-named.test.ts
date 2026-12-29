@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionStore } from '../src/main/db/session-store'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
+import { SEND_A_MESSAGE_TO_CARRY_ON } from '../src/main/error-presentation'
 import { noWordsSinceAPersonsStop } from '../src/main/runtime/host-split/reconciliation-notices'
 import type { SessionSlot } from '../src/main/runtime/host-split/session-slot'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -93,6 +94,11 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   }
 
   const eventsOf = (id: string) => store.events(id).map((entry) => entry.event)
+  const stopsIn = (id: string) => eventsOf(id).filter((event) => event.type === 'work_interrupted')
+  const askedToSendAMessage = (id: string) =>
+    eventsOf(id).filter(
+      (event) => event.type === 'error' && event.message === SEND_A_MESSAGE_TO_CARRY_ON,
+    )
   const failures = (id: string) =>
     eventsOf(id).filter((event) => event.type === 'turn' && event.state === 'failed')
   const saysItWasCut = ({ fq }: ClaudeLaunch) => JSON.stringify(fq.sent).includes('was cut off at')
@@ -366,7 +372,10 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       expect(launches.filter(saysItWasCut)).toEqual([])
     })
 
-    it('a Stop goes to Claude Code once the turn is on its way there', async () => {
+    it.each([
+      ['a Stop of that conversation', (id: string) => host.interrupt(id, person)],
+      ['Stop now', () => host.pause('stopTurns', person)],
+    ])('%s goes to Claude Code once the turn is on its way there', async (_what, stop) => {
       const id = await asking()
       const handle = handleOf(id)
       const send = vi.spyOn(handle, 'send').mockReturnValue(new Promise(() => {}))
@@ -374,8 +383,46 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       answer()
       await until(() => send.mock.calls.length === 1, 'the turn on its way')
       expect(handle.status()).toBe('idle')
-      await host.interrupt(id, person)
+      await stop(id)
       expect(interrupt).toHaveBeenCalledOnce()
+      expect(stopsIn(id)).toHaveLength(1)
+    })
+
+    describe('and a person wrote something new meanwhile', () => {
+      async function wroteSomethingNew(): Promise<{ id: string; again: ClaudeLaunch }> {
+        const id = await asking()
+        const again = launches.at(-1)!
+        await host.send(id, 'something new', person)
+        await settle()
+        expect(again.fq.sent).toHaveLength(1)
+        return { id, again }
+      }
+
+      it('a Stop is recorded once, for the turn that runs', async () => {
+        const { id, again } = await wroteSomethingNew()
+        const stopping = host.interrupt(id, person)
+        again.fq.emit(sdkResult())
+        await stopping
+        answer()
+        await decided(id)
+        await settle()
+        expect(stopsIn(id)).toHaveLength(1)
+        expect(askedToSendAMessage(id)).toEqual([])
+        expect(again.fq.sent).toHaveLength(1)
+      })
+
+      it('Stop now records nothing once that turn has ended', async () => {
+        const { id, again } = await wroteSomethingNew()
+        again.fq.emit(sdkResult())
+        await until(() => handleOf(id).status() === 'idle', 'the end of the new turn')
+        await host.pause('stopTurns', person)
+        answer()
+        await decided(id)
+        await settle()
+        expect(stopsIn(id)).toEqual([])
+        expect(askedToSendAMessage(id)).toEqual([])
+        expect(again.fq.sent).toHaveLength(1)
+      })
     })
 
     // What waits in a conversation stays there after a quit only where it was stopped alone.
@@ -383,6 +430,9 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       const alone = (id: string) => host.interrupt(id, person)
       const everyAgent = () => host.pause('stopTurns', person)
       const waits = (id: string) => host.queueMessage(id, WAITED, person)
+      const setsTheClockBack = async () => {
+        clock = () => Date.now() - 3_600_000
+      }
       const isRecorded = (id: string, stops?: 'of-it-alone') =>
         noWordsSinceAPersonsStop(store, id, stops)
 
@@ -439,6 +489,12 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
           ['a stop of every agent', [everyAgent], true],
           ['a stop of it alone and words after it', [alone, waits], true],
           ['a stop of it alone, words after it and one more stop', [alone, waits, alone], false],
+          ['a stop of it alone once the clock was set back', [setsTheClockBack, alone], false],
+          [
+            'a stop of it alone and, once the clock was set back, words after it',
+            [alone, setsTheClockBack, waits],
+            true,
+          ],
         ])('%s, and a quit: what waited there goes at Resume or stays', async (_w, acts, goes) => {
           const id = await asking()
           await host.pause('pause', person)
@@ -479,6 +535,27 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
         await decided(id)
         expect(pressed).toHaveBeenCalled()
         await quitAndResume(id, false)
+      })
+
+      it('once, where Stop now and Emergency stop are pressed while it starts again', async () => {
+        accounts = { 'first login': ONE, 'second login': ONE }
+        const { id, cut } = await working()
+        let pressing: Promise<unknown> | undefined
+        whileStarting = () => {
+          whileStarting = () => {}
+          const { slots } = host as unknown as { slots: Map<string, SessionSlot> }
+          expect(slots.get(id)).toMatchObject({ session: null })
+          pressing = Promise.all([everyAgent(), host.pause('endProcesses', person)])
+        }
+        login = 'second login'
+        cut.fq.emit(refused())
+        await until(() => pressing !== undefined, 'the start')
+        await pressing
+        await decided(id)
+        await settle()
+        expect(stopsIn(id)).toHaveLength(1)
+        expect(askedToSendAMessage(id)).toHaveLength(1)
+        expect(launches.filter(saysItWasCut)).toEqual([])
       })
 
       it('also where another account is named', async () => {

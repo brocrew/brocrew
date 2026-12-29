@@ -764,7 +764,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
           : row.turn_id === open()?.id
             ? 'a-turn-that-is-running-now'
             : 'a-turn-that-ended-earlier'
-    return { ...asked, at: row.created_at, turn }
+    return { ...asked, at: row.created_at, ordinal: row.ordinal, turn }
   }
 
   const methods: QuestionsMethods & ThisType<SessionStore> = {

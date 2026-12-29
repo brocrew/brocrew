@@ -163,6 +163,8 @@ export type WhereAnAskLanded = (typeof WHERE_AN_ASK_LANDED)[number]
 export interface AskToStop extends StopAsker {
   /** Epoch ms of the row. */
   readonly at: number
+  /** The row's place in the conversation's record. */
+  readonly ordinal: number
   /** Which turn it landed on — see {@link WHERE_AN_ASK_LANDED}. */
   readonly turn: WhereAnAskLanded
   /** The reason supplied with an explicit stop. */

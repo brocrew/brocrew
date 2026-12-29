@@ -25,14 +25,7 @@ describe('a carry-on kept for Resume', () => {
     expect(await keptAfter('resume')).toEqual(['started'])
   })
 
-  it.each(['stopTurns', 'endProcesses'] as const)(
-    'is ended by %s, and Resume starts nothing',
-    async (stop) => {
-      expect(await keptAfter(stop, 'resume')).toEqual(['ended'])
-    },
-  )
-
-  it('is ended by a stop of its conversation alone, and the others go on at Resume', async () => {
+  it('is let go of by a stop, and the others go on at Resume', async () => {
     const pause = aPauseOverAStandIn()
     const said: string[] = []
     await pause.act('pause', THE_APP_ITSELF)
@@ -43,8 +36,9 @@ describe('a carry-on kept for Resume', () => {
         () => said.push(`${one} started`),
       )
     }
-    expect(pause.endsWhatItKeeps('one', THE_APP_ITSELF)).toBe(true)
-    expect(pause.endsWhatItKeeps('one', THE_APP_ITSELF)).toBe(false)
+    pause.letsGoOfItsTurn('one')
+    pause.letsGoOfItsTurn('one')
+    expect([...pause.keepATurn()]).toEqual(['another'])
     await pause.act('resume', THE_APP_ITSELF)
     expect(said).toEqual(['one ended', 'another started'])
   })
