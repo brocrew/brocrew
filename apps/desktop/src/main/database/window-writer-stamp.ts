@@ -440,7 +440,6 @@ export function windowWriterSampler(
           query.kind === 'listing' ||
           query.kind === 'publication' ||
           query.kind === 'incidents' ||
-          query.kind === 'work-given' ||
           query.kind === 'work-given-edges' ||
           query.kind === 'work-under' ||
           query.kind === 'board-given' ||

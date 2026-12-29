@@ -5,6 +5,7 @@ import { RuntimeHost as GiverNoticeHost } from './giver-notice-host'
 import { waitFor } from '../lib/f093-host'
 import { callOn } from './call-tool'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { PieceRow } from '../../src/shared/task-contracts'
 import { describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { createSessionStore } from '../../src/main/db/session-store'
@@ -33,7 +34,7 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
     const asksIn = (sessionId: string): TranscriptEvent[] =>
       ledger(sessionId).filter((event) => event.type === 'work_interrupted')
 
-    /** ⚑ The open piece each child was given below, by the child — the Work tab's row is its. */
+    /** ⚑ The open piece each child was given below, by the child — the row its giver reads is its. */
     const theOpenPiece = new Map<string, string>()
 
     /** ⚑ Give a child work and wait for its turn to END with the work still open (`turn_ended`). */
@@ -53,14 +54,10 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       )
     }
 
-    /** ⚑ The Work tab's row for the open piece a parent gave one child — `workGivenBy`. */
-    const workTabRow = async (
-      parent: string,
-      child: string,
-    ): Promise<Record<string, unknown> | undefined> => {
+    /** ⚑ The row a giver reads for the open piece it gave one child. */
+    const rowOf = (parent: string, child: string): PieceRow | undefined => {
       const piece = theOpenPiece.get(child)
-      return (await world.host.workGivenBy(parent)).rows.find((row) => row.piece === piece) as
-        Record<string, unknown> | undefined
+      return world.host.pieceBoard(parent).gave.find((row) => row.piece === piece)
     }
 
     // ⛔ **F-c · `end_agent on a child the quit left open writes the ask a running child’s end
@@ -83,7 +80,7 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       expect(listed(lead)).toEqual({ running: 'not-running' })
     })
 
-    it('🔴 F-d · the Work tab reads the durable word and no process fact — through a quit and a person’s Close, and a window is told to re-read', async () => {
+    it('🔴 F-d · a giver reads the durable word and no process fact — through a quit and a person’s Close, and a window is told to re-read', async () => {
       const { lead, children, leadTools } = await theFourOpen('auto')
       await giveAndLetItStall(leadTools, children[0], 'the work the quit interrupted')
       await giveAndLetItStall(leadTools, children[1], 'the work its parent will end')
@@ -92,8 +89,8 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       // ⚑ **The durable word is the turn's, and the quit did not move it** (D-016c — a stop moves no
       // piece). ⛔ `699` read the quit's ending here with a live *kept open* fact beside it, so the
       // tab would not say *has ended*; neither is on the row now: a process fact is never shown.
-      expect(await workTabRow(lead, children[0])).toMatchObject({ stalledBecause: 'turn_ended' })
-      expect(await workTabRow(lead, children[0])).not.toHaveProperty('holderKeptOpen')
+      expect(rowOf(lead, children[0])).toMatchObject({ stalledBecause: 'turn_ended' })
+      expect(rowOf(lead, children[0])).not.toHaveProperty('holderKeptOpen')
 
       // ⚑ **Live**: a person closes the other one. ⛔ Until commit 3 this was its parent's
       // `end_agent`, which went with that tool. ⚑ **D-017b** — a Close of a conversation nothing
@@ -105,10 +102,10 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       world.announced.length = 0
       await world.host.close(children[1], world.window)
       expect(listed(children[1])).toEqual({ running: 'not-running' })
-      expect(await workTabRow(lead, children[1])).toMatchObject({ stalledBecause: 'turn_ended' })
-      expect(await workTabRow(lead, children[1])).not.toHaveProperty('holderKeptOpen')
-      // 🔴 **…and a window is TOLD to re-read it** — the Work tab re-reads on `work` alone, and the
-      // ending of a conversation holding open work announces it (`689`).
+      expect(rowOf(lead, children[1])).toMatchObject({ stalledBecause: 'turn_ended' })
+      expect(rowOf(lead, children[1])).not.toHaveProperty('holderKeptOpen')
+      // 🔴 **…and a window is TOLD to re-read it** — what draws given work re-reads on `work` alone,
+      // and the ending of a conversation holding open work announces it (`689`).
       expect(world.announced.map((change) => change.what)).toContain('work')
     })
 
@@ -120,7 +117,7 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       world.announced.length = 0
       await world.host.close(children[0], world.window)
       expect(listed(children[0])).toEqual({ running: 'not-running' })
-      // ⚑ The conversations moved and nothing a Work tab reads did.
+      // ⚑ The conversations moved and nothing of the given work did.
       expect(world.announced.map((change) => change.what)).toContain('conversations')
       expect(world.announced.map((change) => change.what)).not.toContain('work')
     })
@@ -130,8 +127,8 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       world.host = buildHost(GiverNoticeHost)
       const { lead, children, leadTools } = await theFourOpen('auto')
       await giveAndLetItStall(leadTools, children[0], 'the work of a running child')
-      expect(await workTabRow(lead, children[0])).toMatchObject({ stalledBecause: 'turn_ended' })
-      expect(await workTabRow(lead, children[0])).not.toHaveProperty('holderKeptOpen')
+      expect(rowOf(lead, children[0])).toMatchObject({ stalledBecause: 'turn_ended' })
+      expect(rowOf(lead, children[0])).not.toHaveProperty('holderKeptOpen')
 
       // ⚑ **The stall predates the crash, so the launch leaves its word alone** — `work_restarted`
       // passes over a task already `stalled` — and the rail lists the holder with nothing running
@@ -140,13 +137,13 @@ export function registerRestartWorkNoticeCases(world: RestartWorld): void {
       // Keep this durable-state control independent of another reminder-driven turn.
       expect(
         createSessionStore(world.db, tick, undefined, theFirstFreeName)
-          .workGivenOutBy(lead)
-          .rows.find((row) => row.piece === theOpenPiece.get(children[0])),
+          .piecesGivenBy(lead)
+          .find((row) => row.piece === theOpenPiece.get(children[0])),
       ).toMatchObject({ stalledBecause: 'turn_ended' })
       crashAndRelaunch(GiverNoticeHost)
-      expect(await workTabRow(lead, children[0])).toMatchObject({ stalledBecause: 'turn_ended' })
+      expect(rowOf(lead, children[0])).toMatchObject({ stalledBecause: 'turn_ended' })
       expect(listed(children[0])).toEqual({ running: 'not-running' })
-      expect(await workTabRow(lead, children[0])).not.toHaveProperty('holderKeptOpen')
+      expect(rowOf(lead, children[0])).not.toHaveProperty('holderKeptOpen')
     })
 
     it('🔴 F-d · the notice’s OWN report says what its words say — the turn the quit interrupted, and nothing about a process', async () => {

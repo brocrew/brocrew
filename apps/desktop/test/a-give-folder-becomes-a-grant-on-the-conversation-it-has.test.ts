@@ -320,7 +320,7 @@ describe('a give’s folder, as a grant on the conversation it has', () => {
     expect(rewritten.changes).toBe(2)
     const recorded = { folder: repoB, use: 'grant', notice }
     expect(
-      store.workGivenOutBy(giver).rows.find((row) => row.piece === second.piece)?.givenFolder,
+      store.piecesGivenBy(giver).find((row) => row.piece === second.piece)?.givenFolder,
     ).toEqual(recorded)
     const given = store
       .events(helper)

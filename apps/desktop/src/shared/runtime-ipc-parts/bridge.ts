@@ -62,7 +62,7 @@ import type {
   MethodLibrary,
 } from '../saved-method-library'
 import type { SkillsReply, SkillsRequest } from '../skills-window'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
+import type { WhatEachConversationIsWaitingOn } from '../task-contracts'
 import type { ForestListed, ForestNodesPage, ForestReading, ForestScope } from '../the-whole-forest'
 import type { WorkUnder, WorkUnderAsked } from '../work-under'
 import type { WhatIsBeingDone } from '../what-is-being-done'
@@ -254,7 +254,6 @@ export interface RuntimeBridge extends ProviderBridge {
   listRecentConversations(): Promise<readonly RecentConversation[]>
   digest(from: number, to: number): Promise<DigestReading>
   recentActivity(input: { from: number; to: number }): Promise<RecentActivityReading>
-  workGivenBy(input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>>
   whoCalledWhom(input: { sessionId: string }): Promise<WhoCalledWhom>
   whatBecameOfHeldMessages(input: {
     messages: readonly HeldMessage[]

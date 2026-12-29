@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { REQUEST_IS_OPEN, openQuestionsByWork } from '../src/shared/questions'
+import { workGivenOut } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
 import {
@@ -421,25 +422,25 @@ describe('603 · waiting on an answer is not stalled', () => {
    * one a supervisor actually calls.*
    */
   describe('§4 · the same task, read every way a surface reports a state, says the same word', () => {
-    it('🔴 `list_tasks` and the Work tab agree — on the subject AND on the control', async () => {
+    it('🔴 `list_tasks` and the graph agree — on the subject AND on the control', async () => {
       // ⚠️ **D-016 · `list_projects` was the third surface here, and it went with projects.**
       const { pm, asksTask, quietTask } = await oneAsksAndBothTurnsEnd()
       const fromTasks = new Map(world.host.pieceBoard(pm).gave.map((one) => [one.piece, one.state]))
-      const fromTheWorkTab = new Map(
-        world.store.workGivenOutBy(pm).rows.map((one) => [one.piece, one.state]),
+      const fromTheGraph = new Map(
+        world.store.workThisOneGaveOut(pm).rows.map((one) => [one.piece, one.state]),
       )
       for (const [piece, word] of [
         [asksTask, 'waiting-on-an-answer'],
         [quietTask, 'stalled'],
       ] as const) {
         expect(fromTasks.get(piece), `list_tasks disagrees about ${piece}`).toBe(word)
-        expect(fromTheWorkTab.get(piece), `the Work tab disagrees about ${piece}`).toBe(word)
+        expect(fromTheGraph.get(piece), `the graph disagrees about ${piece}`).toBe(word)
       }
       // ⛔ **Every task in the database, not only the two this test planted** — a fourth surface
       // that forgets the composition is caught by the loop rather than by somebody remembering.
-      expect([...fromTheWorkTab.keys()].sort()).toEqual([...fromTasks.keys()].sort())
+      expect([...fromTheGraph.keys()].sort()).toEqual([...fromTasks.keys()].sort())
       for (const [piece, word] of fromTasks) {
-        expect(fromTheWorkTab.get(piece)).toBe(word)
+        expect(fromTheGraph.get(piece)).toBe(word)
       }
     })
 
@@ -467,17 +468,19 @@ describe('603 · waiting on an answer is not stalled', () => {
       expect(mine).toContain(WAITING_STANDS_FOR['waiting-on-an-answer'])
     })
 
-    it('⚑ the word a PERSON reads on the Work tab comes from the same table the state does', async () => {
+    it('⚑ the word a PERSON reads in Tasks comes from the same table the state does', async () => {
       const { pm, asksTask, quietTask } = await oneAsksAndBothTurnsEnd()
-      const rows = new Map(world.store.workGivenOutBy(pm).rows.map((one) => [one.piece, one]))
+      const rows = new Map(
+        world.host.pieceBoard(pm).gave.map((one) => [one.piece, workGivenOut(one, null)]),
+      )
       const asking = rows.get(asksTask)
       const stalled = rows.get(quietTask)
       expect(asking).toBeDefined()
-      expect(workReading(asking as never).word).toBe(WORK_STATE_WORD['waiting-on-an-answer'])
+      expect(workReading(asking!).word).toBe(WORK_STATE_WORD['waiting-on-an-answer'])
       // ⛔ **And the stalled row still draws its CAUSE rather than its state word** — `WorkReading`'s
       // own rule, which the clearing in §2 is what keeps true.
-      expect(workReading(stalled as never).word).not.toBe(WORK_STATE_WORD.stalled)
-      expect(workReading(stalled as never).word).toContain('was stopped')
+      expect(workReading(stalled!).word).not.toBe(WORK_STATE_WORD.stalled)
+      expect(workReading(stalled!).word).toContain('was stopped')
     })
   })
 
@@ -527,12 +530,12 @@ describe('603 · waiting on an answer is not stalled', () => {
       const board = new Map(
         world.host.pieceBoard(made.pm).gave.map((row) => [row.piece, row.state]),
       )
-      const tab = new Map(
-        world.store.workGivenOutBy(made.pm).rows.map((row) => [row.piece, row.state]),
+      const drawn = new Map(
+        world.store.workThisOneGaveOut(made.pm).rows.map((row) => [row.piece, row.state]),
       )
       expect(board.get(made.asksTask)).toBe('waiting-on-an-answer')
       expect(board.get(made.quietTask)).toBe('stalled')
-      expect(tab).toEqual(board)
+      expect(drawn).toEqual(board)
       expect(world.store.reconciliationReceipts(made.asks, made.asksTask)).toEqual([])
       expect(world.store.reconciliationReceipts(made.quiet, made.quietTask)).toEqual(
         expect.arrayContaining([
