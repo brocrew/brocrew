@@ -4,11 +4,11 @@ import type { DictationState } from '../../../shared/dictation'
 import { usePlaceNavigator } from '../composables/usePlaceNavigator'
 import { whoHears } from '../composables/useSpeechChoice'
 import LoadingCards from './LoadingCards.vue'
+import SpeechMenu from './SpeechMenu.vue'
 
 /**
  * The microphone of a message box, and beside it who turns speech into text, once there are two to
- * choose from. The choice holds for the whole computer. A plugin says itself what happens to
- * recordings, and a person reads that here before choosing it.
+ * choose from.
  */
 const props = defineProps<{
   state: DictationState
@@ -28,17 +28,10 @@ const choices = computed(() => hears.value.choices)
 
 const navigator = usePlaceNavigator()
 const menuId = `dictation-${useId()}`
-const menu = useTemplateRef<HTMLElement>('menu')
-function toggled(event: Event): void {
-  if ((event as ToggleEvent).newState === 'open') emit('look')
-}
-function choose(id: string | null): void {
-  menu.value?.hidePopover()
-  emit('choose', id)
-}
-defineExpose({ openMenu: () => menu.value?.showPopover() })
+const menu = useTemplateRef('menu')
+defineExpose({ openMenu: () => menu.value?.open() })
 function openPlugins(): void {
-  menu.value?.hidePopover()
+  menu.value?.close()
   navigator?.openPlugins()
 }
 </script>
@@ -73,35 +66,16 @@ function openPlugins(): void {
       <span>{{ inUse.name }}</span>
       <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
     </button>
-    <div
+    <SpeechMenu
       :id="menuId"
       ref="menu"
-      class="bb-menu menu"
-      popover="auto"
-      role="dialog"
-      aria-label="Dictation on this computer"
-      :style="{ positionAnchor: `--${menuId}` }"
-      data-cy="dictation-menu"
-      @toggle="toggled"
+      heading="Dictation on this computer"
+      :choices="choices"
+      :in-use="inUse?.id"
+      cy="dictation"
+      @look="emit('look')"
+      @choose="(id) => emit('choose', id)"
     >
-      <p class="heading">Dictation on this computer</p>
-      <button
-        v-for="one in choices"
-        :key="one.id ?? ''"
-        type="button"
-        class="bb-menu-item"
-        :aria-pressed="one.id === inUse?.id"
-        :data-cy="`dictation-choose-${one.id ?? 'own'}`"
-        @click="choose(one.id)"
-      >
-        <svg class="icon" aria-hidden="true">
-          <use v-if="one.id === inUse?.id" href="#i-check" />
-        </svg>
-        <span
-          ><strong>{{ one.name }}</strong
-          ><small>{{ one.note }}</small></span
-        >
-      </button>
       <template v-if="choices.length === 0">
         <!-- Where the plugins never answer, their own page says why. -->
         <LoadingCards v-if="plugins === null" :count="1" />
@@ -115,7 +89,7 @@ function openPlugins(): void {
           Open Plugins
         </button>
       </template>
-    </div>
+    </SpeechMenu>
   </div>
 </template>
 
@@ -169,44 +143,5 @@ function openPlugins(): void {
 .who:disabled {
   opacity: 0.45;
   cursor: default;
-}
-.menu {
-  position: fixed;
-  width: 340px;
-  max-height: calc(100% - var(--titlebar-h) - 2 * var(--space-3));
-  margin: var(--space-3) 0;
-  inset: var(--titlebar-h) auto auto;
-  overflow-y: auto;
-  color: var(--text);
-  position-area: block-start span-inline-start;
-  /* With an edge set above, it would hang from there instead of standing on the microphone. */
-  align-self: end;
-  position-try-fallbacks: flip-inline;
-}
-.menu p {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  font-size: var(--type-body);
-}
-.menu .heading {
-  color: var(--muted);
-  font-size: var(--type-small);
-}
-.menu .bb-button {
-  margin: var(--space-2) var(--space-4) var(--space-4);
-}
-.bb-menu-item {
-  align-items: flex-start;
-}
-.bb-menu-item .icon {
-  color: var(--accent);
-}
-.bb-menu-item strong,
-.bb-menu-item small {
-  display: block;
-}
-.bb-menu-item small {
-  color: var(--muted);
-  font-size: var(--type-small);
 }
 </style>

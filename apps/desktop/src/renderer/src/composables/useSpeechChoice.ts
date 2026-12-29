@@ -2,6 +2,7 @@ import { onMounted, ref, type Ref } from 'vue'
 import type { DictationState } from '../../../shared/dictation'
 import type { SpeakingState } from '../../../shared/speaking'
 import type { SpeechChoice } from '../../../shared/speech-choice'
+import { platformHere, thisComputer } from '../lib/this-computer'
 
 interface ChoiceClient<State> {
   read(): Promise<State>
@@ -75,6 +76,20 @@ export function whoHears({ chosen, plugins }: DictationState, own: boolean) {
     /** Null while the plugins are not known. */
     plugins: known,
     choices: [...(own ? [THIS_MAC] : []), ...(known ?? [])],
+  }
+}
+/** Who reads aloud now, and whom a person can choose. Agents that speak do it through the same one. */
+export function whoReads({ chosen, plugins, decided }: SpeakingState) {
+  const own = {
+    id: null,
+    name: thisComputer(),
+    note: `${/mac/i.test(platformHere()) ? 'Your Mac’s' : 'Windows’'} own voice, for Read aloud only. Agents can’t speak.`,
+  }
+  const known = plugins ?? (chosen ? [chosen] : [])
+  return {
+    /** Until a person chooses, agents may speak through every plugin that can. */
+    inUse: decided || known.length === 0 ? (chosen ?? own) : null,
+    choices: [own, ...known],
   }
 }
 /** Who speaks. */

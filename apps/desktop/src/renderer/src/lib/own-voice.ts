@@ -34,6 +34,7 @@ export async function readWithOwnVoice(
   signal: AbortSignal,
   begun: () => void,
 ): Promise<SpokenResult> {
+  if (!hasOwnVoice()) return { ok: false, error: COULD_NOT }
   let stop = (): void => {}
   const stopped = new Promise<'stopped'>((resolve) => {
     stop = () => {

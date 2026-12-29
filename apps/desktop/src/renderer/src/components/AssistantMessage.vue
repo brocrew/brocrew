@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, ref, useId, watch } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { shownKey, SHOWN_FILES } from '../lib/shown-files'
 import FileRows from './FileRows.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import QuestionCard from './QuestionCard.vue'
+import SpeechMenu from './SpeechMenu.vue'
 import type { UserInputResponse } from '../../../shared/runtime-ipc'
 import type { QuestionCardReading } from '../lib/question-card'
 import {
@@ -30,6 +31,8 @@ const props = defineProps<{
   canAnswer?: boolean
   /** The person has replied after this message, so its choices are spent. */
   replied?: boolean
+  /** The newest answer: who reads aloud is chosen beside it, once there are two to choose from. */
+  newest?: boolean
   /** This conversation's paths. Absent: a path in the reply stays plain text. */
   paths?: PathsHere | null
 }>()
@@ -130,6 +133,10 @@ function openShown(key: string): void {
 }
 
 const aloud = useReadAloud(() => props.item)
+const readers = computed(() =>
+  props.newest && aloud.value && aloud.value.who.choices.length > 1 ? aloud.value.who : null,
+)
+const readersId = `readers-${useId()}`
 const stops = computed(() => aloud.value?.now && aloud.value.now !== 'failed')
 
 /** Distinct per message, so each choice group names the note that explains it. */
@@ -159,19 +166,43 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
           <span v-if="aloud.now === 'waiting'" data-cy="read-aloud-waits"
             >Waiting for an agent to finish speaking</span
           >
-          <button
-            type="button"
-            class="bb-button"
-            :class="{ sounding: aloud.now === 'playing' }"
-            data-cy="read-aloud"
-            :disabled="!aloud.canPress"
-            @click="aloud.press()"
-          >
-            <svg class="icon" aria-hidden="true">
-              <use :href="stops ? '#i-square' : '#i-play'" />
-            </svg>
-            {{ stops ? 'Stop' : 'Read aloud' }}
-          </button>
+          <span class="reader" :style="{ anchorName: `--${readersId}` }">
+            <button
+              type="button"
+              class="bb-button"
+              :class="{ sounding: aloud.now === 'playing' }"
+              data-cy="read-aloud"
+              :disabled="!aloud.canPress"
+              @click="aloud.press()"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use :href="stops ? '#i-square' : '#i-play'" />
+              </svg>
+              {{ stops ? 'Stop' : 'Read aloud' }}
+            </button>
+            <button
+              v-if="readers"
+              type="button"
+              class="bb-button"
+              :popovertarget="readersId"
+              aria-haspopup="dialog"
+              :aria-label="`Who reads aloud: ${readers.inUse?.name ?? 'nothing chosen yet'}`"
+              data-cy="speaking-who"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+          </span>
+          <SpeechMenu
+            v-if="readers"
+            :id="readersId"
+            class="readers"
+            heading="For Read aloud, and for agents that speak to you."
+            :choices="readers.choices"
+            :in-use="readers.inUse ? readers.inUse.id : undefined"
+            cy="speaking"
+            @look="aloud.look()"
+            @choose="aloud.choose"
+          />
         </span>
       </div>
       <div
@@ -263,6 +294,33 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
   align-items: center;
   margin-left: auto;
   gap: var(--space-4);
+}
+.reader {
+  display: inline-flex;
+}
+.reader .bb-button:not(:last-child) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.reader .bb-button + .bb-button {
+  padding: 0 var(--space-4);
+  border-left: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+/* Downwards; the menu opens where there is room. */
+.reader .bb-button + .bb-button .icon {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+/* The head of a long answer is often near the top of the window, with the room below it. */
+.aloud .readers {
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
+  position-try-order: most-height;
 }
 .aloud .sounding {
   background: var(--accent-solid-bg);

@@ -42,7 +42,6 @@ import SkillsSection from './SkillsSection.vue'
 import PluginsSection from './PluginsSection.vue'
 import RecoveryCopiesSection from './RecoveryCopiesSection.vue'
 import PhoneAccessSection from './PhoneAccessSection.vue'
-import SpeakingSection from './SpeakingSection.vue'
 import type { PluginsClient } from '../../../shared/plugin-settings'
 
 export type SettingsTab =
@@ -295,7 +294,6 @@ async function openPlugins(): Promise<void> {
       </section>
       <RecoveryCopiesSection />
       <PhoneAccessSection />
-      <SpeakingSection />
       <section class="setting-card" data-cy="attention-signals">
         <span class="setting-icon" aria-hidden="true"
           ><svg class="icon"><use href="#i-bang" /></svg

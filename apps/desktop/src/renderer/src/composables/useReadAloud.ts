@@ -22,7 +22,7 @@ import { spokenParagraphs } from '../lib/markdown'
 import { hasOwnVoice, readWithOwnVoice } from '../lib/own-voice'
 import { microphoneIsOpen } from '../lib/voice-input'
 import type { AssistantItem, TranscriptItem } from '../lib/transcript'
-import { useSpeakingChoice } from './useSpeechChoice'
+import { useSpeakingChoice, whoReads } from './useSpeechChoice'
 
 type Words = AssistantItem & Pick<TranscriptItem, 'ordinal'>
 
@@ -118,6 +118,10 @@ async function begin(
 }
 
 interface ReadAloud {
+  readonly who: ReturnType<typeof whoReads>
+  readonly choose: (plugin: string | null) => void
+  /** Asks again who there is. */
+  readonly look: () => void
   readonly of: (item: Words) => Reading | 'failed' | null
   readonly whyNot: () => string | undefined
   readonly press: (item: Words, paragraphs: readonly string[]) => void
@@ -130,7 +134,7 @@ export function provideReadAloud(
   agentName: Readonly<Ref<string | null>>,
 ): void {
   const client = useClientApi().desktop?.speaking
-  const { state, read } = useSpeakingChoice(client)
+  const { state, read, choose } = useSpeakingChoice(client)
   const whoReadsNow = async (): Promise<Reader> => {
     await read()
     const { chosen, plugins, decided } = state.value
@@ -140,8 +144,14 @@ export function provideReadAloud(
   provide(
     READ_ALOUD,
     computed(() => {
-      if (!client || (!state.value.chosen && !hasOwnVoice())) return null
+      if (!client) return null
+      const who = whoReads(state.value)
+      // Without a voice of the computer's own, a plugin that speaks can still be chosen here.
+      if (!hasOwnVoice() && who.choices.length === 1) return null
       return {
+        who,
+        choose: (plugin) => void choose(plugin),
+        look: () => void read(),
         of: (item) => (pressed.value?.key === keyOf(item) ? pressed.value.now : null),
         whyNot: () => pressed.value?.why,
         press(item, paragraphs) {
@@ -168,13 +178,16 @@ export function provideReadAloud(
 }
 
 /** Reading these words aloud, or null where they are not read: in the middle of a turn, or no words. */
-export function useReadAloud(words: () => Words): ComputedRef<{
-  readonly now: Reading | 'failed' | null
-  readonly why: string | undefined
-  /** Not while this window hears the person. */
-  readonly canPress: boolean
-  press(): void
-} | null> {
+export function useReadAloud(words: () => Words): ComputedRef<
+  | (Pick<ReadAloud, 'who' | 'choose' | 'look'> & {
+      readonly now: Reading | 'failed' | null
+      readonly why: string | undefined
+      /** Not while this window hears the person. */
+      readonly canPress: boolean
+      press(): void
+    })
+  | null
+> {
   const aloud = inject(READ_ALOUD, null)
   const paragraphs = computed(() => {
     const { endsTurn, streaming, text } = words()
@@ -185,6 +198,9 @@ export function useReadAloud(words: () => Words): ComputedRef<{
     if (!reader || paragraphs.value.length === 0) return null
     const now = reader.of(words())
     return {
+      who: reader.who,
+      choose: reader.choose,
+      look: reader.look,
       now,
       why: now === 'failed' ? reader.whyNot() : undefined,
       canPress: !microphoneIsOpen.value,
