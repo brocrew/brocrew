@@ -27,6 +27,7 @@ const emit = defineEmits<{
   respond: [requestId: string, response: UserInputResponse, cardOrdinal?: number]
   openDocument: [resourceId: string]
   openConversation: []
+  openProviders: []
 }>()
 
 const isOpen = ref(false)
@@ -91,6 +92,8 @@ const {
   cards,
   trouble,
   hasStopped,
+  isNew,
+  needsProvider,
   documents,
 } = props.assistant
 
@@ -292,7 +295,7 @@ const chord = chordSaid(platformHere(), 'J')
       v-show="isOpen"
       ref="popup"
       class="popup"
-      :class="[look, { bare: isBare }]"
+      :class="[look, { bare: isBare && !isNew }]"
       aria-label="Assistant"
       data-cy="assistant"
       data-chat-theme="light"
@@ -312,6 +315,26 @@ const chord = chordSaid(platformHere(), 'J')
       >
         <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
       </button>
+      <button
+        v-if="!isNew"
+        type="button"
+        class="close whole"
+        aria-label="Open the conversation"
+        title="Open the conversation"
+        data-cy="assistant-whole"
+        @click="emit('openConversation')"
+      >
+        <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg>
+      </button>
+      <p v-if="needsProvider" class="doing" data-cy="assistant-needs-provider">
+        Set up a provider to use your assistant.
+        <button type="button" class="bb-button" @click="emit('openProviders')">
+          Set up a provider
+        </button>
+      </p>
+      <p v-else-if="isNew && isBare" class="doing" data-cy="assistant-first">
+        Hold the button and speak, or type.
+      </p>
       <p
         v-if="heard"
         class="heard"
@@ -332,7 +355,12 @@ const chord = chordSaid(platformHere(), 'J')
       </div>
       <p v-if="trouble" class="trouble" role="alert" data-cy="assistant-trouble">
         {{ trouble }}
-        <button type="button" class="bb-link" @click="emit('openConversation')">
+        <button
+          v-if="assistant.sessionId.value !== null"
+          type="button"
+          class="bb-link"
+          @click="emit('openConversation')"
+        >
           Open the conversation
         </button>
       </p>
@@ -564,6 +592,10 @@ const chord = chordSaid(platformHere(), 'J')
   place-items: center;
 }
 
+.whole {
+  right: 42px;
+}
+
 .close:hover {
   background: var(--wash-3);
 }
@@ -583,7 +615,7 @@ const chord = chordSaid(platformHere(), 'J')
 }
 
 .heard {
-  padding-right: 40px;
+  padding-right: 72px;
   color: var(--muted);
 }
 
@@ -598,6 +630,11 @@ const chord = chordSaid(platformHere(), 'J')
 
 .doing:empty {
   display: none;
+}
+
+.doing > button {
+  display: block;
+  margin-top: 8px;
 }
 
 .heard + .doing:not(:empty) {
@@ -670,7 +707,7 @@ const chord = chordSaid(platformHere(), 'J')
 }
 
 .popup.bare > :deep(.composer-wrap) {
-  margin: 0 34px 0 0;
+  margin: 0 66px 0 0;
 }
 
 .popup.bare .close {
