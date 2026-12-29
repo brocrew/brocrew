@@ -24,6 +24,7 @@ import { readableError } from '../lib/session-record'
 import { agentCalled, conversationCalled, did, keepingTheKeyboard, not } from '../lib/window-did'
 import type { StartEnded } from './useRuntimeConversations'
 import { isAChange, useChangesForPerson } from './useChangesForPerson'
+import { isAControl, useControlsForPerson, type WindowControls } from './useControlsForPerson'
 import { isAPress, usePressesForPerson, type ConversationPresses } from './usePressesForPerson'
 import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
@@ -79,6 +80,7 @@ export function useAskedOfWindow({
   startAs,
   conversations,
   rereadLibrary,
+  controls,
 }: {
   persons: PersonsQueue
   /** What Waiting on you lists, one line each. */
@@ -110,6 +112,7 @@ export function useAskedOfWindow({
   conversations: ConversationPresses
   /** Reads All conversations again where it is open. */
   rereadLibrary: () => Promise<void>
+  controls: WindowControls
 }): AsksWindow {
   const press = usePressesForPerson({ resolveLink, ...conversations })
   const change = useChangesForPerson({
@@ -117,6 +120,7 @@ export function useAskedOfWindow({
     resolveLink,
     rereadLibrary,
   })
+  const control = useControlsForPerson({ resolveLink, ...controls })
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
   const questionOf = (id: string): PersonsQueueRow | undefined =>
@@ -366,6 +370,7 @@ export function useAskedOfWindow({
     if (asked.kind === 'write' || asked.kind === 'start') return write({ ...asked, target })
     if (isAPress(asked)) return press({ ...asked, target })
     if (isAChange(asked)) return change({ ...asked, target })
+    if (isAControl(asked)) return control({ ...asked, target })
     return open({ ...asked, target })
   }
 }

@@ -279,9 +279,29 @@ it.each(['claude', 'codex'] as const)(
       expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
     expect(open).toHaveBeenCalledTimes(18)
 
+    const control = tools.find(({ name }) => name === 'control_for_person')!
+    expect(control.readyFromTheStart, 'looked up when it is needed').toBeUndefined()
+    await control.call({ do: 'model', conversation: 'W1.2', effort: 'high' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'model',
+      target: 'W1.2',
+      model: '',
+      effort: 'high',
+    })
+    await control.call({ do: 'plan-first', conversation: 'W1.2' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'plan-first', target: 'W1.2' })
+    for (const unclear of [
+      { do: 'model', conversation: 'W1.2' },
+      { do: 'model', model: 'opus' },
+      { do: 'plan-first', conversation: 'W1.2', effort: 'high' },
+      { do: 'start-the-plan', conversation: 'W1.2' },
+    ])
+      expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
+    expect(open).toHaveBeenCalledTimes(20)
+
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(18)
+    expect(open).toHaveBeenCalledTimes(20)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )

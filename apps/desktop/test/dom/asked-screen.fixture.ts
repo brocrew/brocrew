@@ -37,6 +37,9 @@ export async function askedScreen(): Promise<Mounted> {
   return m
 }
 
+/** Asks the window, as main does. */
+export const control: AsksWindow = (asked) => ask!(asked)
+
 /** What `change_for_person` asks, with what it leaves out empty. */
 export const change = (
   kind: (typeof CHANGES)[number],

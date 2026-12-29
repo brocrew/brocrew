@@ -8,11 +8,15 @@ import {
 } from '../shared/asked-of-window'
 
 const ANSWERS_WITHIN_MS = 30_000
-/** These start or end programs, wait for a download, a server or a message box, or go through a file. */
+/**
+ * These start or end programs, wait for a download, a server, a model list or a message box, or go
+ * through a file.
+ */
 const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set([
   'write',
   'start',
   'archive',
+  'model',
   'open-workspace',
   'create-workspace',
   'check-updates',

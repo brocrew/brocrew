@@ -1,5 +1,11 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
-import { CHANGES, OPENS_IN_WINDOW, PRESSES, SIDE_PANELS } from '../../../shared/asked-of-window'
+import {
+  CHANGES,
+  CONTROLS,
+  OPENS_IN_WINDOW,
+  PRESSES,
+  SIDE_PANELS,
+} from '../../../shared/asked-of-window'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
 import {
@@ -98,6 +104,7 @@ export type ToolName =
   | 'write_for_person'
   | 'press_for_person'
   | 'change_for_person'
+  | 'control_for_person'
 
 /**
  * The sentences record is keyed by the members, so a member without a sentence is a compile error.
@@ -228,6 +235,12 @@ export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
   'export-provider-file': "'export-provider-file' copies the provider's own file of it instead.",
   'import-conversation':
     "'import-conversation' brings back a conversation from an exported file, to read only.",
+})
+
+export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
+  model: "'model' sets the model or effort of a conversation from its next message.",
+  'plan-first':
+    "'plan-first' makes a conversation plan before it works, from its next message. Letting it begin the work stays with the person.",
 })
 
 /**

@@ -567,6 +567,7 @@ const doInWindow = useAskedOfWindow({
     star,
   },
   rereadLibrary: async () => library.value?.reread(),
+  controls: { store, lists: modelLists, onScreen: () => onScreenNow.value },
 })
 
 function onKey(event: KeyboardEvent): void {

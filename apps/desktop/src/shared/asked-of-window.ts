@@ -46,6 +46,9 @@ export const CHANGES = [
   'import-conversation',
 ] as const
 
+/** What the assistant can change for the person as the window's own controls do it. */
+export const CONTROLS = ['model', 'plan-first'] as const
+
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
   | { readonly kind: 'waiting' }
@@ -91,6 +94,14 @@ export type AskedOfWindow =
       /** The provider a server or a connection belongs to or an agent gets, if said; otherwise empty. */
       readonly provider: Provider | ''
     }
+  /** A conversation's model and effort by name; what the person did not name is empty. */
+  | {
+      readonly kind: 'model'
+      readonly target: string
+      readonly model: string
+      readonly effort: string
+    }
+  | { readonly kind: 'plan-first'; readonly target: string }
 
 export interface WindowDid {
   readonly done: boolean

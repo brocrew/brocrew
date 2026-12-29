@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import {
   CHANGES,
+  CONTROLS,
   OPENS_IN_WINDOW,
   PRESSES,
   SIDE_PANELS,
@@ -12,6 +13,7 @@ import { WINDOW_PLACES } from '../../../shared/window-places'
 import { answer, refusalAnswer } from './answers'
 import {
   CHANGES_INPUT,
+  CONTROLS_INPUT,
   documentedToolEnum,
   OPENS_IN_WINDOW_INPUT,
   PRESSES_INPUT,
@@ -110,6 +112,24 @@ const toChange = z
     path: ['provider'],
     message: 'only servers, connections and set-agent-provider take one',
   })
+
+const named = z.string().trim().default('')
+const toControl = z
+  .discriminatedUnion('do', [
+    z.strictObject({ do: z.literal('model'), conversation: target, model: named, effort: named }),
+    z.strictObject({ do: z.literal('plan-first'), conversation: target }),
+  ])
+  .refine((said) => said.do !== 'model' || said.model !== '' || said.effort !== '', {
+    path: ['model'],
+    message: 'name a model, an effort or both',
+  })
+
+function theControl(said: z.output<typeof toControl>): AskedOfWindow {
+  const { do: kind, conversation } = said
+  return kind === 'model'
+    ? { kind, target: conversation, model: said.model, effort: said.effort }
+    : { kind, target: conversation }
+}
 
 async function asksOf<Asked>(
   askWindow: AsksWindow,
@@ -217,7 +237,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, agents, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -274,6 +294,31 @@ export function createChangeForPersonTool(
         name,
         provider: provider ?? '',
       })),
+  }
+}
+
+export function createControlForPersonTool(
+  askWindow: AsksWindow,
+): AgentToolDefinition & { readonly name: 'control_for_person' } {
+  return {
+    name: 'control_for_person',
+    description:
+      'Change how things run for the person you are talking with, when they tell you to, as the controls in the window do. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals, the go-ahead for a plan, and Ask or Auto stay with them.',
+    input: {
+      do: documentedToolEnum(CONTROLS_INPUT, 'What to do.'),
+      conversation: z
+        .string()
+        .optional()
+        .describe('Which conversation: its address (W1.2), id or link.'),
+      model: z
+        .string()
+        .optional()
+        .describe(
+          'For model only: the model’s name, if they named one. If it is not one the conversation can use, the answer lists those.',
+        ),
+      effort: z.string().optional().describe('For model only: the effort, if they named one.'),
+    },
+    call: (args) => asksOf(askWindow, toControl, args, theControl),
   }
 }
 

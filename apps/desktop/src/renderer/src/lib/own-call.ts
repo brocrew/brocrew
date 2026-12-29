@@ -51,6 +51,7 @@ const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string
   write_for_person: ['message', 'sent'],
   press_for_person: ['', 'done'],
   change_for_person: ['', 'done'],
+  control_for_person: ['', 'done'],
 }
 /** A tool an older version had. */
 const ANY_CALL = ['call', 'done'] as const
