@@ -1,5 +1,6 @@
 import { computed, inject, onMounted, provide, ref, watch, type InjectionKey, type Ref } from 'vue'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
+import type { PermissionDecision } from '../../../shared/runtime-ipc'
 import { assistantDraftSlot, assistantOfSlot } from '../../../shared/saved-drafts'
 import { activityLine, activityWords } from '../lib/agent-state'
 import { draftKey, joiningTheBox, type DraftBook } from '../lib/drafts'
@@ -323,6 +324,11 @@ export function useAssistantConversation(options: {
     },
     /** Ends its turn also while a card waits, and the card with it. */
     stopTurn,
+    /** One of the answers on a card ends its turn too. */
+    decided(card: PermissionItem, decision: PermissionDecision): void {
+      const stops = decision.outcome === 'cancel' && card.request.cancelStopsNothing !== true
+      isStopped.value = wasAtWork.value = stops
+    },
   }
 }
 

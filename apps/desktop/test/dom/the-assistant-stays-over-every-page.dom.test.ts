@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { messageBoxOnScreen } from '../../src/renderer/src/composables/useMessageBoxOnScreen'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
-import type { ResumedSession } from '../../src/shared/runtime-ipc'
+import type { PermissionDecision, ResumedSession } from '../../src/shared/runtime-ipc'
 import { META, mount, permission, visible, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
 import { inertVoice } from '../lib/inert-window-api'
@@ -333,6 +333,32 @@ it('stops its turn from there while a card waits, and says so once it has ended'
   expect(inIt('permission-card')).toBeNull()
   expect(inIt('assistant-trouble')).toBeNull()
   expect(title, 'Escape closes the window').not.toContain('Esc')
+})
+
+const DECISIONS: PermissionDecision['outcome'][] = ['allow', 'deny', 'cancel']
+it('says that it stopped after Stop on the card too, and not after another answer', async () => {
+  const { m, tells } = await screen()
+  Object.assign(window.api.runtime, { respondPermission: vi.fn(async () => {}) })
+  await openIt(m)
+  const inIt = (selector: string) => m.q('assistant').querySelector<HTMLElement>(selector)
+  const answers = async (id: string, decision: string) => {
+    const asked = permission(id)
+    const scope = { ...asked.scope, availableDecisions: DECISIONS }
+    tells({ ...asked, scope }, { type: 'status', state: 'waiting_permission' })
+    const button = `[data-permission-decision="${decision}"]`
+    await expect.poll(() => inIt(button)).not.toBeNull()
+    await userEvent.click(inIt(button)!)
+    tells({ type: 'request_resolved', id }, { type: 'status', state: 'working' })
+    await settle()
+  }
+  await answers('req_stopped', 'cancel')
+  tells({ type: 'turn', state: 'interrupted' }, { type: 'status', state: 'idle' })
+  await expect.poll(() => inIt('[data-cy="assistant-doing"]')!.textContent).toBe('Stopped.')
+  expect(inIt('[data-cy="assistant-trouble"]')).toBeNull()
+  await answers('req_allowed', 'allow')
+  tells({ type: 'turn', state: 'completed' }, { type: 'status', state: 'idle' })
+  await settle()
+  expect(inIt('[data-cy="assistant-doing"]')!.textContent).toBe('')
 })
 
 it('says that it stopped only when it was at work', async () => {
