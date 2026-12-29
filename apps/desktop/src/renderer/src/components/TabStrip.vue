@@ -1,0 +1,72 @@
+<script setup lang="ts" generic="Id extends string | number">
+import { moveHorizontalTab } from '../lib/tab-stops'
+
+interface StripTab<Id> {
+  readonly id: Id
+  readonly label: string
+}
+
+/** The app's one row of tabs: one stop for the Tab key, then the arrow keys, Home and End. */
+const props = defineProps<{
+  tabs: readonly StripTab<Id>[]
+  /** What the row as a whole is called, read aloud. */
+  label: string
+  tabId: (id: Id) => string
+  panelId: (id: Id) => string
+  /** Each tab's hook, before its id. */
+  cy: string
+}>()
+const chosen = defineModel<Id>({ required: true })
+</script>
+
+<template>
+  <div class="tab-strip" role="tablist" :aria-label="props.label">
+    <button
+      v-for="(tab, at) in props.tabs"
+      :id="props.tabId(tab.id)"
+      :key="tab.id"
+      type="button"
+      role="tab"
+      :aria-selected="tab.id === chosen"
+      :aria-controls="props.panelId(tab.id)"
+      :tabindex="tab.id === chosen ? 0 : -1"
+      :data-cy="`${props.cy}${tab.id}`"
+      @click="chosen = tab.id"
+      @keydown="moveHorizontalTab($event, at)"
+    >
+      {{ tab.label }}
+    </button>
+  </div>
+</template>
+
+<style scoped>
+.tab-strip {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  column-gap: var(--space-1);
+  border-bottom: var(--border-width) solid var(--line);
+}
+button {
+  min-height: var(--tab-h);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-bottom: var(--border-accent-width) solid transparent;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-small);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+button:hover {
+  color: var(--text-soft);
+}
+button[aria-selected='true'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: var(--fw-bold);
+}
+</style>
