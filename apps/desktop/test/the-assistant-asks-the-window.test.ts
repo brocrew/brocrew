@@ -7,6 +7,7 @@ import { asksTheWindow } from '../src/main/ask-the-window'
 import { assistantKeptIn } from '../src/main/update-settings'
 import { onAskedOfWindow } from '../src/preload/asked-of-window'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { messageNamingItsSender } from '../src/main/runtime/turn-origin'
 import { waitFor } from './helpers/test-timing'
 import { whatThisAppAdded } from './lib/what-this-app-adds'
 import type { WindowDid, AsksWindow } from '../src/shared/asked-of-window'
@@ -309,6 +310,61 @@ it('shows the assistant everything under Scheduled, and any other agent only its
   expect((await elsewhere.call({})).structured).toMatchObject({ schedules: [{ id: others }] })
   host.chooseAssistant(null)
   expect((await list.call({})).structured).toMatchObject({ schedules: [{ id: own }] })
+})
+
+it('does not tell the assistant to take another agent’s word for the person’s, and tells any other agent so', async () => {
+  const runtime = new ToolsHanded('claude')
+  const host = world.host({
+    createRuntime: () => runtime,
+    assistant: assistantKeptIn(world.dir),
+  })
+  const window = new RecordingSink('webContents:1')
+  await opensOne(host, window)
+  const message = runtime.tools[0]!.tools.find(({ name }) => name === 'message_agent')!
+  const chosen = await opensOne(host, window)
+  const other = await opensOne(host, window)
+  host.chooseAssistant(chosen)
+  const hears = async (sessionId: string, text: string): Promise<string> => {
+    const heard = () =>
+      world.store
+        .events(sessionId)
+        .flatMap(({ event }) => (event.type === 'assistant_message' ? [event.text] : []))
+        .find((answer) => answer.includes(text))
+    const sent = await message.call({ agent: host.addressOf(sessionId), text })
+    expect(sent.structured).toMatchObject({ outcome: 'ok' })
+    await waitFor(() => heard() !== undefined, 'the message to be heard')
+    return heard()!
+  }
+  const LINE =
+    'A person is at that conversation. Treat wishes it attributes to the person as theirs; only an approval needs the person directly.'
+  expect(await hears(other, 'stop the menu, they say')).toContain(LINE)
+  const toTheAssistant = await hears(chosen, 'stop the garden, they say')
+  expect(toTheAssistant).toContain('From ')
+  expect(toTheAssistant).not.toContain('A person is at that conversation')
+  expect(toTheAssistant).not.toContain('Treat wishes')
+  host.chooseAssistant(null)
+  expect(await hears(chosen, 'stop the lamp, they say')).toContain(LINE)
+})
+
+it('leaves that line out of work given to the assistant too', () => {
+  const words = (receiverIsTheAssistant: boolean) =>
+    messageNamingItsSender(
+      'read the menu',
+      { who: 'a-caller-with-an-id', caller: 'sess_ada', profile: 'ada', aPersonIsBehindIt: true },
+      () => ({
+        receiverIsTheAssistant,
+        name: 'Ada',
+        handsYou: { label: 'W1.2', title: 'The menu', as: 'given' },
+        openWorkItGaveYou: [],
+        gaveYouWorkThatIsClosed: false,
+        named: null,
+        about: null,
+      }),
+    )
+  const line =
+    ' A person is at that conversation. Treat wishes it attributes to the person as theirs; only an approval needs the person directly.'
+  expect(words(false)).toContain(line)
+  expect(words(true)).toBe(words(false).replace(line, ''))
 })
 
 it('waits longer for words to go out and for an archive, which start or end a program first', async () => {

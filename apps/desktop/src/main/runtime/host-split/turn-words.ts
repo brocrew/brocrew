@@ -92,6 +92,7 @@ interface TurnWordsHost {
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
   dueReminders(conversation: string): readonly DueReminder[]
   onScreenFor(conversation: string): string | null
+  isTheAssistant(conversation: string): boolean
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
 }
@@ -490,6 +491,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           }
     return {
       ...(messageSender === undefined ? {} : { messageSender }),
+      receiverIsTheAssistant: this.host.isTheAssistant(receiver),
       name:
         sender.profile === null
           ? null
