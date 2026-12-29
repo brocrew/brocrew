@@ -417,6 +417,7 @@ describe('214 §2 · injected provider context is not the user speaking', () => 
       '<note>ship it</note>',
       '# AGENTS.md instructions are wrong, fix them',
       'see <environment_context>\n</environment_context>',
+      'What does this line do?\n\n## My request for Codex:\nrun the tests',
     ]
     const events = eventsOf(
       ...typed.map((text) => recorded(text, ['user.text'])),
@@ -430,13 +431,14 @@ describe('214 §2 · injected provider context is not the user speaking', () => 
       'user_turn',
       'user_turn',
       'user_turn',
+      'user_turn',
       'unknown',
     ])
-    expect(events.slice(0, 4).map((event) => event.text)).toEqual([
+    expect(events.slice(0, 5).map((event) => event.text)).toEqual([
       ...typed,
       '<figure>chart</figure>',
     ])
-    expect(events[4]?.category).toBe('echo')
+    expect(events[5]?.category).toBe('echo')
   })
 
   it('an assistant line is untouched by every rule here', () => {
