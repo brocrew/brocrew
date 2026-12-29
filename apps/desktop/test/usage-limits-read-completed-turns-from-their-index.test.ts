@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { openReadOnlyDatabase } from '../src/main/db/connection'
 import { LAST_ENDING_INDEX } from '../src/main/db/last-ending-index'
+import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
+import { LIMITS_READ_BOUNDS } from '../src/main/database/limits-bounds'
 import { createRoutingParentIndex } from '../src/main/db/routing-parent-index'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
@@ -114,6 +116,36 @@ it('keeps the index in the reads of the reader worker, which only reads', () => 
 
   expect(reads).toHaveLength(3)
   for (const sql of reads) expect(sql).toContain(`INDEXED BY ${LAST_ENDING_INDEX.name}`)
+})
+
+it('gives the reader worker no row for a conversation that completed no turn', () => {
+  const { folder, store } = aWorld()
+  for (let n = 0; n < 40; n++)
+    store.create({
+      id: `quiet-${String(n)}`,
+      provider: 'claude',
+      profileId: `quiet-${String(n)}`,
+      cwd: folder,
+      approvalMode: 'ask',
+    })
+  const worker = new LimitsReadEngine(join(folder, 'brobot2.sqlite'), () => NOW, {
+    ...LIMITS_READ_BOUNDS,
+    rows: 30,
+  })
+  onTestFinished(() => {
+    worker.close()
+  })
+
+  const read = worker.read({
+    operation: 1,
+    databaseEpoch: 1,
+    signInEpoch: 1,
+    capturedAt: NOW,
+    signInChangedAt: {},
+    usage: {},
+  })
+
+  expect(read.canonical).toEqual(store.providerLimitsSeen(NOW))
 })
 
 it('says the same limits with the index, without it, read at once and kept', () => {
