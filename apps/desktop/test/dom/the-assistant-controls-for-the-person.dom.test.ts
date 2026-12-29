@@ -229,7 +229,7 @@ it('sets what the page General sets, and the open page shows it', async () => {
     done: true,
     says: 'Show when something needs you is off.',
   })
-  expect(write).toHaveBeenCalledWith(false)
+  expect(write).toHaveBeenCalledExactlyOnceWith(false)
   await expect.poll(isOn('attention-signals-switch')).toBe(false)
   await expect(set('dock-label', 'on')).resolves.toMatchObject({ done: false })
   computer.platform = 'MacIntel'
