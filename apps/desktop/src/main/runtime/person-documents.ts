@@ -4,6 +4,7 @@ import { setTimeout as after } from 'node:timers/promises'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { formOfName, hasPreview } from '../../shared/documents'
 import { libraryMatches, libraryWords } from '../../shared/files-library'
+import { mayStandBeside } from '../../shared/page-url'
 import type {
   DocumentNow,
   DocumentOpened,
@@ -533,10 +534,10 @@ export class PersonDocuments {
     return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, as, ...server }
   }
 
-  /** A page itself, or a file where it is that it is drawn with: a picture, a style. */
+  /** A page itself, or a file where it is that it is drawn with: a picture, a style, a script. */
   async beside(id: string, path: string): Promise<Buffer | null> {
     const row = this.one(id)
-    if (row === null) return null
+    if (row === null || !mayStandBeside(row.path, path)) return null
     const fetch = () => filesOf(row.server).read(path, MOST_BYTES_A_WINDOW_DRAWS)
     const read = await (row.server === null ? fetch() : this.fewAtOnce(row.server.host, fetch))
     const whole = typeof read === 'object' && 'head' in read && read.head.length === read.bytes

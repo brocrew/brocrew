@@ -34,10 +34,10 @@ import KeptFileDrawing from './KeptFileDrawing.vue'
  * of every resource.** `HO-097` §1 widened what is kept to pages, images and PDFs, so the branch is
  * on {@link ResourceReading.form}, which main derives from the kept name.
  *
- * ## 🔴 And viewing NEVER executes — `HO-097` §1.3, which is not a preference
+ * ## What runs
  *
- * A page an agent showed is drawn by {@link SavedPage}, under a policy that runs no script; its
- * source stands beside it. ⛔ **Everything else is TEXT and by one mechanism**: the only text renderer
+ * A page an agent showed is drawn by {@link SavedPage}, which alone runs scripts, in a frame that
+ * reaches neither the app nor other files' text; its source stands beside it. ⛔ **Everything else is TEXT and by one mechanism**: the only text renderer
  * this panel mounts is {@link DocumentBody}, whose markdown module is configured `html: false` — its own note calls that
  * *"the whole security story"* — so every tag in an agent-written page arrives as escaped text.
  * ⚠️ **No `webview`, no `v-html` and no `srcdoc` for the file's contents** (the one `v-html` is
@@ -102,17 +102,21 @@ const page = computed(() =>
     : undefined,
 )
 
-/** What a page may be drawn without here: scripts, another page in it, a long film. */
-const ONLY_IN_A_BROWSER = 'script:not([type$="json"]), [onclick], iframe, object, embed, video'
+/** What a page may be drawn without here: scripts from elsewhere, another page in it, a long film. */
+const ONLY_IN_A_BROWSER =
+  'script:is([src^="http"], [src^="/"], [src^=".."]), iframe, object, embed, video'
+/** What its scripts may ask for in vain: to keep something, to ask the person, to fetch. */
+const ASKS_IN_VAIN =
+  /\b(?:localStorage|sessionStorage|indexedDB)\b|\b(?:alert|confirm|prompt|fetch)\(|\b(?:from|import)\s*\(?\s*["']https?:/
 
-const partlyDrawn = computed(
-  () =>
-    page.value !== undefined &&
-    props.result.ok &&
-    new DOMParser()
-      .parseFromString(props.result.text ?? '', 'text/html')
-      .querySelector(ONLY_IN_A_BROWSER) !== null,
-)
+const partlyDrawn = computed(() => {
+  if (page.value === undefined || !props.result.ok) return false
+  const text = props.result.text ?? ''
+  return (
+    ASKS_IN_VAIN.test(text) ||
+    new DOMParser().parseFromString(text, 'text/html').querySelector(ONLY_IN_A_BROWSER) !== null
+  )
+})
 
 const emit = defineEmits<{
   close: []

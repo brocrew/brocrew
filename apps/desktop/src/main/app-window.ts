@@ -24,6 +24,8 @@ import type { ThemeStore } from './themes/store'
 import {
   installNavigationGuard,
   installSessionRelease,
+  pressesWithoutAMouse,
+  refusePermissionsToPages,
   type AppDocument,
 } from './window-navigation'
 
@@ -102,11 +104,13 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
     installEscapeFromFrames(window.webContents)
     logWhenThePageStopsAnswering(window, intoTheStallLog)
     const entry = appDocument()
+    refusePermissionsToPages(window.webContents.session)
     installNavigationGuard(
       window.webContents,
       entry,
       (url) => void shell.openExternal(url),
       (id, path) => host()?.personDocuments.openBeside(id, path) ?? false,
+      pressesWithoutAMouse(window),
     )
     installRightClickMenu(window.webContents, (menu) =>
       Menu.buildFromTemplate(menu).popup({ window }),
