@@ -59,6 +59,8 @@ export interface UserTurnEvent {
   humanInitiated?: boolean
   /** Beside `humanInitiated`: the person's assistant passed these words on. They stay the person's. */
   viaAssistant?: true
+  /** Beside `viaAssistant`: the conversation that was the assistant then. It hears of the answer. */
+  passedOnBy?: string
   /** The original person message forwarded by a Move press. */
   movedFrom?: MoveOrigin
   type: 'user_turn'
@@ -178,6 +180,7 @@ export type TurnAuthorship = Pick<
   UserTurnEvent,
   | 'humanInitiated'
   | 'viaAssistant'
+  | 'passedOnBy'
   | 'attribution'
   | 'work'
   | 'relayedFrom'

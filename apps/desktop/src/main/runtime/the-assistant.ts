@@ -54,10 +54,11 @@ export class TheAssistant {
         : { done: false, says: 'This conversation is no longer the person’s assistant.' }
   }
 
-  /** The turn that took what the assistant passed on has ended: the assistant hears how, once. */
-  whatWasPassedOnEnded(conversation: string, ending: TranscriptEvent): void {
-    const assistant = this.conversation()
-    if (assistant === null || ending.type !== 'turn' || this.isIt(conversation)) return
+  /** The turn that took what an assistant passed on has ended: that one hears how, once. */
+  whatWasPassedOnEnded(conversation: string, ending: TranscriptEvent, by: string): void {
+    const assistant = this.host.now(by)
+    if (assistant === null || ending.type !== 'turn') return
+    if (assistant === this.host.now(conversation)) return
     const who = this.host.named(conversation)
     const { answer } = this.host.lastExchange(conversation)
     const how = {

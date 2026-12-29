@@ -542,6 +542,73 @@ it('tells the assistant once what an agent said to words it passed on, and of no
   expect(heard()).toHaveLength(1)
 })
 
+/** An agent at work on what one assistant passed on, until its turn is stopped. */
+async function passedOnAndNotAnswered() {
+  const runtime = new CapturingRuntime('claude')
+  const archived = archivedConversationsIn(world.db)
+  const host = world.host({
+    createRuntime: () => runtime,
+    assistant: assistantKeptIn(world.dir),
+    archived,
+  })
+  const window = new RecordingSink('webContents:1')
+  const [first, second] = [await opensOne(host, window), await opensOne(host, window)]
+  const agent = await opensOne(host, window)
+  const passOn = (text: string) =>
+    executeRuntimeCommand(host, window, {
+      kind: 'queueMessage',
+      sessionId: agent,
+      text,
+      viaAssistant: true,
+    })
+  const eventsOf = (type: string) =>
+    world.store.events(agent).filter(({ event }) => event.type === type).length
+  host.chooseAssistant(first)
+  runtime.latest().holdNextTurn()
+  await passOn('read the menu')
+  await waitFor(() => eventsOf('user_turn') === 1, 'the turn to begin')
+  return {
+    host,
+    archived,
+    first,
+    second,
+    passOn,
+    async isStopped() {
+      await executeRuntimeCommand(host, window, { kind: 'interrupt', sessionId: agent })
+      await waitFor(() => eventsOf('turn') > 0, 'the turn to end')
+    },
+    heardBy: (sessionId: string) =>
+      world.store
+        .events(sessionId)
+        .flatMap(({ event }) =>
+          event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
+            ? [event.text]
+            : [],
+        ),
+  }
+}
+
+it('tells each assistant of the words it passed on itself, also after another is chosen', async () => {
+  const { host, first, second, passOn, isStopped, heardBy } = await passedOnAndNotAnswered()
+  await passOn('and the one for tomorrow')
+  host.chooseAssistant(second)
+  await isStopped()
+  await waitFor(() => heardBy(first).length === 2, 'the one who passed them on to hear')
+  expect(heardBy(first)[0]).toContain('was stopped while on what you passed on.')
+  expect(heardBy(first)[1]).toContain('has answered what you passed on.')
+  await new Promise((next) => setTimeout(next, 50))
+  expect(heardBy(second)).toEqual([])
+})
+
+it('brings no archived assistant back for an answer', async () => {
+  const { host, archived, first, isStopped, heardBy } = await passedOnAndNotAnswered()
+  await host.archiveConversation(first)
+  await isStopped()
+  await new Promise((next) => setTimeout(next, 200))
+  expect(archived.has(first)).toBe(true)
+  expect(heardBy(first)).toEqual([])
+})
+
 it('is the assistant no more once archived, and stays archived as the app starts again', async () => {
   const runtime = new CapturingRuntime('claude')
   const start = () =>

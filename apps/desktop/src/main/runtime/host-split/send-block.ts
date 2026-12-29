@@ -714,7 +714,7 @@ export class SendBlock {
       session.itsTurnDrives =
         event.askedForTheStop === true && session.itsTurnDrives !== drives ? null : drives
       session.aPersonsWordsOpenedIt = theMessagesOf(event).some(aPersonsOwnWords)
-      session.passedOnWordsOpenedIt = theMessagesOf(event).some((one) => one.viaAssistant)
+      session.passedOnBy = new Set(theMessagesOf(event).flatMap((one) => one.passedOnBy ?? []))
       if (session.aPersonsWordsOpenedIt) session.aPersonLastWroteAt = this.host.now()
     }
     if (event.type === 'user_turn') {
