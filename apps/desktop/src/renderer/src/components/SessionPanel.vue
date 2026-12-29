@@ -20,6 +20,8 @@ export interface PanelFromThePane extends FromThePane {
   readonly fixed?: boolean | undefined
   /** Drawn from its ledger: its next start leaves planning, so plan first is not offered. */
   readonly recorded?: boolean | undefined
+  /** Whether there is a plan to start work on; absent, the conversation's own word for it holds. */
+  readonly planIsHere?: boolean | undefined
   readonly approvalSaving?: boolean | undefined
   /** The conversation runs on a server rather than on this computer. */
   readonly onServer?: boolean | undefined
@@ -182,6 +184,7 @@ const controls = useConversationControls({
   capabilities: () => props.capabilities ?? null,
   fixed: () => props.fromPane?.fixed ?? true,
   recorded: () => props.fromPane?.recorded ?? false,
+  planIsHere: () => props.fromPane?.planIsHere ?? true,
   saving: () => props.fromPane?.approvalSaving ?? false,
   setApprovalMode: (mode) => emit('setApprovalMode', mode),
   setSessionSetting: (body) => emit('setSessionSetting', body),

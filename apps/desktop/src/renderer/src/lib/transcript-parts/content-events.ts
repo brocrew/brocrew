@@ -408,6 +408,7 @@ export function foldEvent(
         const tool = itemById(state, state.toolItems[callId])
         if (tool?.kind === 'tool') tool.superseded = true
       }
+      if (event.body) state.planCame = true
       const open = itemById(state, state.planId ?? undefined)
       if (open?.kind === 'plan') {
         open.run = mergeRun(open.run, event.run)

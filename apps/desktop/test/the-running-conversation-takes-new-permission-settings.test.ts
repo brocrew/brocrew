@@ -314,8 +314,8 @@ describe('RuntimeHost — the go-ahead that releases a plan (060)', () => {
 
   it('ends the mode, records it, sends the message — and says so on the liveness channel', async () => {
     const created = await host.createSession({ provider: 'codex', planMode: true }, sink)
-    // The bar is offered from the FIRST frame, before any plan document exists: the state that
-    // makes it meaningful is the launch setting, not the arrival of a proposal.
+    // Planning can be left from the FIRST frame, before any plan exists: that follows the launch
+    // setting. The window offers starting work only once there is a plan.
     expect(created.planNeedsGoAhead).toBe(true)
 
     await host.endPlanMode(created.sessionId, sink, 'Go ahead with this plan.')

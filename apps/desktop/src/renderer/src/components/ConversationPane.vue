@@ -19,6 +19,7 @@ import {
   GO_AHEAD_NOTE,
   LEAVE_PLAN_LABEL,
   LEAVE_PLAN_TITLE,
+  PLANNING_NOTE,
 } from '../lib/plan-mode'
 import { owedInConversation } from '../lib/owed-here'
 import { usePersonsQueue } from '../lib/persons-queue'
@@ -221,6 +222,7 @@ const {
   who,
   ownAgent,
   needsGoAhead,
+  planIsHere,
   agentFacets,
   takenWithoutThisWindow,
   settingsFixed,
@@ -256,6 +258,7 @@ const {
 
 const goAheadLabel = GO_AHEAD_LABEL
 const goAheadNote = GO_AHEAD_NOTE
+const planningNote = PLANNING_NOTE
 const goAheadMessage = GO_AHEAD_MESSAGE
 const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
@@ -403,6 +406,9 @@ function openProviders(): void {
 const fromPane: PanelFromThePane = {
   get approvalSaving() {
     return props.record.busy
+  },
+  get planIsHere() {
+    return planIsHere.value
   },
   get fixed() {
     return settingsFixed.value
@@ -747,15 +753,16 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
 
         <!-- `AgentCard` draws background work and schedule bars from the same `control` projection and Stop gate the pane hands to the drawer. Template comments enter SSR markup, so keep them free of quoted runtime messages. -->
 
-        <!-- Go-ahead belongs beside the composer because it can precede a plan document and
-             survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
+        <!-- Leaving is offered for as long as it plans, starting work once there is a plan. It sits
+             beside the composer because it survives re-proposals, and it blocks no unattended run. -->
         <div
           v-if="needsGoAhead && props.desktopActions !== false"
           class="plan-bar"
           data-cy="plan-go-ahead"
         >
-          <p class="plan-bar-note">{{ goAheadNote }}</p>
+          <p class="plan-bar-note">{{ planIsHere ? goAheadNote : planningNote }}</p>
           <button
+            v-if="planIsHere"
             class="plan-bar-button"
             type="button"
             :disabled="!canGoAhead"
