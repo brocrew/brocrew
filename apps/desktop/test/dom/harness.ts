@@ -470,6 +470,13 @@ export function permissionButtons(row: Element): HTMLElement[] {
   return [...row.querySelectorAll<HTMLElement>('[data-permission-decision]')]
 }
 
+/** A question about a server's tool without the facts that say so: a plain command's. */
+export function asAPlainCommand(request: PermissionRequestEvent): PermissionRequestEvent {
+  const { mcpToolCall: _dropped, toolSaid: _words, ...rest } = request
+  void [_dropped, _words]
+  return rest
+}
+
 export const META: CreatedSessionWithItsTexts = createdSession({
   cwd: '/work/checkout',
   profileId: DEFAULT_PROFILE_ID,
