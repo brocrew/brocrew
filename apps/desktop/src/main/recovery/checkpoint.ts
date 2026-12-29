@@ -415,9 +415,11 @@ async function copyStateFilesOnce(
       })
     } catch (error) {
       if (errorCode(error) !== 'ENOENT' || (await pathExists(source, fs))) throw error
-      files.push({ name: file.name, present: false })
       continue
     }
+    // The record names only what a restore puts back and was there: an older version that offers
+    // copies by the names it knows then offers this one.
+    if (file.restore !== 'with-the-database') continue
     files.push({
       name: file.name,
       present: true,
