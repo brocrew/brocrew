@@ -28,7 +28,7 @@ import {
 } from '../agent-records'
 import {
   type AgentIdentity,
-  agentNamer,
+  agentsCalled,
   type ProviderUsageReading,
   type UsageWindowSeen,
 } from '../../../shared/runtime-ipc'
@@ -295,14 +295,8 @@ export class AgentDirectoryReads {
     return admitted ? owner : address
   }
 
-  /** The profile with this slug, or else each one whose agent goes by this name. */
   profilesCalled(called: string): readonly string[] {
-    if (this.deps.store.knowsProfile(called)) return [called]
-    const identities = this.deps.store.agentIdentities()
-    const nameOf = agentNamer(identities)
-    return identities
-      .map((one) => one.slug)
-      .filter((slug) => nameOf(slug).localeCompare(called, 'en', { sensitivity: 'base' }) === 0)
+    return agentsCalled(called, this.deps.store.agentIdentities()).map(({ slug }) => slug)
   }
 
   profilesVisibleTo(after = ''): ProfileReading {
