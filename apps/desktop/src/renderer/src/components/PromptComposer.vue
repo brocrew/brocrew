@@ -314,6 +314,9 @@ const frozenLook = computed(() => props.state === 'frozen' && blockedWords.value
 /** Frozen included: a turn waiting on a card will not end on its own. */
 const canInterrupt = computed(() => aTurnIsRunning(props.state) && props.interruptible)
 
+/** In a box aside, Escape closes the window around it. */
+const stopKey = computed(() => (props.aside ? '' : ' (Esc)'))
+
 /** Then Stop now leads, and the word stays in the box unsent. */
 const stopWordOnly = computed(
   () =>
@@ -823,10 +826,10 @@ defineExpose({
           type="button"
           :title="
             state === 'frozen'
-              ? `Stop instead of answering — ${A_STOP_ASKS_THE_TURN} (Esc)`
+              ? `Stop instead of answering — ${A_STOP_ASKS_THE_TURN}${stopKey}`
               : props.stopUnanswered !== null
-                ? `${props.stopUnanswered} (Esc)`
-                : `Stop — ${A_STOP_ASKS_THE_TURN} (Esc)`
+                ? `${props.stopUnanswered}${stopKey}`
+                : `Stop — ${A_STOP_ASKS_THE_TURN}${stopKey}`
           "
           data-cy="interrupt-session"
           @click="emit('interrupt')"

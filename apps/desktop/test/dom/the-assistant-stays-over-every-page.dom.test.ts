@@ -311,6 +311,30 @@ it('answers its own card there', async () => {
   expect(document.activeElement, 'its button goes away with the card').toBe(box(m))
 })
 
+it('stops its turn from there while a card waits, and says so once it has ended', async () => {
+  const { m, tells } = await screen()
+  await openIt(m)
+  tells(permission('req_desk'), { type: 'status', state: 'waiting_permission' })
+  const inIt = (cy: string) => m.q('assistant').querySelector<HTMLElement>(`[data-cy="${cy}"]`)
+  await expect.poll(() => inIt('interrupt-session')).not.toBeNull()
+  const { title } = inIt('interrupt-session')!
+  runtime.interrupt.mockRejectedValueOnce(new Error('A fictional fault'))
+  await userEvent.click(inIt('interrupt-session')!)
+  await expect.poll(() => inIt('assistant-trouble')?.textContent).toContain('A fictional fault')
+  await userEvent.click(inIt('interrupt-session')!)
+  await expect.poll(() => runtime.interrupt.mock.calls.length).toBe(2)
+  expect(runtime.interrupt.mock.lastCall).toMatchObject([{ sessionId: DESK }])
+  expect(inIt('assistant-doing')!.textContent, 'its card is still open').toBe('')
+  expect(document.activeElement).toBe(box(m))
+  tells({ type: 'request_resolved', id: 'req_desk' }, { type: 'status', state: 'working' })
+  await settle()
+  tells({ type: 'turn', state: 'interrupted' }, { type: 'status', state: 'idle' })
+  await expect.poll(() => inIt('assistant-doing')!.textContent).toBe('Stopped.')
+  expect(inIt('permission-card')).toBeNull()
+  expect(inIt('assistant-trouble')).toBeNull()
+  expect(title, 'Escape closes the window').not.toContain('Esc')
+})
+
 it('says that it stopped only when it was at work', async () => {
   const start = async () => {
     await new Promise((resolve) => setTimeout(resolve, 50))

@@ -209,9 +209,13 @@ export function useAssistantConversation(options: {
       (record.value?.phase === 'opening' || store.isLaunching(sessionId.value)),
   )
   const working = computed(() => record.value?.control.status === 'working')
-  watch(working, (now) => {
-    if (now) isStopped.value = false
-  })
+  // A turn stopped while a card waited works on for a moment, until it ends.
+  watch(
+    () => record.value?.control.status,
+    (now, before) => {
+      if (now === 'working' && before !== 'waiting_permission') isStopped.value = false
+    },
+  )
 
   const askedNow = useAssistantTimes({
     isTaken: () => heardAt.value !== -1,
@@ -219,6 +223,14 @@ export function useAssistantConversation(options: {
     isAtRest: () =>
       !record.value || record.value.control.ended || record.value.control.status === 'idle',
   })
+
+  async function stopTurn(): Promise<void> {
+    if (sessionId.value === null) return
+    wasAtWork.value = true
+    isStopped.value = true
+    await options.stopIt(sessionId.value)
+    if (record.value?.error) isStopped.value = false
+  }
 
   /** What it does now, or null while it waits for words or is already answering in them. */
   const doing = computed(() => {
@@ -285,7 +297,9 @@ export function useAssistantConversation(options: {
     cards,
     trouble,
     /** What the person says now, or said last, ended its work. */
-    hasStopped: computed(() => isStopped.value && wasAtWork.value && !working.value),
+    hasStopped: computed(
+      () => isStopped.value && wasAtWork.value && !working.value && cards.value.length === 0,
+    ),
     /** The documents its links may open, as in the conversation itself. */
     documents: computed(() => everyResourceAReportNames(items.value, true)),
 
@@ -305,10 +319,10 @@ export function useAssistantConversation(options: {
     /** Ends its turn, so that it hears what comes next at once; a card that waits stays. */
     async stop(): Promise<void> {
       wasAtWork.value = working.value
-      if (sessionId.value === null || !working.value) return
-      isStopped.value = true
-      await options.stopIt(sessionId.value)
+      if (working.value) await stopTurn()
     },
+    /** Ends its turn also while a card waits, and the card with it. */
+    stopTurn,
   }
 }
 
