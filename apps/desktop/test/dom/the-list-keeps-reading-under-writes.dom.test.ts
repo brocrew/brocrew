@@ -10,6 +10,7 @@ import {
   useRecoveredConversationList,
 } from '../../src/renderer/src/composables/useConversationListRecovery'
 import { mount, unmountAll, type Mounted } from './harness'
+import { memoryStorage } from './memory-storage'
 import { unresumableRow } from './unresumable-row-fixture'
 
 vi.mock('../../src/renderer/src/lib/app-closing', async () => {
@@ -74,6 +75,7 @@ afterEach(() => {
   unmountAll()
   api.api = previous
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 it('shows a completed read despite newer asks and coalesces all asks into one refresh', async () => {
@@ -336,6 +338,8 @@ it('does not replay omitted provider facts from a partial listing', async () => 
 })
 
 it('does not report an exact BroBot total after an incomplete listing', async () => {
+  // The fold is saved, so keep this test's preference in its own storage.
+  vi.stubGlobal('localStorage', memoryStorage())
   const full = answer(1, 1, ['one', 'two'])
   const all = full.unresumable.map((row) => ({ ...row, profileId: 'brobot' }))
   const read = vi.fn().mockResolvedValue({ ...full, unresumable: all })
