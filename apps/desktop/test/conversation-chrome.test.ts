@@ -28,7 +28,7 @@ import {
 
 describe('the tab set', () => {
   it('puts Work next to Agent and keeps Info last', () => {
-    expect(DRAWER_TABS.map((tab) => tab.id)).toEqual(['open', 'work', 'changes', 'info'])
+    expect(DRAWER_TABS.map((tab) => tab.id)).toEqual(['open', 'changes', 'info'])
     expect(DEFAULT_TAB).toBe('open')
   })
   it('gives each tab a distinct icon', () => {

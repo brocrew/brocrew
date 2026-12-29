@@ -12,18 +12,14 @@ import type {
   SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
 
-import { workGivenOutView } from '../lib/work-given-out'
 import { attentionTraces, DRAWER_TABS, type DrawerFit, type DrawerTab } from '../lib/drawer'
 import type { PanelAsset } from '../lib/session-panel'
 import type { TranscriptState } from '../lib/transcript'
-import type { WorkGivenOutReading } from '../lib/work-given-out'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import SessionFiles from './SessionFiles.vue'
 import SessionInfo from './SessionInfo.vue'
 import { keptInThisConversation } from '../lib/standing-grants'
 import SessionPanel, { type PanelFromThePane } from './SessionPanel.vue'
-import { useAgeClock } from '../composables/useAgeClock'
-import SessionWork from './SessionWork.vue'
 import TabStrip from './TabStrip.vue'
 
 /** One drawer, one width and one close toggle for the conversation's side views. */
@@ -47,8 +43,6 @@ const props = defineProps<{
   onRevealPath?: (target: SessionPathTarget) => Promise<RevealResult>
   /** The Info panel's Open on a config file. */
   onReadConfigFile?: (name: string) => Promise<ConfigFileResult>
-  /** Read by the screen and handed down. null means not read yet, not an empty list. */
-  work: WorkGivenOutReading | null
   identities: readonly AgentIdentity[] | null
 }>()
 
@@ -76,16 +70,6 @@ const kept = computed(() => keptInThisConversation(props.state.items))
 const selected = computed(() => (props.preview ? 'changes' : props.tab))
 const traces = computed(() => attentionTraces({ waiting: props.waiting, tab: selected.value }))
 
-const clock = useAgeClock()
-const workView = computed(() =>
-  workGivenOutView({
-    reading: props.work,
-    forConversation: props.session.sessionId,
-    identities: props.identities,
-    now: selected.value === 'work' ? clock.value : (props.work?.at ?? 0),
-  }),
-)
-
 // A conversation run as nobody is named after its provider.
 const who = computed(() => whoIsIn(props.session, props.identities))
 
@@ -99,8 +83,6 @@ watch(
   { immediate: true },
 )
 
-const working = computed(() => workView.value?.openCount ?? null)
-
 const waitingLabel = computed(() =>
   props.waiting === 1 ? '1 waiting on you' : `${props.waiting} waiting on you`,
 )
@@ -113,7 +95,6 @@ const tabDomId = (id: DrawerTab): string => `${idBase}-tab-${id}`
 /** What a person hears for a tab: its name, plus the count or the waiting mark drawn on it. */
 function tabName(id: DrawerTab, label: string): string {
   if (id === 'open' && traces.value.tabDot) return `${label}, waiting on you`
-  if (id === 'work' && working.value) return `${label}, ${working.value} open`
   return label
 }
 
@@ -164,13 +145,6 @@ const tabs = computed(() =>
           data-cy="drawer-tab-attention"
           aria-hidden="true"
         ></span>
-        <span
-          v-if="entry.id === 'work' && working"
-          class="tab-count"
-          data-cy="drawer-tab-work-count"
-          aria-hidden="true"
-          >{{ working }}</span
-        >
       </template>
     </TabStrip>
 
@@ -216,17 +190,6 @@ const tabs = computed(() =>
         @open-book="(profile) => emit('openBook', profile)"
         @set-approval-mode="(mode) => emit('setApprovalMode', mode)"
         @set-session-setting="(body) => emit('setSessionSetting', body)"
-      />
-
-      <!-- 🔴 **The work this conversation gave out** (508). ⛔ **Mounted only when its tab is
-           selected**, like every other body in this drawer: the reading is polled by
-           `RuntimeScreen` either way, so what lazy mounting saves here is the rendering rather than
-           the read — and what it BUYS is that the tab's minute clock only ticks while somebody is
-           looking at it. -->
-      <SessionWork
-        v-else-if="props.tab === 'work'"
-        :conversation="props.session.sessionId"
-        :view="workView"
       />
 
       <SessionFiles
@@ -358,20 +321,6 @@ const tabs = computed(() =>
   border-radius: var(--radius-pill);
   background: var(--waiting);
   box-shadow: 0 0 0 2px var(--panel-2); /* raw: ring that separates a dot from what is under it */
-}
-
-.tab-count {
-  display: inline-grid;
-  min-width: 16px;
-  height: 16px;
-  padding-inline: var(--space-2);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--wash-2);
-  color: var(--text);
-  font-size: var(--type-caption);
-  line-height: 1;
-  place-items: center;
 }
 
 .attn-bar {

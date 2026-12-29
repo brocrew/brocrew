@@ -11,8 +11,7 @@ import { agoWords } from '../src/renderer/src/lib/clock'
  * on it would say *stale* about a band that is not. The age is said only for a reading KEPT after a
  * read that did not answer: the one that may be behind.
  *
- * ⚑ The Work tab's twin (`workGivenOutView`) is pinned in `the-work-this-conversation-gave-out`; the
- * band's is pinned here through the fold, where `the-first-picture-of-who-called-whom` pins the line
+ * ⚑ It is pinned here through the fold, where `the-first-picture-of-who-called-whom` pins the line
  * a person reads.
  */
 

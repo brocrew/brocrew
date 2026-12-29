@@ -852,7 +852,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :session-ref="control.ref"
         :capabilities="props.capabilities"
         :waiting="waitingOnYou"
-        :work="props.work ?? null"
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
