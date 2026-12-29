@@ -1,25 +1,5 @@
 import type { SpokenResult } from '../../../shared/speaking'
 
-/** The computer's voice is for its own language, and stays silent on letters it does not know. */
-const LANGUAGE_OF: readonly (readonly [RegExp, string])[] = [
-  [/\p{Script=Arabic}/gu, 'ar'],
-  [/\p{Script=Hebrew}/gu, 'he'],
-  [/\p{Script=Cyrillic}/gu, 'ru'],
-  [/\p{Script=Greek}/gu, 'el'],
-  [/[\p{Script=Hiragana}\p{Script=Katakana}]/gu, 'ja'],
-  [/\p{Script=Hangul}/gu, 'ko'],
-  [/\p{Script=Han}/gu, 'zh'],
-  [/\p{Script=Devanagari}/gu, 'hi'],
-  [/\p{Script=Thai}/gu, 'th'],
-]
-function languageOf(words: string): string | undefined {
-  const letters = words.match(/\p{L}/gu)?.length ?? 0
-  return LANGUAGE_OF.find(([of]) => (words.match(of)?.length ?? 0) * 2 > letters)?.[1]
-}
-/** Whether the voice of the computer's own language would leave something of this out, silently. */
-export const needsAnotherLanguage = (paragraphs: readonly string[]): boolean =>
-  paragraphs.some((words) => languageOf(words) !== undefined)
-
 const COULD_NOT = 'Your computer’s voice couldn’t read this. Check its sound settings.'
 
 /** Whether this window has the computer's own voice. */
@@ -32,8 +12,6 @@ function readPart(words: string, begun: () => void): Promise<'ended' | 'stopped'
   return new Promise((resolve) => {
     const part = new SpeechSynthesisUtterance(words)
     held.add(part)
-    const language = languageOf(words)
-    if (language) part.lang = language
     part.onstart = begun
     const over = (how: 'ended' | 'stopped' | 'failed'): void => {
       held.delete(part)

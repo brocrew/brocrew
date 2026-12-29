@@ -19,7 +19,7 @@ import {
 import type { SpeechPlugin } from '../../../shared/speech-choice'
 import { useClientApi } from '../client-provider/injection'
 import { spokenParagraphs } from '../lib/markdown'
-import { hasOwnVoice, needsAnotherLanguage, readWithOwnVoice } from '../lib/own-voice'
+import { hasOwnVoice, readWithOwnVoice } from '../lib/own-voice'
 import { microphoneIsOpen } from '../lib/voice-input'
 import type { AssistantItem, TranscriptItem } from '../lib/transcript'
 import { useSpeakingChoice } from './useSpeechChoice'
@@ -158,8 +158,7 @@ export function provideReadAloud(
           const agent = { slug, name: agentName.value?.trim() || slug }
           void begin(key, whoReadsNow, async ({ chosen, line }, signal, phase) => {
             if (chosen) return throughThe(chosen, client, paragraphs, agent, signal, phase)
-            // A plugin reads it all in one voice; only the window finds one for each language.
-            if (line && !needsAnotherLanguage(paragraphs)) {
+            if (line) {
               const came = await throughThe(line, client, paragraphs, NOBODYS_VOICE, signal, phase)
               // Where it isn't running, no agent speaks through it either.
               if (came.ok || !came.off || signal.aborted) return came
