@@ -4,6 +4,7 @@ import { page } from 'vitest/browser'
 import CurrentRulesSection from '../../src/renderer/src/components/CurrentRulesSection.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
 import type { CurrentRules, CurrentRulesResult } from '../../src/shared/conversation-title'
+import { createDraftBook, goalDraft } from '../../src/renderer/src/lib/drafts'
 import { mount, unmountAll } from './harness'
 
 afterEach(() => unmountAll())
@@ -53,6 +54,51 @@ describe('the current rules on the agent card', () => {
     view.q('card-rules-save').click()
     await vi.waitFor(() => expect(view.all('card-rules-input')).toHaveLength(0))
     expect(save).toHaveBeenCalledExactlyOnceWith('Keep the pace at two an hour.')
+  })
+
+  it('closes an edit in which nothing was typed when the agent writes', async () => {
+    const view = shown({ text: RULES, by: 'agent', at: 1 }, async () => ({ ok: true }))
+    view.q('card-rules-edit').click()
+    await vi.waitFor(() => expect(view.all('card-rules-input')).toHaveLength(1))
+    view.rules.value = { text: 'A newer goal.', by: 'agent', at: 2 }
+    await vi.waitFor(() => expect(view.q('card-rules-text').textContent).toBe('A newer goal.'))
+    expect(view.all('card-rules-input')).toHaveLength(0)
+  })
+
+  it.each([
+    { typedSince: false, says: 'lets go of the words a save took' },
+    { typedSince: true, says: 'keeps the words typed since a save began' },
+  ])('$says, though the section was left before it ended', async ({ typedSince }) => {
+    const unsaved = goalDraft(createDraftBook(), 'fictional-conversation')
+    let saved!: (result: CurrentRulesResult) => void
+    const props = {
+      rules: { text: RULES, by: 'agent', at: 1 },
+      save: () => new Promise<CurrentRulesResult>((done) => (saved = done)),
+      unsaved,
+    }
+    const box = { width: 460, height: 360 }
+    const first = mount(CurrentRulesSection, props, box)
+    first.q('card-rules-edit').click()
+    await vi.waitFor(() => expect(first.all('card-rules-input')).toHaveLength(1))
+    const input = first.q('card-rules-input') as HTMLTextAreaElement
+    input.value = 'A goal of my own.'
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    expect(unsaved.text).toBe('A goal of my own.')
+    await nextTick()
+    first.q('card-rules-save').click()
+    first.unmount()
+
+    const second = mount(CurrentRulesSection, props, box)
+    expect((second.q('card-rules-input') as HTMLTextAreaElement).value).toBe('A goal of my own.')
+    if (typedSince) {
+      const again = second.q('card-rules-input') as HTMLTextAreaElement
+      again.value = 'A goal of my own, and more.'
+      again.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    saved({ ok: true })
+    await new Promise((done) => setTimeout(done, 50))
+    expect(second.all('card-rules-input')).toHaveLength(typedSince ? 1 : 0)
+    expect(unsaved.text).toBe(typedSince ? 'A goal of my own, and more.' : '')
   })
 
   it('deletes them only once the person confirms, and shows a refusal', async () => {
