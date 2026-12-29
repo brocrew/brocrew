@@ -6,6 +6,7 @@ import {
   type DictationResult,
   type DictationState,
 } from '../../shared/dictation'
+import { VOICE_ERRORS, type VoiceError } from '../../shared/voice'
 import type { PluginSettingsController } from '../plugins/settings'
 import { KeptPlugin, PluginChoice } from '../speech/choice'
 import { OnItsWay, type SpeechFiles } from '../speech/on-its-way'
@@ -49,7 +50,7 @@ export class DictationService {
     /** The choice moved, or what there is to choose from. */
     changed: () => void,
     /** This computer's own way to turn a file into text, where it has one. */
-    own?: OwnWay,
+    private readonly own?: OwnWay,
   ) {
     this.choice = new PluginChoice({
       kept: () => KeptPlugin.safeParse(readSettingsObject(settingsFile).dictation).data ?? null,
@@ -78,13 +79,13 @@ export class DictationService {
   }
 
   /**
-   * `soFar`: a piece of a recording still going on, as a WAV file, for the words while one speaks.
-   * It goes only when nothing else a person said is on its way, and a whole recording takes its
-   * place at once.
+   * `plugin`: null for this computer's own way, which takes a WAV file. `soFar`: a piece of a
+   * recording still going on, as a WAV file, for the words while one speaks. It goes only when
+   * nothing else a person said is on its way, and a whole recording takes its place at once.
    */
   async transcribe(
     id: string,
-    plugin: string,
+    plugin: string | null,
     recording: Uint8Array,
     soFar = false,
   ): Promise<DictationResult> {
@@ -96,18 +97,34 @@ export class DictationService {
       let folder: string | undefined
       try {
         folder = await this.files.newFolder()
-        const file = join(folder, soFar ? `recording${DICTATION_PIECE}` : 'recording.webm')
+        const file = join(
+          folder,
+          soFar || plugin === null ? `recording${DICTATION_PIECE}` : 'recording.webm',
+        )
         await writeFile(file, recording, { mode: 0o600 })
-        return await this.through(plugin, file, signal)
+        return await (plugin === null
+          ? this.onThisComputer(file, signal)
+          : this.through(plugin, file, signal))
       } catch (error) {
         if (signal.aborted) return { ok: false, error: null }
-        console.warn(`Dictation through ${plugin} failed.`, error)
+        console.warn(`Dictation through ${plugin ?? 'this computer'} failed.`, error)
         // The window asks for no more pieces of this recording; nobody reads the sentence.
         return { ok: false, error: soFar ? 'The plugin did not answer the piece.' : null }
       } finally {
         if (folder) await this.files.remove(folder)
       }
     }, id)
+  }
+
+  private async onThisComputer(file: string, signal: AbortSignal): Promise<DictationResult> {
+    if (!this.own) return { ok: false, error: null }
+    const heard = await this.own(file, undefined, () => {}, signal)
+    if ('error' in heard)
+      return {
+        ok: false,
+        error: VOICE_ERRORS[heard.error as VoiceError] || VOICE_ERRORS.recognition,
+      }
+    return { ok: true, text: await textBeside(file) }
   }
 
   private async through(

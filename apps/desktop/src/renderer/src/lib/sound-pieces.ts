@@ -39,6 +39,16 @@ function wave(samples: number): DataView<ArrayBuffer> {
   return file
 }
 
+/** From -1 to 1 as 16 bit. */
+const asInteger = (sample: number): number => Math.round(Math.max(-1, Math.min(1, sample)) * 0x7fff)
+
+/** Sound at {@link PIECE_RATE}, from -1 to 1, as a WAV file. */
+export function soundFile(samples: Float32Array): ArrayBuffer {
+  const file = wave(samples.length)
+  for (let i = 0; i < samples.length; i++) file.setInt16(HEAD + i * 2, asInteger(samples[i]!), true)
+  return file.buffer
+}
+
 /**
  * The sound of a recording going on, in pieces of at most {@link PIECE_LONGEST}: each try sends the
  * piece since the last full one, so the words keep coming however long one speaks, and no try sends
@@ -57,8 +67,7 @@ export function soundPieces() {
     /** Sound at {@link PIECE_RATE}, from -1 to 1. */
     add(samples: Float32Array): void {
       const raw = new Int16Array(samples.length)
-      for (let i = 0; i < samples.length; i++)
-        raw[i] = Math.round(Math.max(-1, Math.min(1, samples[i]!)) * 0x7fff)
+      for (let i = 0; i < samples.length; i++) raw[i] = asInteger(samples[i]!)
       since.push(raw)
       length += raw.length
     },

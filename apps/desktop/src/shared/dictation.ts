@@ -30,12 +30,13 @@ export interface DictationClient {
    */
   microphone(ask?: boolean): Promise<boolean>
   /**
-   * One WebM file with Opus sound, for the plugin named. With `soFar`, a piece of a recording still
-   * going on instead, as a WAV file ({@link DICTATION_PIECE}): it gives way to every whole one.
+   * One WebM file with Opus sound, for the plugin named, or a WAV file ({@link DICTATION_PIECE}) for
+   * null, this computer's own way. With `soFar`, a piece of a recording still going on instead, as a
+   * WAV file too: it gives way to every whole one.
    */
   transcribe(
     id: string,
-    plugin: string,
+    plugin: string | null,
     recording: ArrayBuffer,
     soFar?: boolean,
   ): Promise<DictationResult>

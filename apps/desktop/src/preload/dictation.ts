@@ -21,7 +21,7 @@ export function dictationBridge(
       }
     },
     microphone: (ask = true) => ipc.invoke(DICTATION_CHANNELS.microphone, ask) as Promise<boolean>,
-    transcribe: (id: string, plugin: string, recording: ArrayBuffer, soFar = false) =>
+    transcribe: (id: string, plugin: string | null, recording: ArrayBuffer, soFar = false) =>
       ipc.invoke(
         DICTATION_CHANNELS.transcribe,
         id,
