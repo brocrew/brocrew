@@ -1,3 +1,4 @@
+import { HEARS, READS_ALOUD } from '../../shared/plugin-settings'
 import { downloadPluginBytes } from './catalogue/download'
 import type { loadRepoPluginList } from './catalogue/repo-list'
 import { dictationNote } from './lifecycle/dictation'
@@ -11,8 +12,8 @@ const READ_WAITS = 10_000
 /** The jobs the app would give a plugin, as shown beside its name. */
 export function pluginKinds(manifest: PluginManifest): string[] {
   return [
-    ...(dictationNote(manifest) === null ? [] : ['Speech to text']),
-    ...(speakingNote(manifest) === null ? [] : ['Read aloud']),
+    ...(dictationNote(manifest) === null ? [] : [HEARS]),
+    ...(speakingNote(manifest) === null ? [] : [READS_ALOUD]),
   ]
 }
 

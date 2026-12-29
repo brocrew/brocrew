@@ -436,10 +436,10 @@ export function productionPluginController() {
       return unavailable()
     }
   }
-  const installedListeners: (() => void)[] = []
+  const changeListeners: (() => void)[] = []
   const facade: PluginSettingsController & PluginInstructionSource = {
-    onInstalled(listener) {
-      installedListeners.push(listener)
+    onPluginsChanged(listener) {
+      changeListeners.push(listener)
     },
     onReviewInvalidated(listener) {
       reviewListeners.add(listener)
@@ -515,7 +515,7 @@ export function productionPluginController() {
       if (!connection.update || !catalogueEntries?.releases.some((release) => release.id === id))
         return fail()
       await (consent ? connection.update(id, consent) : connection.update(id))
-      installedListeners.forEach((told) => told())
+      changeListeners.forEach((told) => told())
     },
     async install(id, consent) {
       const connection = current()
@@ -524,10 +524,12 @@ export function productionPluginController() {
       } else if (consent) return fail()
       if (!catalogueEntries?.releases.some((release) => release.id === id)) return fail()
       await (consent ? connection.install(id, consent) : connection.install(id))
-      installedListeners.forEach((told) => told())
+      changeListeners.forEach((told) => told())
     },
     async uninstall(id) {
-      return current().uninstall(id)
+      const outcome = await current().uninstall(id)
+      changeListeners.forEach((told) => told())
+      return outcome
     },
     screen(id) {
       return current().screen(id)
