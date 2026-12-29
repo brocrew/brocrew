@@ -16,6 +16,18 @@ export const PRESSES = [
   'unstar',
 ] as const
 
+/** The rarer things it can do for the person, also as their own press does them. */
+export const CHANGES = [
+  'open-workspace',
+  'create-workspace',
+  'rename-workspace',
+  'check-updates',
+  'download-update',
+  'update-when-quiet',
+  'update-now',
+  'cancel-update',
+] as const
+
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
   | { readonly kind: 'waiting' }
@@ -51,6 +63,13 @@ export type AskedOfWindow =
       readonly target: string
       /** Why something scheduled is cancelled, if the person said; otherwise empty. */
       readonly words: string
+    }
+  | {
+      readonly kind: (typeof CHANGES)[number]
+      /** The name of what it is about, or what else tells it apart; empty where it needs none. */
+      readonly target: string
+      /** Its new name, for a kind that gives one; otherwise empty. */
+      readonly name: string
     }
 
 export interface WindowDid {

@@ -5,13 +5,13 @@ import {
   type AfterTheUpdate,
   type UpdateRestartWorkspace,
   type UpdateState,
-  type WhatARestartWouldStopIn,
 } from '../../../shared/updates'
 import TitledSheet from './TitledSheet.vue'
 import ProgressBar from './ProgressBar.vue'
 import { clockTime } from '../../../shared/clock'
 import { useUpdates } from '../composables/useUpdates'
 import { readableError } from '../lib/session-record'
+import { NO_UPDATES_HERE, stopsSays } from '../lib/update-words'
 
 const props = defineProps<{
   /** This BroBot's version where the app said it before the updates answer — `AppInfo.version`. */
@@ -80,29 +80,11 @@ async function press(act: () => Promise<void>, click?: MouseEvent): Promise<void
   }
 }
 
-/** One conversation a restart waits on, in words: *Ada: a turn is running, 2 held messages*. */
-function stopsSays(one: WhatARestartWouldStopIn): string {
-  const parts = [
-    ...(one.turnRunning ? ['a turn is running'] : []),
-    ...(one.waitingOnAPerson ? ['waiting on a person'] : []),
-    ...(one.heldMessages > 0
-      ? [`${one.heldMessages} held ${one.heldMessages === 1 ? 'message' : 'messages'}`]
-      : []),
-    ...(one.inTheBackground > 0 ? [`${one.inTheBackground} running in the background`] : []),
-  ]
-  return parts.length === 0 ? one.name : `${one.name}: ${parts.join(', ')}`
-}
-
 function otherBrobotsSay(count: number | null): string | null {
   if (count === null || count === 0) return null
   return count === 1
     ? 'Another BroCrew is open. Quit it to restart.'
     : `${count} other BroCrews are open. Quit them to restart.`
-}
-
-const NOT_HERE: Readonly<Record<'a-development-build' | 'no-release-feed', string>> = {
-  'a-development-build': 'Updates aren’t available in this build.',
-  'no-release-feed': 'Download BroCrew to get updates.',
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -157,7 +139,7 @@ onMounted(async () => {
     >
     <template v-if="state === null" />
     <p v-else-if="state.kind === 'not-here'" class="said" data-cy="updates-not-here">
-      {{ NOT_HERE[state.why] }}
+      {{ NO_UPDATES_HERE[state.why] }}
     </p>
     <template v-else>
       <div class="where" :data-state="state.kind" data-cy="updates-state">

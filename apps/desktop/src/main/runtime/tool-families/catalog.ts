@@ -1,5 +1,5 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
-import { OPENS_IN_WINDOW, PRESSES, SIDE_PANELS } from '../../../shared/asked-of-window'
+import { CHANGES, OPENS_IN_WINDOW, PRESSES, SIDE_PANELS } from '../../../shared/asked-of-window'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
 import {
@@ -97,6 +97,7 @@ export type ToolName =
   | 'answer_for_person'
   | 'write_for_person'
   | 'press_for_person'
+  | 'change_for_person'
 
 /**
  * The sentences record is keyed by the members, so a member without a sentence is a compile error.
@@ -179,6 +180,21 @@ export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {
   restore: "'restore' brings an archived one back, with those archived below it.",
   star: "'star' marks a conversation as a favourite.",
   unstar: "'unstar' takes that mark away.",
+})
+
+export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
+  'open-workspace': "'open-workspace' opens another workspace in a window of its own.",
+  'create-workspace': "'create-workspace' makes a new workspace and opens it.",
+  'rename-workspace': "'rename-workspace' renames the workspace this window is in, and no other.",
+  'check-updates':
+    "'check-updates' looks for a new version of BroCrew, and says where an update stands.",
+  'download-update':
+    "'download-update' downloads the version found and answers once all of it is there; asked again, it waits for a download under way.",
+  'update-when-quiet':
+    "'update-when-quiet' restarts into the downloaded version once nothing is running, your own turn included. Take this one unless they want it now.",
+  'update-now':
+    "'update-now' stops everyone at work in every open workspace, you included, and restarts at once; so say what you are doing first. Only a Mac has it.",
+  'cancel-update': "'cancel-update' takes back a restart that still waits.",
 })
 
 /**

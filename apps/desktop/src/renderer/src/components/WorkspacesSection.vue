@@ -11,14 +11,11 @@ import { sizeWords } from '../../../shared/byte-words'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { readableError } from '../lib/session-record'
 import { revealStorageFolder } from '../lib/reveal-storage-folder'
+import { renameThisWorkspace } from '../lib/this-workspace'
 import { useClientApi } from '../client-provider/injection'
 import type { WorkspacesClient } from '../../../shared/workspaces'
 
 /** The chooser loads on opening; selecting a row exposes its workspace actions. */
-const emit = defineEmits<{
-  /** ⚑ This window's own workspace was renamed — its footer says the new name at once. */
-  renamed: [name: string]
-}>()
 
 type Bridge = WorkspacesClient
 const client = useClientApi()
@@ -359,14 +356,10 @@ async function rename(): Promise<void> {
   const name = newTitle.value.trim()
   if (row === null || name === '' || busy.value) return
   const ok = await act(async (b) => {
-    const done = await b.rename({ path: row.path, name })
+    const done = await renameThisWorkspace(b, row.path, name)
     return done.done ? null : done.refusal
   })
-  if (ok) {
-    stopRenaming()
-    // ⚑ The name as main kept it, read back from the list — not the words typed.
-    emit('renamed', thisOne.value?.name ?? name)
-  }
+  if (ok) stopRenaming()
 }
 
 /** ⚑ One Name form serves both: the person's new workspace, or the one they are renaming. */

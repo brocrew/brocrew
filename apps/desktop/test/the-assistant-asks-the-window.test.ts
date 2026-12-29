@@ -123,11 +123,14 @@ it.each(['claude', 'codex'] as const)(
         'press_for_person',
         'list_agents',
         'read_transcript',
-      ].every((one) => last().tools.some((tool) => tool.name === one && tool.readyFromTheStart))
+      ].every((one) => last().tools.some((tool) => tool.name === one && tool.readyFromTheStart)) &&
+      last().tools.some((tool) => tool.name === 'change_for_person' && !tool.readyFromTheStart)
+    const hasNoChange = () => last().tools.every(({ name }) => name !== 'change_for_person')
     const hasNoneReady = () => last().tools.every((tool) => !tool.readyFromTheStart)
     const other = await start()
     const chosen = await start()
     expect(has()).toBe(false)
+    expect(hasNoChange()).toBe(true)
     expect(hasNoneReady()).toBe(true)
     expect(host.assistantConversation()).toBeNull()
     expect(host.chooseAssistant('sess_nobody')).toBeNull()
@@ -139,6 +142,7 @@ it.each(['claude', 'codex'] as const)(
     await host.close(other, window)
     await host.resumeSession(other, window)
     expect(has()).toBe(false)
+    expect(hasNoChange()).toBe(true)
     expect(hasNoneReady()).toBe(true)
     await host.close(chosen, window)
     await host.resumeSession(chosen, window)
@@ -214,9 +218,23 @@ it.each(['claude', 'codex'] as const)(
       expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
     expect(open).toHaveBeenCalledTimes(11)
 
+    const change = tools.find(({ name }) => name === 'change_for_person')!
+    await change.call({ change: 'create-workspace', name: ' Garden ' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'create-workspace', target: '', name: 'Garden' })
+    await change.call({ change: 'check-updates' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'check-updates', target: '', name: '' })
+    for (const unclear of [
+      { change: 'open-workspace' },
+      { change: 'create-workspace', target: 'Garden' },
+      { change: 'open-workspace', target: 'Garden', name: 'Orchard' },
+      { change: 'delete-workspace', target: 'Garden' },
+    ])
+      expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
+    expect(open).toHaveBeenCalledTimes(13)
+
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(11)
+    expect(open).toHaveBeenCalledTimes(13)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
@@ -311,7 +329,7 @@ it('shows the assistant everything under Scheduled, and any other agent only its
   expect((await list.call({})).structured).toMatchObject({ schedules: [{ id: own }] })
 })
 
-it('waits longer for words to go out and for an archive, which start or end a program first', async () => {
+it('waits longer for what starts or ends a program, and for a download', async () => {
   const silent = new EventEmitter()
   const contents = Object.assign(new EventEmitter(), { isDestroyed: () => false, send: () => {} })
   const window = { isDestroyed: () => false, webContents: contents }
@@ -322,10 +340,13 @@ it('waits longer for words to go out and for an archive, which start or end a pr
       ask({ kind, target: 'W1', words: '' }).then(() => (wrote = true)),
     ),
   )
+  const downloading = ask({ kind: 'download-update', target: '', name: '' }).then(
+    () => (wrote = true),
+  )
   await expect(ask(ASKED)).resolves.toMatchObject({ done: false })
   expect(wrote).toBe(false)
   contents.emit('destroyed')
-  await writing
+  await Promise.all([writing, downloading])
 })
 
 it('keeps that the assistant passed the words on, and they stay the person’s own', async () => {

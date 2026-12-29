@@ -8,8 +8,17 @@ import {
 } from '../shared/asked-of-window'
 
 const ANSWERS_WITHIN_MS = 30_000
-/** Writing can start an agent's program first, and archiving ends programs first. */
-const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set(['write', 'start', 'archive'])
+/** These start or end programs, or wait for a download. */
+const SLOW: ReadonlySet<AskedOfWindow['kind']> = new Set([
+  'write',
+  'start',
+  'archive',
+  'open-workspace',
+  'create-workspace',
+  'check-updates',
+  'download-update',
+  'update-now',
+])
 const SLOW_WITHIN_MS = 5 * 60_000
 
 const NO_WINDOW: WindowDid = {

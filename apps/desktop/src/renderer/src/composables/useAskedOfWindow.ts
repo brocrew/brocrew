@@ -19,6 +19,7 @@ import { LOOKS_LIKE_A_COMMAND, theCommandItNames } from '../../../shared/slash-c
 import { readableError } from '../lib/session-record'
 import { conversationCalled, did, keepingTheKeyboard, not } from '../lib/window-did'
 import type { StartEnded } from './useRuntimeConversations'
+import { isAChange, useChangesForPerson } from './useChangesForPerson'
 import { isAPress, usePressesForPerson, type ConversationPresses } from './usePressesForPerson'
 import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
@@ -112,6 +113,7 @@ export function useAskedOfWindow({
   conversations: ConversationPresses
 }): AsksWindow {
   const press = usePressesForPerson({ resolveLink, ...conversations })
+  const change = useChangesForPerson()
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
   const questionOf = (id: string): PersonsQueueRow | undefined =>
@@ -374,6 +376,7 @@ export function useAskedOfWindow({
     if (asked.kind === 'to-do') return settle({ ...asked, target })
     if (asked.kind === 'write' || asked.kind === 'start') return write({ ...asked, target })
     if (isAPress(asked)) return press({ ...asked, target })
+    if (isAChange(asked)) return change({ ...asked, target })
     return open({ ...asked, target })
   }
 }

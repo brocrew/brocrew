@@ -32,6 +32,7 @@ import {
 import { createFindShownTool, createShowToPersonTool } from './tool-families/shown-to-person'
 import {
   createAnswerForPersonTool,
+  createChangeForPersonTool,
   createOpenInWindowTool,
   createPressForPersonTool,
   createWaitingForPersonTool,
@@ -249,6 +250,7 @@ export function agentToolsFor(
             createAnswerForPersonTool(askWindow),
             createWriteForPersonTool(askWindow),
             createPressForPersonTool(askWindow),
+            createChangeForPersonTool(askWindow),
           ]),
     ].map((definition) => {
       const tool = recordsWhatItRefused(
