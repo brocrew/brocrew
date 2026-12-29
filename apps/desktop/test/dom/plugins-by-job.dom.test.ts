@@ -39,7 +39,8 @@ async function page(
       await settled()
     },
     shown: () => m.all('plugin-card').map((one) => one.dataset.plugin),
-    says: (cy: string) => document.querySelector(`[data-cy="${cy}"]`)?.textContent?.trim(),
+    says: (cy: string) =>
+      document.querySelector(`[data-cy="${cy}"]`)?.textContent?.replace(/\s+/g, ' ').trim(),
   }
 }
 
@@ -57,15 +58,25 @@ it('shows the plugins of one job, and who does it', async () => {
 
   await p.press('Read aloud')
   expect(p.shown()).toEqual([LARK.id, 'fictional-wren'])
-  expect(who()).toBe('In use: Fictional Lark. Change it in Settings, under General.')
+  expect(who()).toBe('In use: Fictional Lark. Change it in a conversation, beside Read aloud.')
   p.speaking.turnsTo({ chosen: null, plugins: [LARK], decided: false })
   await settled()
-  expect(who()).toBe('Nothing chosen yet. Choose in Settings, under General.')
+  expect(who()).toBe('Nothing chosen yet. Choose in a conversation, beside Read aloud.')
   p.speaking.turnsTo({ chosen: null, plugins: [], decided: false })
   await settled()
   expect(who()).toMatch(/^In use: This (Mac|PC)\.$/)
   await p.press('All')
   expect(p.shown()).toHaveLength(JOB_CARDS.length)
+})
+
+it('leaves the choice of who reads aloud to the conversation', async () => {
+  const p = await page(JOB_CARDS)
+  await p.press('Read aloud')
+  expect(document.querySelector('[data-cy^="speaking"]')).toBeNull()
+  document.querySelector<HTMLElement>('[data-cy="settings-tab-general"]')!.click()
+  await vi.waitFor(() => expect(p.says('attention-signals')).toBeDefined())
+  await settled()
+  expect(document.querySelector('[data-cy^="speaking"]')).toBeNull()
 })
 
 it('has no filter where no plugin does such a job', async () => {
