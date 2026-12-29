@@ -138,20 +138,19 @@ describe('a text over the line to the plugins', () => {
   })
 
   it.each([
-    ['that agents speak through it', 200, { used: true }, true, true],
-    ['that none does', 200, { used: false }, false, true],
-    ['that it cannot speak yet', 200, { used: false, ready: false }, false, false],
-    ['nothing of it', 404, {}, null, true],
-  ])('lists the plugin when it says %s', async (_, status, body, used, ready) => {
+    ['that agents speak through it', 200, { used: true }, true],
+    ['that none does', 200, { used: false }, false],
+    ['nothing of it', 404, {}, null],
+  ])('lists the plugin when it says %s', async (_, status, body, used) => {
     const f = await connected((_request, response) => json(response, status, body))
     const one = { id: ID, name: 'Fictional Speech', note: NOTE }
-    const list = (used: boolean | null, ready: boolean) => ({
+    const list = (used: boolean | null) => ({
       complete: true,
       installed: [ID],
-      plugins: [{ ...one, used, ready }],
+      plugins: [{ ...one, used }],
     })
-    expect(await f.client.speakingPlugins!([])).toEqual(list(used, ready))
-    expect(await f.client.speakingPlugins!([ID])).toEqual(list(null, true))
+    expect(await f.client.speakingPlugins!([])).toEqual(list(used))
+    expect(await f.client.speakingPlugins!([ID])).toEqual(list(null))
     expect(f.plugin.asked).toHaveLength(1)
   })
 })
