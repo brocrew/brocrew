@@ -28,8 +28,9 @@ const USED_WITHIN = 3_000
 /**
  * What a plugin says happens to texts, or null when it does not speak. `speech.speak` in its first
  * version takes a file of plain text and the agent it is by, and plays the sound itself, in one line
- * with what agents say through its tools. All of its tools count as speaking: while a person has
- * someone else speak, agents get none of them.
+ * with what agents say through its tools; an agent without a voice there is read in the computer's
+ * own. All of its tools count as speaking: while a person has someone else speak, agents get none
+ * of them.
  */
 export const speakingNote = (manifest: PluginManifest): string | null =>
   speechNote(manifest, ({ kind }) => kind === 'speech.speak', 'read-aloud-note')
