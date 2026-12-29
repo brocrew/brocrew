@@ -4,6 +4,7 @@ import type {
   WorkReconciliationEvent,
 } from '../../shared/reconciliation-contracts'
 import type { WorkIncidentKind } from '../../shared/work-incidents'
+import { RECOVERY_KINDS } from '../../shared/work-waits'
 import { circularWaits, type SweptPiece } from './circular-waits'
 
 export const WORK_RECONCILIATION_MS = 60_000
@@ -432,6 +433,16 @@ export class WorkReconciler {
         receipt !== undefined &&
         piece.issue?.waitKey !== undefined &&
         receipt.waitKey !== piece.issue.waitKey
+      ) {
+        if (!this.reads.keep(piece.holder, { ...receipt, step: 'resolved', outcome: 'resolved' }))
+          continue
+        receipt = undefined
+      }
+      // Its cut turn waits no longer: what it comes to next is an incident of its own.
+      if (
+        receipt?.step === 'person' &&
+        RECOVERY_KINDS.has(receipt.kind) &&
+        (piece.issue === null || !RECOVERY_KINDS.has(piece.issue.kind))
       ) {
         if (!this.reads.keep(piece.holder, { ...receipt, step: 'resolved', outcome: 'resolved' }))
           continue
