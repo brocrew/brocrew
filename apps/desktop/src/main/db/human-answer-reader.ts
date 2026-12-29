@@ -57,6 +57,7 @@ export function createHumanAnswerReader(
        )
      ORDER BY ordinal DESC`,
   )
+  const endOfTurn = db.prepare(`SELECT end_reason FROM turn WHERE id = ?`)
   const humanBoundary = db.prepare(
     `SELECT ordinal FROM events INDEXED BY events_human_prompt_idx
      WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = ?
@@ -152,8 +153,12 @@ export function createHumanAnswerReader(
           : lastFinalBefore(sessionId, generation, row.ordinal)
       if (human === null) return { latest: null, active: null, lastFinal }
       const current = selectLastTurn.get(sessionId, generation) as { id: string } | undefined
+      const end = endOfTurn.get(row.turn_id) as { end_reason: string | null } | undefined
       return {
-        latest: human.answer,
+        latest:
+          human.answer.final === null && end?.end_reason === 'completed'
+            ? { ...human.answer, unanswered: true }
+            : human.answer,
         lastFinal,
         active:
           current?.id === row.turn_id && human.boundedAt === Number.MAX_SAFE_INTEGER
