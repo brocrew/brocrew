@@ -150,16 +150,21 @@ export function createProviderLimitReader(
   const endings = `turn t${
     inTheSchema(db, 'index', LAST_ENDING_INDEX.name) ? ` INDEXED BY ${LAST_ENDING_INDEX.name}` : ''
   }`
-  /** A conversation's newest completed turn among those `and` keeps, or null. */
-  const newestCompletedTurn = (and = '') =>
-    `${WORKER_KEEPS_ITS_HINT}SELECT ps.id AS session_id, ps.provider AS provider,
-        (SELECT MAX(t.closed_at) FROM ${endings}
-          WHERE t.session_id = ps.id AND t.end_reason = 'completed'${and}) AS at
-      FROM provider_session ps`
-  const selectTurnsCompletedSince = db.prepare(newestCompletedTurn(' AND t.closed_at > ?'))
+  // The newest completed turn `and` keeps, of each conversation in `of` that has one. A row for
+  // every other conversation would count against the reader worker's bound.
+  const newestCompletedTurns = (and: string, of = '') =>
+    `${WORKER_KEEPS_ITS_HINT}WITH newest AS MATERIALIZED (
+       SELECT ps.id AS session_id, ps.provider AS provider,
+              (SELECT MAX(t.closed_at) FROM ${endings}
+                WHERE t.session_id = ps.id AND t.end_reason = 'completed'${and}) AS at
+         FROM provider_session ps${of})
+     SELECT session_id, provider, at FROM newest WHERE at IS NOT NULL`
+  const selectTurnsCompletedSince = db.prepare(newestCompletedTurns(' AND t.closed_at > ?'))
   const selectTurnsCompletedIn = db.prepare(
-    `${newestCompletedTurn()}
-      WHERE ps.rowid > @after AND ps.rowid <= @after + ${CONVERSATIONS_READ_AT_ONCE}`,
+    newestCompletedTurns(
+      '',
+      ` WHERE ps.rowid > @after AND ps.rowid <= @after + ${CONVERSATIONS_READ_AT_ONCE}`,
+    ),
   )
   const selectNewestConversationRow = db.prepare(
     `SELECT coalesce(max(rowid), 0) AS last FROM provider_session`,
@@ -274,7 +279,7 @@ export function createProviderLimitReader(
     const watch = read.stamp === null ? null : wallWatch()
     let rows: { session_id: string; provider: string; at: number }[]
     if (watch === null) {
-      rows = (selectTurnsCompletedSince.all(oldest) as typeof rows).filter((row) => row.at !== null)
+      rows = selectTurnsCompletedSince.all(oldest) as typeof rows
     } else {
       if (read.stamp !== null) fillTheTurns(read.stamp, watch, Number.POSITIVE_INFINITY)
       rows = watch.turnsSince.all(oldest) as typeof rows
@@ -305,9 +310,9 @@ export function createProviderLimitReader(
       const rows = phase('fill-turns', () => selectTurnsCompletedIn.all({ after: from })) as {
         session_id: string
         provider: string
-        at: number | null
+        at: number
       }[]
-      for (const row of rows) if (row.at !== null) watch.keepTurn.run(row)
+      for (const row of rows) watch.keepTurn.run(row)
       after += CONVERSATIONS_READ_AT_ONCE
       watch.turnsReadTo.run(after)
       if (after < filled.last && performance.now() >= until) return false
