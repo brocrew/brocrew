@@ -100,9 +100,12 @@ interface Job {
 }
 const nothing = (): void => {}
 
+/** How the name of a plugin's server begins. */
+export const PLUGIN_NAMESPACE = 'plugin-'
+
 /** The name of the server an agent finds a plugin's tools on. */
 export const pluginNamespace = (pluginId: string): string =>
-  `plugin-${
+  `${PLUGIN_NAMESPACE}${
     pluginId.length <= 56
       ? pluginId
       : `${pluginId.slice(0, 40)}-${pluginSha256(Buffer.from(pluginId)).slice(0, 16)}`

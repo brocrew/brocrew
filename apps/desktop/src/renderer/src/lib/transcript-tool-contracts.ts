@@ -41,6 +41,8 @@ export interface ToolItem {
   name: string
   /** Of a call to one of this app's own tools: the tool's name without its server. */
   own?: string
+  /** Of a call to another server's tool: the tool as a person reads it, with whose it is. */
+  toolSaid?: string
   displayName?: string
   summary: string
   /**

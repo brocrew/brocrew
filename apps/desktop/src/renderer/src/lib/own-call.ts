@@ -71,19 +71,21 @@ export const asAHeading = (words: string): string => words.charAt(0).toUpperCase
 
 /**
  * What a row says of a call: "work updated" of one of this app's own that was carried out, and
- * "update work" while it runs, when it failed, or when the tool has no words yet. Any other tool
- * keeps its name.
+ * "update work" while it runs, when it failed, or when the tool has no words yet. Another server's
+ * tool goes by its readable name, and a tool of the provider keeps its own.
  */
 export function callWords(item: ToolItem): string {
   if (item.undone !== undefined) return item.undone.says
-  if (item.own === undefined) return item.name
+  if (item.own === undefined) return item.toolSaid ?? item.name
   const done = TOOL_OUTCOMES_DONE.includes(toolOutcome(item)) ? WHAT_IT_DOES[item.own] : undefined
   return done?.join(' ').trimStart() ?? toolWords(item.own)
 }
 
 /** {@link callWords}, for a row that begins with them. */
 export const callHeading = (item: ToolItem): string =>
-  item.own === undefined && item.undone === undefined ? item.name : asAHeading(callWords(item))
+  item.own === undefined && item.undone === undefined
+    ? callWords(item)
+    : asAHeading(callWords(item))
 
 /**
  * What an answer of one of this app's tools says of a call that did nothing: refused, never
