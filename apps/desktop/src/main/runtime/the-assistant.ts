@@ -6,7 +6,7 @@ import { wordsBlock } from './tool-families/documents'
 
 interface TheAssistantHost {
   kept(): { read(): string | null; write(sessionId: string | null): void } | undefined
-  /** The conversation that stands for this one now, or null when it is gone. */
+  /** The conversation that stands for this one now, or null when it is gone or archived. */
   now(conversation: string): string | null
   /** Ends its program, if one runs, as soon as it is idle. */
   stopOnceIdle(conversation: string, why: string): void
@@ -72,6 +72,12 @@ export class TheAssistant {
     this.host.tellNow(assistant, `${how}\n\n${words}`).catch((error: unknown) => {
       console.warn(`Could not tell the assistant of an answer: ${errorMessage(error)}`)
     })
+  }
+
+  /** One that is being archived is the assistant no more, also when it comes back. */
+  areArchived(conversations: readonly string[]): void {
+    const assistant = this.conversation()
+    if (assistant !== null && conversations.includes(assistant)) this.host.kept()?.write(null)
   }
 
   /** An agent is handed its tools when its program starts, so one that runs starts again with them. */
