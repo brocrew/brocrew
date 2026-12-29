@@ -5,9 +5,9 @@ import WorkFacts from './WorkFacts.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
 /**
- * One piece of given work, two lines high in a long tree: its label and title, who holds it and how
- * it is going. A press on it opens the conversation that holds the work; where none can be opened it
- * is no press at all.
+ * One piece of given work: its label and title, who holds it, how it is going and when it is done.
+ * A press on it opens the conversation that holds the work; where none can be opened it is no press
+ * at all.
  */
 const props = defineProps<{
   row: WorkGivenOutRow
@@ -49,6 +49,14 @@ function pressed(event: MouseEvent): void {
       <span class="given" data-cy="work-row-given">{{ props.row.given }}</span>
     </div>
     <WorkFacts :reading="props.row" />
+    <MarkdownWords
+      v-if="props.row.definitionOfDone"
+      class="condition"
+      data-cy="work-row-done"
+      lead="Done when:"
+      :text="props.row.definitionOfDone"
+      :session-id="props.conversation"
+    />
   </div>
 </template>
 
@@ -104,5 +112,13 @@ button.heading {
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.condition {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--type-caption);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 </style>
