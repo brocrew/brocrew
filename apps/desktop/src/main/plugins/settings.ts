@@ -92,8 +92,8 @@ export interface PluginSettingsController {
   dictationPlugins?(): Promise<SpeechPlugins>
   /** Has a plugin write the text of the recording `file` beside it. */
   transcribe?(id: string, file: string, signal: AbortSignal): Promise<Transcribed>
-  /** Tells of each plugin this app installed or updated. */
-  onInstalled?(listener: () => void): void
+  /** Tells of each plugin this app installed, updated or removed. */
+  onPluginsChanged?(listener: () => void): void
   /** Those already `met` aren't asked whether agents speak there. Absent where the plugin host is older. */
   speakingPlugins?(met: readonly string[]): Promise<SpeechPlugins<SpeakingPlugin>>
   /** Has a plugin read the text in `file` aloud, until it is over or `signal` ends it. */

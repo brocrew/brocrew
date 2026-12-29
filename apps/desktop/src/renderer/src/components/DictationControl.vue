@@ -2,6 +2,7 @@
 import { computed, useId, useTemplateRef } from 'vue'
 import type { DictationState } from '../../../shared/dictation'
 import { usePlaceNavigator } from '../composables/usePlaceNavigator'
+import { whoHears } from '../composables/useSpeechChoice'
 import LoadingCards from './LoadingCards.vue'
 
 /**
@@ -20,12 +21,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ press: []; look: []; choose: [plugin: string | null] }>()
 
-const THIS_MAC = { id: null, name: 'This Mac', note: 'Speech becomes text on this Mac.' }
-const inUse = computed(() => props.state.chosen ?? (props.own ? THIS_MAC : null))
-const plugins = computed(
-  () => props.state.plugins ?? (props.state.chosen ? [props.state.chosen] : null),
-)
-const choices = computed(() => [...(props.own ? [THIS_MAC] : []), ...(plugins.value ?? [])])
+const hears = computed(() => whoHears(props.state, props.own))
+const inUse = computed(() => hears.value.inUse)
+const plugins = computed(() => hears.value.plugins)
+const choices = computed(() => hears.value.choices)
 
 const navigator = usePlaceNavigator()
 const menuId = `dictation-${useId()}`

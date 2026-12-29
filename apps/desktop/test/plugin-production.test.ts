@@ -145,7 +145,10 @@ describe.skipIf(process.platform === 'win32')(
           running,
           { id: 'chrome', installed: true, state: 'Running', updatesUnavailable: true },
         ])
+        const changed = vi.fn(() => expect(removed).toBe(true))
+        f.controller.onPluginsChanged!(changed)
         await expect(f.controller.uninstall('chrome')).resolves.toBeUndefined()
+        expect(changed).toHaveBeenCalledOnce()
         const described = { ...running, description: list.entries[0]!.description }
         expect(await f.controller.catalogue()).toEqual([described])
         expect(await f.controller.catalogue(true)).toEqual([described])

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import ProgressBar from './ProgressBar.vue'
+import ListFilters from './ListFilters.vue'
 import LoadingCards from './LoadingCards.vue'
 import SearchBox from './SearchBox.vue'
 import { loadPluginConfiguration } from '../lib/plugin-configuration-load'
 import { useClientApi } from '../client-provider/injection'
+import { usePluginJobs } from '../composables/usePluginJobs'
 import {
   pluginMutationAllowed,
   pluginUnavailableNotice,
@@ -79,10 +81,13 @@ const selected = ref<PluginCard | null>(null),
   section = ref<HTMLElement | null>(null),
   stage = ref<HTMLElement | null>(null),
   configurationState = ref<'loading' | 'ready' | 'error'>('loading')
+const { job, jobs, ofJob, whoDoesIt } = usePluginJobs(cards)
 const shown = computed(() => {
   const words = query.value.trim().toLowerCase()
-  return cards.value.filter((card) =>
-    [card.name, ...(card.kinds ?? [])].some((one) => one.toLowerCase().includes(words)),
+  return cards.value.filter(
+    (card) =>
+      ofJob(card) &&
+      [card.name, ...(card.kinds ?? [])].some((one) => one.toLowerCase().includes(words)),
   )
 })
 let screenId: string | null = null
@@ -525,6 +530,13 @@ onUnmounted(() => {
     :aria-busy="listState === null"
     data-cy="plugins-section"
   >
+    <ListFilters
+      v-if="jobs.length && !selected"
+      v-model="job"
+      label="What plugins are for"
+      :options="jobs.map((one) => ({ key: one, label: one }))"
+      cy="plugins-job"
+    />
     <SearchBox v-if="!selected">
       <input
         v-model="query"
@@ -606,8 +618,9 @@ onUnmounted(() => {
       </div>
     </div>
     <div v-else class="plugin-cards">
+      <p v-if="whoDoesIt" class="plugin-trust" data-cy="plugins-who-does-it">{{ whoDoesIt }}</p>
       <p
-        v-if="cards.length && !shown.length"
+        v-if="query.trim() && cards.length && !shown.length"
         role="status"
         class="plugin-trust"
         data-cy="plugins-no-match"
