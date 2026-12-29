@@ -31,7 +31,7 @@ import {
   noteUnreadRow,
 } from '../stored-event-codec'
 import { heldMessageVerdict, heldWorkVerdict } from '../../restart-disposition'
-import type { SessionStore } from './session-store-contract'
+import type { SessionStore, StillGoes } from './session-store-contract'
 import type {
   GivenPiece,
   ProviderFailureNoticeProgress,
@@ -106,6 +106,7 @@ type WorkSettlingMethods = Pick<
   | 'readAheadProviderWalls'
   | 'messagesWaitingIn'
   | 'startupRepairOwners'
+  | 'whereAMessageCameAfter'
   | 'settleStrandedMessagesInSteps'
   | 'settleStrandedMessages'
   | 'settleRestartedWork'
@@ -351,21 +352,33 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       )
     }
   }
+  const selectWhereAMessageCameAfter = db.prepare(
+    `SELECT p.id AS id FROM provider_session p
+      WHERE (SELECT e.created_at FROM events e INDEXED BY events_kind_owner_idx
+              WHERE e.type = 'message_queued' AND e.session_id = p.id
+              ORDER BY e.generation DESC, e.ordinal DESC LIMIT 1)
+            > max(?, coalesce(p.closed_by_the_quit_at, 0))
+      ORDER BY p.id`,
+  )
   function settleHeldMessages(
     stranded: StrandedMessages['stranded'],
     at: number,
     running: ReadonlySet<string>,
     unread?: RowsUnread,
+    stillGoes?: StillGoes,
   ): number {
     let settled = 0
     for (const held of stranded) {
       if (running.has(held.session_id)) continue
       try {
-        const authorship = authorshipStoredOn(held.payload)
-        const verdict = heldMessageVerdict(
-          { sendInProgress: aStoredObject(held.payload)?.sendInProgress === true, authorship },
-          held.message_id,
+        const sendInProgress = aStoredObject(held.payload)?.sendInProgress === true
+        if (
+          !sendInProgress &&
+          stillGoes?.goesAfterACrash(held.session_id, held.message_id) === true
         )
+          continue
+        const authorship = authorshipStoredOn(held.payload)
+        const verdict = heldMessageVerdict({ sendInProgress, authorship }, held.message_id)
         const generation = activeGeneration(held.session_id)
         const max = selectMaxOrdinal.get(held.session_id, generation) as
           { max_ordinal: number | null } | undefined
@@ -403,10 +416,11 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       running: ReadonlySet<string>,
       unread?: RowsUnread,
       owners?: ReadonlySet<string>,
+      stillGoes?: StillGoes,
     ): number => {
-      const { stranded, torn } = strandedMessages(owners)
+      const { stranded, torn } = strandedMessages(owners, stillGoes)
       for (const one of torn) noteUnreadRow(one.session_id, one.ordinal, undefined)
-      return settleHeldMessages(stranded, at, running, unread)
+      return settleHeldMessages(stranded, at, running, unread, stillGoes)
     },
   )
 
@@ -415,13 +429,14 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     running: ReadonlySet<string>,
     unread?: RowsUnread,
     owners?: ReadonlySet<string>,
+    stillGoes?: StillGoes,
   ): Generator<() => void, number> {
-    const { stranded, torn } = yield* strandedMessageSteps(owners)
+    const { stranded, torn } = yield* strandedMessageSteps(owners, stillGoes)
     for (const one of torn) yield () => noteUnreadRow(one.session_id, one.ordinal, undefined)
     let settled = 0
     for (const held of stranded) {
       yield () => {
-        settled += settleHeldMessagesTx([held], at, running, unread)
+        settled += settleHeldMessagesTx([held], at, running, unread, stillGoes)
       }
     }
     return settled
@@ -612,8 +627,11 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       ]
     },
     settleStrandedMessagesInSteps,
-    settleStrandedMessages(at, running, unread, owners) {
-      return settleStrandedMessagesTx(at, running, unread, owners)
+    settleStrandedMessages(at, running, unread, owners, stillGoes) {
+      return settleStrandedMessagesTx(at, running, unread, owners, stillGoes)
+    },
+    whereAMessageCameAfter(since) {
+      return (selectWhereAMessageCameAfter.all(since) as { id: string }[]).map(({ id }) => id)
     },
     settleRestartedWork(
       at,

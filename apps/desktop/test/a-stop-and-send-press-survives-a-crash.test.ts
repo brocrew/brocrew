@@ -18,6 +18,7 @@ import {
   RecordingSink,
   type TranscriptEvent,
 } from './lib/host-fixture'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 describe('words pressed with Stop and send, then a crash before the turn has stopped', () => {
   let userData: string
@@ -75,8 +76,12 @@ describe('words pressed with Stop and send, then a crash before the turn has sto
   }
   const carries = (event: TranscriptEvent, words: string): boolean =>
     'text' in event && typeof event.text === 'string' && event.text.includes(words)
-  /** The app is killed: the next launch opens its own store and host on the same file. */
+  /**
+   * The app is killed: the next launch opens its own store and host on the same file, so late that
+   * it says what waited as not sent.
+   */
   const theNextLaunch = (): void => {
+    clock += MORE_THAN_A_WEEK
     store = createSessionStore(db, tick)
     host = buildHost()
   }

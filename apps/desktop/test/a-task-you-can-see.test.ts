@@ -28,6 +28,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
 import { RecordingSink, latestToolset } from './lib/host-fixture'
 import { copyTheLedger } from './helpers/copy-the-ledger'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 /**
  * 🔴 **379 · a task you can see** — Slice 4 S1, HO-006 §4.1, HO-007 S1 + criterion 2.
@@ -813,6 +814,7 @@ describe('379 · a task you can see', () => {
       // database file are two ledgers as far as this directory is concerned"* — so a host built on
       // the same store would find this session in `workRunningElsewhere` and skip it. That is an
       // exclusion, not a crash: after a real one nothing is alive.
+      clock += MORE_THAN_A_WEEK
       const next = buildHost(createSessionStore(db, tick))
       try {
         const ending = ledger(worker).filter(
