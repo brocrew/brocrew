@@ -98,9 +98,6 @@ async function band(): Promise<HTMLElement> {
     railSays: null,
     processMemory: new Map(),
     memoryUnmeasured: null,
-    files: null,
-    fileFilter: '',
-    fileTiles: 0,
     now: NOW,
   })
   const m = mount(

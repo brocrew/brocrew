@@ -8,11 +8,14 @@ import type {
   ResourceReveal,
 } from '../../../shared/runtime-ipc'
 import type { DocumentForm } from '../../../shared/documents'
+import { pageUrl } from '../../../shared/page-url'
+import { namesADocument, type DocumentOpened } from '../../../shared/person-documents'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { FORM_WORD, whereFrom } from '../lib/files-kept'
 import { sizeWords } from '../../../shared/byte-words'
 import type { ResourceRevealer } from '../lib/opening-a-document'
+import { DOCUMENT_GONE } from '../lib/person-documents'
 import { copyPressed } from '../composables/useMessagePaths'
 import { escaped } from '../lib/named-in-a-reply'
 import { copyPathMarkup } from '../lib/the-paths-a-message-names'
@@ -36,8 +39,9 @@ import KeptFileDrawing from './KeptFileDrawing.vue'
  *
  * ## 🔴 And viewing NEVER executes — `HO-097` §1.3, which is not a preference
  *
- * ⛔ **A page is shown as SOURCE and by one mechanism**: the only text renderer this panel mounts is
- * {@link DocumentBody}, whose markdown module is configured `html: false` — its own note calls that
+ * A page an agent showed is drawn by {@link SavedPage}, under a policy that runs no script; its
+ * source stands beside it. ⛔ **Everything else is TEXT and by one mechanism**: the only text renderer
+ * this panel mounts is {@link DocumentBody}, whose markdown module is configured `html: false` — its own note calls that
  * *"the whole security story"* — so every tag in an agent-written page arrives as escaped text.
  * ⚠️ **No `webview`, no `v-html` and no `srcdoc` for the file's contents** (the one `v-html` is
  * the shared Copy path control, its path escaped), and
@@ -67,12 +71,16 @@ const props = defineProps<{
   drawing?: ResourceDrawing | null
   /** ⚑ **D-032 · Show in Finder**, by the id. ⛔ Absent, no button is drawn. */
   reveal?: ResourceRevealer
+  /** Opens a page in the person's browser, by its id. Absent, no button is drawn. */
+  browse?: (id: string) => Promise<DocumentOpened>
   /**
    * ⚑ **UI-002 · the row the press was drawn from** (`07` §3) — its title, who made it or handed it
    * over, for which piece and when. ⛔ Absent where the press had no row: the header then says what
    * the read itself says.
    */
   file?: KeptFile | null
+  /** The title of a document in the person's Files, which has no row of kept work. */
+  title?: string
 }>()
 
 /** ⚑ The row's facts — only while it names the file this panel read. */
@@ -82,6 +90,27 @@ const told = computed(() => {
     ? file
     : null
 })
+
+const heading = computed(() => told.value?.title ?? props.title)
+
+/** The page itself, for one an agent showed; one kept with work is shown as its source. */
+const page = computed(() =>
+  props.result.ok && props.result.form === 'page' && namesADocument(props.result.resourceId)
+    ? pageUrl(props.result.resourceId, props.result.path)
+    : undefined,
+)
+
+/** What a page may be drawn without here: scripts, another page in it, a long film. */
+const ONLY_IN_A_BROWSER = 'script:not([type$="json"]), [onclick], iframe, object, embed, video'
+
+const partlyDrawn = computed(
+  () =>
+    page.value !== undefined &&
+    props.result.ok &&
+    new DOMParser()
+      .parseFromString(props.result.text ?? '', 'text/html')
+      .querySelector(ONLY_IN_A_BROWSER) !== null,
+)
 
 const emit = defineEmits<{ close: [] }>()
 
@@ -102,6 +131,8 @@ const REFUSAL: Record<string, string> = {
   'no-such-resource': 'This app is not keeping a file with that id.',
   'no-store': 'No saved-file store available.',
   unreadable: "Couldn't read this file.",
+  gone: DOCUMENT_GONE,
+  'server-unavailable': 'Server unavailable. Try again.',
 }
 
 /** Truthful fallback when this window received no supported preview. */
@@ -120,7 +151,7 @@ const NOT_DRAWN: Readonly<Record<DocumentForm, string>> = {
 const notDrawnSays = computed((): string | null => {
   const drawing = props.drawing ?? null
   if (drawing === null || drawing.ok) return null
-  const finder = props.reveal !== undefined
+  const finder = finderOffered.value
   const kind = props.result.ok && props.result.form === 'pdf' ? 'a PDF' : 'an image'
   switch (drawing.reason) {
     case 'too-large':
@@ -149,7 +180,10 @@ const refusal = computed(() => {
   const result = props.result
   if (!result.ok)
     return {
-      text: REFUSAL[result.reason] ?? 'That file could not be opened.',
+      text:
+        result.reason === 'no-such-resource' && namesADocument(shownId.value ?? '')
+          ? DOCUMENT_GONE
+          : (REFUSAL[result.reason] ?? 'That file could not be opened.'),
       cy: 'canonical-document-refusal',
     }
   if (result.text !== null || drawnFile.value !== null) return null
@@ -157,7 +191,13 @@ const refusal = computed(() => {
   // rather than drawing an empty file.
   return notDrawnSays.value
     ? { text: notDrawnSays.value, cy: 'canonical-document-undrawn' }
-    : { text: NOT_DRAWN[result.form], cy: 'canonical-document-not-drawn' }
+    : {
+        // BroCrew keeps no copy of a file an agent showed, so nothing is said of saving.
+        text: namesADocument(result.resourceId)
+          ? 'No preview for this file.'
+          : NOT_DRAWN[result.form],
+        cy: 'canonical-document-not-drawn',
+      }
 })
 
 /**
@@ -172,7 +212,7 @@ const finderOffered = computed(
   () =>
     props.reveal !== undefined &&
     shownId.value !== undefined &&
-    (props.result.ok || props.result.reason === 'unreadable'),
+    (props.result.ok ? !props.result.server : props.result.reason === 'unreadable'),
 )
 
 /** What the last Show in Finder said, when it has something to say. */
@@ -192,6 +232,7 @@ const REVEAL_SAYS: Record<Extract<ResourceReveal, { ok: false }>['reason'], stri
   'no-such-resource': REFUSAL['no-such-resource'] ?? '',
   'no-store': REFUSAL['no-store'] ?? '',
   gone: 'The file is no longer where this app kept it.',
+  'on-a-server': 'This file is on a server.',
 }
 
 async function showInFinder(): Promise<void> {
@@ -205,6 +246,15 @@ async function showInFinder(): Promise<void> {
   revealSaid.value = said.ok ? null : REVEAL_SAYS[said.reason]
 }
 
+async function openInBrowser(): Promise<void> {
+  if (!props.browse || !props.result.ok) return
+  revealSaid.value = null
+  const press = ++presses
+  const did = await props.browse(props.result.resourceId)
+  if (press !== presses || did.ok) return
+  revealSaid.value = did.reason === 'gone' ? DOCUMENT_GONE : "Couldn't open this file."
+}
+
 /** The message paths' own Copy control and "Copied" check; the path itself is never drawn. */
 const copyControl = computed(() =>
   props.result.ok ? copyPathMarkup(escaped(props.result.path), 'canonical-document-copy-path') : '',
@@ -215,9 +265,12 @@ async function copyPath(event: MouseEvent): Promise<void> {
   if ((await copyPressed(event)) !== null) revealSaid.value = "That path didn't copy. Try again."
 }
 
-const notes = computed(() =>
-  revealSaid.value ? [{ text: revealSaid.value, cy: 'canonical-document-revealed' }] : [],
-)
+const notes = computed(() => [
+  ...(partlyDrawn.value
+    ? [{ text: 'Some parts may only work in the browser.', cy: 'canonical-document-partly' }]
+    : []),
+  ...(revealSaid.value ? [{ text: revealSaid.value, cy: 'canonical-document-revealed' }] : []),
+])
 </script>
 
 <template>
@@ -225,13 +278,14 @@ const notes = computed(() =>
     data-cy="canonical-document-viewer"
     :notes="notes"
     :refusal="refusal"
+    :fill="page !== undefined"
     @close="emit('close')"
   >
     <template #head>
       <div class="heading">
         <!-- ⚑ **UI-002 · the file's title, first** (`07` §3) — its first heading, or its name. -->
-        <strong v-if="told" class="title" data-cy="canonical-document-title" :title="told.title">{{
-          told.title
+        <strong v-if="heading" class="title" data-cy="canonical-document-title" :title="heading">{{
+          heading
         }}</strong>
         <!-- ⚑ **The FILE's name, its kind and size, and the id.** The path is not drawn, only
              copied by Copy path; the id is what a person can quote back into a conversation. -->
@@ -240,9 +294,14 @@ const notes = computed(() =>
           <span data-cy="canonical-document-kind"
             >{{ FORM_WORD[result.form] }} · {{ sizeWords(result.bytes) }}</span
           >
-          <span class="id" data-cy="canonical-document-id">{{ result.resourceId }}</span>
+          <span
+            v-if="!namesADocument(result.resourceId)"
+            class="id"
+            data-cy="canonical-document-id"
+            >{{ result.resourceId }}</span
+          >
         </p>
-        <strong v-else class="name">File</strong>
+        <strong v-else-if="!heading" class="name">File</strong>
         <!-- ⚑ **UI-002 · who, for which piece, and when** — the row's; a read alone does not say. -->
         <p v-if="told" class="from" data-cy="canonical-document-from">
           {{ whereFrom(told) }} ·
@@ -253,6 +312,16 @@ const notes = computed(() =>
     <template #actions>
       <!-- eslint-disable-next-line vue/no-v-html -- the shared Copy path control; the path is escaped. -->
       <span v-if="result.ok" class="copy-path" @click="copyPath" v-html="copyControl"></span>
+      <button
+        v-if="browse && page && result.ok && !result.server"
+        type="button"
+        class="act finder"
+        data-cy="canonical-document-browser"
+        @click="openInBrowser"
+      >
+        <svg class="icon"><use href="#i-open" /></svg>
+        Open in browser
+      </button>
       <!-- ⚑ D-032 · Show in the file manager, for any kept file: the id goes to main. -->
       <FolderButton
         v-if="finderOffered"
@@ -271,15 +340,19 @@ const notes = computed(() =>
          as escaped text and its script is characters on paper. -->
     <div v-if="result.ok && result.text !== null" class="stage">
       <DocumentBody
+        :key="result.resourceId"
         :source="result.text"
         :filename="result.name"
         :source-only="result.form !== 'markdown'"
+        :page="page"
       />
     </div>
     <!-- 🔴 D-032 · a kept picture or PDF, drawn by the one component that may: see its docblock. -->
-    <KeptFileDrawing v-else-if="drawnFile" :drawing="drawnFile" :finder="reveal !== undefined" />
+    <KeptFileDrawing v-else-if="drawnFile" :drawing="drawnFile" :finder="finderOffered" />
   </DocumentViewerFrame>
 </template>
+
+<style scoped src="../styles/disk-file-action.css"></style>
 
 <style scoped>
 .heading {

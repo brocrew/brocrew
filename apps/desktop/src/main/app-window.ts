@@ -30,7 +30,7 @@ import {
 interface AppWindowReaders {
   hidden: () => boolean
   themes: () => Pick<ThemeStore, 'titleBar' | 'background'> | null
-  host: () => Pick<RuntimeHost, 'closeSessionsForOwner'> | null
+  host: () => Pick<RuntimeHost, 'closeSessionsForOwner' | 'personDocuments'> | null
   phone?: Pick<
     ReturnType<typeof desktopPhoneAccess>,
     'keepAfterClose' | 'opened' | 'endLinks' | 'wake'
@@ -104,7 +104,12 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
     installAppNavigation(window)
     logWhenThePageStopsAnswering(window, intoTheStallLog)
     const entry = appDocument()
-    installNavigationGuard(window.webContents, entry, (url) => void shell.openExternal(url))
+    installNavigationGuard(
+      window.webContents,
+      entry,
+      (url) => void shell.openExternal(url),
+      (id, path) => host()?.personDocuments.openBeside(id, path) ?? false,
+    )
     installRightClickMenu(window.webContents, (menu) =>
       Menu.buildFromTemplate(menu).popup({ window }),
     )
