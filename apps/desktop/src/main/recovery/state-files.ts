@@ -94,6 +94,13 @@ export const APP_STATE_FILES: readonly AppStateFile[] = [
       'forget one that is still to be closed there.',
   },
   {
+    name: 'speaking.json',
+    restore: 'kept-current',
+    why:
+      'Which of the plugins installed here speak, and which agents spoke through before there was ' +
+      'a choice, are facts about now.',
+  },
+  {
     name: 'logging.json',
     restore: 'kept-current',
     why: 'The Debug mode choice for this workspace, which a database restore must not rewind.',

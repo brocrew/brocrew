@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import {
   app,
   BrowserWindow,
@@ -41,7 +42,13 @@ export function startSpeech(
     tell(DICTATION_CHANNELS.changed),
     process.platform === 'darwin' ? hearFile.bind(null, voiceHelper(app)) : undefined,
   )
-  const speaking = new SpeakingService(files, file, plugins, tell(SPEAKING_CHANNELS.changed))
+  const speaking = new SpeakingService(
+    files,
+    file,
+    join(userData, 'speaking.json'),
+    plugins,
+    tell(SPEAKING_CHANNELS.changed),
+  )
   // Known before an agent or a person asks: who spoke until now, and what a new plugin brings.
   speaking.state()
   plugins.onInstalled?.(() => speaking.state())

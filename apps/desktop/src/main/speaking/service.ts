@@ -12,16 +12,19 @@ import type { SpeechPlugins } from '../plugins/lifecycle/speech'
 import type { PluginSettingsController } from '../plugins/settings'
 import { KeptPlugin, PluginChoice } from '../speech/choice'
 import { OnItsWay, type SpeechFiles } from '../speech/on-its-way'
-import { readSettingsObject, writeSpeakingChoice } from '../update-settings'
+import { readSettingsObject, writeSettingsObject, writeSpeakingChoice } from '../update-settings'
 
 /** A window reads one text at a time; the line to the plugins has little room for more. */
 const AT_ONCE = 2
 
 const Ids = z.array(z.string())
-const Kept = z.object({
-  /** Absent until it is settled; null is this computer's own voice. */
-  chosen: KeptPlugin.nullable().optional().catch(undefined),
-  /** Every plugin that was installed when this computer first had a choice. */
+/** A person's choice: absent until there is one; null is this computer's own voice. */
+const Chosen = KeptPlugin.nullable().optional().catch(undefined)
+/** What this workspace knows of its plugins. Another workspace can have others. */
+const Known = z.object({
+  /** The one agents already spoke through here before there was a choice. */
+  inUse: KeptPlugin.optional().catch(undefined),
+  /** Every plugin that was installed here when there first was a choice. */
   before: Ids.optional().catch(undefined),
   /** The plugins that speak and have said that they can. */
   met: Ids.catch([]),
@@ -39,48 +42,56 @@ export class SpeakingService {
   constructor(
     private readonly files: SpeechFiles,
     private readonly settingsFile: string,
+    /** This workspace's own file. */
+    private readonly knownFile: string,
     private readonly plugins: Pick<PluginSettingsController, 'speakingPlugins' | 'speak'>,
     /** The choice moved, or what there is to choose from. */
     changed: () => void,
   ) {
     this.choice = new PluginChoice({
-      kept: () => this.kept().chosen ?? null,
-      keep: (chosen) => writeSpeakingChoice(settingsFile, { ...this.kept(), chosen }),
-      list: () => plugins.speakingPlugins?.(this.kept().met),
+      kept: () => this.chosen() ?? null,
+      keep: (plugin) => writeSpeakingChoice(settingsFile, plugin),
+      list: () => plugins.speakingPlugins?.(this.known().met),
       listed: (list) => this.meet(list),
       changed,
       ending: this.work.ending,
     })
   }
 
-  private kept(): z.infer<typeof Kept> {
-    const kept = readSettingsObject(this.settingsFile).speaking ?? {}
-    return Kept.safeParse(kept).data ?? { met: [], unready: [] }
+  private known(): z.infer<typeof Known> {
+    return Known.parse(readSettingsObject(this.knownFile))
+  }
+  /** Until a person chooses, for all workspaces, each goes on with the plugin in use there. */
+  private chosen(): z.infer<typeof Chosen> {
+    const chosen = Chosen.parse(readSettingsObject(this.settingsFile).speaking)
+    return chosen === undefined ? this.known().inUse : chosen
   }
 
   /**
-   * A plugin that agents already spoke through before there was a choice is the one chosen. It is
-   * asked that once; one installed later counts only when the person chooses it. A plugin that
+   * A plugin that agents already spoke through before there was a choice stays the one in use. It
+   * is asked that once; one installed later counts only when the person chooses it. A plugin that
    * cannot speak yet, because its voices are still missing, is asked again each time.
    */
   private meet({ installed, plugins }: SpeechPlugins<SpeakingPlugin>) {
-    const { chosen, before = installed, met, unready: were } = this.kept()
+    const was = this.known()
+    const { before = installed, met, unready: were } = was
     const said = plugins.filter(({ id, used }) => used !== null && !met.includes(id))
     const ready = said.filter((one) => one.ready)
     const unready = plugins
       .filter(({ id, used, ready }) => !ready || (used === null && were.includes(id)))
       .map(({ id }) => id)
     const inUse =
-      chosen === undefined ? ready.find(({ id, used }) => used && before.includes(id)) : undefined
-    const kept = {
-      chosen: inUse ? { id: inUse.id, name: inUse.name, note: inUse.note } : chosen,
+      this.chosen() === undefined
+        ? ready.find(({ id, used }) => used && before.includes(id))
+        : undefined
+    const known = {
+      inUse: inUse ? { id: inUse.id, name: inUse.name, note: inUse.note } : was.inUse,
       // One that is removed and comes back is a new one.
       before: before.filter((id) => installed.includes(id)),
       met: [...met.filter((id) => installed.includes(id)), ...ready.map(({ id }) => id)],
       unready,
     }
-    if (JSON.stringify(kept) !== JSON.stringify(this.kept()))
-      writeSpeakingChoice(this.settingsFile, kept)
+    if (JSON.stringify(known) !== JSON.stringify(was)) writeSettingsObject(this.knownFile, known)
     return {
       offered: plugins.filter(({ id }) => !unready.includes(id)),
       settled: inUse !== undefined,
@@ -88,7 +99,7 @@ export class SpeakingService {
   }
 
   private with(choice: Omit<SpeakingState, 'decided'>): SpeakingState {
-    return { ...choice, decided: this.kept().chosen !== undefined }
+    return { ...choice, decided: this.chosen() !== undefined }
   }
   state(): SpeakingState {
     return this.with(this.choice.state())
@@ -100,7 +111,8 @@ export class SpeakingService {
 
   /** The plugins whose tools agents don't get: someone else speaks, or they cannot speak yet. */
   silent(): readonly string[] {
-    const { chosen, met, unready } = this.kept()
+    const chosen = this.chosen()
+    const { met, unready } = this.known()
     const known = (this.choice.now().plugins ?? []).map(({ id }) => id)
     // Its voices may have come since, or it was slow to answer: asked now, for the next message.
     if (unready.length > 0 || known.some((id) => !met.includes(id))) this.choice.state()
