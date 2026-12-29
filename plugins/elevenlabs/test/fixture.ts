@@ -50,6 +50,7 @@ export async function fakeProvider() {
     events: unknown
     name: string
     type: string
+    format?: unknown
     bytes: string
   }> = []
   let heard = ' What was said. '
@@ -118,6 +119,7 @@ export async function fakeProvider() {
         model: form.get('model_id'),
         events: form.get('tag_audio_events'),
         name: file.name,
+        ...(form.get('file_format') !== null && { format: form.get('file_format') }),
         type: file.type,
         bytes: await file.text(),
       })

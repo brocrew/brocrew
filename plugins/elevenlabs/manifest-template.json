@@ -1,7 +1,7 @@
 {
   "format": 2,
   "id": "elevenlabs",
-  "version": "0.1.0",
+  "version": "0.1.8-private.5",
   "sourceCommit": "0000000000000000000000000000000000000000",
   "platforms": [
     {
@@ -293,13 +293,17 @@
         "text": "Plugin unavailable. Try again."
       },
       {
+        "id": "read-aloud-note",
+        "text": "Agents with an ElevenLabs voice are spoken there, using your credits. Others are read by your computer, and nothing is sent."
+      },
+      {
         "id": "dictation-note",
-        "text": "Your recordings and your agents', including other people's voices, go to your ElevenLabs account, which keeps them and the text by default."
+        "text": "Your recordings and your agents', including other people's voices, go to your ElevenLabs account, also while you speak. It keeps them and the text by default."
       }
     ]
   },
   "permissions": {
-    "description": "Text agents send goes to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
+    "description": "Text agents send, and answers you have read aloud in an agent’s voice, go to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
     "resources": [
       {
         "id": "elevenlabs",
@@ -331,6 +335,13 @@
       "api": 1,
       "optional": true,
       "inputs": ["audio"]
+    },
+    {
+      "id": "read-aloud",
+      "kind": "speech.speak",
+      "api": 1,
+      "optional": true,
+      "inputs": []
     }
   ]
 }

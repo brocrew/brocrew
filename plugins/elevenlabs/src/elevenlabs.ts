@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createReadStream } from 'node:fs'
+import { open } from 'node:fs/promises'
 import http from 'node:http'
 import https from 'node:https'
 import { extname } from 'node:path'
@@ -60,6 +61,14 @@ export class TooSlow extends SpeechError {
     super('ElevenLabs took too long to answer.')
   }
 }
+/** No sound came out of this computer, whatever ElevenLabs did. */
+export class NotPlayed extends SpeechError {}
+/** ElevenLabs no longer has the voice it was asked to speak with. */
+export class VoiceGone extends SpeechError {
+  constructor() {
+    super('This voice is unavailable. Call list_voices, then choose_voice with a free voice.')
+  }
+}
 /** What a refusal by ElevenLabs means. Its names: elevenlabs.io/docs/eleven-api/resources/errors, and `status` before those. */
 function refusedBy(status: number, text: string, speaking: boolean): SpeechError {
   let detail: { code?: unknown; status?: unknown; message?: unknown } = {}
@@ -77,10 +86,7 @@ function refusedBy(status: number, text: string, speaking: boolean): SpeechError
   }
   if (says('insufficient_credits', 'quota_exceeded')) return new OutOfCredits()
   if (status === 401 || (!speaking && status === 403)) return new RefusedKey()
-  if (speaking && status === 404)
-    return new SpeechError(
-      'This voice is unavailable. Call list_voices, then choose_voice with a free voice.',
-    )
+  if (speaking && status === 404) return new VoiceGone()
   // Only ElevenLabs' own short name for the reason, never its text.
   const code = /^[a-z_]{1,60}$/.exec(String(detail.code ?? ''))?.[0]
   return new SpeechError(`ElevenLabs could not complete the request${code ? ` (${code})` : ''}.`)
@@ -146,6 +152,41 @@ const TYPES: Record<string, string> = {
   '.mov': 'video/quicktime',
 }
 
+/** Where the samples lie in a WAV file of 16 kHz, 16 bit, one channel; undefined for any other. */
+async function rawSoundIn(path: string) {
+  const file = await open(path)
+  try {
+    const { size } = await file.stat()
+    const at = async (offset: number, length: number) => {
+      const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, offset)
+      return buffer.subarray(0, bytesRead)
+    }
+    const top = await at(0, 12)
+    if (top.toString('latin1', 0, 4) !== 'RIFF' || top.toString('latin1', 8) !== 'WAVE') return
+    let plain = false
+    // Chunk by chunk: whatever a file carries before its sound is stepped over.
+    for (let offset = 12; offset + 8 <= size;) {
+      const head = await at(offset, 8)
+      const name = head.toString('latin1', 0, 4)
+      const length = head.readUInt32LE(4)
+      const start = offset + 8
+      if (name === 'fmt ' && length >= 16 && start + 16 <= size) {
+        const format = await at(start, 16)
+        plain =
+          format.readUInt16LE(0) === 1 &&
+          format.readUInt16LE(2) === 1 &&
+          format.readUInt32LE(4) === 16_000 &&
+          format.readUInt16LE(14) === 16
+      }
+      if (name === 'data')
+        return plain ? { start, length: Math.min(length, size - start) } : undefined
+      offset = start + length + (length % 2)
+    }
+  } finally {
+    await file.close()
+  }
+}
+
 /**
  * Posts a file as a form, read from disk as it goes so that a long video never sits in memory.
  * Not `fetch`: it gives up after 300 s without an answer, and a failure while it streams a form
@@ -156,17 +197,20 @@ async function postRecording(
   key: string,
   recording: { path: string; bytes: number },
   signal: AbortSignal,
+  /** The samples to send as raw sound, instead of the file as it is. */
+  samples?: { start: number; length: number },
 ) {
   const boundary = randomUUID()
   const field = (name: string, value: string) =>
     `--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`
-  const ending = extname(recording.path).toLowerCase()
+  const ending = samples ? '.pcm' : extname(recording.path).toLowerCase()
   const before = Buffer.from(
     field('model_id', 'scribe_v2') +
       // No "(laughter)" or "(background noise)" in somebody's message.
       field('tag_audio_events', 'false') +
+      (samples ? field('file_format', 'pcm_s16le_16') : '') +
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; ` +
-      `filename="recording${TYPES[ending] ? ending : ''}"\r\n` +
+      `filename="recording${TYPES[ending] || samples ? ending : ''}"\r\n` +
       `Content-Type: ${TYPES[ending] ?? 'application/octet-stream'}\r\n\r\n`,
   )
   const after = Buffer.from(`\r\n--${boundary}--\r\n`)
@@ -175,7 +219,7 @@ async function postRecording(
     headers: {
       'xi-api-key': key,
       'content-type': `multipart/form-data; boundary=${boundary}`,
-      'content-length': before.length + recording.bytes + after.length,
+      'content-length': before.length + (samples?.length ?? recording.bytes) + after.length,
     },
     signal,
   })
@@ -183,7 +227,12 @@ async function postRecording(
   // A refusal can come before the whole file is sent; the answer says it, not the sending.
   const sending = pipeline(async function* () {
     yield before
-    yield* createReadStream(recording.path)
+    if (!samples) yield* createReadStream(recording.path)
+    else if (samples.length)
+      yield* createReadStream(recording.path, {
+        start: samples.start,
+        end: samples.start + samples.length - 1,
+      })
     yield after
   }, request).catch(() => undefined)
   const [response] = await answered
@@ -289,6 +338,13 @@ export function elevenLabs(
     },
     /** The words in a recording, in whatever language they were spoken. */
     async transcribe(key: string, recording: { path: string; bytes: number }, signal: AbortSignal) {
+      // A WAV of 16 kHz, 16 bit, one channel goes on without its header, named as raw sound: so
+      // comes a piece of a recording that is still being made.
+      const wav = extname(recording.path).toLowerCase() === '.wav'
+      const samples = wav ? await rawSoundIn(recording.path) : undefined
+      // Less than a tenth of a second is refused, and has no words: no error, which would end the
+      // tries for the words so far.
+      if (samples && samples.length < 3200) return ''
       const deadline = AbortSignal.timeout(transcribeMs)
       try {
         const answer = await postRecording(
@@ -296,6 +352,7 @@ export function elevenLabs(
           key,
           recording,
           AbortSignal.any([signal, deadline]),
+          samples,
         )
         if (!answer.ok) throw refusedBy(answer.status, answer.body.slice(0, 2000), false)
         try {

@@ -8,6 +8,8 @@ An agent calls `list_voices` and chooses a free voice with `choose_voice`. The p
 
 With an app that offers it, the person can choose ElevenLabs for dictation in the menu at the microphone. After Stop, the app hands the plugin the recording, which goes to ElevenLabs’ [speech-to-text](https://elevenlabs.io/docs/api-reference/speech-to-text/convert) and comes back as text. ElevenLabs keeps recordings and text by default, and dictation uses its credits. A failure is told in one sentence. With an app that offers it, agents can have a recording transcribed the same way: voice messages, sound files and the sound of videos, up to what ElevenLabs takes. A transcription that has no answer after an hour is given up.
 
+With an app that offers it, the person can press **Read aloud** on an answer. The plugin reads it in the voice of the agent who wrote it, or in the computer’s own when that agent has none, in the same line as agents’ speech. A long answer is made in parts as it plays, and nothing further is made after a stop. Code and tables are left out by the app.
+
 The optional spoken intro uses your computer’s built-in voice before each message. Use `{agent-name}` and `{agent-slug}` in its template. If the built-in voice is missing or fails, the message is still played and the answer says the intro was not.
 
 The package requires BroCrew’s `caller-identity-v1` and `contributions-v1` host features. Both macOS arm64 and Windows x64 packages can be built from the same source. Native Windows MP3 playback, the built-in voices, and live ElevenLabs have yet to be tested.
