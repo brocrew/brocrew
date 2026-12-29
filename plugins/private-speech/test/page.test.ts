@@ -70,6 +70,9 @@ describe('the settings page', () => {
     ])
     expect(labels(none)).toEqual(['Download 3.6 GB'])
     expect(labels(shown('voices', voices({ state: 'ready' }), false))).toEqual(['Delete voices'])
+    // The list of voices stands aside while the person is asked.
+    const ready = (asking: boolean) => shown('voices', voices({ state: 'ready' }), asking).ready
+    expect([ready(false), ready(true)]).toEqual([true, undefined])
     expect(shown('voices', voices({ state: 'ready' }), true).says).toEqual([
       "Delete the voices? Agents and Read aloud can't use them until you download them again.",
     ])

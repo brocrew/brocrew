@@ -34,7 +34,9 @@ function section(part) {
     }
   }
   return function show(view) {
-    const { says, bar, buttons = [] } = shown(part, view, asking)
+    const { says, bar, ready = false, buttons = [] } = shown(part, view, asking)
+    // What a part offers once it can be used, if it has any such thing.
+    its('ready')?.toggleAttribute('hidden', !ready)
     const progress = its('bar')
     progress.hidden = bar === undefined
     if (typeof bar === 'number') progress.value = bar
@@ -68,8 +70,7 @@ const showVoices = section('voices')
 
 const list = window.voiceList(element('voice-list'), element('try-voice'))
 let lastVoices = ''
-function showAgents({ voices, list: all, assignments, sample }) {
-  element('voices-ready').hidden = voices.state !== 'ready'
+function showAgents({ list: all, assignments, sample }) {
   element('sample').textContent = sample
   const now = JSON.stringify([all, assignments])
   if (now === lastVoices) return

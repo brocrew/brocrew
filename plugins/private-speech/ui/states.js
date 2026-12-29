@@ -21,7 +21,8 @@ const WORDS = {
 
 /**
  * What the page says and offers for one part in each state. `bar` is how much is done, or true
- * while unknown; `asking` is set once the person pressed Delete.
+ * while unknown, and `ready` that the part can be used now; `asking` is set once the person pressed
+ * Delete.
  */
 export function shown(part, { [part]: now, uses }, asking) {
   const words = WORDS[part]
@@ -48,6 +49,7 @@ export function shown(part, { [part]: now, uses }, asking) {
     }),
     ready: () => ({
       says: [`Ready. Uses ${size} of disk space.`, words.ready],
+      ready: true,
       buttons: [[words.remove, 'ask']],
     }),
     'no-room': () => ({
