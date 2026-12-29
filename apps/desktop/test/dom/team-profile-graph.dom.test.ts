@@ -135,8 +135,10 @@ it('runs the actual same-origin numeric worker, preserves pause through force co
   await vi.waitFor(() =>
     expect(messages.mock.calls.some(([c]) => (c as { type?: string }).type === 'init')).toBe(true),
   )
-  await vi.waitFor(() =>
-    expect(responses.some((r) => (r as { type?: string }).type === 'positions')).toBe(true),
+  // On a machine's first run the worker can take more than a second to answer.
+  await vi.waitFor(
+    () => expect(responses.some((r) => (r as { type?: string }).type === 'positions')).toBe(true),
+    { timeout: 10_000 },
   )
   // A fast layout can settle before the first observed frame.
   await nextTick()
