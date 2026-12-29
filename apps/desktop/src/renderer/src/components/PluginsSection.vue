@@ -79,9 +79,12 @@ const selected = ref<PluginCard | null>(null),
   section = ref<HTMLElement | null>(null),
   stage = ref<HTMLElement | null>(null),
   configurationState = ref<'loading' | 'ready' | 'error'>('loading')
-const shown = computed(() =>
-  cards.value.filter((card) => card.name.toLowerCase().includes(query.value.trim().toLowerCase())),
-)
+const shown = computed(() => {
+  const words = query.value.trim().toLowerCase()
+  return cards.value.filter((card) =>
+    [card.name, ...(card.kinds ?? [])].some((one) => one.toLowerCase().includes(words)),
+  )
+})
 let screenId: string | null = null
 let configurationAbort: AbortController | undefined
 let alive = true,
@@ -619,7 +622,10 @@ onUnmounted(() => {
         data-cy="plugin-card"
       >
         <div class="plugin-card-copy">
-          <h2>{{ card.name }}</h2>
+          <div class="plugin-name">
+            <h2>{{ card.name }}</h2>
+            <span v-if="card.kinds" data-cy="plugin-kinds">{{ card.kinds.join(' · ') }}</span>
+          </div>
           <p v-if="card.description" data-cy="plugin-description">{{ card.description }}</p>
           <span v-if="!updating(card)" class="plugin-state"
             ><span data-cy="plugin-state">{{ card.state }}</span
@@ -892,6 +898,16 @@ h2 {
 }
 .plugin-card-copy {
   min-width: 0;
+}
+.plugin-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.plugin-name span {
+  color: var(--muted);
+  font-size: var(--type-small);
 }
 .plugin-state {
   display: inline-block;
