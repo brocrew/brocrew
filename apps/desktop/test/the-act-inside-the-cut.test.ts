@@ -31,6 +31,7 @@ import {
   workSearchRefusal,
 } from '../src/shared/work-search-words'
 import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
+import * as showing from './lib/what-could-not-be-shown'
 import {
   aConversationKeepsItsConnection,
   STAYS_ON_ITS_MACHINE,
@@ -346,8 +347,6 @@ const VOCABULARIES: readonly {
     rails: INTERRUPT_RAILS,
     arms: (rail) => [refuseInterrupt(rail as never).reason],
   },
-  // ⚑ **D-017** — `END_RAILS` (`runtime/end-rails.ts`) went with `end_agent`: nothing ends a
-  // conversation any more.
   {
     name: 'RESOURCE_RAILS',
     module: 'resources/resources.ts',
@@ -410,9 +409,6 @@ const OVERRIDES: readonly {
     spreadAs: 'reason',
     sentence: pastWorkSearchRefusal('unavailable').reason,
   },
-  // ⚑ **D-017** — `675`'s two per-caller sentences went (`THIS_ONE_IS_YOURS_TO_WAKE` at
-  // `message_agent`, `THE_ASKER_IS_YOURS_TO_WAKE` with `the-conversation-that-asked-has-ended`):
-  // a message or an answer starts a stopped conversation itself, so there is nothing to wake.
   // ⚑ **D-017 · commit 3** — `690`'s two wake-door sentences (`IT_CANNOT_TAKE_A_MESSAGE_EITHER`,
   // `A_WAKE_OF_ITSELF`) and `663`'s three wake-only spawn ones (`A_WAKE_WITH_NO_PARENT_RUNNING`,
   // `aWakeTooDeep`, `aWakeWiderThanItsParent`) went with `resume_agent`: a message starts a stopped
@@ -508,6 +504,7 @@ const OVERRIDES: readonly {
     spreadAs: 'whoMayWriteTheseRules',
     sentence,
   })),
+  ...showing.COULD_NOT_BE_SHOWN,
   // ⚠️ **D-039 · `THE_NEW_AGENT_WAS_MADE` is not an override**, and the scan below cannot see it: a
   // give with `new: true` whose launch failed says it AFTER its word's own sentence (or one of the
   // give's two overrides, `A_FOLDER_COULD_NOT_BE_MADE` and `A_PROVIDER_REFUSED_THE_START` — never a
@@ -547,6 +544,7 @@ function everyRow(): Row[] {
  * moved.
  */
 const ACT: Readonly<Record<string, string>> = {
+  ...showing.ACTS_WHEN_NOT_SHOWN,
   'WORK_SEARCH_RAILS|work-search-invalid/past-work': 'Use a profile that list_profiles names',
   'WORK_SEARCH_RAILS|work-search-unavailable/past-work': 'Try again',
   'WORK_SEARCH_RAILS|work-search-invalid':
@@ -737,6 +735,7 @@ const ACT: Readonly<Record<string, string>> = {
  * a guessed act is worse than none (`a-priced-cost-can-name-a-remedy-that-does-not-exist`).
  */
 const NO_ACT: Readonly<Record<string, string>> = {
+  ...showing.NO_ACTS_WHEN_NOT_SHOWN,
   'TOOL_REFUSALS|malformed-request/connection-on-another-machine':
     'The connection picker’s own sentence, shared with the give; it states the conflict and names no next act.',
   'TOOL_REFUSALS|malformed-request/connection-unavailable':

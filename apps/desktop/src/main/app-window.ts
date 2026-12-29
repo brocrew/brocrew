@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { BrowserWindow, Menu, powerMonitor, shell, type WebContents } from 'electron'
 import { installRightClickMenu } from './app-menu'
-import { installAppNavigation } from './app-navigation'
+import { installAppNavigation, installEscapeFromFrames } from './app-navigation'
 import { keepOutOfSight } from './launch-presentation'
 import { logWarn } from './logging/log'
 import { windowAsksSays } from './window-read-askers'
@@ -30,7 +30,7 @@ import {
 interface AppWindowReaders {
   hidden: () => boolean
   themes: () => Pick<ThemeStore, 'titleBar' | 'background'> | null
-  host: () => Pick<RuntimeHost, 'closeSessionsForOwner'> | null
+  host: () => Pick<RuntimeHost, 'closeSessionsForOwner' | 'personDocuments'> | null
   phone?: Pick<
     ReturnType<typeof desktopPhoneAccess>,
     'keepAfterClose' | 'opened' | 'endLinks' | 'wake'
@@ -102,9 +102,15 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
     window.on('blur', sight)
     window.on('closed', () => whatTheAppWasDoing.outOfSight())
     installAppNavigation(window)
+    installEscapeFromFrames(window.webContents)
     logWhenThePageStopsAnswering(window, intoTheStallLog)
     const entry = appDocument()
-    installNavigationGuard(window.webContents, entry, (url) => void shell.openExternal(url))
+    installNavigationGuard(
+      window.webContents,
+      entry,
+      (url) => void shell.openExternal(url),
+      (id, path) => void host()?.personDocuments.openBeside(id, path),
+    )
     installRightClickMenu(window.webContents, (menu) =>
       Menu.buildFromTemplate(menu).popup({ window }),
     )

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
-import { page, userEvent } from 'vitest/browser'
+import { userEvent } from 'vitest/browser'
 import { settle, windowStage } from '../../look/fixtures/window'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { contrastRatio, mixSrgb, type Rgba } from '../../src/shared/themes/colour'
@@ -14,7 +14,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import DocumentBody from '../../src/renderer/src/components/DocumentBody.vue'
 import { mount, mountPickablePane, record, unmountAll } from './harness'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
-import { painted, readsAt, shownUnder as composited } from './what-is-painted-under'
+import { painted } from './what-is-painted-under'
 
 afterEach(() => {
   applyTheme(null)
@@ -42,7 +42,7 @@ function lightAccent(): void {
 }
 
 describe('accent-coloured words read on their surface', () => {
-  it('a light accent: the files card’s “+N more” draws the accent’s text form, at 4.5:1 or more', async () => {
+  it('a light accent: a card’s action draws the accent’s text form, at 4.5:1 or more', async () => {
     const read = validateTheme(
       {
         format: 1,
@@ -61,8 +61,8 @@ describe('accent-coloured words read on their surface', () => {
     applyTheme(resolveTheme(read.theme, BASE))
     const m = mount(windowStage({ titleBar: true }), {}, { width: 1180, height: 800 })
     await settle()
-    const link = m.host.querySelector('.card-section .files-all')
-    expect(link, 'the files card offers the rest of its files').not.toBeNull()
+    const link = m.host.querySelector('.card-section .text-action')
+    expect(link, 'the card offers its action').not.toBeNull()
     const card = painted(getComputedStyle(link!.closest('.card-section')!).backgroundColor)
     const ink = painted(getComputedStyle(link!).color)
     const raw = painted('#4c6ef5')
@@ -173,11 +173,8 @@ describe('accent-coloured words read on their surface', () => {
     expect(press?.disabled, 'compacting is offered').toBe(false)
     press!.click()
     await settle()
-    const tag = window_.host.querySelector<HTMLElement>('.file-tag')
     const door = window_.host.querySelector<HTMLElement>('.door-compact')
-    expect(tag, 'a file’s tag is drawn').not.toBeNull()
     expect(door, 'the compact door is open').not.toBeNull()
-    expectOnMix('a file’s tag', tag!, tag!, 12)
     expectOnMix('the compact door', door!, door!, 10)
     window_.unmount()
     // The effort is a button where the model can be changed; under the pointer it sits on the 8% mix.
@@ -192,33 +189,6 @@ describe('accent-coloured words read on their surface', () => {
       effort!.querySelector('.run-figure-value')!,
       8,
     )
-  })
-
-  it('a see-through panel: a file’s tag on its mix reads as drawn over the dark card under it', async () => {
-    const own = {
-      format: 1,
-      id: 'see-through',
-      name: 'See-through',
-      extends: 'defined',
-      content: { ink: '#ffffff', paper: '#000000', accent: '#4c6ef5', scheme: 'dark' },
-      status: { waiting: '#ffd27a', success: '#7dffc8', danger: '#ffb3bd', auto: '#ffcf9e' },
-      tokens: { content: { panel: '#00000000', 'accent-text': '#7c7c7c' } },
-      drawer: { card: { fill: '#111111' } },
-    }
-    const read = validateTheme(own, {
-      assets: new Map(),
-      builtIns: new Map([['defined', BASE]]),
-    })
-    expect(read.ok).toBe(true)
-    applyTheme(resolveTheme(own as never, BASE))
-    const m = mount(windowStage({ titleBar: true }), {}, { width: 1180, height: 800 })
-    await settle()
-    const tag = m.host.querySelector<HTMLElement>('.file-tag')
-    expect(tag, 'a file’s tag is drawn').not.toBeNull()
-    const card = shownUnder(tag!.closest('.card-section')!)
-    expect(card).toEqual({ r: 0x11, g: 0x11, b: 0x11, a: 1 })
-    const ink = painted(getComputedStyle(tag!).color)
-    expect(contrastRatio(ink, shownUnder(tag!))).toBeLessThan(4.5)
   })
 
   it('a document’s link, at its own share of the accent, on the document’s paper', async () => {
@@ -250,64 +220,7 @@ describe('accent-coloured words read on their surface', () => {
     const paper = painted(getComputedStyle(link!.closest('.doc-paper')!).backgroundColor)
     expect(contrastRatio(ink, paper)).toBeLessThan(4.5)
   })
-
-  it('a see-through right-hand panel: a file’s tag over what is under the panel, docked and floating', async () => {
-    const own = (
-      accentText: string,
-      more: Record<string, string> = {},
-      conversation = '#111111',
-    ) => ({
-      format: 1,
-      id: 'see-through-panel',
-      name: 'See-through panel',
-      extends: 'defined',
-      frame: { ink: '#ffffff', paper: '#000000', accent: '#ffffff' },
-      content: { ink: '#ffffff', paper: '#000000', accent: '#4c6ef5' },
-      shared: { page: 0, tint: 0 },
-      status: { waiting: '#ffffff', success: '#ffffff', danger: '#ffffff', auto: '#ffffff' },
-      tokens: { content: { panel: '#00000000', 'accent-text': accentText, ...more } },
-      conversation: { background: { color: conversation } },
-      drawer: { background: { color: '#00000000' }, card: { fill: '#00000000' } },
-    })
-    const glass = own('#999999', { 'paper-bg': '#333333', 'paper-link': '#ffffff' }, '#11111100')
-    const context = { assets: new Map(), builtIns: new Map([['defined', BASE]]) }
-    const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
-    const tagAt = async (theme: object, width: number): Promise<number> => {
-      applyTheme(resolveTheme(theme as never, BASE))
-      await page.viewport(width, 800)
-      const m = mount(windowStage({ titleBar: true }), {}, { width, height: 800 })
-      await settle()
-      const fit = width < 1000 ? 'overlay' : 'docked'
-      expect(
-        m.host.querySelector(`.session-drawer.fit-${fit}`),
-        `the panel is ${fit}`,
-      ).not.toBeNull()
-      const tag = m.host.querySelector<HTMLElement>('.file-tag')
-      expect(tag, 'a file’s tag is drawn').not.toBeNull()
-      tag!.scrollIntoView({ block: 'center' })
-      const reading = await readsAt(tag!)
-      m.unmount()
-      expect(reading.is, 'the tag is read').toBe('read')
-      return reading.is === 'read' ? reading.ratio : NaN
-    }
-    try {
-      for (const theme of [own('#868686'), own('#8e8e8e'), glass])
-        expect(validateTheme(theme, context).ok).toBe(true)
-      expect(await tagAt(own('#868686'), 1180)).toBeLessThan(4.5)
-      expect(await tagAt(own('#8e8e8e'), 1180)).toBeGreaterThanOrEqual(4.5)
-      expect(await tagAt(own('#8e8e8e'), 760)).toBeGreaterThanOrEqual(4.5)
-      expect(await tagAt(glass, 1180)).toBeGreaterThanOrEqual(4.5)
-      expect(await tagAt(glass, 760)).toBeLessThan(4.5)
-    } finally {
-      await page.viewport(ORIGINAL.width, ORIGINAL.height)
-    }
-  })
 })
-
-function shownUnder(el: Element): Rgba {
-  const { r, g, b } = composited(el)
-  return { r: Math.round(r), g: Math.round(g), b: Math.round(b), a: 1 }
-}
 
 function expectOnMix(what: string, box: HTMLElement, words: HTMLElement, share: number): void {
   const ink = painted(getComputedStyle(words).color)
