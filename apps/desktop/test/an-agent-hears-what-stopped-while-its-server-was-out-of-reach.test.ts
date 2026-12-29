@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
+import { createSessionStore } from '../src/main/db/session-store'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
@@ -19,7 +20,9 @@ async function leftRunning(
   forGivenWork = false,
 ) {
   const made = fixture(how, [], undefined, provider)
-  const open = () => made.host(false, { startGapMs: 100 }, { statesMoved: () => {} })
+  const open = (store = made.world.store) =>
+    made.host(false, { startGapMs: 100 }, { statesMoved: () => {}, store })
+  const crashed: ReturnType<typeof open>[] = []
   let app = open()
   let sink = new RecordingSink('webContents:1')
   const id = await create(app, sink, made.connection.id, undefined, provider)
@@ -107,19 +110,34 @@ async function leftRunning(
       await app.closeAll()
       await settle()
     },
+    /** BroCrew ends without a quit, and its server notices. */
+    crash: async (noticed = true) => {
+      if (noticed) made.client.close()
+      else made.loseTheLinkUnnoticed()
+      await settle()
+      crashed.push(app)
+    },
     /** Its server is reached again as BroCrew opens, which asks it by itself. */
     openAgain: () => {
       made.nextLink()
-      app = open()
+      app = open(crashed.length > 0 ? createSessionStore(made.world.db) : made.world.store)
       sink = new RecordingSink('webContents:2')
     },
     done: async () => {
       await app.recordOpenForQuit()
       await app.closeAll()
+      for (const one of crashed) await one.closeAll()
       made.close()
       await made.world.cleanUp()
     },
   }
+}
+
+const takesTheOtherFolderOnce = async (f: Awaited<ReturnType<typeof leftRunning>>) => {
+  await vi.waitFor(() => expect(f.wentIn('And the other folder?')).toBe(1))
+  await f.settle()
+  expect(f.wentIn('And the other folder?')).toBe(1)
+  expect(f.resume).toHaveBeenCalledOnce()
 }
 
 for (const provider of ['claude', 'codex'] as const) {
@@ -261,6 +279,45 @@ for (const provider of ['claude', 'codex'] as const) {
       await f.done()
     }
   })
+
+  it.each(['quit', 'crash', 'lose'] as const)(
+    `takes a message that waited when nothing was running and its program ended there, after a %s: ${provider}`,
+    async (how) => {
+      const f = await leftRunning(provider)
+      try {
+        await f.says([])
+        await f.queueWhilePaused('And the other folder?')
+        await f[how]()
+        if (how === 'lose') {
+          await f.meetAgain()
+          await f.settle()
+          expect(f.wentIn('And the other folder?')).toBe(0)
+          await f.pause('resume')
+        } else f.openAgain()
+        await takesTheOtherFolderOnce(f)
+      } finally {
+        await f.done()
+      }
+    },
+  )
+
+  it.each([true, false])(
+    `takes a message that waited when its program failed there after a crash (its server noticed the crash: %s): ${provider}`,
+    async (noticed) => {
+      const f = await leftRunning(provider, 'drop')
+      try {
+        await f.says([])
+        await f.queueWhilePaused('And the other folder?')
+        await f.crash(noticed)
+        f.handle.simulateError('A fictional failure.', true)
+        await f.settle()
+        f.openAgain()
+        await takesTheOtherFolderOnce(f)
+      } finally {
+        await f.done()
+      }
+    },
+  )
 
   it(`with a turn cut too, waits for the person and hears it with their message: ${provider}`, async () => {
     const f = await leftRunning(provider, 'drop')

@@ -530,6 +530,7 @@ export class ServerConversationRecovery {
     const inTheRecord = new Promise<boolean>((resolve) => (isInTheRecord = resolve))
     let failure: string | undefined
     let cut: ReturnType<typeof store.theOpenTurn> = null
+    let isOver = false
     try {
       const reconnect = async () => {
         if (stopped()) return null
@@ -621,6 +622,7 @@ export class ServerConversationRecovery {
             await this.host.terminate(sessionId)
           }
         })
+        isOver = true
         const handover = this.host.recordedHandover(sessionId, sink)
         return {
           ...handover,
@@ -779,6 +781,7 @@ export class ServerConversationRecovery {
         )
           this.host.deliver(session, { type: 'status', state: 'ended' })
         await this.endedThere(sessionId, false, () => this.host.finalize(session, 'stream-ended'))
+        isOver = true
         return this.host.recordedHandover(sessionId, sink)
       }
       const providerStatus = handle.status()
@@ -789,12 +792,13 @@ export class ServerConversationRecovery {
       )
         this.host.deliver(session, checkedStatus)
       else session.liveness.observe(checkedStatus)
-      if (providerStatus === 'ended' || providerStatus === 'errored')
+      if (providerStatus === 'ended' || providerStatus === 'errored') {
         await this.host.finalize(
           session,
           providerStatus === 'errored' ? 'stream-failed' : 'stream-ended',
         )
-      else {
+        isOver = true
+      } else {
         // Archived or stopped by Emergency stop while its server was away: its program ends now, as
         // it would have then, and what waits in it goes in once it is restored or resumed.
         const archived = this.host.keptStopped(sessionId)
@@ -836,6 +840,8 @@ export class ServerConversationRecovery {
         else this.host.recordChanged(sessionId)
       } else if (!live && !this.host.quitting()) this.sayWhyNot(sessionId, failure)
       if (cut || failure === ITS_SERVER_WAS_REMOVED) this.host.tellWhoeverGaveTheWork(sessionId)
+      // After a turn cut with BroCrew open, a person or whoever gave the work decides instead.
+      if (isOver && !(live && cut)) this.host.wakeForWhatItsServerLeft(sessionId)
       this.refreshRetry()
     }
   }
