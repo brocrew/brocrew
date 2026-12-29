@@ -72,7 +72,7 @@ import SideRail from './SideRail.vue'
 import { useRailFold } from '../composables/useRailFold'
 import TeamWorkspace from './TeamWorkspace.vue'
 import ToastStack from './ToastStack.vue'
-import SettingsScreen, { type SettingsTab } from './SettingsScreen.vue'
+import SettingsScreen, { openedFromMenu, type SettingsTab } from './SettingsScreen.vue'
 import ProviderSetupAtLaunch from './ProviderSetupAtLaunch.vue'
 import { useRuntimeNavigation } from '../composables/useRuntimeNavigation'
 import { useRuntimeAttention } from '../composables/useRuntimeAttention'
@@ -649,7 +649,7 @@ onUnmounted(() => {
           :provider-blocks="store.providerBlocks"
           :active-id="activeId"
           :on-screen="active"
-          :place="place"
+          :place="place === 'settings' && settingsTab === 'plugins' ? 'plugins' : place"
           :needs-you="waitingCount ?? 0"
           :needs-you-partial="persons.looked.value && homeNeedsYou.unread"
           :queue-looked="persons.looked.value"
@@ -672,9 +672,7 @@ onUnmounted(() => {
             (destination) => {
               linkedIdentity = null
               libraryReveal = null
-              if (destination === 'tools' || destination === 'providers') openSettings(destination)
-              else if (destination === 'settings') openSettings(settingsTab)
-              else place = destination
+              if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
             }
           "
           :agents="agentStore.identities.value"
