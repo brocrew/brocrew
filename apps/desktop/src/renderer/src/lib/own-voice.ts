@@ -16,6 +16,9 @@ function languageOf(words: string): string | undefined {
   const letters = words.match(/\p{L}/gu)?.length ?? 0
   return LANGUAGE_OF.find(([of]) => (words.match(of)?.length ?? 0) * 2 > letters)?.[1]
 }
+/** Whether the voice of the computer's own language would leave something of this out, silently. */
+export const needsAnotherLanguage = (paragraphs: readonly string[]): boolean =>
+  paragraphs.some((words) => languageOf(words) !== undefined)
 
 const COULD_NOT = 'Your computer’s voice couldn’t read this. Check its sound settings.'
 
