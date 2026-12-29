@@ -19,7 +19,7 @@ import {
   backgroundStoppedOutOfReachText,
   backgroundTheRestartStoppedText,
 } from './wakes-and-restarts'
-import { type SessionSlot } from './session-slot'
+import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { HeldQueue } from './held-queue'
 import type { Reconciliation } from './reconciliation'
 import type { StallNotices } from './stall-notices'
@@ -40,6 +40,8 @@ interface StartupAfterRestartHost {
   aStoppedConversation(sessionId: string): Startable | null
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
+  /** Every stopped conversation that holds words from its stop. */
+  heldAtAStop(): Iterable<string>
   holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   keptStopped(sessionId: string): boolean
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
@@ -108,17 +110,25 @@ export class StartupAfterRestart {
   }
 
   /**
-   * Where a message still waits since the last quit, because nothing has started there yet. The next
-   * quit records these as open too, so their messages go at the launch after it.
+   * Where a message still waits for a start: since the last quit, or since its program stopped in this
+   * run, also while that program is starting again or being replaced. The next quit records these as
+   * open too, so their messages go at the launch after it.
    */
   whereAMessageIsStillDue(): readonly string[] {
     try {
       const notStarted = new Set(this.deps.store.whatTheQuitClosed())
-      return [...this.openAtTheLastQuit].filter(
+      const sinceTheLastQuit = [...this.openAtTheLastQuit].filter(
         (conversation) =>
           notStarted.has(conversation) &&
           this.deps.store.messagesWaitingIn(conversation).some(isRunnableHeldMessage),
       )
+      const betweenPrograms = [...this.host.slots()].flatMap(([conversation, slot]) =>
+        slot.session === null || onItsWayOut(slot) ? [conversation] : [],
+      )
+      const sinceItStopped = [...this.host.heldAtAStop(), ...betweenPrograms].filter(
+        (conversation) => this.wordsWaitForAStart(conversation, true),
+      )
+      return [...new Set([...sinceTheLastQuit, ...sinceItStopped])]
     } catch (error) {
       console.warn(`runtime host could not read where a message is due: ${errorMessage(error)}`)
       return []
@@ -418,10 +428,16 @@ export class StartupAfterRestart {
    * stopped it. This app's own notices start nobody: they go with the next message.
    */
   hasABriefToWakeFor(conversation: string): boolean {
+    return (
+      this.host.startable(conversation) !== null &&
+      this.wordsWaitForAStart(conversation, this.openAtTheLastQuit.has(conversation))
+    )
+  }
+
+  private wordsWaitForAStart(conversation: string, messagesGo: boolean): boolean {
     if (this.host.keptStopped(conversation) || this.host.aCutToContinue(conversation)) return false
     const runnable = this.deps.store.messagesWaitingIn(conversation).filter(isRunnableHeldMessage)
     if (runnable.length === 0 || this.host.aPersonEndedItSinceItsWords(conversation)) return false
-    const messagesGo = this.openAtTheLastQuit.has(conversation)
     const waiting = runnable.filter(
       ({ kind, piece, authorship: { appNotice, work } }) =>
         (kind === 'work' && piece !== undefined) ||
@@ -429,7 +445,7 @@ export class StartupAfterRestart {
           ((appNotice === undefined && work?.state !== 'stalled') ||
             appNotice === 'an-answer-to-a-question')),
     )
-    if (waiting.length === 0 || this.host.startable(conversation) === null) return false
+    if (waiting.length === 0) return false
     const service = this.host.theServiceOf(conversation)
     if (service === 'unknown') return false
     const piece = service === null ? null : this.host.thePieceItIsOn(conversation)

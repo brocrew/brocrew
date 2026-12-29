@@ -1697,6 +1697,7 @@ export class RuntimeHost implements LiveHost {
     releaseTheFirstBatch: (...args) => this.cutTurnContinuations.releaseTheFirstBatch(...args),
     runsOrStartsHere: (...args) => this.runsOrStartsHere(...args),
     startable: (...args) => this.resuming.startable(...args),
+    heldAtAStop: () => this.heldAtAStop.keys(),
     tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
     theCutsStartBegins: (...args) => this.restartCuts.theCutsStartBegins(...args),
     thePieceItIsOn: (...args) => this.serviceConversations.thePieceItIsOn(...args),
@@ -1850,6 +1851,13 @@ export class RuntimeHost implements LiveHost {
       console.warn(
         `runtime host could not start ${conversation} for its held brief: ${errorMessage(error)}`,
       )
+      // Resume tries it again, as it does for a program that stopped in this run, unless a person
+      // ended this start.
+      if (!this.launches.closed && this.startupAfterRestart.hasABriefToWakeFor(conversation))
+        this.heldAtAStop.set(
+          conversation,
+          this.pieceEndings.whatItsLedgerHoldsForItsStart(conversation),
+        )
     } finally {
       this.restartCuts.aPacedStartEnded(conversation, noticeId)
     }
@@ -2024,6 +2032,7 @@ export class RuntimeHost implements LiveHost {
     startingForADeliveryWithNoWindow: () => this.startingForADeliveryWithNoWindow,
     workRunningElsewhere: () => workRunningElsewhere(this),
     close: (sessionId, by) => this.close(sessionId, by),
+    noteUserCommand: (...args) => this.noteUserCommand(...args),
     finalize: (session, ending) => this.teardown.finalize(session, ending),
     monotonicNow: () => this.monotonicNow(),
     now: () => this.now(),
@@ -4821,6 +4830,7 @@ export class RuntimeHost implements LiveHost {
       this.pieceEndings.whatItsLedgerHoldsForItsStart(sessionId),
     takeBackInItsRecord: (...args) => this.pieceEndings.takeBackInItsRecord(...args),
     writeIntoItsLedger: (sessionId, row) => this.ledgerWrites.writeIntoItsLedger(sessionId, row),
+    appendIntoItsLedger: (...args) => this.ledgerWrites.appendIntoItsLedger(...args),
     interruptWaitMs: () => this.interruptWaitMs,
     cardReads: () => this.workCardReads.cardReads(),
     isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
