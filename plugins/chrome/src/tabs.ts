@@ -1,4 +1,4 @@
-import type { Dialog, Download, FileChooser, Frame, Page } from 'playwright-core'
+import type { Dialog, Download, FileChooser, Frame, Page, Request } from 'playwright-core'
 import { unwrapBrowserHandle, type ProfileBrowser } from './browser/profileBrowser.js'
 import { untilAbort } from './browser/waitForBrowser.js'
 import { settledWithin } from './settled.js'
@@ -93,6 +93,8 @@ export interface TabState {
     preparing?: 'yes' | 'over'
   }
   notes: string[]
+  /** An address this tab was going to that Chrome refused for one of its extensions. */
+  refusedUrl?: string
   closed: boolean
   pendingDownloads: Array<{
     download: Download
@@ -387,6 +389,14 @@ export class TabRegistry {
     page.on('console', (msg) => {
       tab.console.push({ type: msg.type(), text: msg.text().slice(0, 500) })
     })
+    // A request names Chrome's own frame, not the guarded one; a new tab's first can come before either.
+    const isMain = (req: Request) => {
+      try {
+        return req.frame() === unwrapBrowserHandle(page).mainFrame()
+      } catch {
+        return true
+      }
+    }
     const entries = new WeakMap<object, NetworkEntry>()
     page.on('request', (req) => {
       entries.set(
@@ -406,6 +416,12 @@ export class TabRegistry {
     page.on('requestfailed', (req) => {
       const e = entries.get(req)
       if (e) e.status = 0
+      if (
+        req.failure()?.errorText === 'net::ERR_BLOCKED_BY_CLIENT' &&
+        req.isNavigationRequest() &&
+        isMain(req)
+      )
+        tab.refusedUrl = req.url()
     })
     page.on('dialog', (dialog) => {
       tab.pendingDialog = dialog

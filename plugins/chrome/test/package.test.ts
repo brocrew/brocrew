@@ -78,7 +78,7 @@ describe('private Chrome package', () => {
         manifest.files
           .filter((file: { path: string }) => file.path.startsWith('helper/'))
           .map((file: { path: string }) => file.path),
-      ).toEqual(['helper/manifest.json', 'helper/worker.js'])
+      ).toEqual(HELPER_FILES.map((file) => `helper/${file.name}`))
       for (const file of HELPER_FILES) {
         const bytes = fs.readFileSync(path.join(folder, 'helper', file.name))
         expect(createHash('sha256').update(bytes).digest('hex')).toBe(file.sha256)

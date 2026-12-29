@@ -4,13 +4,14 @@ import { MAX_UPLOAD_FILES, MAX_UPLOAD_TOTAL_BYTES, mimeFor } from '../files.js'
 import { PENDING_DOWNLOAD_MS, type TabState } from '../tabs.js'
 import { untilAbort } from '../browser/waitForBrowser.js'
 import { checkToolAuthorization } from './authorization.js'
+import { refuseBlocked } from './blocking.js'
 import { ToolError } from './schema.js'
 import {
   actOnTab,
   checkDownloadUrl,
-  checkUrl,
   generationOf,
   locate,
+  openableUrl,
   profileName,
   ref,
   tabId,
@@ -143,7 +144,7 @@ export function buildFileToolDefs(): ToolDef[] {
       async run(a, deps) {
         if ((a.ref === undefined) === (a.url === undefined))
           throw new ToolError('give exactly one of ref or url')
-        const target = a.url === undefined ? undefined : checkUrl(a.url as string)
+        const target = a.url === undefined ? undefined : openableUrl(deps, a.url as string)
         const ms = timeoutOf(a)
         const { value, notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           const loc = target === undefined ? locate(tab, page, a.ref as string) : null
@@ -289,6 +290,7 @@ export function buildFileToolDefs(): ToolDef[] {
           throw new ToolError('give exactly one of tabId and profile')
         const target = checkDownloadUrl(a.url as string)
         if (target === 'about:blank') throw new ToolError('the URL is not valid')
+        refuseBlocked(deps, target)
         let tab
         if (a.tabId !== undefined) tab = deps.tabs.resolve(a.tabId as string, generationOf(deps))
         else {

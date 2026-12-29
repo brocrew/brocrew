@@ -39,10 +39,15 @@ const CREATE_REFUSALS = new Set([
   'Profile name is invalid or reserved.',
 ])
 const UNAVAILABLE = 'Plugin unavailable. Try again.'
+const NOT_A_SITE = 'Enter a site, such as example.com.'
 // eslint-disable-next-line no-control-regex -- The same characters the plugin refuses in a name.
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/
 const status = document.querySelector('#status')
 const createName = document.querySelector('#name')
+const blocked = document.querySelector('#blocked')
+const notBlocked = document.querySelector('#not-blocked')
+const siteField = document.querySelector('#site')
+const siteError = document.querySelector('#site-error')
 function say(words, tone) {
   status.textContent = words
   status.dataset.tone = tone
@@ -141,9 +146,7 @@ function openWindowError(error) {
   return 'Couldn’t confirm the window. Check Chrome.'
 }
 function refocus(key) {
-  document
-    .querySelector(`#profiles [data-focus="${CSS.escape(key)}"]`)
-    ?.focus({ preventScroll: true })
+  document.querySelector(`main [data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: true })
 }
 function shownName(profile) {
   return typeof profile.displayName === 'string' ? profile.displayName.slice(0, 120) : profile.name
@@ -591,11 +594,41 @@ function draw(snapshot) {
     empty.className = 'profiles-empty'
     profiles.append(empty)
   }
+  drawBlocked(snapshot.blockedSites ?? [], snapshot.profiles)
   // Without preventScroll, every refresh would scroll the page back to the focused control.
   if (focused) refocus(focused)
   if (caret && document.activeElement === renaming?.input)
     renaming.input.setSelectionRange(...caret)
   window.settingsLoadState.ready()
+}
+function drawBlocked(sites, profiles) {
+  const open = profiles.filter((p) => !p.temporary && (!p.allowExtensions || p.helperOff))
+  notBlocked.textContent =
+    sites.length && open.length
+      ? `Not blocked in ${open.map(shownName).join(', ')}: Extensions or the helper is off.`
+      : ''
+  blocked.replaceChildren(
+    ...sites.map((site) => {
+      const row = document.createElement('li')
+      const remove = focusKey(text('button', 'Remove'), `unblock:${site}`)
+      remove.ariaLabel = `Remove ${site}`
+      remove.addEventListener('click', () => void propose({ action: 'unblock-site', site }))
+      row.append(text('span', site), remove)
+      return row
+    }),
+  )
+}
+async function blockSite() {
+  const site = siteField.value
+  siteError.textContent = ''
+  try {
+    await rpc('proposeConfig', { action: 'block-site', site })
+    if (siteField.value === site) siteField.value = ''
+    await refresh()
+  } catch (error) {
+    if (siteField.value === site)
+      siteError.textContent = error?.message === NOT_A_SITE ? NOT_A_SITE : UNAVAILABLE
+  }
 }
 // Redraws go through here, so none lands in the middle of a composition.
 function redraw() {
@@ -635,6 +668,13 @@ document.querySelector('#create').addEventListener('submit', (event) => {
   const attempt = { name: createName.value, message: '' }
   createAttempt = attempt
   void createProfile(attempt)
+})
+siteField.addEventListener('input', () => {
+  siteError.textContent = ''
+})
+document.querySelector('#block').addEventListener('submit', (event) => {
+  event.preventDefault()
+  void blockSite()
 })
 const timer = setInterval(() => {
   if (!closed && !composing && !hasPending()) void refresh()

@@ -55,9 +55,11 @@ Failed creations retain exact page ownership even if they navigate; incomplete c
 reported. Each of 64 operation slots retains every dispatched creation until it resolves.
 
 The BroCrew helper is one built-in extension (`helper/`: a manifest with a fixed key, and a worker
-with a short, versioned list of jobs: placing a tab, and showing the profile's current name in the
-menu of its toolbar icon). Its only permission is `contextMenus`, for that menu line.
-In every visible profile with extensions allowed, the plugin copies the two shipped files into the
+with a short, versioned list of jobs: placing a tab, showing the profile's current name in the menu
+of its toolbar icon, and holding the person's blocked sites). Its permissions are `contextMenus`, for
+that menu line, and `declarativeNetRequest`, for blocking. The worker's file name carries its content,
+because Chrome goes on running a stored worker of the same name after an update.
+In every profile with extensions allowed, and in temporary ones, the plugin copies the two shipped files into the
 profile folder after checking their hashes, and loads them with `Extensions.loadUnpacked` over its
 own debugging pipe (launched with `--enable-unsafe-extension-debugging`); no web store, policy or
 person step is involved. Chrome drops a helper loaded this way at its next start, so it is loaded
@@ -73,6 +75,23 @@ until cleanup resolves or the profile closes; it never restarts a live profile a
 and do not prove native focus. Never use real or signed-in profiles for those checks.
 
 No test here measures macOS frontmost-app or Space changes.
+
+## Blocked sites
+
+Settings keeps one list of sites that stay closed in every profile and workspace, for agents and the person. A site covers everything in front of it. The list is `blockedSites` in the shared registry; an older plugin keeps it there when it writes, but doesn't block. The BroCrew helper sets it as one session rule (`declarativeNetRequest`: pages, frames and embedded objects) in each running Chrome, at once when it changes and otherwise before an agent's next step there. Chrome keeps the rule while the helper sleeps.
+
+A site visited before can answer from a service worker it keeps in Chrome. No request is made then, so the rule never sees it. With each new list the plugin therefore removes the service workers of the listed sites. Cookies and other sites are left alone, so nobody is signed out.
+
+While the list has sites, Chrome starts without a window of its own on macOS too, as it always does on Windows. Otherwise tabs it brings back from the last time would load before the rule is there.
+
+Every profile gets the helper, temporary ones too, also while the list is empty: they no longer start with Chrome's extensions switched off. Where Chrome can't hold the list (Extensions or the helper is off, or the helper doesn't answer), agents can't use the profile and are told why. The person's own window still opens there, and Settings names those profiles. `download_url` doesn't go through Chrome, so the plugin checks each address itself. `get_settings` shows agents the list. No tool changes it.
+
+It stops mistakes, not an agent set on getting around it. What it doesn't stop:
+
+- data an allowed page fetches by script;
+- a page already open, until it loads again;
+- a tab Chrome brings back, once, if the site was listed while that profile was closed and answers from its service worker;
+- a listed site inside another site's page, if it set up a service worker there before. Chrome keeps those apart by the outer site and can't be asked for them.
 
 ## Profiles across workspaces
 

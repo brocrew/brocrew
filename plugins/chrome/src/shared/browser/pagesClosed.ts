@@ -1,3 +1,5 @@
+import type { Page } from 'playwright-core'
+
 interface ClosablePage {
   on(event: 'close', listener: () => void): unknown
 }
@@ -20,4 +22,8 @@ export function allPagesClosed(source: PagesSource, settleMs = 300): Promise<'pa
     source.pages().forEach(watch)
     source.on('page', watch)
   })
+}
+
+export function isBlank(page: Page): boolean {
+  return !page.isClosed() && page.url() === 'about:blank'
 }

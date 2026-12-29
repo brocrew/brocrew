@@ -1,4 +1,5 @@
 import type { ProfileBrowser } from './browser/profileBrowser.js'
+import { blockingWorks } from './tools/blocking.js'
 
 export interface WindowTasks {
   open(profile: string, url: string, allowed?: () => void, signal?: AbortSignal): Promise<void>
@@ -11,8 +12,10 @@ export function createWindowTasks({ browser }: { browser: ProfileBrowser }): Win
       await browser.exclusive(profile, async () => {
         allowed?.()
         await browser.ensure(profile, signal)
+        await blockingWorks({ browser, signal }, profile)
         allowed?.()
         const page = await browser.newPage(profile, { newWindow: false, signal })
+        await blockingWorks({ browser, signal }, profile)
         allowed?.()
         await page
           .goto(url, { waitUntil: 'domcontentloaded', timeout: 15000 })

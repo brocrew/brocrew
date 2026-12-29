@@ -9,6 +9,7 @@ import { Readable, Transform } from 'node:stream'
 import type { BrowserContext, Download, Page } from 'playwright-core'
 import { MAX_DOWNLOAD_BYTES, dayFolder, reserveFile, sanitizeDownloadName } from '../files.js'
 import { ToolError } from './schema.js'
+import { refuseBlocked } from './blocking.js'
 import { checkDownloadUrl, raceTimeout } from './common.js'
 import type { ToolDeps } from './common.js'
 import type { TabState } from '../tabs.js'
@@ -147,6 +148,7 @@ export async function fetchToDisk(
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) {
       await res.body?.cancel().catch(() => undefined)
       url = checkDownloadUrl(new URL(res.headers.get('location') as string, url).href)
+      refuseBlocked(deps, url)
       continue
     }
     try {

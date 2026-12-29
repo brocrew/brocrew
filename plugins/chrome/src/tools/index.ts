@@ -16,13 +16,14 @@ import {
   MAX_SCREENSHOT_BYTES,
   actOnTab,
   cacheTabTitle,
-  checkUrl,
+  closeOnTab,
   describeError,
   generationOf,
   jsonValue,
   locate,
   onTab,
   openDialogNote,
+  openableUrl,
   useTab,
   profileName,
   raceTimeout,
@@ -248,7 +249,7 @@ export function buildToolDefs(): ToolDef[] {
         required: ['tabId'],
       },
       async run(a, deps) {
-        const { value: emptied, notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { value: emptied, notes } = await closeOnTab(deps, a, async ({ tab, page }) => {
           await page.close()
           return deps.tabs.list(generationOf(deps), tab.profile).length === 0
             ? tab.profile
@@ -279,7 +280,7 @@ export function buildToolDefs(): ToolDef[] {
       async run(a, deps) {
         if ((a.url === undefined) === (a.action === undefined))
           throw new ToolError('give exactly one of url and action')
-        const target = a.url === undefined ? undefined : checkUrl(a.url as string)
+        const target = a.url === undefined ? undefined : openableUrl(deps, a.url as string)
         const ms = timeoutOf(a)
         // Without the file dialog preparation: Chrome answers that only once a page has loaded, and
         // going elsewhere is the way out of a page that never does. A page that asks for a file by

@@ -7,6 +7,7 @@ import type { BrowserContext } from 'playwright-core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { startAgentChrome } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
+import { HELPER_FILES } from '../src/browser/brocrewHelper.js'
 import { HELPER_ID } from '../src/extensions.js'
 import { createChromeBrowser } from '../src/index.js'
 import { silentLogger } from '../src/logger.js'
@@ -38,7 +39,7 @@ class Chrome extends EventEmitter {
           if (method === 'Extensions.getExtensions') return { extensions: [] }
           if (method !== 'Extensions.loadUnpacked') return {}
           const worker = Object.assign(new EventEmitter(), {
-            url: () => `chrome-extension://${HELPER_ID}/worker.js`,
+            url: () => `chrome-extension://${HELPER_ID}/${HELPER_FILES[1]!.name}`,
             // A job carries its input; the protocol check carries nothing.
             evaluate: async (_: unknown, job?: unknown) => {
               if (job === undefined) return 1

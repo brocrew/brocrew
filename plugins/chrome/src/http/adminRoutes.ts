@@ -1,3 +1,4 @@
+import { NOT_A_SITE, readableSites, siteOf } from '../blockedSites.js'
 import { isRecord } from '../shared/records.js'
 import type { Express, Response } from 'express'
 import type { Logger } from '../logger.js'
@@ -164,7 +165,13 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
   )
   app.get('/v1/configuration', (_req, res, next) =>
     Promise.all([profiles(res), tabs()])
-      .then(([records, currentTabs]) => send(res, 200, { profiles: records, tabs: currentTabs }))
+      .then(([records, currentTabs]) =>
+        send(res, 200, {
+          profiles: records,
+          tabs: currentTabs,
+          blockedSites: readableSites(store.blockedSites()),
+        }),
+      )
       .catch(next),
   )
   app.post('/v1/configuration', async (req, res) => {
@@ -245,6 +252,20 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
     deps.logger.info('BroCrew helper turned on', { by: 'panel' })
     send(res, 200, { profile: view(name) })
   })
+  for (const [action, blocked] of [
+    ['block-site', true],
+    ['unblock-site', false],
+  ] as const)
+    commands.set(action, async ({ body: input }, res) => {
+      const body = bodyOf(input, ['site'])
+      const site = typeof body?.site === 'string' ? siteOf(body.site) : undefined
+      if (!site) return fail(res, 400, NOT_A_SITE)
+      store.setBlockedSite(site, blocked)
+      // Saved is enough here: a Chrome that doesn't take it now is asked again before agents use it.
+      await Promise.all(store.list().map((p) => browser.blockSites?.(p.name)))
+      deps.logger.info('blocked sites changed', { action })
+      send(res, 200, {})
+    })
   command('open-window', '/profiles/:name/open', async ({ profile, body }, res, signal) => {
     const name = named(profile, res)
     if (!name) return
