@@ -16,10 +16,7 @@ interface AskedOfConnections {
   readonly name: string
   readonly provider: Provider | ''
 }
-type ConnectionChange = Extract<
-  (typeof CHANGES)[number],
-  `${string}-server` | `${string}-connection`
->
+type ConnectionChange = Extract<keyof typeof CHANGES, `${string}-server` | `${string}-connection`>
 
 interface Known {
   readonly id: Provider

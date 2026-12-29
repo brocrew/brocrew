@@ -63,40 +63,19 @@ const toPress = z.object({
   reason: z.string().trim().default(''),
 })
 
-type Change = (typeof CHANGES)[number]
-const TAKES_A_NAME = new Set<Change>(['create-workspace', 'rename-workspace', 'rename-connection'])
-const SAYS_WHICH = new Set<Change>([
-  'open-workspace',
-  'add-server',
-  'rename-connection',
-  'remove-server',
-  'update-plugin',
-  'install-plugin',
-  'set-up-plugin',
-  'rename-agent',
-  'set-agent-provider',
-  'turn-skill-on',
-  'turn-skill-off',
-  'export-conversation',
-  'export-provider-file',
-  'import-conversation',
-])
-
-const toChange = z
-  .object({
-    change: z.enum(CHANGES),
-    target: z.string().trim().max(4096).default(''),
-    name: z.string().trim().default(''),
-    provider: z.enum(PROVIDER_OF_INPUT.members).optional(),
-  })
-  .refine(({ change, target: what }) => !SAYS_WHICH.has(change) || what !== '', {
-    path: ['target'],
-    message: 'say which one it is about',
-  })
-  .refine(({ change, name }) => !TAKES_A_NAME.has(change) || name !== '', {
-    path: ['name'],
-    message: 'give the new name',
-  })
+const change = z.object({
+  change: z.enum(CHANGES_INPUT.members),
+  target: z.string().trim().max(4096).default(''),
+  name: z.string().trim().default(''),
+  provider: z.enum(PROVIDER_OF_INPUT.members).optional(),
+})
+const has = (what: 'target' | 'name') => (said: z.output<typeof change>) => {
+  const needs: readonly string[] = CHANGES[said.change]
+  return said[what] !== '' || !needs.includes(what)
+}
+const toChange = change
+  .refine(has('target'), { path: ['target'], message: 'say which one it is about' })
+  .refine(has('name'), { path: ['name'], message: 'give the new name' })
 
 const COLOURS = DOCK_LABEL_COLOURS.map(({ id }) => id)
 const named = z.string().trim().default('')

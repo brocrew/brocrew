@@ -196,7 +196,8 @@ export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {
   unstar: "'unstar' takes that mark away.",
 })
 
-export const CHANGES_INPUT = toolInputVocabulary(CHANGES, {
+type Change = keyof typeof CHANGES
+export const CHANGES_INPUT = toolInputVocabulary(Object.keys(CHANGES) as [Change, ...Change[]], {
   'open-workspace': "'open-workspace' opens another workspace in a window of its own.",
   'create-workspace': "'create-workspace' makes a new workspace and opens it.",
   'rename-workspace': "'rename-workspace' renames the workspace this window is in, and no other.",

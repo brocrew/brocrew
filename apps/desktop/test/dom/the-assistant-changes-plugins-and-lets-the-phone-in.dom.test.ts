@@ -101,7 +101,7 @@ afterEach(async () => {
   await cleanUp()
 })
 
-const change = (kind: (typeof CHANGES)[number], target = '') => asks(kind, { target })
+const change = (kind: keyof typeof CHANGES, target = '') => asks(kind, { target })
 /** Holds one kind of request; the answer lets it go. */
 function hold(kind: string): () => void {
   let letGo = () => {}
