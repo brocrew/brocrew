@@ -82,6 +82,7 @@ const phase = computed(() => (isEarly.value ? 'idle' : (hearing.value?.phase ?? 
 const paths = useClientMessagePaths(() => props.assistant.sessionId.value)
 const {
   draft,
+  handing,
   isHearing: isSpokenTo,
   record,
   said,
@@ -364,6 +365,7 @@ const chord = chordSaid(platformHere(), 'J')
       <PromptComposer
         ref="box"
         v-model:draft="draft"
+        :handing="handing"
         :state="cards.length > 0 ? 'frozen' : 'idle'"
         :placeholder="hearing?.ready ? 'Hold and speak, or type' : 'Type here'"
         aside

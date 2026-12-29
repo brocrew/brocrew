@@ -78,11 +78,14 @@ export function useAssistantConversation(options: {
       if (sessionId.value !== null) drafts.write(assistantDraftSlot(sessionId.value), words)
     },
   })
-  // Words for a conversation that is no longer the assistant wait on that conversation's own page.
+  /** Where what is said into it is kept until it is text. */
+  const handing = computed(() => drafts.paths.handing(assistantDraftSlot(sessionId.value ?? '')))
+  // Words for a conversation that is no longer the assistant wait on that conversation's own page,
+  // and so does a recording that did not become words.
   watch(
     () =>
       isKnown.value
-        ? drafts.keys().filter((slot) => {
+        ? [...drafts.keys(), ...drafts.paths.recorded()].filter((slot) => {
             const id = assistantOfSlot(slot)
             return id !== null && id !== sessionId.value
           })
@@ -92,6 +95,8 @@ export function useAssistantConversation(options: {
         const id = assistantOfSlot(slot)!
         const next = tookThePlaceOf.get(id)
         const to = next === undefined ? draftKey(id) : assistantDraftSlot(next)
+        drafts.paths.moveRecording(slot, to)
+        if (drafts.read(slot) === '') continue
         drafts.write(to, joiningTheBox(drafts.read(to), drafts.read(slot)))
         drafts.write(slot, '')
       }
@@ -306,6 +311,7 @@ export function useAssistantConversation(options: {
 
     getReady,
     draft,
+    handing,
     isHearing,
     /**
      * The words leave the box at once and come back if they didn't go. Spoken ones say when the
