@@ -1,5 +1,5 @@
 import type { AskedOfWindow, CHANGES, WindowDid } from '../../../shared/asked-of-window'
-import { AGENT_DISPLAY_NAME_CHARS, agentName } from '../../../shared/runtime-ipc'
+import { AGENT_DISPLAY_NAME_CHARS, agentName, sameName } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import { providersToChooseFrom } from '../lib/agent-store'
 import { heldProviderName } from '../lib/held-provider-names'
@@ -62,10 +62,8 @@ export function useAgentChanges() {
 
   async function turn(target: string, on: boolean): Promise<WindowDid> {
     const skills = await readSharedSkills(client)
-    const word = target.toLowerCase()
-    const found = skills.filter((skill) =>
-      [skill.folder, skill.name].some((one) => one.toLowerCase() === word),
-    )
+    const byFolder = skills.filter(({ folder }) => folder === target)
+    const found = byFolder.length ? byFolder : skills.filter(({ name }) => sameName(name, target))
     const switched = found.filter(({ builtIn }) => !builtIn)
     const state = on ? 'on' : 'off'
     if (switched.length === 0) {

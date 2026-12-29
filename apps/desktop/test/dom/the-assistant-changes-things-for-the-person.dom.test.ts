@@ -98,6 +98,9 @@ it('opens a workspace by its name, and says so once it is open', async () => {
     says: 'Personal is open in a window of its own.',
   })
   expect(workspaces.open.mock.calls).toEqual([['/fictional/Personal']])
+  rows = [...rows, aWorkspace('Été')]
+  await expect(change('open-workspace', 'ete')).resolves.toMatchObject({ done: true })
+  expect(workspaces.open).toHaveBeenLastCalledWith('/fictional/Été')
 })
 
 it('opens nothing for a name that is not there, is there twice or is this one', async () => {

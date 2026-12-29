@@ -1,5 +1,6 @@
 import { watch } from 'vue'
 import { CHANGES, type AskedOfWindow, type WindowDid } from '../../../shared/asked-of-window'
+import { sameName } from '../../../shared/runtime-ipc'
 import { afterTheUpdateSays, type UpdateState } from '../../../shared/updates'
 import type { WorkspaceOpened, WorkspaceRow } from '../../../shared/workspaces'
 import { useClientApi } from '../client-provider/injection'
@@ -68,11 +69,8 @@ function useWorkspaceChanges() {
 
   async function open({ target }: Change): Promise<WindowDid> {
     const rows = await client.workspaces.list()
-    const called = target.toLowerCase()
     const byFolder = rows.filter(({ path }) => path === target)
-    const found = byFolder.length
-      ? byFolder
-      : rows.filter(({ name }) => name.toLowerCase() === called)
+    const found = byFolder.length ? byFolder : rows.filter(({ name }) => sameName(name, target))
     const [row] = found
     if (row === undefined)
       return not(
@@ -104,7 +102,7 @@ function useWorkspaceChanges() {
   async function rename({ target, name }: Change): Promise<WindowDid> {
     const row = (await client.workspaces.list()).find(({ isThisOne }) => isThisOne)
     if (row === undefined) return not('The workspaces could not be read.')
-    if (target !== '' && target !== row.path && target.toLowerCase() !== row.name.toLowerCase())
+    if (target !== '' && target !== row.path && !sameName(target, row.name))
       return not(
         `Only the workspace this window is in can be renamed, and that is ${row.name}. Another is renamed in its own window.`,
       )
