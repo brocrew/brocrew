@@ -78,7 +78,13 @@ export { ClaudeSessionHandle, type ClaudeQuery }
 
 const SEARCH_TOOLS_VOCABULARY: readonly string[] = ['preset:default', 'Grep', 'Glob']
 
-export const CLAUDE_TOOLS_TURNED_OFF: readonly string[] = ['AskUserQuestion']
+export const CLAUDE_TOOLS_TURNED_OFF: readonly string[] = [
+  'AskUserQuestion',
+  'CronCreate',
+  'CronDelete',
+  'CronList',
+  'ScheduleWakeup',
+]
 
 export function claudeLaunchSettings(
   options: Pick<
