@@ -31,6 +31,7 @@ import { usePanelPreview } from '../composables/usePanelPreview'
 import CanonicalDocumentViewer from './CanonicalDocumentViewer.vue'
 import FilesLibraryProvenance from './FilesLibraryProvenance.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
+import { provideShownFiles } from '../composables/useShownFiles'
 import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
@@ -323,6 +324,10 @@ if (props.desktopActions !== false) {
 }
 
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
+const shownHere = provideShownFiles(
+  props,
+  computed(() => (preview.available.value ? preview : documentOverlay.value)),
+)
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
@@ -865,8 +870,10 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             :resource-id="showing.resourceId"
             :result="showing.result"
             :file="showing.file"
+            :title="showing.title"
             :drawing="showing.drawing"
             :reveal="props.onRevealResource"
+            :browse="shownHere.openInBrowser"
             @close="preview.close()"
           >
             <template #provenance>

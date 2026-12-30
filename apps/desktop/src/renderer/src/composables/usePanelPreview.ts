@@ -1,6 +1,7 @@
 import { computed, nextTick, onScopeDispose, shallowRef, watch, type Ref } from 'vue'
 import type { ConversationPaneProps } from '../lib/conversation-pane-props'
 import type { KeptFile } from '../../../shared/runtime-ipc'
+import type { ShownFailure } from '../lib/shown-files'
 import { useFilesLibrary } from './useFilesLibrary'
 import { useOpenDocument } from './useOpenDocument'
 
@@ -24,6 +25,9 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   let origin: HTMLElement | null = null
   let fromLibrary = false
   let pending = false
+  let asked = 0
+  /** A shown file's row waits, over whatever is open. */
+  let rowWaits = false
 
   function begin(opener?: HTMLElement | null) {
     const target = opener ?? document.activeElement
@@ -34,12 +38,43 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     documentView.close()
     picture.value = null
     pending = true
+    rowWaits = false
+    asked++
   }
 
   async function open(resourceId: string, row: KeptFile | null, opener?: HTMLElement | null) {
     if (!props.onReadResource) return
     begin(opener)
     await documentView.open(resourceId, row)
+  }
+
+  /**
+   * For a row that says itself why its file could not be read. What is open stays until the file
+   * was read, and where it could not be.
+   */
+  async function openOrSay(id: string, title: string): Promise<ShownFailure | null> {
+    if (!props.onReadResource) return null
+    const opener = document.activeElement
+    const back =
+      opener instanceof HTMLElement && !opener.closest('[data-cy="panel-preview"]') ? opener : null
+    if (!active.value) origin = back
+    const mine = ++asked
+    pending = rowWaits = true
+    let failed: ShownFailure | null
+    try {
+      failed = await documentView.openOrSay(id, title)
+    } finally {
+      // A later press is still waiting for its own file.
+      if (mine === asked) pending = rowWaits = false
+    }
+    if (failed !== null || mine !== asked || showing.value?.resourceId !== id) return failed
+    if (back) origin = back
+    picture.value = null
+    if (fromLibrary) {
+      fromLibrary = false
+      library?.closePreview()
+    }
+    return null
   }
 
   function image(file: Picture) {
@@ -78,7 +113,6 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
           previous?.isConnected && previous !== document.body
             ? previous
             : (fallback ??
-              pane.value.querySelector<HTMLElement>('[data-cy="card-files-all"]') ??
               pane.value.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]'))
         target?.focus({ preventScroll: true })
       })
@@ -96,10 +130,11 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     () => props.record.sessionId,
     () => {
       if (!fromLibrary) close(false)
+      else if (rowWaits) documentView.takeBack()
     },
     { flush: 'sync' },
   )
   watch(available, () => close(false))
   onScopeDispose(() => close(false))
-  return { available, active, picture, showing, library, open, image, close }
+  return { available, active, picture, showing, library, open, openOrSay, image, close }
 }

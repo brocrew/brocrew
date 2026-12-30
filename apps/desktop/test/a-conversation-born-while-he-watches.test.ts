@@ -521,6 +521,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
           files: () => read.push('files'),
           'team-graph': () => read.push('team-graph'),
           'scheduled-work': () => read.push('scheduled-work'),
+          documents: () => read.push('documents'),
         },
         () => closing.now,
       )

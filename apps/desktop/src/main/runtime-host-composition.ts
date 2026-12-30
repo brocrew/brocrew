@@ -109,6 +109,7 @@ import {
   type WhereRulesAreKept,
 } from './kept-rules'
 import { serverRules } from './remote-server/kept-rules'
+import { documentsThere } from './remote-server/documents-there'
 import { filesOnServer } from './remote-server/named-files'
 import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
@@ -508,6 +509,12 @@ export async function composeRuntimeHost(
     filesOnServer: (connectionId, cwd) => {
       const connection = serverOf(connectionId)
       return connection === undefined ? null : filesOnServer(connection, cwd)
+    },
+    documentsOnServer: (connectionId) => {
+      const connection = serverOf(connectionId)
+      if (connection === undefined) return null
+      const { sshHost, name } = connection
+      return { host: sshHost!, name, files: documentsThere(sshHost!) }
     },
     removeKeptRule: (input) =>
       input.connectionId === undefined

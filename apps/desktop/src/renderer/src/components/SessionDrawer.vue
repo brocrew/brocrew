@@ -99,12 +99,6 @@ const who = computed(() => whoIsIn(props.session, props.identities))
 /** Read from a window-level ref the screen writes, not a prop; nothing here polls. */
 const cast = useWhoCalledWhom()
 
-/** Only a files read taken for this conversation; a stale read draws nothing. */
-const cardFilesRead = computed(() => {
-  const read = cast.cardFiles.value
-  return read !== null && read.conversation === props.session.sessionId ? read : null
-})
-
 const working = computed(() => workView.value?.openCount ?? null)
 
 const waitingLabel = computed(() =>
@@ -234,10 +228,8 @@ const tabs = computed(() =>
         v-else-if="props.tab === 'changes'"
         :key="props.session.sessionId"
         :state="props.state"
-        :read="cardFilesRead"
-        :can-open="props.fromPane?.canOpenDocument === true"
+        :conversation="props.session.sessionId"
         @open-asset="emit('openAsset', $event)"
-        @open-document="emit('openDocument', $event)"
       />
       <SessionInfo
         v-else

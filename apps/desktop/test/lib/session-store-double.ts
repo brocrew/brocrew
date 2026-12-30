@@ -686,6 +686,8 @@ function fakeBridge() {
     teamProfileGraph: async () => ({ type: 'released' }),
     drawResource: async () => ({ ok: false, reason: 'no-store' }),
     revealResource: async () => ({ ok: false, reason: 'no-store' }),
+    documents: async () => [],
+    openDocument: async () => ({ ok: false, reason: 'gone' }),
     resolveMessagePaths: async () => [],
     openMessagePath: async () => ({ ok: false, reason: 'no-path' }),
     revealMessagePath: async () => ({ ok: false, reason: 'no-path' }),

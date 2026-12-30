@@ -165,7 +165,7 @@ export interface OutgoingCardReading {
   /** The other conversation, when the card can open it — {@link workIsWith}'s press. */
   readonly where: WorkIsWith | null
   readonly resources: readonly string[]
-  /** Give only: the label its receipt names, whose inputs the card lists. */
+  /** Give and take-on: the label its receipt names, whose inputs the card lists. */
   readonly inputsOn: string | null
   /** The edge's givenAt, when the piece's inputs were kept; null without the edge. */
   readonly inputsUntil: number | null
@@ -498,7 +498,7 @@ function takeOnCard(
     receipt,
     where: null,
     resources: [],
-    inputsOn: null,
+    inputsOn: label,
     inputsUntil: null,
     status: taken?.status ?? null,
   }

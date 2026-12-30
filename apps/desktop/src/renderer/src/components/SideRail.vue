@@ -119,6 +119,7 @@ const emit = defineEmits<{
       | 'scheduled'
       | 'away'
       | 'sessions'
+      | 'files'
       | 'tools'
       | 'team'
       | 'plugins'
@@ -175,7 +176,7 @@ type Destination = {
   glyph: string
   label: string
   /** Absent for Find a conversation, which toggles the palette: no active state, no wired marker. */
-  go?: 'scheduled' | 'away' | 'sessions' | 'team' | 'plugins' | 'settings'
+  go?: 'scheduled' | 'away' | 'sessions' | 'files' | 'team' | 'plugins' | 'settings'
 }
 const destinations: readonly Destination[] = [
   { go: 'scheduled', cy: 'rail-scheduled', glyph: 'clock', label: 'Scheduled' },
@@ -186,6 +187,8 @@ const destinations: readonly Destination[] = [
   // every row it shows is a conversation that exists.
   // Use All conversations because `session-library.ts` includes both `user-home` and `ours` origins. Origin is a filter, not the page's name. Match the rail's conversation vocabulary so one population does not appear to be two different things.
   { go: 'sessions', cy: 'rail-sessions', glyph: 'archive', label: 'All conversations' },
+  // The files agents showed the person, from all conversations.
+  { go: 'files', cy: 'rail-files', glyph: 'file', label: 'Files' },
   // 🔴 **570 · the Team destination**, and the section that used to sit lower in this file
   // is gone in the same commit — `EXT-008` §4.4: *"The rail says zero and then names three
   // agents… the Agents page is where it gets explained, not the rail."*

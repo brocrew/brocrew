@@ -128,11 +128,13 @@ import type {
   TurnEndReason,
 } from './session-store-rows'
 
+import type { PersonDocumentStore } from '../../database/sqlite/workspace/person-documents'
 import type { ScheduledWorkStore } from '../../database/sqlite/workspace/scheduled-work'
 
 export interface SessionStore
   extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared, SessionModelsStore {
   scheduledWork(): ScheduledWorkStore
+  personDocuments(): PersonDocumentStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
   instructionAsksWaitingIn(

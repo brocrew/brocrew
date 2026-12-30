@@ -14,6 +14,7 @@ import {
   type AHelperInTheTurn,
   type AQuestionItHasOpen,
   type CurrentWorkInTheTurn,
+  type ShownLately,
   type WhoWaitsOnIt,
 } from './what-this-app-adds-to-a-turn'
 import { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from './turn-block-changes'
@@ -887,6 +888,7 @@ export interface TurnBlockFacts {
   readonly replyQuestionTurn: string | null
   readonly current: CurrentWorkInTheTurn
   readonly openHeldCount: number
+  readonly shown?: readonly ShownLately[]
 }
 
 export interface PreparedTurnBlock {

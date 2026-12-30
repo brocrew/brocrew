@@ -153,7 +153,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   navigate: [itemId: string]
   openConversation: [conversation: string]
-  /** ⚑ **UI-002 · show this file** — the surface above opens it, by its id. */
+  /** Show this document — the surface above opens it, by its id. */
   openDocument: [resourceId: string]
   openBook: [profileSlug: string]
   /** ⚑ **the person answered the confirm** — sent up as the Context popup sends it. */

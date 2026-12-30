@@ -10,8 +10,6 @@ export interface FilesRead {
   readonly answered: boolean
 }
 
-export const FILES_DID_NOT_ANSWER = "Couldn't refresh. Showing last known files."
-
 export const ROLE_WORD: Readonly<Record<ResourceRole, string>> = {
   made: 'made',
   input: 'input',
@@ -40,18 +38,6 @@ export function filesReadFor(
 
 export function distinctFiles(files: readonly KeptFile[]): number {
   return new Set(files.map((file) => file.sha256)).size
-}
-
-export function filterKeptFiles(files: readonly KeptFile[], query: string): readonly KeptFile[] {
-  const filter = query.trim().toLowerCase()
-  return filter === ''
-    ? files
-    : files.filter(
-        (file) =>
-          file.name.toLowerCase().includes(filter) ||
-          file.title.toLowerCase().includes(filter) ||
-          file.label.toLowerCase().includes(filter),
-      )
 }
 
 /** `addedBy: null` means a person added the file. */
