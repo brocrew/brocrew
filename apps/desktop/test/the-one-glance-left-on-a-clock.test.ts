@@ -114,7 +114,9 @@ describe('§1 · no re-read of the work on a clock', () => {
     expect(teamGuard).toContain("surface.value === 'team'")
     expect(teamGuard).not.toContain('theForest.value === null')
     expect(GLANCE.slice(forestAt)).toMatch(/void readWhoIsWorking\(\)\s+return/)
-    expect(SCREEN).toContain('const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce)')
+    expect(SCREEN).toContain(
+      'const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: true })',
+    )
   })
 
   it('⚑ what no push carries IS glanced at: what each agent is doing, and its memory', () => {

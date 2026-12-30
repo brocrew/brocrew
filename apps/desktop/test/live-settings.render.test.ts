@@ -62,7 +62,6 @@ function render(props: {
 
               window: createWindow(),
               sessionRef: props.session.ref,
-              status: 'idle',
               fixed: props.fixed ?? false,
               recorded: props.recorded ?? false,
               pickModel: () => Promise.resolve(),

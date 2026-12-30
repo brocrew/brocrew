@@ -278,7 +278,7 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     const tabs = m.q('main-tabs')
     expect(
       [...tabs.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent?.trim()),
-    ).toEqual(['Conversation', 'Graph', 'Files', 'Waiting on you'])
+    ).toEqual(['Conversation', 'Tasks', 'Graph', 'Files', 'Waiting on you'])
     expect(m.q('main-tab-conversation').getAttribute('aria-selected')).toBe('true')
     expect(visible(m.q('main-conversation'))).toBe(true)
     expect(m.all('conversation-graph')).toHaveLength(0)
@@ -347,14 +347,14 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     // ⚑ The right panel is Arjun's card. ⛔ Before his read lands his work is NOT READ, and no way
     // up is drawn yet — never *No current task*.
     expect(m.q('session-bot-name').textContent?.trim()).toBe('Arjun')
-    expect(visible(m.q('card-task-unread'))).toBe(true)
+    expect(visible(m.q('card-task').querySelector('[data-cy="loading-cards"]')!)).toBe(true)
     expect(m.all('card-task-empty')).toHaveLength(0)
     expect(m.all('panel-came-from')).toHaveLength(0)
     // ⚑ …and once it lands: ↑ Ada, and his current task.
     screenFacts().update({ reading: arjunRead() })
     await nextTick()
     expect(m.q('came-from-name').textContent?.trim()).toBe('Ada')
-    expect(m.q('cast-taken-work').textContent).toContain('W1.2')
+    await expect.poll(() => m.all('cast-taken-work')[0]?.textContent).toContain('W1.2')
     // ⚑ …at the TOP of the right panel: above his card and his current task.
     const up = m.q('panel-came-from').getBoundingClientRect()
     expect(up.bottom).toBeLessThanOrEqual(m.q('session-bot').getBoundingClientRect().top)

@@ -4,6 +4,7 @@ import { nextTick } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
+import type { TaskPageSource } from '../../src/renderer/src/composables/useConversationTaskPage'
 import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
 import { DRAWER_W_MAX } from '../lib/drawer-widths'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
@@ -144,6 +145,70 @@ describe('the agent card draws its current task', () => {
     expect(said(empty.querySelector('.says')!)).toBe('No current task')
     expect(said(empty.querySelector('.hint')!)).toBe('Work given to this agent appears here.')
     expect(m.all('cast-taken-work')).toHaveLength(0)
+  })
+
+  it('draws the task before it knows who gave it, and then the name', async () => {
+    const given = incoming({ fromIdentity: 'worker' })
+    const m = mount(
+      SessionDrawer as never,
+      drawerProps({
+        taskPageSource: {
+          read: async () => ({
+            ok: true,
+            conversation: META.sessionId,
+            current: {
+              kind: 'held',
+              piece: given.piece,
+              label: given.label,
+              title: given.title,
+              brief: null,
+              giver: given.from,
+              state: given.state,
+              givenAt: given.givenAt,
+              statusLine: null,
+            },
+            other: [],
+            counts: { active: 1, open: 0, closed: 0 },
+            next: null,
+            rowsUnread: 0,
+            ledgersSkipped: 0,
+          }),
+          revision: 0,
+        } satisfies TaskPageSource,
+      }),
+      { width: DRAWER_W_MIN, height: 900 },
+    )
+    await expect.poll(() => m.all('cast-taken-work').length).toBe(1)
+    expect(said(m.q('cast-taken-work'))).toContain('Inspect the window states')
+    expect(said(m.q('cast-work-to'))).toBe('An agent')
+
+    screenFacts().update({
+      reading: {
+        conversation: META.sessionId,
+        read: answer({ workTakenIn: walk([given], 'every-piece-of-work-this-one-was-given') }),
+        answered: true,
+        atWork: null,
+      },
+    })
+    await expect.poll(() => said(m.q('cast-work-to'))).toBe('worker')
+  })
+
+  it('says that the tasks could not be read, and claims no empty list', async () => {
+    const m = mount(
+      SessionDrawer as never,
+      drawerProps({
+        taskPageSource: {
+          read: async () => ({ ok: false, reason: 'unknown-conversation' }),
+          revision: 0,
+        } satisfies TaskPageSource,
+      }),
+      { width: DRAWER_W_MIN, height: 900 },
+    )
+    const alert = () => m.q('card-task').querySelector('[role="alert"]')
+    await expect.poll(alert).not.toBeNull()
+    expect(said(alert()!)).toBe('Could not read this conversation’s tasks.')
+    expect(m.all('card-task-empty')).toHaveLength(0)
+    expect(m.all('loading-cards')).toHaveLength(0)
   })
 
   it('⛔ THE CONTROL — a kid in the graph draws its piece, and no brief it cannot read', async () => {

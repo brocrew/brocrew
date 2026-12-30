@@ -19,7 +19,6 @@ const PRICES = aDocument({
   title: 'Prices and opening hours',
   name: 'prices.html',
   form: 'page',
-  opens: 'browser',
   about: 'For Saturday and Sunday',
   conversations: ['sess_2'],
 })
@@ -336,7 +335,7 @@ it('draws a saved page in the panel, over its whole height, with the browser one
   const openDocument = vi.fn(async () => ({ ok: true as const }))
   window.api = { ...window.api, runtime: { ...window.api?.runtime, openDocument } } as never
   const { m, tab } = await pane(
-    async () => [{ ...PRICES, opens: 'preview' }],
+    async () => [PRICES],
     async (resourceId) => ({
       ok: true,
       resourceId,
@@ -360,28 +359,22 @@ it('draws a saved page in the panel, over its whole height, with the browser one
   await vi.waitFor(() => expect(openDocument).toHaveBeenCalledWith({ id: 'doc_prices' }))
 })
 
-it('opens a page in the browser and any other file in its folder, and says why it could not', async () => {
+it('shows a file without a preview in its folder, and says why it could not', async () => {
   const asked: string[] = []
   const zip = aDocument({ id: 'doc_zip', title: 'Photos', form: 'file', opens: 'folder' })
-  const openDocument = async ({ id }: { id: string }) => {
-    asked.push(`browser ${id}`)
-    return { ok: true as const }
-  }
-  window.api = { ...window.api, runtime: { ...window.api?.runtime, openDocument } } as never
   const { m, tab } = await pane(
-    async () => [PRICES, zip],
+    async () => [PROGRESS, zip],
     undefined,
     async (id) => {
-      asked.push(`folder ${id}`)
+      asked.push(id)
       return { ok: false, reason: 'gone' }
     },
   )
   await vi.waitFor(() => expect(tab()).toHaveLength(2))
-  tab()[0]!.click()
   tab()[1]!.click()
   await vi.waitFor(() => expect(words(tab()[1]!)).toContain('File not found. Ask the agent.'))
   expect(words(tab()[0]!)).not.toContain('File not found')
-  expect(asked).toEqual(['browser doc_prices', 'folder doc_zip'])
+  expect(asked).toEqual(['doc_zip'])
   expect(m.all('canonical-document-viewer')).toHaveLength(0)
 })
 

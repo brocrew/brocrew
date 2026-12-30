@@ -8,9 +8,8 @@ import type {
 } from '../../../shared/conversation-task-page'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { TaskPageSource } from '../composables/useConversationTaskPage'
-import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { TranscriptState } from '../lib/transcript'
-import { taskGivenToThisOne, type CastCard, type CastTask } from '../lib/working-together'
+import { taskGivenToThisOne, type CastCard } from '../lib/working-together'
 import { ROWS_UNREAD_LEAD, unreadSays } from '../lib/rows-unread'
 import { briefsOf } from '../lib/piece-briefs'
 import LoadingCards from './LoadingCards.vue'
@@ -20,8 +19,6 @@ import TaskList from './TaskList.vue'
  * All tasks opens the scrollable history while the card keeps current work visible. List work oldest first, with the person's root first, and offer search, state filtering and a match count. Reuse `TaskList` so rows read the same in both places.
  */
 const props = defineProps<{
-  tasks: readonly CastTask[]
-  root: WorkThatNamesIt | null
   canOpen: boolean
   conversation?: string
   source?: TaskPageSource
@@ -42,39 +39,10 @@ const FILTERS: readonly { key: AllTasksFilter; label: string }[] = [
 const filter = ref<AllTasksFilter>('all')
 const query = ref('')
 
-const statusOf = (one: CastTask): Exclude<AllTasksFilter, 'all'> =>
-  !one.piece.open ? 'closed' : one.piece.state === 'working' ? 'active' : 'open'
-
-const localCounts = computed(() => {
-  const found = { all: props.tasks.length + (props.root ? 1 : 0), active: 0, open: 0, closed: 0 }
-  for (const one of props.tasks) found[statusOf(one)] += 1
-  // ⚑ The root a person gave is open for as long as its conversation is.
-  if (props.root) found.open += 1
-  return found
-})
-
-const matches = (text: string): boolean =>
-  text.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
-
-const localTasks = computed(() =>
-  props.tasks.filter(
-    (one) =>
-      (filter.value === 'all' || statusOf(one) === filter.value) &&
-      matches(`${one.piece.reading.heading} ${one.piece.said}`),
-  ),
-)
-const localRoot = computed(() =>
-  props.root &&
-  (filter.value === 'all' || filter.value === 'open') &&
-  matches(`${props.root.label} ${props.root.title ?? ''}`)
-    ? props.root
-    : null,
-)
 type TaskPage = Extract<AllConversationTasksResult, { ok: true }>
 const page = shallowRef<TaskPage | null>(null)
 const pending = ref(false)
 const failed = ref(false)
-const paged = computed(() => props.source?.readAll !== undefined)
 const text = computed(() => query.value.trim())
 let request = 0
 
@@ -135,7 +103,6 @@ onBeforeUnmount(() => {
 })
 
 const shownTasks = computed(() => {
-  if (!paged.value) return localTasks.value
   const at = Date.now()
   return (
     page.value?.tasks.map((row) =>
@@ -143,10 +110,10 @@ const shownTasks = computed(() => {
     ) ?? []
   )
 })
-const shownRoot = computed(() => (paged.value ? (page.value?.root ?? null) : localRoot.value))
+const shownRoot = computed(() => page.value?.root ?? null)
 const shown = computed(() => shownTasks.value.length + Number(shownRoot.value !== null))
-const counts = computed(() => (paged.value ? page.value?.counts : localCounts.value))
-const found = computed(() => (paged.value ? page.value?.matched : shown.value))
+const counts = computed(() => page.value?.counts)
+const found = computed(() => page.value?.matched)
 const gaps = computed(() =>
   page.value ? unreadSays(page.value.rowsUnread, page.value.ledgersSkipped) : null,
 )
@@ -175,12 +142,12 @@ const briefs = computed(() => briefsOf(props.state))
         cy="all-tasks-filter"
       />
       <p
-        v-if="found != null && (!paged || found > 0)"
+        v-if="found != null && found > 0"
         class="list-count"
         role="status"
         data-cy="all-tasks-count"
       >
-        <template v-if="paged">{{ shown }} of </template>{{ found }}
+        {{ shown }} of {{ found }}
         {{ found === 1 ? 'task' : 'tasks' }}
       </p>
       <p

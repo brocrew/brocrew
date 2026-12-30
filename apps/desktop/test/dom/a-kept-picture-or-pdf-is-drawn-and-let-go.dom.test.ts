@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref, shallowRef } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import CanonicalDocumentOverlay from '../../src/renderer/src/components/CanonicalDocumentOverlay.vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
 import KeptFileDrawing from '../../src/renderer/src/components/KeptFileDrawing.vue'
@@ -126,22 +126,18 @@ function watchUrls(): {
   }
 }
 
-/** The overlay under a parent that can move its `scope`, as `ConversationPane` does. */
 function overlay(doors: {
   read?: ResourceReader
   draw?: ResourceDrawer
   reveal?: ResourceRevealer
 }) {
-  const scope = shallowRef<string | undefined>('sess_1')
   const child = ref<{ open: (resourceId: string) => Promise<void> } | null>(null)
   const Wrapper = defineComponent({
-    setup: () => () =>
-      h(CanonicalDocumentOverlay as never, { ...doors, scope: scope.value, ref: child }),
+    setup: () => () => h(CanonicalDocumentOverlay as never, { ...doors, ref: child }),
   })
   const m = mount(Wrapper, {}, { width: 1200, height: 800 })
   return {
     m,
-    scope,
     open: async (id: string): Promise<void> => {
       await child.value!.open(id)
       await nextTick()
@@ -228,16 +224,14 @@ describe('D-032 · a URL is let go when the file shown changes and when the pane
     }
   })
 
-  it('⚑ a conversation switch takes the panel, and its URL, with it', async () => {
+  it('⚑ leaving the page takes the viewer, and its URL, with it', async () => {
     const urls = watchUrls()
-    const { m, scope, open } = overlay({ read: readDoor, draw: drawDoor })
+    const { m, open } = overlay({ read: readDoor, draw: drawDoor })
     await open('res_pdf')
     const [url] = urls.made()
     expect(m.all('kept-file-pdf')).toHaveLength(1)
     expect(urls.revoked()).toEqual([])
-    scope.value = 'sess_2'
-    await nextTick()
-    expect(m.all('canonical-document-viewer')).toHaveLength(0)
+    m.unmount()
     expect(urls.revoked()).toEqual([url])
   })
 

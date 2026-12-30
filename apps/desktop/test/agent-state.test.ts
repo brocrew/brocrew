@@ -134,8 +134,8 @@ describe('the badges name five distinct glyphs', () => {
 })
 
 describe('the size scale and its floor (081 §4)', () => {
-  it('seven sizes, and exactly one of them is below the floor', () => {
-    expect(Object.keys(SIZES)).toHaveLength(7)
+  it('eight sizes, and exactly one of them is below the floor', () => {
+    expect(Object.keys(SIZES)).toHaveLength(8)
     const below = Object.entries(SIZES).filter(([, px]) => isDotOnly(px))
     expect(below.map(([name]) => name)).toEqual(['dot'])
     expect(SIZES.compact).toBe(PLATE_FLOOR)

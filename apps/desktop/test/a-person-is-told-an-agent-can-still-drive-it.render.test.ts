@@ -91,7 +91,6 @@ const controls = (session: CreatedSession): Promise<string> =>
 
               window: createWindow(),
               sessionRef: null,
-              status: 'idle',
               fixed: false,
               recorded: false,
               capabilities: null,

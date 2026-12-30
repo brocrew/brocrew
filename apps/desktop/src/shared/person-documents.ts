@@ -9,9 +9,9 @@ export const namesADocument = (id: string): boolean => id.startsWith(DOCUMENT_ID
 export type PersonDocumentForm = DocumentForm | 'folder' | 'address'
 
 /**
- * What a press on a document does: its preview in the window, the browser for a page of this
- * computer or a web address, or the file manager for a folder and for a file with no preview.
- * `nowhere`: such a one is on a server.
+ * What a press on a document does: its preview in the window, the browser for a web address, or
+ * the file manager for a folder and for a file with no preview. `nowhere`: such a one is on a
+ * server.
  */
 export type DocumentOpens = 'preview' | 'browser' | 'folder' | 'nowhere'
 

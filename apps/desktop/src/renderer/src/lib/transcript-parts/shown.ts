@@ -25,9 +25,13 @@ export function addWords(state: TranscriptState, item: AssistantItem): void {
   state.answer.id = item.id
 }
 
+/** Earlier versions wrote down that a page goes to the browser; it has its preview here now. */
+const asItOpensNow = (event: DocumentShownEvent): DocumentShownEvent =>
+  event.document !== null && event.opens === 'browser' ? { ...event, opens: 'preview' } : event
+
 /** Puts a file under the newest words of the answer, or alone until there are some. */
 export function showFile(state: TranscriptState, event: DocumentShownEvent): void {
-  const shown = withShown(state.answer.shown, event)
+  const shown = withShown(state.answer.shown, asItOpensNow(event))
   state.answer.shown = shown
   const words = itemById(state, state.answer.id ?? undefined)
   if (words?.kind === 'assistant') words.shown = shown

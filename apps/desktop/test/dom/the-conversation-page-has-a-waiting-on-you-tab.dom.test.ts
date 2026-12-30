@@ -21,11 +21,12 @@ const withCards = (waitingCount?: number) =>
   })
 
 describe('the Waiting on you tab', () => {
-  it('sits last, after the three tabs, and says how many cards wait', async () => {
+  it('sits last, after the other tabs, and says how many cards wait', async () => {
     const m = mount(withCards(2), {})
     const tabs = [...m.q('main-tabs').querySelectorAll<HTMLElement>('[role="tab"]')]
     expect(tabs.map((tab) => tab.dataset.cy)).toEqual([
       'main-tab-conversation',
+      'main-tab-tasks',
       'main-tab-graph',
       'main-tab-files',
       'main-tab-waiting',

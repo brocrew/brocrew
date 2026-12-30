@@ -25,6 +25,7 @@ import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import type { StalledWork } from '../../src/shared/stalled-work'
 
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
+import { unreadSays } from '../../src/renderer/src/lib/rows-unread'
 import { META, drawerProps, mount, unmountAll, visible } from './harness'
 import { forestOf, workerConversation } from './forest-fixture'
 
@@ -199,21 +200,26 @@ describe('§3 · the band — F-R18a', () => {
       const m = band(answer(missed, 1), 'work', 2)
       await nextTick()
       expect(said(m.q('work-short'))).toBe(LINE(2))
-      expect(m.all('cast-given-short')).toHaveLength(0)
       expect(m.all('work-empty')).toHaveLength(0)
       const agent = band(answer(missed, 1), 'open')
+      await expect.poll(() => agent.all('cast-taken-short').length).toBe(1)
       expect(said(agent.q('cast-taken-short'))).toBe(LINE(1))
       expect(said(agent.q('cast-taken-heading'))).toBe('Current task')
     },
   )
 
-  it('⚑ the control — nothing unread: neither line and neither heading', async () => {
-    const m = band(answer(0, 0))
-    await nextTick()
-    expect(band(answer(0, 0), 'open').all('cast-taken-short')).toHaveLength(0)
-    for (const cy of ['cast-given-short', 'cast-tasks-heading']) {
-      expect(m.host.querySelector(`[data-cy="${cy}"]`), cy).toBeNull()
-    }
+  it('says it of the tasks it was given when a whole record was skipped, at zero unread rows', async () => {
+    const read = answer(0, 0)
+    const agent = band({ ...read, workTakenIn: { ...read.workTakenIn, ledgersSkipped: 2 } }, 'open')
+    await expect.poll(() => agent.all('cast-taken-short').length).toBe(1)
+    expect(said(agent.q('cast-taken-short'))).toContain(unreadSays(0, 2)!)
+    expect(agent.all('card-task-empty')).toHaveLength(0)
+  })
+
+  it('⚑ the control — nothing unread: no line', async () => {
+    const agent = band(answer(0, 0), 'open')
+    await expect.poll(() => agent.all('card-task-empty').length).toBe(1)
+    expect(agent.all('cast-taken-short')).toHaveLength(0)
   })
 })
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * The conversation stays mounted across tabs so its scroll and draft survive.
+ * The Tasks tab draws what its slot is given, from its first opening on, so its open branches survive.
  * The Graph tab shows its top-level tree with the current conversation outlined.
  * A file count in the Graph opens the files attached to that work, in the Graph's place.
  * The Files tab lists the documents agents showed the person, of the whole workspace.
@@ -77,6 +78,7 @@ defineExpose({ showConversation, tab })
 
 const TABS: readonly { id: MainTab; label: string; icon: string }[] = [
   { id: 'conversation', label: 'Conversation', icon: '#i-chat' },
+  { id: 'tasks', label: 'Tasks', icon: '#i-list' },
   { id: 'graph', label: 'Graph', icon: '#i-graph' },
   { id: 'files', label: 'Files', icon: '#i-file' },
   { id: 'waiting', label: 'Waiting on you', icon: '#i-bang' },
@@ -89,6 +91,9 @@ watch(
   () => props.conversation,
   () => (attachments.value = false),
 )
+
+const tasksOpened = ref(false)
+watch(tab, (now) => (tasksOpened.value ||= now === 'tasks'), { immediate: true })
 
 function choose(one: MainTab): void {
   if (one === 'graph' && tab.value === 'graph') attachments.value = false
@@ -134,6 +139,16 @@ function showFiles({ id, label, title }: FilesOnWork): void {
       data-cy="main-conversation"
     >
       <slot />
+    </div>
+    <div
+      v-show="tab === 'tasks'"
+      :id="`${id}-panel-tasks`"
+      role="tabpanel"
+      :aria-labelledby="`${id}-tab-tasks`"
+      class="main-tasks"
+      data-cy="conversation-tasks"
+    >
+      <slot v-if="tasksOpened" name="tasks" :active="tab === 'tasks'" />
     </div>
     <div
       :style="{ display: tab === 'graph' ? undefined : 'none' }"
@@ -230,6 +245,7 @@ function showFiles({ id, label, title }: FilesOnWork): void {
   font-weight: var(--fw-normal);
 }
 
+.main-tasks,
 .main-graph,
 .main-files {
   display: flex;

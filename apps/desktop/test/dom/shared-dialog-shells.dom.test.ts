@@ -5,6 +5,7 @@ import SheetShell from '../../src/renderer/src/components/SheetShell.vue'
 import AllTasksDialog from '../../src/renderer/src/components/AllTasksDialog.vue'
 import AppMessageEntry from '../../src/renderer/src/components/AppMessageEntry.vue'
 import { expandAgentCards, mount, windowCleanup } from './harness'
+import { allTasksOf } from './task-source'
 
 afterEach(windowCleanup())
 
@@ -16,7 +17,15 @@ function element(host: HTMLElement, selector: string): HTMLElement {
 
 describe('Shared dialog and system-entry frames', () => {
   it('tasks keep accessible search, slotted filters, status count and empty result', async () => {
-    const m = mount(AllTasksDialog, { tasks: [], root: null, canOpen: false, state: { items: [] } })
+    const m = mount(AllTasksDialog, {
+      conversation: 'fictional-holder',
+      source: allTasksOf({ label: 'W1', title: 'Plan the week' }),
+      canOpen: false,
+      state: { items: [] },
+    })
+    await expect.poll(() => m.all('all-tasks-count').length).toBe(1)
+    expect(m.q('all-tasks-count').getAttribute('role')).toBe('status')
+    expect(m.q('all-tasks-count').textContent?.trim()).toBe('1 of 1 task')
     expect(m.q('all-tasks-dialog').getAttribute('aria-labelledby')).toBe('all-tasks-title')
     expect(element(m.host, '#all-tasks-title').textContent).toBe('All tasks')
     expect(getComputedStyle(m.q('all-tasks-search')).flexGrow).toBe('1')
@@ -24,8 +33,7 @@ describe('Shared dialog and system-entry frames', () => {
     m.q('all-tasks-filter-active').click()
     await nextTick()
     expect(m.q('all-tasks-filter-active').getAttribute('aria-pressed')).toBe('true')
-    expect(m.q('all-tasks-count').getAttribute('role')).toBe('status')
-    expect(m.q('all-tasks-count').textContent?.trim()).toBe('0 tasks')
+    await expect.poll(() => m.all('all-tasks-empty').length).toBe(1)
     expect(m.q('all-tasks-empty').textContent).toContain('No task matches')
   })
 

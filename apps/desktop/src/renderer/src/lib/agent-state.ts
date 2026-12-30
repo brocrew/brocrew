@@ -29,7 +29,6 @@ export {
   BEING_WORD,
   NEEDS_YOU,
   NEEDING_WORD,
-  NEEDING_NOUN,
   summonsAttention,
   needingFor,
 } from './agent-state-parts/facets'
