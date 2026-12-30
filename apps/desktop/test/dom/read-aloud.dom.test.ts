@@ -471,7 +471,9 @@ it('offers who reads aloud beside the newest answer, only while there is a choic
   await expect.poll(() => p.client.read.mock.calls.length).toBe(reads + 1)
   expect(marked()).toEqual([])
   expect(menu()!.textContent).toContain('for agents that speak to you')
-  expect(menu()!.textContent).toContain('Agents can’t speak.')
+  expect(menu()!.textContent).toContain(
+    'Agents can’t speak. In every workspace, the assistant too.',
+  )
   expect(menu()!.textContent).toContain(VOICE.note)
 
   document.querySelector<HTMLElement>(`[data-cy="speaking-choose-${VOICE.id}"]`)!.click()
