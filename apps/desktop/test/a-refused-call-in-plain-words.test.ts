@@ -1,3 +1,4 @@
+import { NOT_SENT_YET } from '../src/shared/asked-of-window'
 import { describe, expect, it } from 'vitest'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
@@ -23,11 +24,11 @@ const TOOLS = ev({
 })
 const call = (id: string, tool: string, name = `mcp__brobot__${tool}`) =>
   ev({ type: 'tool_call', id, name, summary: '{}' })
-const refusal = (tool: string, text?: string) =>
+const refusal = (tool: string, text?: string, rail = 'malformed-request') =>
   ev({
     type: 'tool_refused',
     tool,
-    rail: 'malformed-request',
+    rail,
     permanence: 'permanent',
     retryable: false,
     remedy: null,
@@ -75,6 +76,52 @@ describe('a call that did nothing', () => {
       answer('a', said),
     )
     expect(line).toMatchObject({ head: words, amiss: [] })
+  })
+
+  it.each([
+    ['write_for_person', 'Message not sent', 'Message maybe sent', 'Message sent'],
+    ['answer_for_person', 'Answer not sent', 'Answer maybe sent', 'Answer sent'],
+    ['open_in_window', 'Not opened', 'Maybe opened', 'Opened'],
+    ['press_for_person', 'Not done', 'Maybe done', 'Done'],
+    ['change_for_person', 'Not done', 'Maybe done', 'Done'],
+    ['control_for_person', 'Not done', 'Maybe done', 'Done'],
+  ])('%s says what became of what it did for the person', (tool, not, maybe, done) => {
+    const said = 'The conversation did not start. Claude isn’t signed in.'
+    const as = (rail: string) =>
+      lineOf(call('a', tool), refusal(tool, said, rail), answer('a', said))
+    expect(as('not-done')).toMatchObject({ head: not, amiss: [] })
+    expect(as('not-known')).toMatchObject({ head: maybe, amiss: [] })
+    expect(lineOf(call('a', tool), answer('a', 'It is there.'))).toMatchObject({ head: done })
+  })
+
+  it('says of words that stand in a message box that they have not gone', () => {
+    const line = lineOf(
+      call('a', 'write_for_person'),
+      answer('a', `${NOT_SENT_YET}it stands in the message box of Harbour log.`),
+    )
+    expect(line).toMatchObject({ head: 'Message written, not sent', amiss: [] })
+  })
+
+  it('is told of by its answer, also where that came back on one line', () => {
+    const said = 'The conversation did not start.\n\nThe sign-in ran out.\n  Sign in again.'
+    const line = lineOf(
+      call('a', 'write_for_person'),
+      refusal('write_for_person', said, 'not-done'),
+      answer('a', said.replace(/\s+/g, ' ')),
+    )
+    expect(line).toMatchObject({ head: 'Message not sent', amiss: [] })
+  })
+
+  it.each([
+    ['not-done', 'Message not sent'],
+    ['not-known', 'Message maybe sent'],
+    ['that-server-may-have-it', 'Message maybe sent'],
+  ])('says so on a line of its own where its answer never came: %s', (rail, words) => {
+    const rows = items(
+      call('a', 'write_for_person'),
+      refusal('write_for_person', 'The window closed.', rail),
+    )
+    expect(rows.flatMap((row) => (row.kind === 'notice' ? [row.text] : []))).toEqual([words])
   })
 
   it('stands beside other calls in place of its name, and is counted', () => {

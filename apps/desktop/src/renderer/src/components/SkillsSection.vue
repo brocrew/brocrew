@@ -2,7 +2,8 @@
 import { useClientApi } from '../client-provider/injection'
 import { readableError } from '../lib/session-record'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import type { SharedSkill, SkillsWindow } from '../../../shared/skills-window'
+import type { SharedSkill } from '../../../shared/skills-window'
+import { readSharedSkills, turnSharedSkill } from '../lib/shared-skills'
 import LoadingCards from './LoadingCards.vue'
 
 const client = useClientApi()
@@ -20,18 +21,13 @@ const groups = computed(() => [
 ])
 const textOf = (skill: SharedSkill) =>
   skill.body.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim()
-function callSkills(): SkillsWindow {
-  const sessions = client.sessions
-  return sessions.skills.bind(sessions)
-}
 async function refresh(): Promise<void> {
   const turn = ++serial
   loading.value = true
   try {
-    const reply = await callSkills()({ operation: 'shared-list' })
+    const skills = await readSharedSkills(client)
     if (!alive || turn !== serial) return
-    if (reply.operation !== 'shared-list') throw new Error('Skills could not be read.')
-    items.value = reply.skills
+    items.value = skills
     loaded.value = true
     status.value = ''
   } catch (cause) {
@@ -48,13 +44,8 @@ async function toggle(skill: SharedSkill): Promise<void> {
   ++serial
   loading.value = false
   try {
-    const reply = await callSkills()({
-      operation: 'shared-toggle',
-      folder: skill.folder,
-      enabled: !skill.enabled,
-    })
+    await turnSharedSkill(client, skill.folder, !skill.enabled)
     if (!alive) return
-    if (reply.operation !== 'shared-toggle') throw new Error('The skill was not saved.')
     await refresh()
   } catch (cause) {
     if (alive) status.value = `The skill was not saved: ${readableError(cause)}`

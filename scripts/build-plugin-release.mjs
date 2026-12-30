@@ -24,6 +24,8 @@ export async function assemblePluginRelease({ id, out, sourceCommit, targets, bu
     const bytes = gzipSync(fs.readFileSync(path.join(built, `${id}.tar`)), { level: 9 })
     bytes[9] = 255
     fs.writeFileSync(path.join(out, name + '.tar.gz'), bytes)
+    // The manifest on its own: BroCrew reads what a plugin is for before the archive is fetched.
+    fs.copyFileSync(path.join(built, 'package/plugin.json'), path.join(out, name + '.json'))
     downloads.push({
       os: target.os,
       cpu: target.cpu,

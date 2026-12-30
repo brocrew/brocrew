@@ -1,4 +1,5 @@
 import type { DesktopAttentionTarget } from '../../shared/desktop-attention'
+import type { AsksWindow } from '../../shared/asked-of-window'
 import type { WaitingByConversation } from '../../shared/attention-signals'
 import type { WorkspacePluginAttachments } from '../plugins/attachments'
 import type {
@@ -19,6 +20,7 @@ import type { SkillsWindow } from '../../shared/skills-window'
 import type { SkillImportNotice } from '../../shared/recent-activity'
 import type { StartAttemptLine } from '../start-attempt-line'
 import type { ThemeStore } from '../themes/store'
+import type { TextOfRecording } from '../dictation/recordings'
 import type { MainThreadWork } from '../stall-watch'
 import type { TextPackRead } from '../skills/text-pack'
 import type { SessionRef } from '@brobot2/runtime'
@@ -60,6 +62,12 @@ export interface PauseKept {
   write(now: PauseNow): void
 }
 
+/** The person's assistant as this workspace keeps it, the conversation also while it is off. */
+export interface AssistantKept {
+  read(): { readonly on: boolean; readonly conversation: string | null }
+  write(now: { readonly on: boolean; readonly conversation: string | null }): void
+}
+
 /** `since`: when the person pressed the pause that is on. A pause an older version kept has none. */
 export interface PauseNow {
   readonly paused: boolean
@@ -91,6 +99,7 @@ export interface RuntimeHostDeps {
   skillImports?: (from: number, to: number) => Promise<readonly SkillImportNotice[]>
 
   readonly themes?: Pick<ThemeStore, 'refresh' | 'snapshot' | 'raw' | 'save' | 'set'>
+  readonly textOfRecording?: TextOfRecording
   /** Times the host's synchronous work on the main thread. */
   mainThreadWork?: Pick<MainThreadWork, 'start' | 'timed'>
   /** The door: which connection a conversation is on, and starting an agent on it. */
@@ -122,6 +131,12 @@ export interface RuntimeHostDeps {
   providerHomesRoot?(): string
   /** Awaited before the host is constructed; owns memory operations and their shutdown. */
   memoryKnowledge?: MemoryService
+  /** Asks the person's window to do something; only the assistant is handed it. */
+  askWindow?: AsksWindow
+  /** Whether the person has an assistant here, and which. Absent: this host has none. */
+  assistant?: AssistantKept
+  /** The standing rules the assistant is made with. */
+  assistantText?(): string
   /** Each provider's program version. Absent: each says it cannot be told. */
   providerVersions?(
     connection?: ProviderConnection,

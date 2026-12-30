@@ -3,8 +3,7 @@ import type { ToolRefusedEvent, TranscriptEvent } from '../src/shared/conversati
 import { navigationReply } from './helpers/navigation-reply'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
@@ -38,10 +37,8 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
+  migrationsFolder,
 } from './lib/host-fixture'
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
  * 🔴 **405 · a refusal you can see** (HO-019 §4, `402` F2).
@@ -161,14 +158,14 @@ describe('405 · a refusal you can see', () => {
    * which is how `a-task-you-can-see.test.ts`'s census of the same surface behaves one file over.
    */
   const seam = (over: Partial<AgentToolHost>): AgentToolHost => ({
-    // ⚑ **D-016 · the give and its readers**, delegated like every other member.
     giveWork: (...args) => host.giveWork(...args),
     receiptForSend: (...args) => host.receiptForSend(...args),
     updateWork: (...args) => host.updateWork(...args),
     schedulesOf: (...args) => host.schedulesOf(...args),
+    isTheAssistant: (...args) => host.isTheAssistant(...args),
+    readScheduledWork: () => host.readScheduledWork(),
     personDocuments: host.personDocuments,
     setCurrentRules: (...args) => host.setCurrentRules(...args),
-    // ⚑ **D-016 · commit 6 · `take_on_work`'s door**, delegated like every other member.
     takeOnWork: (...args) => host.takeOnWork(...args),
     compactConversation: (...args) => host.compactConversation(...args),
     whatAPieceIsTo: (...args) => host.whatAPieceIsTo(...args),
@@ -185,11 +182,13 @@ describe('405 · a refusal you can see', () => {
     archivedVisibleTo: (...args) => host.archivedVisibleTo(...args),
     whenItWasArchived: (...args) => host.whenItWasArchived(...args),
     profilesVisibleTo: (...args) => host.profilesVisibleTo(...args),
+    profilesCalled: (...args) => host.profilesCalled(...args),
     agentRecord: (...args) => host.agentRecord(...args),
     agentCard: (...args) => host.agentCard(...args),
     agentStatus: (...args) => host.agentStatus(...args),
     agentCards: (...args) => host.agentCards(...args),
     servicePieceForStatus: (...args) => host.servicePieceForStatus(...args),
+    whatThePersonCanEnd: (...args) => host.whatThePersonCanEnd(...args),
     whatOpenedItsLastTurn: (...args) => host.whatOpenedItsLastTurn(...args),
     // ⚑ **D-016 · commit 7 · R1 — the one reading of an agent address**, delegated like every other
     // member — see this helper's own note.
