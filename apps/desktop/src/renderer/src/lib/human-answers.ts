@@ -81,7 +81,9 @@ export function finishHumanAnswer(
   }
   item.humanFinal = true
   item.humanFinalPromptOrdinal = prompt.promptOrdinal
-  const final = { text: event.text, ordinal, at: at ?? null }
+  // A window that begins between the words and their mark knows the time only from the history.
+  const told = [answers.latest, answers.lastFinal].find((one) => one?.final?.ordinal === ordinal)
+  const final = { text: event.text, ordinal, at: told?.final?.at ?? at ?? null }
   if ((answers.lastFinal?.final?.ordinal ?? -1) <= ordinal)
     answers.lastFinal = { promptOrdinal: prompt.promptOrdinal, prompt: prompt.prompt, final }
   if (answers.latest?.promptOrdinal !== prompt.promptOrdinal) return

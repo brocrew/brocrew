@@ -414,6 +414,61 @@ describe('indexed human answer history', () => {
     },
   )
 
+  it('gives an answer marked after a long tool call the time it was written', async () => {
+    const words = { type: 'assistant_message', text: 'Two are here.', messageId: 'm2' } as const
+    human('Who is here?')
+    feed(
+      { type: 'assistant_message', text: 'Let me look.', messageId: 'm1' },
+      { type: 'assistant_delta', text: 'Two are' },
+      { type: 'assistant_delta', text: ' here.' },
+      words,
+      { type: 'tool_call', id: 'tool', name: 'speak', summary: '' },
+      { type: 'tool_result', id: 'tool', ok: true, summary: '' },
+      { ...words, phase: 'final' },
+      { type: 'turn', state: 'completed' },
+    )
+    const written = 1004
+    const live = createSessionRecord('s')
+    store.events('s').forEach((row) => acceptEvent(live, { ...row, sessionId: 's' }))
+    const page = host.latestHistory('s')
+    const reloaded = createSessionRecord('s')
+    openWindow(reloaded, page)
+    page.entries.forEach((row) => acceptEvent(reloaded, { ...row, sessionId: 's' }))
+    for (const record of [live, reloaded]) {
+      const said = record.control.items.flatMap((item) =>
+        item.kind === 'assistant'
+          ? [`${item.text} ${String(item.at)}`]
+          : item.kind === 'tool'
+            ? ['tool']
+            : [],
+      )
+      expect(said).toEqual(['Let me look. 1001', 'Two are here. 1004', 'tool'])
+      expect(standingAnswerOf(record.control.humanAnswers)?.final?.at).toBe(written)
+    }
+    await host.closeAll()
+    const restarted = createSessionStore(
+      scratch.alsoClose(openDatabase(join(directory, 'brobot2.sqlite'))),
+    )
+    expect(restarted.latestHumanAnswers('s').lastFinal?.final?.at).toBe(written)
+  })
+
+  it('knows when an answer was written though the window begins after its words', () => {
+    const words = { type: 'assistant_message', text: 'Two are here.', messageId: 'm1' } as const
+    human('Who is here?')
+    feed(words)
+    for (let n = 0; n < 2600; n++) feed({ type: 'activity', phase: 'thinking' })
+    feed({ ...words, phase: 'final' }, { type: 'turn', state: 'completed' })
+    const page = host.latestHistory('s')
+    expect(page.entries[0]!.ordinal).toBeGreaterThan(1)
+    const record = createSessionRecord('s')
+    openWindow(record, page)
+    page.entries.forEach((row) => acceptEvent(record, { ...row, sessionId: 's' }))
+    expect(standingAnswerOf(record.control.humanAnswers)?.final).toMatchObject({
+      text: 'Two are here.',
+      at: 1001,
+    })
+  })
+
   it('uses index seeks without temporary sorts and tolerates malformed historical payloads', () => {
     for (const [name, term, extra, args] of [
       ['events_human_prompt_idx', `(${HUMAN_CONTEXT_TERM})`, " AND type = 'user_turn'", ['s', 0]],
