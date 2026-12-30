@@ -3,7 +3,7 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
 import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import { THE_APP_ITSELF } from './helpers/giver-notice-host'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { aTurnTheAppCutText } from '../src/main/runtime/host-split/wakes-and-restarts'
 import { turnsTheAppCutIn } from '../src/main/turns-the-app-cut-file'
 import {
@@ -32,6 +32,7 @@ import {
   providerIdOf,
   askedFor,
   running,
+  theLimitIsReached,
   aTurnRunsIn,
 } from './helpers/a-cut-turn-fixture'
 
@@ -471,6 +472,56 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(askedFor(now, a)).toBe(2)
       expect(stateOf(a)).toBe('sent')
+    })
+
+    /** What a window that opens its record during a pause is told of the words that wait there. */
+    const toldWhilePaused = async (id: string) =>
+      (await now.host.look(id, window, false)).queued.map(({ text, paused, holdReason }) => ({
+        text,
+        paused,
+        resetsAt: holdReason?.resetsAt,
+      }))
+
+    it.each(['a person’s words', 'another agent’s words'])(
+      '%s beside it wait for the reset, not for Resume, and the record says so',
+      async (whose) => {
+        const by = whose === 'a person’s words' ? window : { ownerId: agentCallerId('a-neighbour') }
+        const a = await aTurnRunsIn(limited)
+        const resetsAt = itsTurnMeetsTheLimit(a, anHour)
+        await settle()
+        await now.host.pause('pause', window)
+        await now.host.queueMessage(a, 'Water the beds', by)
+        await now.host.closeAll()
+        starts(SOON, limited)
+        await now.host.pause('pause', window)
+        const told = [{ text: 'Water the beds', paused: true, resetsAt }]
+        expect(await toldWhilePaused(a)).toEqual(told)
+        await now.host.pause('resume', window)
+        await settle()
+        expect(now.store.messagesWaitingIn(a)).toHaveLength(1)
+        expect(askedFor(now, a)).toBe(0)
+      },
+    )
+
+    it('another agent’s words wait for a limit that stands after Resume, and the record says so', async () => {
+      const a = await aTurnRunsIn({ turnsStayOpen: false })
+      await now.host.pause('pause', window)
+      await now.host.queueMessage(a, 'Water the beds', { ownerId: agentCallerId('a-neighbour') })
+      await now.host.queueMessage(a, 'And the pots', window)
+      theLimitIsReached()
+      await now.host.closeAll()
+      // The turn of the person's words stays open: one that ends says that the limit has cleared.
+      starts(SOON, { turnsStayOpen: true })
+      await now.host.pause('pause', window)
+      const told = await toldWhilePaused(a)
+      expect(told.map(({ text }) => text)).toEqual(['Water the beds', 'And the pots'])
+      expect(told.map(({ paused }) => paused)).toEqual([true, true])
+      expect(told[0]!.resetsAt).toBeGreaterThan(clock)
+      expect(told[1]!.resetsAt).toBeUndefined()
+      await now.host.pause('resume', window)
+      await waitFor(() => now.store.messagesWaitingIn(a).length === 1, 'the person’s words to go')
+      await settle()
+      expect(now.store.messagesWaitingIn(a).map(({ text }) => text)).toEqual(['Water the beds'])
     })
 
     it('⛔ a person who closes it ends its wait', async () => {

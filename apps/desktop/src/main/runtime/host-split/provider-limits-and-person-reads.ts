@@ -298,6 +298,10 @@ export class ProviderLimitReads {
         held.retryAfterUsageRefusal === undefined ? [] : [held.id],
       ),
     )
+    // One already on its way, while its provider refreshes plugins for it, may go in spite of a pause.
+    const onItsWay = new Set(
+      session.mailbox.flatMap((held) => (held.sendInProgress === true ? [held.id] : [])),
+    )
     const signIn = current ? this.host.whatItsSignInWaitsFor(session) : null
     // Held at the last try, it waits until the next one, whatever is read of the limits meanwhile.
     const heldUntil =
@@ -331,7 +335,7 @@ export class ProviderLimitReads {
                 .hold(session.provider, person, now, this.host.limitAccountOf(session.id, now))
         const held = {
           ...row,
-          ...(this.host.paused() ? { paused: true as const } : {}),
+          ...(this.host.paused() && !onItsWay.has(row.id) ? { paused: true as const } : {}),
           ...(signIn === null ? {} : { waitsForItsSignIn: signIn }),
         }
         // Its provider refused it for a limit without saying when that ends.
