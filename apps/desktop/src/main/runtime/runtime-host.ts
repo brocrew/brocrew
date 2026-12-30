@@ -6666,9 +6666,12 @@ export class RuntimeHost implements LiveHost {
     return this.assistant.stands()
   }
 
-  /** The window asks this as it opens, before the program starts: its rules are the newest then. */
+  /**
+   * The window asks this as it opens, before the program starts: its rules are the newest then.
+   * While it is off too, for when it is switched on again.
+   */
   async assistantAsTheWindowOpens(): Promise<AssistantStands> {
-    const { conversation } = this.assistant.stands()
+    const conversation = this.assistant.evenWhileOff()
     if (conversation !== null)
       await this.assistantMaking.bringItsRulesUpToDate(conversation).catch((error: unknown) => {
         console.warn(`The assistant keeps the rules it has: ${errorMessage(error)}`)
@@ -6713,7 +6716,9 @@ export class RuntimeHost implements LiveHost {
     writeRules: (said, at) => this.creationBook.writeItsFirstRules(said, at),
     markSeen: (...seen) => this.rulesBook.markInstructionsSeen(...seen),
     nameIt: (slug, name) => this.agentBookAndModels.setAgentDisplayName(slug, name),
-    launchChoices: (provider) => this.agentBookAndModels.providerLaunchChoices(provider),
+    removeAgent: (slug) => this.removeAgent(slug),
+    launchChoices: (provider, connectionId) =>
+      this.agentBookAndModels.providerLaunchChoices(provider, undefined, connectionId),
     usualProvider: () => this.agentBookAndModels.usualProvider(),
     now: () => this.now(),
   })
