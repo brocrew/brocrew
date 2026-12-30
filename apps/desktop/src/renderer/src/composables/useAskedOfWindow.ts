@@ -119,7 +119,7 @@ export function useAskedOfWindow({
     resolveLink,
     rereadLibrary,
   })
-  const control = useControlsForPerson({ resolveLink, ...controls })
+  const control = useControlsForPerson({ resolveLink, agents, ...controls })
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
   const questionOf = (id: string): PersonsQueueRow | undefined =>

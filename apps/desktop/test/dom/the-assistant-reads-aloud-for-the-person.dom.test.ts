@@ -1,0 +1,208 @@
+import { runtime, sessions } from './runtime-screen-fixture'
+import { afterEach, expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { SpeakingState } from '../../src/shared/speaking'
+import { askedScreen, control, withDoors } from './asked-screen.fixture'
+import { META, type Mounted } from './harness'
+import { microphone, nobody, ownVoice, plugins, settled, VOICE } from './who-speaks.fixture'
+
+vi.mock('../../src/renderer/src/lib/this-computer', async (actual) => ({
+  ...(await actual<typeof import('../../src/renderer/src/lib/this-computer')>()),
+  platformHere: () => 'MacIntel',
+  thisComputer: () => 'This Mac',
+}))
+
+withDoors({})
+afterEach(() => {
+  runtime.look.mockReset()
+  vi.unstubAllGlobals()
+})
+
+const HARBOUR = 'fictional-harbour'
+const chosen: SpeakingState = { chosen: VOICE, plugins: [VOICE], decided: true }
+const ANSWERED = [
+  { type: 'user_turn', text: 'When does it leave?', humanInitiated: true },
+  { type: 'assistant_message', text: 'I look it up.' },
+  { type: 'assistant_message', text: 'The ferry leaves at nine.\n\n```\ncode\n```' },
+  { type: 'turn', state: 'completed' },
+  { type: 'user_turn', text: 'And back?', humanInitiated: true },
+  { type: 'assistant_message', text: 'I look again.' },
+] as TranscriptEvent[]
+const pageOf = (events: readonly TranscriptEvent[]) => ({
+  entries: events.map((event, ordinal) => ({ ordinal, at: 1 + ordinal, event })),
+  from: 0,
+  hasOlder: false,
+  turnAligned: true,
+})
+
+/** The window, and a conversation that is not open in it. */
+async function harbour(state = nobody, events: readonly TranscriptEvent[] = ANSWERED) {
+  const p = plugins(state)
+  await page.viewport(1200, 800)
+  await sessions.attachOpen()
+  const m = await askedScreen()
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'conversation',
+    title: 'Harbour log',
+    status: 'Idle',
+    opens: { sessionId: HARBOUR },
+  })
+  runtime.look.mockImplementation(async ({ sessionId }) => ({
+    ...META,
+    profileId: 'baker',
+    sessionId,
+    handover: 'recorded',
+    history: pageOf(events) as never,
+  }))
+  return { m, ...p }
+}
+const read = () => control({ kind: 'read-aloud', target: 'W3' })
+const stop = () => control({ kind: 'stop-reading', target: '' })
+const choose = (target: string) => control({ kind: 'who-reads', target })
+const done = (says: string) => ({ done: true, says })
+const not = (says: string) => ({ done: false, says })
+
+it('reads the last finished answer aloud, says so once it sounds, and keeps nothing open', async () => {
+  const own = ownVoice()
+  await harbour()
+  let says: unknown
+  const asked = read().then((did) => (says = did))
+  await expect.poll(() => own.said.map(({ text }) => text)).toEqual(['The ferry leaves at nine.'])
+  expect(says).toBeUndefined()
+  own.said[0]!.onstart!()
+  await asked
+  expect(says).toEqual(
+    done('The last answer of Harbour log is being read aloud now, with This Mac.'),
+  )
+  expect(sessions.get(HARBOUR)).toBeNull()
+
+  // Asked again, it goes on: a press on the button would end it.
+  await expect(read()).resolves.toEqual(done('The last answer of Harbour log is being read.'))
+  expect(own.said).toHaveLength(1)
+  own.cancel.mockClear()
+  await expect(stop()).resolves.toEqual(done('The reading has stopped.'))
+  expect(own.cancel).toHaveBeenCalledOnce()
+  await expect(stop()).resolves.toEqual(not('Nothing is being read aloud in this window.'))
+})
+
+it('reads through the chosen plugin in the agent’s name, and says when it waits for one that speaks', async () => {
+  const { readings, phase } = await harbour(chosen)
+  const asked = read()
+  await expect.poll(() => readings.length).toBe(1)
+  expect(readings[0]).toMatchObject({
+    text: 'The ferry leaves at nine.',
+    agent: { slug: 'baker' },
+  })
+  phase(readings[0]!.id, 'waiting')
+  await expect(asked).resolves.toEqual(
+    done('An agent is still speaking. After that, the answer is read aloud by itself.'),
+  )
+  readings[0]!.end({ ok: true })
+  await settled()
+  const again = read()
+  await expect.poll(() => readings.length).toBe(2)
+  phase(readings[1]!.id, 'playing')
+  await expect(again).resolves.toEqual(
+    done('The last answer of Harbour log is being read aloud now, with Fictional Voice.'),
+  )
+  await stop()
+})
+
+it('says why nothing was read', async () => {
+  const { readings } = await harbour(chosen)
+  const asked = read()
+  await expect.poll(() => readings.length).toBe(1)
+  readings[0]!.end({ ok: false, error: 'The fictional credits are used up.' })
+  await expect(asked).resolves.toEqual(not('The fictional credits are used up.'))
+  const stopped = read()
+  await expect.poll(() => readings.length).toBe(2)
+  await stop()
+  await expect(stopped).resolves.toEqual(not('It was stopped before anything was heard.'))
+})
+
+it('says that there is no answer to read, or nobody who could', async () => {
+  ownVoice()
+  const { client } = await harbour(nobody, ANSWERED.slice(0, 2))
+  await expect(read()).resolves.toEqual(
+    not('There is no answer to read aloud among the latest messages of Harbour log.'),
+  )
+  expect(client.speak).not.toHaveBeenCalled()
+})
+
+it('says that nothing here can read aloud', async () => {
+  vi.stubGlobal('speechSynthesis', undefined)
+  await harbour()
+  const nothing = not('This computer has no voice of its own, and no plugin here reads aloud.')
+  await expect(read()).resolves.toEqual(nothing)
+  await expect(choose('This Mac')).resolves.toEqual(nothing)
+})
+
+it('reads nothing while the person speaks, and falls silent when they begin', async () => {
+  const own = ownVoice()
+  await harbour()
+  const asked = read()
+  await expect.poll(() => own.said.length).toBe(1)
+  own.said[0]!.onstart!()
+  await asked
+  const mic = microphone()
+  void mic.voice.start()
+  await settled()
+  await expect(stop()).resolves.toEqual(not('Nothing is being read aloud in this window.'))
+  await expect(read()).resolves.toEqual(
+    not('The microphone is open, and nothing is read aloud meanwhile. Try again after it.'),
+  )
+  expect(own.said).toHaveLength(1)
+  mic.voice.cancel()
+})
+
+it('chooses who reads by name, and says what that one says of itself', async () => {
+  ownVoice()
+  const { client } = await harbour({ chosen: null, plugins: [VOICE], decided: false })
+  await expect(choose('fictional voice')).resolves.toEqual(
+    done(
+      'Fictional Voice reads aloud from now on, on this whole computer. Text goes to a service.',
+    ),
+  )
+  expect(client.choose.mock.calls).toEqual([[VOICE.id]])
+  await expect(choose('this mac')).resolves.toMatchObject({
+    done: true,
+    says: expect.stringContaining('Agents can’t speak.'),
+  })
+  expect(client.choose.mock.calls).toEqual([[VOICE.id], [null]])
+  await expect(choose('the parrot')).resolves.toEqual(
+    not('the parrot can’t read aloud here. It can be: This Mac, Fictional Voice.'),
+  )
+  client.choose.mockRejectedValue(new Error('a fictional refusal'))
+  await expect(choose('Fictional Voice')).resolves.toEqual(not('Fictional Voice was not chosen.'))
+  expect(client.choose).toHaveBeenCalledTimes(3)
+})
+
+it('is the same reading as that of the button beside the answer', async () => {
+  const own = ownVoice()
+  plugins(nobody)
+  await page.viewport(1200, 800)
+  runtime.attachOpen.mockResolvedValueOnce([
+    { ...META, sessionId: HARBOUR, handover: 'attached', history: pageOf(ANSWERED) } as never,
+  ])
+  await sessions.attachOpen()
+  const m: Mounted = await askedScreen()
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'conversation',
+    title: 'Harbour log',
+    status: 'Idle',
+    opens: { sessionId: HARBOUR },
+  })
+  const button = () => m.q('read-aloud').textContent?.trim()
+  await expect.poll(button).toBe('Read aloud')
+  const asked = read()
+  await expect.poll(() => own.said.length).toBe(1)
+  own.said[0]!.onstart!()
+  await asked
+  await expect.poll(button).toBe('Stop')
+  m.q('read-aloud').click()
+  await expect.poll(button).toBe('Read aloud')
+  await expect(stop()).resolves.toEqual(not('Nothing is being read aloud in this window.'))
+})

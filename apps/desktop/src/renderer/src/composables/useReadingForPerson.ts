@@ -1,0 +1,86 @@
+import type { AskedOfWindow, WindowDid } from '../../../shared/asked-of-window'
+import { DEFAULT_PROFILE_ID } from '../../../shared/profile-name'
+import { agentName, sameName, type AgentIdentityName } from '../../../shared/runtime-ipc'
+import type { SessionRecord } from '../lib/session-record'
+import { thisComputer } from '../lib/this-computer'
+import { microphoneIsOpen } from '../lib/voice-input'
+import { did, not } from '../lib/window-did'
+import { isReadingAloud, onceHeard, readable, stopReading, useReader } from './useReadAloud'
+
+type Reading = Extract<AskedOfWindow, { kind: 'read-aloud' | 'stop-reading' | 'who-reads' }>
+
+const NOBODY = not('This computer has no voice of its own, and no plugin here reads aloud.')
+
+/** Has a conversation's last answer read aloud, as the button beside it does, and says who reads. */
+export function useReadingForPerson({
+  conversation,
+  ofRecord,
+  agents,
+}: {
+  conversation: (target: string) => Promise<WindowDid | { sessionId: string; name: string }>
+  ofRecord: <Has>(sessionId: string, ask: (record: SessionRecord) => Has) => Promise<Has | null>
+  agents: () => readonly AgentIdentityName[] | null
+}): (asked: Reading) => Promise<WindowDid> {
+  const reader = useReader()
+
+  async function readAloud(target: string): Promise<WindowDid> {
+    const found = await conversation(target)
+    if ('done' in found) return found
+    const { sessionId, name } = found
+    const read = await ofRecord(sessionId, ({ transcript, meta }) => ({
+      words: [...transcript.items]
+        .reverse()
+        .find((item) => item.kind === 'assistant' && readable(item).length > 0),
+      profileId: meta?.profileId,
+    }))
+    if (read === null) return not(`${name} could not be read.`)
+    const { words, profileId } = read
+    if (words?.kind !== 'assistant')
+      return not(`There is no answer to read aloud among the latest messages of ${name}.`)
+    if (reader.value === null) return NOBODY
+    if (microphoneIsOpen.value)
+      return not('The microphone is open, and nothing is read aloud meanwhile. Try again after it.')
+    const here = reader.value
+    const now = here.now(sessionId, words)
+    if (now !== null && now !== 'failed') return did(`The last answer of ${name} is being read.`)
+    const by = {
+      sessionId,
+      profileId,
+      name: agentName(profileId || DEFAULT_PROFILE_ID, agents() ?? []),
+    }
+    const heard = onceHeard(here, sessionId, words)
+    const came = await Promise.race([here.start(by, words), heard])
+    if (came === 'stopped') return not('It was stopped before anything was heard.')
+    if (came === 'failed') return not(here.whyNot() ?? 'It could not be read aloud.')
+    if (came === 'waiting')
+      return did('An agent is still speaking. After that, the answer is read aloud by itself.')
+    const voice = reader.value?.who.inUse?.name ?? thisComputer()
+    const how = came === 'read' ? 'has been read aloud' : 'is being read aloud now'
+    return did(`The last answer of ${name} ${how}, with ${voice}.`)
+  }
+
+  function stop(): WindowDid {
+    if (!isReadingAloud.value) return not('Nothing is being read aloud in this window.')
+    stopReading()
+    return did('The reading has stopped.')
+  }
+
+  async function choose(called: string): Promise<WindowDid> {
+    await reader.value?.look()
+    if (reader.value === null) return NOBODY
+    const { choices } = reader.value.who
+    const one = choices.find(({ name }) => sameName(name, called))
+    if (one === undefined)
+      return not(
+        `${called} can’t read aloud here. It can be: ${choices.map(({ name }) => name).join(', ')}.`,
+      )
+    await reader.value.choose(one.id)
+    if (reader.value?.who.inUse?.id !== one.id) return not(`${one.name} was not chosen.`)
+    return did(`${one.name} reads aloud from now on, on this whole computer. ${one.note}`)
+  }
+
+  return async (asked) => {
+    if (asked.kind === 'read-aloud') return readAloud(asked.target)
+    return asked.kind === 'stop-reading' ? stop() : choose(asked.target)
+  }
+}

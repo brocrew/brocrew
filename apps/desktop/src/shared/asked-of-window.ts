@@ -69,6 +69,9 @@ export const CONTROLS = [
   'stop-background',
   ...FOR_EVERYONE,
   'setting',
+  'read-aloud',
+  'stop-reading',
+  'who-reads',
 ] as const
 
 interface PassedOnWords {
@@ -137,6 +140,11 @@ export type AskedOfWindow =
   | { readonly kind: 'stop-background'; readonly target: string; readonly id: string }
   /** Every agent, so nothing is named. */
   | { readonly kind: (typeof FOR_EVERYONE)[number]; readonly target: '' }
+  /** A conversation's last answer, as the button beside it does. */
+  | { readonly kind: 'read-aloud'; readonly target: string }
+  | { readonly kind: 'stop-reading'; readonly target: '' }
+  /** Who reads aloud on this computer, by name. */
+  | { readonly kind: 'who-reads'; readonly target: string }
   /** On or off, or the name or colour itself; an empty name is the workspace's own. */
   | { readonly kind: 'setting'; readonly target: (typeof SETTINGS)[number]; readonly to: string }
 

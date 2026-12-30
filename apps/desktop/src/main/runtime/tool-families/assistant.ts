@@ -107,6 +107,9 @@ const toControl = z
     z.strictObject({ do: z.literal('take-back'), conversation: target, id: target }),
     z.strictObject({ do: z.literal('stop-background'), conversation: target, id: target }),
     z.strictObject({ do: z.enum(FOR_EVERYONE) }),
+    z.strictObject({ do: z.literal('read-aloud'), conversation: target }),
+    z.strictObject({ do: z.literal('stop-reading') }),
+    z.strictObject({ do: z.literal('who-reads'), to: target }),
     z.discriminatedUnion('setting', [
       z.strictObject({
         do: z.literal('setting'),
@@ -140,7 +143,10 @@ function theControl(said: z.output<typeof toControl>): AskedOfWindow {
         effort: said.effort,
       }
     case 'plan-first':
+    case 'read-aloud':
       return { kind: said.do, target: said.conversation }
+    case 'who-reads':
+      return { kind: said.do, target: said.to }
     case 'take-back':
     case 'stop-background':
       return { kind: said.do, target: said.conversation, id: said.id }
@@ -258,7 +264,7 @@ export function createPressForPersonTool(
   return {
     name: 'press_for_person',
     description:
-      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, to pause or stop everyone, or to change something on the page General in Settings, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, an agent’s name or usual provider, skills, export and import, use change_for_person.',
+      'Do what the person you are talking with would otherwise press in the window themselves, when they tell you to. It is done at once, as their own press. Tell them afterwards what the answer says was done. If the answer says it is not known, read how things stand before you do it again. Approvals and choices such as Ask or Auto stay with them. For a conversation’s model, effort or planning, to take back a message that still waits, to stop something in the background, to pause or stop everyone, to have an answer read aloud or choose who reads, or to change something on the page General in Settings, use control_for_person. For workspaces, updates of BroCrew, servers, plugins, phone access, an agent’s name or usual provider, skills, export and import, use change_for_person.',
     input: {
       press: documentedToolEnum(PRESSES_INPUT, 'What to do.'),
       target: z
@@ -346,7 +352,7 @@ export function createControlForPersonTool(
         .string()
         .optional()
         .describe(
-          'Which conversation: its address (W1.2), id or link. Leave it out for pause, resume and the stops, which are for everyone.',
+          'Which conversation: its address (W1.2), id or link. Leave it out for pause, resume and the stops, which are for everyone, and for who-reads.',
         ),
       model: z
         .string()
@@ -364,7 +370,7 @@ export function createControlForPersonTool(
         .string()
         .optional()
         .describe(
-          `For setting only: on or off. For dock-label-name, up to ${String(DOCK_LABEL_MAX)} letters and digits, or empty for the workspace’s own name. For dock-label-colour, one of: ${COLOURS.join(', ')}.`,
+          `For who-reads: who shall read: This Mac, This PC or a plugin’s name. For setting: on or off. For dock-label-name, up to ${String(DOCK_LABEL_MAX)} letters and digits, or empty for the workspace’s own name. For dock-label-colour, one of: ${COLOURS.join(', ')}.`,
         ),
     },
     call: (args) =>
