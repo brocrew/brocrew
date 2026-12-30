@@ -91,6 +91,7 @@ const {
   answer,
   cards,
   trouble,
+  waitsForResume,
   hasStopped,
   isNew,
   needsProvider,
@@ -113,7 +114,11 @@ const DOING = {
 } as const
 const doing = computed(() => {
   if (look.value === 'rest') {
-    const ends = [hasStopped.value && 'Stopped.', hearing.value?.nothing && 'I heard nothing.']
+    const ends = [
+      waitsForResume.value && 'Everyone is paused. Resume at the top.',
+      hasStopped.value && 'Stopped.',
+      hearing.value?.nothing && 'I heard nothing.',
+    ]
     return ends.filter(Boolean).join(' ') || null
   }
   return look.value === 'working' ? itsWork.value : DOING[look.value]

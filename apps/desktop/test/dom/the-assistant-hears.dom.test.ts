@@ -69,6 +69,7 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     answer: ref(null),
     cards: ref<unknown[]>([]),
     trouble: ref(null),
+    waitsForResume: ref(false),
     hasStopped: ref(false),
     documents: ref([]),
     getReady: vi.fn(async () => {}),
