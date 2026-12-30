@@ -6,7 +6,6 @@ import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { Reconciliation } from '../src/main/runtime/host-split/reconciliation'
 import {
   installWorkWaitFixture,
-  root,
   db,
   store,
   host,
