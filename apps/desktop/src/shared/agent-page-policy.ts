@@ -13,3 +13,7 @@ export const WINDOW_PAGE_POLICY =
   'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox; ' +
   "frame-src 'none'; object-src 'none'; " +
   `script-src ${PAGE_SCHEME}: 'unsafe-inline' 'unsafe-eval'; connect-src 'none'`
+
+/** The same for a phone: be read, and have its links opened in a new tab. No scripts, no forms. */
+export const AGENT_PAGE_POLICY =
+  "sandbox allow-popups allow-popups-to-escape-sandbox; frame-src 'none'; object-src 'none'"
