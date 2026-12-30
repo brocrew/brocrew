@@ -18,6 +18,8 @@ import type { ForestNode } from '../src/shared/the-whole-forest'
 import { NOTHING_IT_WAITS_ON } from '../src/shared/task-wait-vocabulary'
 import { forestOf, workerConversation } from './lib/forest-fixture'
 
+const NOW = 1_800_000_000_000
+
 describe('`rows-unread.ts` composes the rows-unread and skipped-ledger sentences', () => {
   it('unreadSays composes the rows-unread sentence and the skipped-ledger sentence, and neither survives alone at zero', () => {
     expect(unreadSays(0, undefined)).toBeNull()
