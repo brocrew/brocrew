@@ -169,8 +169,6 @@ export interface RuntimeBridge extends ProviderBridge {
   queueMessage(input: SendInput): Promise<QueueOutcome>
   /** Take a queued message back before it is sent. */
   cancelQueuedMessage(input: CancelQueuedMessageInput): Promise<void>
-  /** Take a held message back and stop the turn, as one press, so its words never go. */
-  takeBackAndStop(input: CancelQueuedMessageInput): Promise<void>
   respondPermission(input: RespondPermissionInput): Promise<ProviderAnswerAck>
   respondUserInput(input: RespondUserInputInput): Promise<ProviderAnswerAck>
   resolveLink(target: string): Promise<LinkResolution>
