@@ -1,5 +1,6 @@
 import { toRaw } from 'vue'
 import type { DocumentForm, ResourceRole } from '../../../shared/documents'
+import type { LibraryTask } from '../../../shared/files-library'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { sameData } from './kept-if-same'
 
@@ -34,10 +35,6 @@ export function filesReadFor(
   if (last?.answered === true && last.conversation === conversation && sameData(last.files, files))
     return last
   return { conversation, files, answered: true }
-}
-
-export function distinctFiles(files: readonly KeptFile[]): number {
-  return new Set(files.map((file) => file.sha256)).size
 }
 
 /** `addedBy: null` means a person added the file. */
@@ -80,15 +77,8 @@ export function namedBy(
   return { rows, unread }
 }
 
-export function filesPerPiece(files: readonly KeptFile[]): ReadonlyMap<string, number> {
-  const bytes = new Map<string, Set<string>>()
-  for (const file of files) {
-    const held = bytes.get(file.piece)
-    if (held === undefined) bytes.set(file.piece, new Set([file.sha256]))
-    else held.add(file.sha256)
-  }
-  return new Map([...bytes].map(([piece, held]) => [piece, held.size]))
-}
+/** One piece of work whose files a count in the Graph opens. */
+export type FilesOnWork = Pick<LibraryTask, 'id' | 'label' | 'title'>
 
 export const showFilesOn = (count: number, label: string): string =>
   count === 1 ? `Show the file kept on ${label}` : `Show the ${count} files kept on ${label}`
@@ -108,27 +98,4 @@ export function whereFrom(
   const act = file.role === 'made' ? 'Made' : 'Handed over'
   const piece = file.pieceTitle === null ? file.label : `${file.label} · ${file.pieceTitle}`
   return `${act} by ${who} for ${piece}`
-}
-
-export interface RootFiles {
-  readonly conversation: string
-  readonly piece: string
-  readonly label: string
-  readonly count: number
-}
-
-/**
- * A root's label has no dot. The count goes on the conversation's own card (ForestCard)
- * because a root has no task line in the Graph tab.
- */
-export function rootFilesOf(conversation: string, files: readonly KeptFile[]): RootFiles | null {
-  const onRoot = files.filter((file) => !file.label.includes('.'))
-  const head = onRoot[0]
-  if (head === undefined) return null
-  return {
-    conversation,
-    piece: head.piece,
-    label: head.label,
-    count: distinctFiles(onRoot.filter((file) => file.piece === head.piece)),
-  }
 }

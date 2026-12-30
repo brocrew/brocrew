@@ -61,7 +61,7 @@ const nodeOf = (nodes: readonly GraphNode[], id: string): GraphNode => {
 
 // The sizes TeamForest passes to the layout: a card's width, the gap between generations, the
 // gutter between siblings, and the height a card has before it is measured.
-const CARD = 192
+const CARD = 312
 const BAND = 48
 const GUTTER = 16
 const UNMEASURED = 96

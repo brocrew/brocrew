@@ -394,7 +394,9 @@ describe('§6 · measured ink at the narrowest column the drawer ever takes', ()
       identities: roster,
       press: [],
       width: DRAWER_W_MIN,
-      graphWidth: TRANSCRIPT_MIN,
+      // A card keeps its width in any box, so the box holds both columns: beside a narrower one a
+      // person pans to the second.
+      graphWidth: 800,
       rail: LONG_WORDS(),
     })
     // ⛔ **Inter is a bundled `@font-face` and loads asynchronously** — a measurement taken before
@@ -404,7 +406,7 @@ describe('§6 · measured ink at the narrowest column the drawer ever takes', ()
     // Assert the four specific hooks stretched by `longest()`: capped tile name, profile
     // slug, direction heading, and piece title. A count cannot identify which is missing
     // ([[a-number-can-survive-the-death-of-its-derivation]]). Sweep graph `TaskList` lines
-    // and `GraphNode` names where they draw, at `TRANSCRIPT_MIN`; sweep the band at the end
+    // and `GraphNode` names where they draw; sweep the band at the end
     // of `AgentCard`, at the drawer floor.
     const carriers = [...sweep(band), ...sweep(m.graph.q('team-forest'))].filter(
       (c) => c.text.length > 0,
