@@ -424,6 +424,18 @@ describe('a wait names what will end it', () => {
       )
       host = buildHost()
       await waitFor(
+        () =>
+          store
+            .reconciliationReceipts(ada, piece)
+            .some((one) => one.step === 'holder' && one.outcome === 'delivered') &&
+          store.theOpenTurn(ada) === null,
+        'the historical wait reminder to end',
+      )
+      clock += 60 * 60_000
+      await (
+        host as unknown as { workReconciler: { run(holders: Set<string>): Promise<void> } }
+      ).workReconciler.run(new Set([ada]))
+      await waitFor(
         () => store.reconciliationReceipts(ada, piece).some((one) => one.step === 'person'),
         'the historical wait ladder',
       )
