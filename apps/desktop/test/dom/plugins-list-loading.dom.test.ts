@@ -56,7 +56,7 @@ it('says what a plugin does under its name, and nothing for one without a descri
   const m = mount(settingsWindow('plugins', 'classic', f.client), {}, { width: 1180, height: 900 })
   await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(2))
   const [chrome, maps] = m.all('plugin-card')
-  expect(chrome!.querySelector('h2 + [data-cy="plugin-description"]')?.textContent).toBe(
+  expect(chrome!.querySelector('.plugin-name + [data-cy="plugin-description"]')?.textContent).toBe(
     'Lets agents use Google Chrome with its own separate profiles: read pages, use sites and save downloads.',
   )
   expect(maps!.querySelector('[data-cy="plugin-description"]')).toBeNull()

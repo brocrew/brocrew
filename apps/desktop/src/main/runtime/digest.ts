@@ -351,6 +351,8 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         bump(tally, 'work-restarted', row.at, null)
         break
       case 'tool_refused':
+        // It may have been done, so it is not told as refused.
+        if (event.rail === 'not-known') break
         tally.refusals += 1
         bump(tally, 'tool-refused', row.at, `${event.tool}, by the rail ${event.rail}`)
         break

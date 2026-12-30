@@ -1,4 +1,5 @@
 import { type SessionSlot, stillStarting } from './session-slot'
+import type { AssistantApart } from '../../../shared/assistant'
 import { foldProfileName } from '../../../shared/identity'
 import type {
   AgentIdentity,
@@ -57,6 +58,8 @@ type AgentKnowledgeDeps = {
 interface AgentKnowledgeHost {
   slots(): ReadonlyMap<string, SessionSlot>
   closing(): boolean
+  /** The person's assistant, which the window keeps out of its lists. */
+  theAssistantApart(): AssistantApart | null
   profileExecution(): ProfileExecutionRead
   profileExecutionConflicts(): readonly string[]
   /** The profile folders, read with the disk work off the main thread. */
@@ -124,8 +127,10 @@ export class AgentKnowledge {
     const identities = this.deps.store.agentIdentities()
     const withRows = new Set(identities.map((identity) => identity.slug))
     const use = this.identityUseNow(identities)
+    const assistant = this.host.theAssistantApart()
     const rest = {
       ...this.theServicesAmong(identities),
+      ...(assistant === null ? {} : { assistant }),
       defaultApprovalMode: this.deps.store.defaultApprovalMode(),
       defaultApprovalModeChosen: this.deps.store.defaultApprovalModeChosen(),
       externalMcpServers: this.deps.store.externalMcpServers(),

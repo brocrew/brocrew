@@ -1,0 +1,14 @@
+/** A plugin that listens or speaks, by the name and the sentence it brings itself. */
+export interface SpeechPlugin {
+  readonly id: string
+  readonly name: string
+  /** What happens to what it is given, in the plugin's words. */
+  readonly note: string
+}
+/** Who does it on this computer: this computer itself, or a plugin a person chose. */
+export interface SpeechChoice {
+  /** The plugin a person chose, or null for this computer's own way, where it has one. */
+  readonly chosen: SpeechPlugin | null
+  /** The plugins there are to choose from, or null while that is not known. */
+  readonly plugins: readonly SpeechPlugin[] | null
+}

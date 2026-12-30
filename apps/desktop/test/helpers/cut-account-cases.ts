@@ -24,6 +24,8 @@ export interface Gate {
 export interface Stops {
   provider?: Provider
   savedKeyRevision?: number
+  /** The login its programs start on, and what a renewal does once that one was refused. */
+  signIn?: { login: string; renews(): Promise<void> }
   /** Its sign-in check waits for this gate: the last wait before held words are handed over. */
   signInGate?: Gate
   /** The account its provider names: a fictional one, none, no answer at all, or a read that fails. */

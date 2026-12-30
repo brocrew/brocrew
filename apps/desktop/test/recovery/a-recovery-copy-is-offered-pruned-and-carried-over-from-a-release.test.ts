@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   statSync,
@@ -33,7 +34,7 @@ import {
 } from '../../src/main/recovery/checkpoint'
 import { buildLineage } from '../../src/main/recovery/database-facts'
 import { nodeFs, type RecoveryFs } from '../../src/main/recovery/files'
-import { restore } from '../../src/main/recovery/restore'
+import { restore, returnToNewer } from '../../src/main/recovery/restore'
 import {
   LATER,
   LINEAGE,
@@ -208,6 +209,21 @@ describe('listOfferable', () => {
     writeFileSync(join(userData, 'drafts.json'), '{}\n')
     await restore({ userData, checkpointId: copy.manifest.id, canOpen: () => true })
     expect(existsSync(join(userData, 'drafts.json'))).toBe(false)
+  })
+
+  it('leaves the assistant choice out of its record, and a return finds it as it was', async () => {
+    const userData = aLiveWorkspace()
+    const kept = join(userData, 'assistant.json')
+    writeFileSync(kept, '{"sessionId":"then"}\n')
+    const { folder, manifest } = await make(userData)
+    expect(existsSync(join(folder, 'assistant.json'))).toBe(true)
+    expect(manifest.files.map((file) => file.name)).not.toContain('assistant.json')
+    writeFileSync(kept, '{"sessionId":"now"}\n')
+    await restore({ userData, checkpointId: manifest.id, canOpen: () => true })
+    // A restored copy is only read; the choice waits with the newer data, which holds its row.
+    expect(existsSync(kept)).toBe(false)
+    await returnToNewer({ userData })
+    expect(readFileSync(kept, 'utf8')).toBe('{"sessionId":"now"}\n')
   })
 
   it('offers no folder without a manifest, with one this build does not read, or named for another', async () => {

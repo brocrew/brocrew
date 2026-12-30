@@ -12,6 +12,7 @@ import {
   questionKey,
   refuseQuestion,
 } from '../question-rails'
+import { putTogether } from '../agents-words'
 import {
   type AnswerDelivery,
   type IntoItsLedger,
@@ -197,7 +198,7 @@ export class QuestionsItRaises {
           ? null
           : this.host.whereAnAnswerCameFromSaid(held.asked, requestId, answeredBy),
       )
-    const text = body + sendFilesSaid(files)
+    const { text, agents } = putTogether([body, sendFilesSaid(files)])
     const answerOnly = said ?? answers?.map((part) => part.answer.join(', ')).join('\n') ?? ''
     const answeredQuestion: AnsweredQuestion = {
       requestId,
@@ -209,7 +210,7 @@ export class QuestionsItRaises {
     const whose: FactsAQueueCarries =
       answeredBy === null
         ? { appNotice: 'an-answer-to-a-question' as const, answeredQuestion }
-        : { carriedFor: answeredBy, answeredQuestion }
+        : { carriedFor: answeredBy, answeredQuestion, agentsWords: agents }
     const facts: FactsAQueueCarries =
       held.piece === null || label === null
         ? whose

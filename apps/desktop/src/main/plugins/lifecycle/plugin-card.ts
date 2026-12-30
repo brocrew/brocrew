@@ -1,5 +1,5 @@
 import { newerVersion } from '../../newer-version'
-import type { PluginRelease } from '../package-schema'
+import type { PluginManifest, PluginRelease } from '../package-schema'
 import type { WorkspaceAdmission } from '../state/store'
 import { toolsCause } from '../startup-failure'
 import { PluginSupervisorError } from '../supervisor/protocol'
@@ -101,4 +101,27 @@ export function pluginCard(
             ? 'Available'
             : 'Unavailable',
   } as PluginCard
+}
+
+/** The cards with what each installed plugin's manifest adds to them, and those manifests. */
+export async function withDeclarations(
+  cards: readonly PluginCard[],
+  declarations: (id: string) => Promise<PluginManifest | undefined>,
+) {
+  const manifests = new Map<string, PluginManifest>()
+  return {
+    manifests,
+    cards: await Promise.all(
+      cards.map(async (card): Promise<PluginCard> => {
+        const manifest = await declarations(card.id)
+        if (manifest) manifests.set(card.id, manifest)
+        const removal = manifest?.removal
+        return {
+          ...card,
+          uninstallDeletesData: removal?.data === 'delete',
+          ...(removal ? { uninstallNote: removal.note } : {}),
+        }
+      }),
+    ),
+  }
 }

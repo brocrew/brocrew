@@ -377,15 +377,17 @@ export class WorkReply {
     let words: { readonly text: string; readonly facts: FactsAQueueCarries } | null = null
     let to = piece.giver
     try {
+      const { text, agents } = replyText(
+        piece,
+        this.host.whatToCallTheConversation(piece.owner),
+        input,
+        resources,
+        aNewBriefWaited,
+      )
       words = {
-        text: replyText(
-          piece,
-          this.host.whatToCallTheConversation(piece.owner),
-          input,
-          resources,
-          aNewBriefWaited,
-        ),
+        text,
         facts: {
+          agentsWords: agents,
           report: workAnswered(
             piece,
             input,
