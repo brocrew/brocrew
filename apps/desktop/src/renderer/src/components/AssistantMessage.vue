@@ -129,7 +129,7 @@ function answer(question: AskedWithoutWaiting, response: UserInputResponse): voi
 const shownHere = inject(SHOWN_FILES, null)
 function openShown(key: string): void {
   const file = props.item.shown?.find((one) => shownKey(one) === key)
-  if (file) void shownHere?.open({ id: key, title: file.title, opens: file.opens })
+  if (file) void shownHere?.open({ id: key, title: file.title, opens: file.opens, path: file.path })
 }
 
 const aloud = useReadAloud(() => props.item)
@@ -253,6 +253,7 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         collection="answer"
         :files="item.shown"
         :can-open="shownHere?.canOpen ?? false"
+        :beside="shownHere?.beside"
         :can-reveal="shownHere?.canReveal ?? false"
         :failures="shownHere?.failures"
         :opening="shownHere?.opening"

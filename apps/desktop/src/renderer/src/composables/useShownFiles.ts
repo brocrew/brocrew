@@ -1,8 +1,9 @@
-import { onMounted, onUnmounted, provide, reactive, ref, type Ref } from 'vue'
+import { inject, onMounted, onUnmounted, provide, reactive, ref, type Ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import type { ResourceReader, ResourceRevealer } from '../lib/opening-a-document'
 import {
   isForTheAgent,
+  OPENS_BESIDE,
   SHOWN_FILES,
   type ShownFailure,
   type ShownFilesHere,
@@ -11,7 +12,12 @@ import { usePersonDocuments } from './usePersonDocuments'
 
 /** Gives a conversation's answers and lists what a press on a file an agent showed does. */
 export function provideShownFiles(
-  doors: { readonly onReadResource?: ResourceReader; readonly onRevealResource?: ResourceRevealer },
+  doors: {
+    readonly onReadResource?: ResourceReader
+    readonly onRevealResource?: ResourceRevealer
+    /** The conversation the files are shown in; none on the Files page. */
+    readonly record?: { readonly sessionId: string }
+  },
   viewer: Readonly<
     Ref<{
       openOrSay(id: string, title: string): Promise<ShownFailure | null>
@@ -21,6 +27,7 @@ export function provideShownFiles(
 ): ShownFilesHere {
   const { sessions } = useClientApi()
   const documents = usePersonDocuments()
+  const openBeside = inject(OPENS_BESIDE, null)
   const failures = reactive(new Map<string, ShownFailure>())
   const presses = new Map<string, number>()
   const opening = ref<string | null>(null)
@@ -64,8 +71,9 @@ export function provideShownFiles(
 
   const here: ShownFilesHere = {
     get canOpen() {
-      return doors.onReadResource !== undefined
+      return openBeside !== null || doors.onReadResource !== undefined
     },
+    beside: openBeside !== null,
     get canReveal() {
       return doors.onRevealResource !== undefined
     },
@@ -73,8 +81,12 @@ export function provideShownFiles(
     get opening() {
       return opening.value
     },
-    open: ({ id, title, opens }) =>
+    open: ({ id, title, opens, path }) =>
       pressed(id, async () => {
+        if (openBeside !== null)
+          return path === undefined || doors.record === undefined
+            ? 'failed'
+            : openBeside({ conversation: doors.record.sessionId, path })
         if (opens === 'folder') return inItsFolder(id)
         const failed = (await viewer.value?.openOrSay(id, title)) ?? null
         // Opened, it may have changed since the lists were read; one that failed keeps its row.

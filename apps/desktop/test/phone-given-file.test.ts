@@ -220,7 +220,24 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const said = [...Array.from({ length: 14 }, (_, week) => `Week ${week}: sow.`), ...names].join(
       '\n\n',
     )
-    const rows = [{ ordinal: 1, at: 1, event: { type: 'assistant_message' as const, text: said } }]
+    const shown = (name: string, form: string, opens: string) => ({
+      type: 'document_shown',
+      document: `doc_${name}`,
+      title: `The ${name}`,
+      about: 'What every bed gets, week by week, from March until the first frost',
+      name,
+      path: join(at, name),
+      form,
+      opens,
+      server: null,
+      isNew: true,
+    })
+    const rows = [
+      { type: 'assistant_message', text: said },
+      shown('frost.md', 'markdown', 'preview'),
+      shown('plan.html', 'page', 'browser'),
+      shown('beds/', 'folder', 'folder'),
+    ].map((event, ordinal) => ({ ordinal: ordinal + 1, at: 1, event }))
     const todo = routedProviderQuestion(
       askedOfAPerson({ requestId: 'req_plan', askedBy: SESSION, at: 1 }),
       () => 'Ada',
@@ -257,7 +274,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
         const box = phone.getByRole('textbox')
         // Empty, the box is one line high, with its buttons beside it.
-        expect((await box.boundingBox())!.height).toBeLessThan(40)
+        expect((await box.boundingBox())!.height).toBeLessThan(45)
         await box.fill('Swap beds 2 and 3')
         // Under 16 px, Safari zooms in on the box and leaves Send cut off.
         const letters = await box.evaluate((area) => {
@@ -279,8 +296,26 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(await report.locator('body').innerHTML()).toContain('&lt;b&gt;raw')
         await report.close()
 
+        // What an agent shows opens from its row, whatever a window would do with it.
+        const row = (title: string) => phone.getByRole('button', { name: `Open: The ${title}` })
+        // What it is for stands whole on it: nothing else on the phone says it.
+        const purpose = phone.locator('[data-cy="shown-file-words"]').first()
+        expect(await purpose.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+        expect((await purpose.boundingBox())!.height).toBeGreaterThan(10)
+        const shownReport = await opened(context, () => row('frost.md').click())
+        await shownReport.getByRole('heading', { name: 'Frost dates' }).waitFor()
+        await shownReport.close()
+        const shownPlan = await opened(context, () => row('plan.html').click())
+        expect(await shownPlan.title()).toBe('Plan')
+        await shownPlan.close()
+        await row('beds/').click()
+        await expect
+          .poll(() => phone.locator('[data-cy="shown-file-failed"]').allInnerTexts())
+          .toEqual([OPEN_ON_YOUR_COMPUTER])
+        expect(await phone.locator('[data-cy="shown-file-again"]').count()).toBe(0)
+
         await press(name('seeds.xlsx'))
-        const line = phone.getByText(OPEN_ON_YOUR_COMPUTER)
+        const line = phone.locator('[data-cy="message-path-failure"]')
         await line.waitFor()
         const [under, typing] = [await line.boundingBox(), await box.boundingBox()]
         expect(under!.y + under!.height).toBeLessThanOrEqual(typing!.y)

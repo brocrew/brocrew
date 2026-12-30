@@ -49,6 +49,8 @@ const props = defineProps<{
   marks?: ReadonlyMap<string, FileMark>
   /** ⚑ `true` where a reader can open a file, so each row is a press. */
   canOpen: boolean
+  /** Every shown file opens beside this page, whatever a window does with it. */
+  beside?: boolean
   /** Whether a file of this computer can be shown in its folder here. */
   canReveal?: boolean
   /** By document, how the last press on it ended when it led nowhere. */
@@ -142,6 +144,7 @@ const fileManager = fileManagerHere()
 /** What a press on a shown file says it does; null where none can open it. */
 const openSays = (file: ShownFile): string | null => {
   if (!props.canOpen || file.document === null) return null
+  if (props.beside) return 'Open'
   return file.opens === 'preview' ? 'Preview' : null
 }
 const failureOf = (file: ShownFile): ShownFailure | undefined => props.failures?.get(shownKey(file))
@@ -277,7 +280,7 @@ const itemHook = computed(() => {
               :aria-label="`${openSays(file)}: ${file.title}`"
               @click="openShown(file, $event)"
             >
-              <svg class="icon"><use href="#i-eye" /></svg>
+              <svg class="icon"><use :href="beside ? '#i-open' : '#i-eye'" /></svg>
               {{ openSays(file) }}
             </button>
             <button
