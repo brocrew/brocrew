@@ -147,15 +147,22 @@ export async function prepareBeforeStart(
   }
   let instructions: PreparedBeforeStart['instructions']
   if (folders.readInstructions) {
+    // The context was read before this start prepared the shared skills, which the facts it was
+    // read from know only afterwards. The line that names that folder says the one this start is
+    // given, so the first conversation after BroCrew opens reads what every later one does.
+    const context =
+      builtInSkills?.sharedRoot === undefined
+        ? request.context
+        : { ...request.context, sharedSkillsDirectory: builtInSkills.sharedRoot }
     const read = folders.readInstructions(
       provider,
       cwd,
       providerHome,
-      request.context,
+      context,
       local.pack,
       'a-launch',
     )
-    instructions = { ...read, context: read.context ?? request.context }
+    instructions = { ...read, context: read.context ?? context }
   }
   return { instructions, builtInSkills }
 }

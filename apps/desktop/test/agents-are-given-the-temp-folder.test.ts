@@ -9,6 +9,7 @@ import type { DoorOfTheHost } from '../src/main/providers'
 import type { InstructionContext } from '../src/main/runtime/factory-text'
 import { thisConversationSpans } from '../src/main/runtime/factory-text'
 import { makeTempFolder, tempFolder } from '../src/main/temp-files/folder'
+import { startsAndWhatTheyWereTold } from './lib/starts-and-what-they-were-told'
 
 let data: string
 beforeEach(() => {
@@ -62,38 +63,13 @@ it('gives a start the shared folder, and one of its own named by its address', a
 
 it('tells an agent that its folder was gone and is a new one, only where that is so', async () => {
   const work = join(data, 'W53')
-  const seen: InstructionContext[] = []
-  const folders: AgentFolderOps = {
-    resolveCwd: () => work,
-    readProviderConfig: () => {
-      throw new Error('not read here')
-    },
-    agentFolder: () => data,
-    readInstructions: (_provider, _cwd, _home, asked) => {
-      seen.push(asked)
-      return { instructions: { sources: [] }, systemHint: undefined } as unknown as ReturnType<
-        NonNullable<AgentFolderOps['readInstructions']>
-      >
-    },
-  }
-  const door = {
-    recorded: () => [],
-    launch: async () => ({ runtime: new FakeRuntime('claude'), folder: '/home' }),
-  } as unknown as DoorOfTheHost
-  for (let start = 0; start < 2; start++)
-    await withAgentLaunch(door, folders).launchAgent({
-      provider: 'claude',
-      connectionId: 'fictional',
-      profileId: 'mira',
-      address: 'W53',
-      folder: work,
-      context: () => context,
-      pack: undefined,
-      isCurrent: () => true,
-      inUseUntil: Promise.resolve(),
-      owned: async (_what, run) => run(),
-    })
-  const told = seen.map((one) => thisConversationSpans(one, undefined, 'claude').text)
+  const told = await startsAndWhatTheyWereTold(2, {
+    provider: 'claude',
+    address: 'W53',
+    work,
+    context: () => context,
+    folders: { agentFolder: () => data },
+  })
   expect(told[0]).toContain('- That folder was gone, so BroCrew made it again, empty.')
   expect(told[1]).not.toContain('That folder was gone')
 })
