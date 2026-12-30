@@ -4,7 +4,7 @@ import type { AssistantApart } from '../../shared/assistant'
 import type { ModelAndEffort } from '../../shared/model-choice-contracts'
 import type { OwnInstructionsVersion, OwnInstructionsWrite } from '../../shared/own-instructions'
 import { PRODUCT_NAME } from '../../shared/product-name'
-import type { ProviderLaunchChoices } from '../../shared/provider-launch'
+import { serverNotReached, type ProviderLaunchChoices } from '../../shared/provider-launch'
 import { THE_APP_DID_IT, type ActedBy } from '../../shared/who-did-it'
 import type { SessionStore } from '../db/session-store'
 import type { RuntimeHostDeps } from './host-dependencies'
@@ -155,8 +155,9 @@ export class AssistantMaking {
   /**
    * A provider that names a model for it goes first, where its sign-in is on this computer. Whether
    * that sign-in works is not waited for: its conversation says so if not. Else it starts where a
-   * new conversation would, also where that has not answered, then on any other connection that is
-   * ready. A saved key is paid by use, so it comes last.
+   * new conversation would, also where that has not answered, unless its server is away: it could
+   * not move here later. Then on any other connection that is ready, then on one without an answer.
+   * A saved key is paid by use, so it comes last.
    */
   private async whatItRunsOn(): Promise<RunsOn | null> {
     const { connections, keys } = this.host.deps().door
@@ -169,25 +170,31 @@ export class AssistantMaking {
     const usual = this.host.usualProvider()
     let notKnown: RunsOn | null = null
     let aKey: RunsOn | null = null
-    for await (const choices of this.whereItCouldRun(usual)) {
+    for await (const [choices, startsHere] of this.whereItCouldRun(usual)) {
       const { defaultConnectionId: connectionId, list, ready } = choices
       const pair = choices.defaultModelToSend ?? list.startsOn
       if (ready === false || connectionId === undefined || pair === null) continue
       const runsOn = { provider: list.provider, connectionId, ...pair }
       if (keys.saved(list.provider, connectionId).set) aKey ??= runsOn
-      else if (ready || list.provider === usual) return runsOn
+      else if (ready || (startsHere && !serverNotReached(choices.auth))) return runsOn
       else notKnown ??= runsOn
     }
     return notKnown ?? aKey
   }
 
-  /** Each provider where a new conversation would start on it, then on its other connections. */
-  private async *whereItCouldRun(usual?: Provider): AsyncGenerator<ProviderLaunchChoices> {
+  /**
+   * Each provider where a new conversation would start on it, then on its other connections, and
+   * whether a new conversation would start there of all places.
+   */
+  private async *whereItCouldRun(
+    usual?: Provider,
+  ): AsyncGenerator<readonly [ProviderLaunchChoices, boolean]> {
     for (const provider of new Set([...(usual ? [usual] : []), ...OFFERED_PROVIDERS])) {
       const choices = await this.host.launchChoices(provider)
-      yield choices
+      yield [choices, provider === usual]
       for (const { id } of choices.connections ?? [])
-        if (id !== choices.defaultConnectionId) yield await this.host.launchChoices(provider, id)
+        if (id !== choices.defaultConnectionId)
+          yield [await this.host.launchChoices(provider, id), false]
     }
   }
 }

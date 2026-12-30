@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { AgentToolset, StartOptions } from '@brobot2/runtime'
+import type { AgentToolset, AuthState, StartOptions } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderAuthOps } from '../src/main/connections/auth-operations'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
@@ -30,6 +30,14 @@ const BUILT_IN = (['claude', 'codex'] as const).flatMap((provider): ProviderConn
   },
 ])
 
+const SIGNED_IN: AuthState = { state: 'usable', login: 'account', expiresAt: null }
+const NOT_SIGNED_IN: AuthState = { state: 'absent', reason: 'Not signed in.' }
+const SERVER_AWAY: AuthState = {
+  state: 'unknown',
+  reason: 'It can’t be reached.',
+  server: 'cannot-connect',
+}
+
 class Starts extends CapturingRuntime {
   readonly options: StartOptions[] = []
   override start(options: StartOptions) {
@@ -45,7 +53,7 @@ class Starts extends CapturingRuntime {
 function aHost({
   signedIn = ['claude', 'codex'] as readonly Provider[],
   held = signedIn,
-  alsoOn = '',
+  added = NOT_SIGNED_IN,
   notChecked = [],
   keyOn = [],
   text = () => TEXT,
@@ -53,8 +61,8 @@ function aHost({
 }: {
   signedIn?: readonly Provider[]
   held?: readonly Provider[]
-  /** An added connection whose sign-in is ready. */
-  alsoOn?: string
+  /** How the sign-in a person added stands. */
+  added?: AuthState
   notChecked?: readonly Provider[]
   keyOn?: readonly Provider[]
   text?: () => string
@@ -81,11 +89,13 @@ function aHost({
         _signal: AbortSignal,
         connection?: ProviderConnection,
       ) =>
-        signedIn.includes(provider) || connection?.id === alsoOn
-          ? { state: 'usable', login: 'account', expiresAt: null }
-          : notChecked.includes(provider)
-            ? { state: 'unknown', reason: 'The check took too long.' }
-            : { state: 'absent', reason: 'Not signed in.' },
+        connection?.id === 'second'
+          ? added
+          : signedIn.includes(provider)
+            ? SIGNED_IN
+            : notChecked.includes(provider)
+              ? { state: 'unknown', reason: 'The check took too long.' }
+              : NOT_SIGNED_IN,
     } as unknown as ProviderAuthOps,
   })
   vi.spyOn(host['deps'].door.connections, 'list').mockImplementation((provider) =>
@@ -124,6 +134,7 @@ async function lastStartedOn(host: RuntimeHost, connectionId: string): Promise<v
   })
   const usual = async () => (await host.providerLaunchChoices('claude')).defaultConnectionId
   await expect.poll(usual).toBe(connectionId)
+  await expect.poll(() => host['agentBookAndModels'].usualProvider()).toBe('claude')
 }
 async function started(host: RuntimeHost): Promise<string> {
   const stands = await host.startAssistant()
@@ -223,14 +234,17 @@ it.each([
 })
 
 it.each([
-  ['another provider’s sign-in', { signedIn: ['codex'] }, 'codex:sign-in'],
-  ['a sign-in a person added', { signedIn: [], alsoOn: 'second' }, 'second'],
+  ['claude:api-key', 'NOT_SIGNED_IN', ['codex'], 'codex:sign-in'],
+  ['claude:api-key', 'SIGNED_IN', [], 'second'],
+  ['second', 'SERVER_AWAY', ['codex'], 'codex:sign-in'],
+  ['claude:sign-in', 'SERVER_AWAY', ['codex'], 'codex:sign-in'],
 ] as const)(
-  'runs on %s, though the last conversation was started on a key',
-  async (_what, standing, connection) => {
+  'after a conversation on %s, with the added one %s and signed in to %j, runs on %s',
+  async (last, added, signedIn, connection) => {
     const records = [...BUILT_IN, aSecondSignIn()]
-    const { host } = aHost({ ...standing, keyOn: ['claude'], records })
-    await lastStartedOn(host, 'claude:api-key')
+    const stands = { SIGNED_IN, NOT_SIGNED_IN, SERVER_AWAY }[added]
+    const { host } = aHost({ signedIn, held: [], added: stands, keyOn: ['claude'], records })
+    await lastStartedOn(host, last)
     expect(world.store.connectionOf(await started(host))).toBe(connection)
   },
 )
