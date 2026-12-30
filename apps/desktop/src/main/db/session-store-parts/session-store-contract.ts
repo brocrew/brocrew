@@ -502,6 +502,7 @@ export interface SessionStore
   reconciliationDelivery(
     target: string,
     messageId: string,
+    onStarted?: (at: number) => void,
   ): 'pending' | 'running' | 'turn-ended' | 'not-delivered'
   /** Reads each owner's retitles once; null when a piece cannot be read. */
   activityWorkNames(

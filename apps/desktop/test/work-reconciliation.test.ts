@@ -29,6 +29,7 @@ function fixture() {
   const receipts: ReconciliationReceipt[] = []
   const deliveries: ReconciliationReceipt[] = []
   const progress = new Map<string, ReminderProgress>()
+  const started = new Map<string, number>()
   const accepted = new Map<string, boolean>()
   let gate: Promise<void> | null = null
   const reads = {
@@ -41,7 +42,12 @@ function fixture() {
       receipts.push({ ...row, at: clock++ })
       return true
     },
-    progress: (row: ReconciliationReceipt) => progress.get(row.messageId!) ?? 'pending',
+    progress: (row: ReconciliationReceipt, onStarted?: (at: number) => void) => {
+      const state = progress.get(row.messageId!) ?? 'pending'
+      if (state === 'running' || state === 'turn-ended')
+        onStarted?.(started.get(row.messageId!) ?? row.at)
+      return state
+    },
     deliver: async (_piece: ReconciliationPiece, row: ReconciliationReceipt) => {
       deliveries.push(row)
       if (row.target === 'holder' && gate !== null) await gate
@@ -55,6 +61,7 @@ function fixture() {
     receipts,
     deliveries,
     progress,
+    started,
     accepted,
     machine: () => new WorkReconciler(reads),
     piece: (edit: Partial<ReconciliationPiece>) => {
@@ -299,6 +306,7 @@ describe('the incident ladder follows observed outcomes', () => {
     const machine = f.machine()
     await flush(machine)
     f.progress.set(f.deliveries[0]!.messageId!, 'turn-ended')
+    f.time(f.receipts.at(-1)!.at + 60 * 60_000)
     await flush(machine)
     expect(f.deliveries.map((one) => one.target)).toEqual(['holder', 'giver'])
     f.piece({ disposition: 'ended', issue: null })
@@ -314,7 +322,9 @@ describe('the incident ladder follows observed outcomes', () => {
     const reminder = f.receipts.at(-1)!
     expect(reminder).toMatchObject({ step: 'holder', outcome: 'delivered' })
     f.progress.set(reminder.messageId!, 'turn-ended')
-    const due = reminder.at + 60 * 60_000
+    const started = reminder.at + 2 * 60 * 60_000
+    f.started.set(reminder.messageId!, started)
+    const due = started + 60 * 60_000
 
     f.time(due - 1_000)
     await flush(machine)

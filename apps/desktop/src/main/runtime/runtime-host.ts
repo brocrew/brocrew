@@ -1615,8 +1615,8 @@ export class RuntimeHost implements LiveHost {
         return work === null ? [] : this.deps.store.reconciliationReceipts(work.owner, piece)
       },
       keep: (owner, event) => this.reconciliation.keepReconciliation(owner, event),
-      progress: (receipt) =>
-        this.deps.store.reconciliationDelivery(receipt.target!, receipt.messageId!),
+      progress: (receipt, onStarted) =>
+        this.deps.store.reconciliationDelivery(receipt.target!, receipt.messageId!, onStarted),
       deliver: (piece, receipt) => this.reconciliation.deliverReconciliation(piece, receipt),
       id: () => randomUUID(),
       now: () => this.now(),
