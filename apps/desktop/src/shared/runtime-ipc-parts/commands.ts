@@ -126,7 +126,6 @@ export type RuntimeCommand =
    * `from` and `to` are required, with no default. The window is half-open `[from, to)`,
    * so adjacent windows never share a row.
    */
-  | { kind: 'digest'; from: number; to: number }
   | { kind: 'recentActivity'; from: number; to: number }
   /**
    * One command, so `readAt` is one moment for every list in it.

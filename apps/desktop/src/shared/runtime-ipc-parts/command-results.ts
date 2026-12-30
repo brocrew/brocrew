@@ -23,7 +23,6 @@ import type {
   UnresumableSessionInfo,
 } from '../conversation-listing-contracts'
 import type { PublicationEpoch } from '../data-version'
-import type { DigestReading } from '../digest'
 import type { ExternalMcpServerRow } from '../external-mcp'
 import type { LimitsDisplayAnswer } from '../limits-display'
 import type { LinkResolution } from '../link-resolution'
@@ -205,7 +204,6 @@ export interface RuntimeCommandResults {
   listConversations: ListingAnswer
   listRecentConversations: readonly RecentConversation[]
   /** One window's reading, echoed with the standing limit for any window. */
-  digest: DigestReading
   recentActivity: RecentActivityReading
   whoCalledWhom: WhoCalledWhom
   whatBecameOfHeldMessages: readonly HeldMessageFate[]

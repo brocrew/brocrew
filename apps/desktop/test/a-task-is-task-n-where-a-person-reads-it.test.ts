@@ -8,7 +8,6 @@ import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { distil } from '../src/main/runtime/digest'
 import { pieceNumbersOf } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -20,16 +19,16 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
  * # 🔴 705 · R38 — anywhere a person may read it, a task is *Task #N*
  *
  * ⚑ **Ruling R38** (`697` H-b): *"anywhere a person may read it, a task is Task #N, never a bare
- * #N (model text read through the digest too)."*
+ * #N."*
  *
  * ⛔ **What `main` still spelled, found by the search in §3** (`lib/task-spellings.ts`' four shapes,
  * pointed for the first time at `main/`, `shared/`, `preload/` and `packages/*\/src`):
  *
  * | where | a person reads it | ⛔ it said | ⚑ it says |
  * |---|---|---|---|
- * | `list_tasks`' lines (`agent-tools.ts` `taskText`) | the tool row; the digest's `tool-answered` line | `  #1 task_… · …` | `  Task #1 task_… · …` |
- * | `reply_to_parent`'s receipt | the tool row; the digest; the outgoing card when no reply row landed | `#1 answered · sent` | `Task #1 answered · sent` |
- * | `withdraw_task`'s receipt | the tool row; the digest | `task 2 is yours again — …` | `Task #2 is yours again — …` |
+ * | `list_tasks`' lines (`agent-tools.ts` `taskText`) | the tool row | `  #1 task_… · …` | `  Task #1 task_… · …` |
+ * | `reply_to_parent`'s receipt | the tool row; the outgoing card when no reply row landed | `#1 answered · sent` | `Task #1 answered · sent` |
+ * | `withdraw_task`'s receipt | the tool row | `task 2 is yours again — …` | `Task #2 is yours again — …` |
  *
  * ⚑ And four notices `reply-rails.ts` pushes to a parent, which already SAID *Task #N* but wrote it
  * by hand — asked of `taskCalled` now, so the census below has one spelling to find.
@@ -50,7 +49,7 @@ interface Answer {
   readonly structured: Readonly<Record<string, unknown>>
 }
 
-/** ⛔ A task number with no *Task* in front of it — `the-two-projects-the-digest-still-reads-partly`'s own. */
+/** ⛔ A task number with no *Task* in front of it. */
 const NO_BARE_NUMBER = /(?<!Task )#\d/
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -212,129 +211,6 @@ describe('705 · R38 — the receipts a model and a person both read', () => {
     expect(withdrawn.structured).toMatchObject({ piece: second.piece, label: second.label })
   })
 
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §2 · the digest's `tool-answered` line, read back
-  // ───────────────────────────────────────────────────────────────────────────────────────────
-
-  /**
-   * ⚑ **What each provider stores as a result's `summary`, and what it names our tool** — the shapes
-   * the digest QUOTES, one per provider (`705` review: one fixture pairing Codex's name with Claude's
-   * cut read back neither). ⚠️ Restated from the adapters, which do not export them:
-   *
-   * - **Claude** (`claude/normalize.ts` `summarizeToolResult`): the first text part, cut at
-   *   `TOOL_SUMMARY_MAX` (200) with `…` — newlines KEPT; the tool is `mcp__brobot__<name>`.
-   * - **Codex** (`codex/normalize.ts` `dynamicResultSummary`): `oneLine` (whitespace collapsed), then
-   *   `boundedSummary` — past 200, `…` and ` (200 of N characters)`; the tool is `brobot__<name>`.
-   */
-  const PROVIDER_SHAPES = [
-    {
-      provider: 'claude' as const,
-      named: (tool: ToolName): string => `mcp__brobot__${tool}`,
-      summary: (text: string): string => (text.length > 200 ? `${text.slice(0, 200)}…` : text),
-    },
-    {
-      provider: 'codex' as const,
-      named: (tool: ToolName): string => `brobot__${tool}`,
-      summary: (text: string): string => {
-        const one = text.replace(/\s+/g, ' ').trim()
-        return one.length > 200
-          ? `${one.slice(0, 200)}… (200 of ${String(one.length)} characters)`
-          : one
-      },
-    },
-  ]
-
-  describe.each(PROVIDER_SHAPES)(
-    '§2 · what the digest quotes, on $provider',
-    ({ provider, named, summary }) => {
-      const TO = 1_800_000_000_000
-      const FROM = TO - 12 * 3_600_000
-      const digest = hostsOverAScratchDatabase('brobot2-705-digest-')
-      let digestDir: string
-      let digestStore: SessionStore
-      let ordinal: number
-
-      beforeEach(() => {
-        ;({ dir: digestDir, store: digestStore } = digest)
-        digestStore.create({
-          id: 'sess_worker',
-          provider,
-          cwd: digestDir,
-          approvalMode: 'ask',
-          profileId: 'worker',
-        })
-        ordinal = 0
-      })
-
-      /**
-       * ⚑ **A call of ours and its result, the result's summary being the receipt as THIS provider cuts
-       * it** ({@link PROVIDER_SHAPES}). ⚠️ The receipt is the one §1's real tool returned, never a string
-       * written here.
-       */
-      const answered = (tool: ToolName, receipt: string): string => {
-        const id = `call_${String(ordinal)}`
-        const at = TO - 3_600_000 + ordinal
-        digestStore.append(
-          'sess_worker',
-          ordinal++,
-          {
-            type: 'tool_call',
-            id,
-            name: named(tool),
-            summary: '',
-          },
-          at,
-        )
-        digestStore.append(
-          'sess_worker',
-          ordinal++,
-          {
-            type: 'tool_result',
-            id,
-            summary: summary(receipt),
-            ok: true,
-          },
-          at + 1,
-        )
-        const line = distil(digestStore.digestWindow(FROM, TO), (s) => s).lines.find(
-          (one) => one.kind === 'tool-answered',
-        )
-        if (line === undefined) throw new Error('the digest drew no tool-answered line')
-        return line.text
-      }
-
-      it('🔴 the line quotes each receipt by its label — never a bare #N', async () => {
-        const { replied, workerList, withdrawn, first, second } = await theThreeReceipts()
-        const afterReply = answered('reply_to_parent', replied.text)
-        expect(afterReply).toContain(
-          `the most recent was reply_to_parent answered: ${first.label} answered · `,
-        )
-        expect(afterReply).not.toMatch(NO_BARE_NUMBER)
-        const afterList = answered('list_tasks', workerList.text)
-        // ⚠️ Claude keeps the newline and the indent; Codex collapses both to one space
-        expect(afterList).toMatch(
-          new RegExp(
-            `list_tasks answered: work you hold:\\s+${first.label.split('.').join('\\.')} · `,
-          ),
-        )
-        expect(afterList).not.toMatch(NO_BARE_NUMBER)
-        const afterWithdraw = answered('withdraw_task', withdrawn.text)
-        expect(afterWithdraw).toContain(`withdraw_task answered: ${second.label} is taken back`)
-        expect(afterWithdraw).not.toMatch(NO_BARE_NUMBER)
-      })
-
-      it('⚑ control: the same fold over the receipt `main` wrote is caught by the same check', () => {
-        expect(answered('reply_to_parent', '#1 answered · sent')).toMatch(NO_BARE_NUMBER)
-      })
-    },
-  )
-})
-
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-// §3 · the census — the same reader, pointed at everything main and the packages compose
-// ─────────────────────────────────────────────────────────────────────────────────────────────
-
-describe('§3 · no text main or a package composes writes a task number of its own', () => {
   it('⚑ the reader finds TWO planted spellings in two files, and a heading in neither (rule 12)', () => {
     const planted = new Map([
       ['a.ts', 'return `#${String(task.number)} answered · ${delivered}`'],
