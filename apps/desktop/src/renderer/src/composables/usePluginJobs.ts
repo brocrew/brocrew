@@ -1,16 +1,14 @@
-import { computed, ref, type Ref } from 'vue'
+import { computed, type Ref } from 'vue'
 import { HEARS, READS_ALOUD, type PluginCard } from '../../../shared/plugin-settings'
 import type { SpeechChoice } from '../../../shared/speech-choice'
 import { useClientApi } from '../client-provider/injection'
 import { useDictationChoice, useSpeakingChoice, whoHears, whoReads } from './useSpeechChoice'
 
 /** The filter over the cards that leaves out none. */
-const ALL_PLUGINS = 'All'
+export const ALL_PLUGINS = 'All'
 
 /** The jobs plugins offer here: a filter over their cards, and who does the one shown. */
-export function usePluginJobs(cards: Ref<readonly PluginCard[]>) {
-  /** The job whose plugins a person asked for, or all. */
-  const job = ref(ALL_PLUGINS)
+export function usePluginJobs(cards: Ref<readonly PluginCard[]>, job: Ref<string>) {
   const { composer, desktop } = useClientApi()
   const hearing = useDictationChoice(composer.dictation).state
   const speaking = useSpeakingChoice(desktop.speaking).state
@@ -44,7 +42,7 @@ export function usePluginJobs(cards: Ref<readonly PluginCard[]>) {
     const { inUse, choices } = whoReads(speaking.value)
     return said(inUse?.name, choices.length, 'in a conversation, beside Read aloud')
   })
-  return { job, jobs, ofJob, whoDoesIt }
+  return { jobs, ofJob, whoDoesIt }
 }
 
 function said(inUse: string | undefined, choices: number, where: string) {

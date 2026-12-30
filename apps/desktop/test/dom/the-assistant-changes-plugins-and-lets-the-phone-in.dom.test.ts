@@ -2,11 +2,12 @@ import { disposeRuntimeScreenFixture, installRuntimeScreenFixture } from './runt
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CHANGES } from '../../src/shared/asked-of-window'
 import type { PhoneAccessState } from '../../src/shared/phone-access-setting'
-import type {
-  PluginCard,
-  PluginsClient,
-  PluginSettingsReply,
-  PluginWindowReview,
+import {
+  READS_ALOUD,
+  type PluginCard,
+  type PluginsClient,
+  type PluginSettingsReply,
+  type PluginWindowReview,
 } from '../../src/shared/plugin-settings'
 import { askedScreen, change as asks, onAskedOfWindow, refused } from './asked-screen.fixture'
 import { windowCleanup } from './harness'
@@ -153,6 +154,18 @@ it('gets a plugin ready to install, and only the person’s press installs it', 
   await expect
     .poll(() => sent('install'))
     .toEqual([{ kind: 'install', id: 'maps', consent: CONSENT }])
+})
+
+it('shows a plugin it got ready, though the person had filtered it out', async () => {
+  cards = cards.map((card) => (card.id === 'fern' ? { ...card, kinds: [READS_ALOUD] } : card))
+  const m = await askedScreen()
+  m.q('rail-plugins').click()
+  await expect.poll(() => m.all('plugin-card').length).toBe(2)
+  m.q(`plugins-job-${READS_ALOUD}`).click()
+  await expect.poll(() => m.all('plugin-card').length).toBe(1)
+  await expect(change('install-plugin', 'Maps')).resolves.toMatchObject({ done: true })
+  await expect.poll(() => m.all('plugin-card').length).toBe(2)
+  await expect.poll(() => m.all('plugin-review-access').length).toBe(1)
 })
 
 it('leaves both to the person where nothing says what a plugin may reach', async () => {
