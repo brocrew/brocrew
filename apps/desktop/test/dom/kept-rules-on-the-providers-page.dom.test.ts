@@ -85,6 +85,22 @@ describe('kept rules on the Providers page', () => {
     expect(m.all('kept-rules-none')).toEqual([])
   })
 
+  it('a server’s tool goes by the words of its question, and Remove still names the exact rule', async () => {
+    const kept = 'mcp__plugin-elevenlabs__speak'
+    const said = 'Speak, with ElevenLabs'
+    const rules = [{ kept, rule: { kind: 'tool' as const, tool: kept, said } }]
+    const { m, asked } = aPage([{ ...KEPT, claude: [{ file: PROJECT, rules }] }], { removed: true })
+    await settle()
+    const rule = m.all('kept-rule')[0]?.querySelector<HTMLElement>('.rule')
+    expect(rule?.textContent?.trim()).toBe(said)
+    expect(rule?.title).toContain(kept)
+    const remove = m.all('kept-rule-remove')[0]
+    expect(remove?.getAttribute('aria-label')).toBe(`Remove ${said}`)
+    remove?.click()
+    await settle()
+    expect(asked).toEqual([{ provider: 'claude', file: PROJECT, kept }])
+  })
+
   it('Remove names the provider, the file and the rule, and the list is read again', async () => {
     const { m, asked, reads } = aPage([KEPT, { ...KEPT, codex: [], opencode: [] }], {
       removed: true,

@@ -13,13 +13,7 @@ import {
   requestDraft,
   type RequestDraft,
 } from '../lib/session-record'
-import {
-  GO_AHEAD_LABEL,
-  GO_AHEAD_MESSAGE,
-  GO_AHEAD_NOTE,
-  LEAVE_PLAN_LABEL,
-  LEAVE_PLAN_TITLE,
-} from '../lib/plan-mode'
+import { LEAVE_PLAN_LABEL, LEAVE_PLAN_TITLE, PLANNING_NOTE } from '../lib/plan-mode'
 import { owedInConversation } from '../lib/owed-here'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { sessionPanel } from '../lib/session-panel'
@@ -220,6 +214,8 @@ const {
   who,
   ownAgent,
   needsGoAhead,
+  planIsHere,
+  startWords,
   agentFacets,
   takenWithoutThisWindow,
   settingsFixed,
@@ -253,9 +249,7 @@ const {
   props.desktopActions === false ? () => emit('checkStatus') : undefined,
 )
 
-const goAheadLabel = GO_AHEAD_LABEL
-const goAheadNote = GO_AHEAD_NOTE
-const goAheadMessage = GO_AHEAD_MESSAGE
+const planningNote = PLANNING_NOTE
 const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
@@ -296,8 +290,9 @@ function submit(...message: Parameters<NonNullable<typeof props.submit>>): Promi
   return props.submit!(...message)
 }
 function goAhead(): void {
+  if (startWords.value === null) return
   view.value?.toNewest()
-  emit('endPlanMode', goAheadMessage)
+  emit('endPlanMode', startWords.value.message)
 }
 
 /** The parent focuses this after a start from the new-conversation screen. */
@@ -399,6 +394,9 @@ function openProviders(): void {
 const fromPane: PanelFromThePane = {
   get approvalSaving() {
     return props.record.busy
+  },
+  get planIsHere() {
+    return planIsHere.value
   },
   get fixed() {
     return settingsFixed.value
@@ -743,21 +741,23 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
 
         <!-- `AgentCard` draws background work and schedule bars from the same `control` projection and Stop gate the pane hands to the drawer. Template comments enter SSR markup, so keep them free of quoted runtime messages. -->
 
-        <!-- Go-ahead belongs beside the composer because it can precede a plan document and
-             survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
+        <!-- Leaving is offered for as long as it plans, starting work once there is something to
+             start on. It sits beside the composer because it survives re-proposals, and it blocks no
+             unattended run. -->
         <div
           v-if="needsGoAhead && props.desktopActions !== false"
           class="plan-bar"
           data-cy="plan-go-ahead"
         >
-          <p class="plan-bar-note">{{ goAheadNote }}</p>
+          <p class="plan-bar-note">{{ startWords?.note ?? planningNote }}</p>
           <button
+            v-if="startWords"
             class="plan-bar-button"
             type="button"
             :disabled="!canGoAhead"
             :title="
               canGoAhead
-                ? goAheadNote
+                ? startWords.note
                 : signInSuperseded
                   ? 'Reopen this conversation on the current sign-in first.'
                   : composerState === 'idle'
@@ -767,7 +767,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             data-cy="plan-go-ahead-button"
             @click="goAhead"
           >
-            {{ goAheadLabel }}
+            {{ startWords.label }}
           </button>
           <!-- Leaving plan mode uses the same transition without sending a go-ahead message. -->
           <button

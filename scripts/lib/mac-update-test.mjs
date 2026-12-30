@@ -19,6 +19,7 @@ import { aConversation } from './update-rehearsal-data.mjs'
 import { SCRIPTED_MODEL, until } from './update-rehearsal-app.mjs'
 import { readStateEntry, SKILL_TREE_NAMES, skillTreeStateDigest } from './skill-tree-state.mjs'
 import { MOVED_STATE_TABLES, withMovedFiles } from './moved-state-files.mjs'
+import { RESTORED_STATE_FILES } from './upgrade-checkpoint.mjs'
 
 /** The version `verifyCheckpoint` expects; the signed upgrade writes it over the candidate's own. */
 export const VERSION_B = '0.0.99'
@@ -367,32 +368,31 @@ export function verifyCheckpoint(manifest, files, expected) {
     isDeepStrictEqual(manifest.database.migrations, expected.migrations),
     'Checkpoint migration lineage differs.',
   )
+  const named = STATE_FILES.filter(
+    (name) => RESTORED_STATE_FILES.includes(name) && expected.state[name] !== undefined,
+  )
   requireEvidence(
     Array.isArray(manifest.files) &&
-      manifest.files.length === STATE_FILES.length &&
-      new Set(manifest.files.map((one) => one.name)).size === STATE_FILES.length,
+      isDeepStrictEqual(
+        manifest.files.map((one) => one.name),
+        named,
+      ),
     'Checkpoint state-file inventory is incomplete or duplicated.',
   )
   for (const file of manifest.files) {
+    requireEvidence(file.present === true, `Checkpoint presence differs for ${file.name}.`)
+    checked(file.name, file)
+  }
+  for (const name of STATE_FILES) {
+    const baseline = expected.state[name]
     requireEvidence(
-      STATE_FILES.includes(file.name) && typeof file.present === 'boolean',
-      'Unknown checkpoint state-file entry.',
+      (baseline !== undefined) === (files[name] !== undefined),
+      `Checkpoint presence differs for ${name}.`,
     )
-    if (file.present) checked(file.name, file)
-    else
+    if (baseline !== undefined)
       requireEvidence(
-        files[file.name] === undefined,
-        `An absent checkpoint file exists: ${file.name}.`,
-      )
-    const baseline = expected.state[file.name]
-    requireEvidence(
-      (baseline !== undefined) === file.present,
-      `Checkpoint presence differs for ${file.name}.`,
-    )
-    if (file.present)
-      requireEvidence(
-        Buffer.isBuffer(baseline) && baseline.equals(files[file.name]),
-        `Checkpoint did not preserve ${file.name}.`,
+        Buffer.isBuffer(baseline) && baseline.equals(files[name]),
+        `Checkpoint did not preserve ${name}.`,
       )
   }
   requireEvidence(files['workspace.json'], 'Required fixture state is missing from the checkpoint.')

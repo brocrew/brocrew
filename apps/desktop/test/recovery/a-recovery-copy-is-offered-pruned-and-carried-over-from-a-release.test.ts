@@ -33,6 +33,7 @@ import {
 } from '../../src/main/recovery/checkpoint'
 import { buildLineage } from '../../src/main/recovery/database-facts'
 import { nodeFs, type RecoveryFs } from '../../src/main/recovery/files'
+import { restore } from '../../src/main/recovery/restore'
 import {
   LATER,
   LINEAGE,
@@ -180,14 +181,33 @@ describe('listOfferable', () => {
     ])
   })
 
-  it('offers no copy whose manifest lists a state file this build does not know', async () => {
+  it('offers a copy that names a state file this build does not know', async () => {
     const { userData, copy: ours } = await aCopiedWorkspace({ now: () => minute(1) })
-    copyOf(userData, ours, (manifest) => ({
+    const later = copyOf(userData, ours, (manifest) => ({
       ...manifest,
       createdAt: new Date(minute(2)).toISOString(),
       files: [...manifest.files, { name: 'a-later-state.json', present: false }],
     }))
+    expect(ids(await listOfferable(userData, LINEAGE))).toEqual([later, ours.manifest.id])
+  })
+
+  it('offers no copy with a newer database, whatever its record names', async () => {
+    const { userData, copy: ours } = await aCopiedWorkspace({ now: () => minute(1) })
+    copyOf(userData, ours, (manifest) =>
+      oneMigrationLater(
+        { ...manifest, files: [{ name: 'a-later-state.json', present: false }] },
+        minute(2),
+      ),
+    )
     expect(ids(await listOfferable(userData, LINEAGE))).toEqual(ids([ours]))
+  })
+
+  it('puts away, on restore, a file that was not there when the copy was made', async () => {
+    const userData = aLiveWorkspace()
+    const copy = await make(userData)
+    writeFileSync(join(userData, 'drafts.json'), '{}\n')
+    await restore({ userData, checkpointId: copy.manifest.id, canOpen: () => true })
+    expect(existsSync(join(userData, 'drafts.json'))).toBe(false)
   })
 
   it('offers no folder without a manifest, with one this build does not read, or named for another', async () => {
