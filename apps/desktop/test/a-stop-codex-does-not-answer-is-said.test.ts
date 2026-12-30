@@ -7,6 +7,7 @@ import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { AGENT_TOOL_SERVER } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 
 import {
   aHostOverScriptedCodex,
@@ -284,7 +285,18 @@ describe('723 · R83 — a Stop the provider does not answer is said', () => {
     ])
     await host.interrupt(id, window)
     expect(server.sent('turn/interrupt')).toHaveLength(1)
-    expect(ofType(id, 'work_interrupted')).toHaveLength(1)
+    const transcript = createTranscript()
+    for (const { event, at, ordinal } of store.events(id)) {
+      applyEvent(transcript, event, at, ordinal)
+    }
+    expect(
+      transcript.items.filter((item) => item.kind === 'notice' && item.askedToStop !== undefined),
+    ).toHaveLength(1)
+    expect(transcript.stopUnanswered).toEqual({ waitedMs: INTERRUPT_WAIT_MS, by: 'a-person' })
+    expect(ofType(id, 'work_interrupted')).toEqual([
+      { type: 'work_interrupted', by: 'a-person' },
+      { type: 'work_interrupted', by: 'a-person', joinedPendingStop: true },
+    ])
     server.end(server.lastTurn, 'interrupted')
     await replacing.catch(() => undefined)
   })

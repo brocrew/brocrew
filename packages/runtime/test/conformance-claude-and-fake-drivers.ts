@@ -513,6 +513,8 @@ const claudeDriver: Driver = {
       instructionSources:
         'Claude has no provider-reported instruction list — this app does that reading itself, ' +
         'through `StartOptions.systemHint` (158)',
+      signInIsTheSameAccount:
+        'a Claude conversation is never told whose login it runs on; the app asks Claude Code itself',
       signInCopyAtLaunch:
         'Claude keeps no copy of a sign-in for each profile: its login is the person’s own, and ' +
         'there is no copy for a refusal to be about',

@@ -18,6 +18,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
 import { aPersonsOwn } from './whose-words'
+import { lastWordsToReachIt } from './reconciliation-notices'
 import { aStartAPersonMayStop, onItsWayOut, type SessionSlot } from './session-slot'
 import { admitInterrupt } from '../interrupt-rails'
 import { settledWithin } from './host-waits'
@@ -62,8 +63,8 @@ interface StopAsksHost {
   isAskedOfItsServer(sessionId: string): boolean
   whatItsLedgerHoldsForItsStart: PieceEndings['whatItsLedgerHoldsForItsStart']
   takeBackInItsRecord: PieceEndings['takeBackInItsRecord']
+  writeAtOnce(sessionId: string, row: UserCommandEvent): void
   writeIntoItsLedger(sessionId: string, row: WorkInterruptedEvent | UserCommandEvent): void
-  appendIntoItsLedger(sessionId: string, row: UserCommandEvent): boolean
   interruptWaitMs(): number
   cardReads(): CardReads
   isCurrentLife(session: HostedSession): boolean
@@ -323,17 +324,37 @@ export class StopAsks {
     if (
       ask !== null &&
       (this.deps.store.theOpenTurn(sessionId) !== null ||
-        worksWithoutATurnSince(this.deps.store, sessionId) !== null) &&
-      !serverStopIsPending(this.deps.store, sessionId)
+        worksWithoutATurnSince(this.deps.store, sessionId) !== null)
     ) {
+      const pending = serverStopIsPending(this.deps.store, sessionId)
+      if (pending && !this.stopsItAloneNow(sessionId, by)) return
       // As a Stop writes in one that runs: it means every command the turn started.
       this.host.writeIntoItsLedger(sessionId, {
         type: 'user_command',
         command: 'interrupted',
         ...everyAgentIn(by),
       })
-      this.host.writeIntoItsLedger(sessionId, ask)
+      this.host.writeIntoItsLedger(sessionId, pending ? { ...ask, joinedPendingStop: true } : ask)
     }
+  }
+
+  /**
+   * Whether joining the pending stop also needs to record a new individual Stop. An agent’s stop,
+   * Stop and send and a workspace stop leave words for Resume. An earlier individual Stop also
+   * leaves words that came after it. The provider still gets only one interrupt.
+   */
+  private stopsItAloneNow(sessionId: string, by: Caller): boolean {
+    if (whoDidIt(by).who !== 'a-person' || everyAgentIn(by).everyAgent) return false
+    const { store } = this.deps
+    const pending = store.newestOfType?.(sessionId, 'work_interrupted')
+    if (pending?.event.type !== 'work_interrupted') return false
+    const individual = store.lastAskToStop(sessionId, undefined, 'of-it-alone')
+    return (
+      individual?.by !== 'a-person' ||
+      individual.ordinal !== pending.ordinal ||
+      lastWordsToReachIt(store, sessionId) > pending.ordinal ||
+      store.messagesWaitingIn(sessionId).some(({ ordinal }) => ordinal > pending.ordinal)
+    )
   }
 
   private onlyItsServerMayRunIt(sessionId: string): boolean {
@@ -354,11 +375,14 @@ export class StopAsks {
     // The server link is down: the ask is recorded, so the header says Stop requested, and Check
     // again sends it once the conversation is reattached. A second press joins the first.
     if (session.liveness.current.state === 'disconnected') {
-      if (!serverStopIsPending(this.deps.store, session.id)) this.recordTheAsk(session, by, reason)
+      const pending = serverStopIsPending(this.deps.store, session.id)
+      if (!pending || this.stopsItAloneNow(session.id, by))
+        this.recordTheAsk(session, by, reason, pending)
       return
     }
     const stillAsked = session.stopStillAsked
     if (stillAsked !== null && session.handle.status() !== 'waiting_permission') {
+      if (this.stopsItAloneNow(session.id, by)) this.recordTheAsk(session, by, reason, true)
       session.handle.endEverythingTheTurnStarted?.()
       await settledWithin(stillAsked, this.host.interruptWaitMs())
       return
@@ -541,10 +565,15 @@ export class StopAsks {
     }
   }
 
-  private recordTheAsk(session: HostedSession, by: Caller, reason?: string): void {
+  private recordTheAsk(
+    session: HostedSession,
+    by: Caller,
+    reason?: string,
+    joinedPendingStop = false,
+  ): void {
     const ask = this.theAsk(by, reason)
     if (ask === null) return
-    this.host.publishOurs(session, ask)
+    this.host.publishOurs(session, joinedPendingStop ? { ...ask, joinedPendingStop: true } : ask)
     const actor = whoDidIt(by)
     if (actor.who === 'an-agent' && reason !== undefined) {
       session.explicitStopNotice = { asker: actor.agent, reason, interrupted: null }
@@ -692,8 +721,10 @@ export class StopAsks {
   private noteClosedWhereNothingRuns(sessionId: string, by: Caller): void {
     if (this.onlyItsServerMayRunIt(sessionId)) return
     if (this.deps.store.recordedOne(sessionId) === null) return
-    const row: UserCommandEvent = { type: 'user_command', command: 'closed', ...everyAgentIn(by) }
-    if (this.host.slots().has(sessionId)) this.host.appendIntoItsLedger(sessionId, row)
-    else this.host.writeIntoItsLedger(sessionId, row)
+    this.host.writeAtOnce(sessionId, {
+      type: 'user_command',
+      command: 'closed',
+      ...everyAgentIn(by),
+    })
   }
 }

@@ -7,14 +7,17 @@ import type { SessionSlot } from './session-slot'
 /** A pause kept nowhere: off at every start. */
 export const NOT_KEPT: PauseKept = { read: () => ({ paused: false }), write: () => {} }
 
-const inATurn = (session: HostedSession | null): boolean =>
-  ['working', 'waiting_permission'].includes(session?.handle.status() ?? 'idle')
+/** Whether a turn runs in it, or its words are on their way to its program. */
+export const inATurn = (session: HostedSession | null): boolean =>
+  session !== null &&
+  (['working', 'waiting_permission'].includes(session.handle.status()) ||
+    session.inputsNotYetTaken > 0)
 
 /** What the pause reaches in RuntimeHost, each read only when called. */
 interface EverythingPausedHost {
   slots(): ReadonlyMap<string, SessionSlot>
   /** Ends the wait of every conversation that would go on by itself after its program or a limit. */
-  aPersonStoppedEveryTurn(): void
+  aPersonStoppedEveryTurn(by: Caller): void
   now(): number
   /** The conversations a server may still run since before a restart, which have no slot yet. */
   leftOnTheirServers(): readonly string[]
@@ -37,6 +40,11 @@ interface EverythingPausedHost {
   endProviderReads(): void
 }
 
+interface KeptForResume {
+  readonly ends: () => void
+  readonly start: () => unknown
+}
+
 /**
  * The person's pause over every conversation. While it is on, a running turn finishes and no new
  * turn starts: what would start one is held in its queue, in order, and goes when it is lifted.
@@ -47,9 +55,7 @@ interface EverythingPausedHost {
 export class EverythingPaused {
   private current: PauseNow | undefined
   /** The carry-ons after a sign-in change that would start by themselves, kept for Resume. */
-  private readonly forResume: { readonly ends: () => void; readonly start: () => unknown }[] = []
-  /** When a person last pressed Stop now or Emergency stop. */
-  private lastStop = Number.NEGATIVE_INFINITY
+  private readonly forResume = new Map<string, KeptForResume>()
 
   constructor(
     private readonly kept: () => PauseKept,
@@ -73,14 +79,29 @@ export class EverythingPaused {
    * While paused, keeps a turn that would start by itself for Resume, and says so. A stop ends it
    * with `ends`.
    */
-  keepsForResume(ends: () => void, start: () => unknown): boolean {
-    if (this.paused) this.forResume.push({ ends, start })
+  keepsForResume(
+    conversation: string,
+    ends: KeptForResume['ends'],
+    start: KeptForResume['start'],
+  ): boolean {
+    if (this.paused) this.forResume.set(conversation, { ends, start })
     return this.paused
   }
 
-  /** Whether a person pressed Stop now or Emergency stop since `at`, also if Resume came after. */
-  stoppedAfter(at: number): boolean {
-    return this.lastStop >= at
+  keepsATurnOf(conversation: string): boolean {
+    return this.forResume.has(conversation)
+  }
+
+  /** The conversations that keep a turn for Resume. */
+  keepATurn(): Iterable<string> {
+    return this.forResume.keys()
+  }
+
+  /** A person stopped it: what this conversation kept for Resume doesn't go on. */
+  letsGoOfItsTurn(conversation: string): void {
+    const kept = this.forResume.get(conversation)
+    this.forResume.delete(conversation)
+    kept?.ends()
   }
 
   /** Does what the person pressed, and answers whether the pause is on. */
@@ -89,9 +110,7 @@ export class EverythingPaused {
     if (act !== 'read') this.set(act !== 'resume')
     if (act === 'stopTurns' || act === 'endProcesses') {
       if (act === 'endProcesses') this.host.endProviderReads()
-      this.host.aPersonStoppedEveryTurn()
-      this.lastStop = this.host.now()
-      for (const { ends } of this.forResume.splice(0)) ends()
+      this.host.aPersonStoppedEveryTurn(by)
       const all = [...this.host.slots().values()]
       const left = this.host.leftOnTheirServers()
       if (act === 'endProcesses') {
@@ -134,7 +153,9 @@ export class EverythingPaused {
     this.kept().write(now)
     this.current = now
     if (paused) return
-    for (const { start } of this.forResume.splice(0)) start()
+    const kept = [...this.forResume.values()]
+    this.forResume.clear()
+    for (const { start } of kept) start()
     for (const { session } of this.host.slots().values()) {
       if (session !== null) this.host.compactBeforeTheNextInput(session)
     }

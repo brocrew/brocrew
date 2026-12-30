@@ -33,6 +33,7 @@ interface Policy {
   readonly copy: {
     readonly carriesAcceptedAfterAccountChange: boolean
     readonly continuationNeedsAccount?: true
+    readonly goesOnUnlessAnotherAccountIsNamed?: true
   }
   readonly protocol: {
     refusedGive(event: Notice): boolean
@@ -52,6 +53,12 @@ describe('provider authentication policy facts', () => {
     expect(policies().codex.copy.continuationNeedsAccount).toBe(true)
     expect(policies().claude.copy.continuationNeedsAccount).toBeUndefined()
     expect(policies().opencode.copy.continuationNeedsAccount).toBeUndefined()
+  })
+
+  it('lets a cut turn go on without a named account on Claude only', () => {
+    expect(policies().claude.copy.goesOnUnlessAnotherAccountIsNamed).toBe(true)
+    expect(policies().codex.copy.goesOnUnlessAnotherAccountIsNamed).toBeUndefined()
+    expect(policies().opencode.copy.goesOnUnlessAnotherAccountIsNamed).toBeUndefined()
   })
 
   it('shares the exact policies with bound modules without reading a program, home or key', () => {

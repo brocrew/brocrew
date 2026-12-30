@@ -113,6 +113,8 @@ export interface WaitingMessage {
   readonly authorship: TurnAuthorship
   /** When it was held, epoch ms. */
   readonly at: number
+  /** Its row's place in the conversation's record. */
+  readonly ordinal: number
   readonly piece?: string
   readonly label?: string
   readonly rebrief?: true

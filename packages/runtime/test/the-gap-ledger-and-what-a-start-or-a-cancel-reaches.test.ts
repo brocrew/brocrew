@@ -115,6 +115,7 @@ describe('conformance · the gap ledger (186)', () => {
           'letGo',
           'awaitManagedPlugins',
           'instructionSources',
+          'signInIsTheSameAccount',
           'signInCopyAtLaunch',
           'carryOn',
           'endEverythingTheTurnStarted',
