@@ -27,8 +27,7 @@ export function moveOfferOf(value: unknown): MoveOffer | undefined {
   const newFormat = Array.isArray(value)
   if (newFormat && value.length !== 1) return undefined
   const offer: unknown = newFormat ? value[0] : value
-  if (!record(offer) || !name(offer.destination) || !label(offer.destinationName))
-    return undefined
+  if (!record(offer) || !name(offer.destination) || !label(offer.destinationName)) return undefined
   const destination = { destination: offer.destination, destinationName: offer.destinationName }
   if (newFormat) {
     if (
