@@ -13,7 +13,10 @@ import { usePersonDocuments } from './usePersonDocuments'
 export function provideShownFiles(
   doors: { readonly onReadResource?: ResourceReader; readonly onRevealResource?: ResourceRevealer },
   viewer: Readonly<
-    Ref<{ openOrSay(id: string, title: string): Promise<ShownFailure | null> } | null>
+    Ref<{
+      openOrSay(id: string, title: string): Promise<ShownFailure | null>
+      pressed(): unknown
+    } | null>
   >,
 ): ShownFilesHere {
   const { sessions } = useClientApi()
@@ -26,6 +29,7 @@ export function provideShownFiles(
   async function pressed(id: string, go: () => Promise<ShownFailure | null>): Promise<void> {
     const mine = (presses.get(id) ?? 0) + 1
     presses.set(id, mine)
+    viewer.value?.pressed()
     opening.value = id
     const failed = await go().catch((): ShownFailure => 'failed')
     if (presses.get(id) !== mine) return

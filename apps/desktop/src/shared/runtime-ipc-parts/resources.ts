@@ -88,6 +88,8 @@ export type ResourceReading =
       bytes: number
       /** A document on a server, by its connection's name: it has no folder to show here. */
       server?: string
+      /** How a document's file stood when it was read. A file kept with work never changes. */
+      as?: string
     }
   | { ok: false; reason: 'no-such-resource' | 'no-store' | 'unreadable' }
   | DocumentNotRead

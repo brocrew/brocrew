@@ -48,6 +48,8 @@ let there: string
 let db: AppDatabase
 let servers: Map<string, DocumentServer>
 let changes: number
+/** How much has happened in the conversations on the server. */
+let events: number
 /** The app's clock: a second on with each document added. */
 let clock: number
 let shown: string[]
@@ -94,6 +96,7 @@ HOME="${there}" exec sh -c "$command"
     ['rolls', { cwd: there, server: 'codex-oven' }],
   ])
   changes = 0
+  events = 0
   shown = []
   opened = []
   store = createSessionStore(db)
@@ -107,6 +110,7 @@ HOME="${there}" exec sh -c "$command"
     worksIn: (conversation) => conversations.get(conversation) ?? { cwd: '', server: null },
     idsOf: (id) => [id],
     conversationNow,
+    eventsOn: () => events,
     now: () => (clock += 1_000),
     changed: () => (changes += 1),
     tell: (id, event) => {
@@ -274,6 +278,7 @@ describe('documents on this computer', () => {
       form: 'markdown',
       text: '# Old\nThe menu is ready.\n',
       bytes: 25,
+      as: expect.any(String),
     })
     expect(await documents.reveal(id)).toEqual({ ok: true })
     expect(shown).toEqual([join(shop, 'old.md')])
@@ -292,6 +297,28 @@ describe('documents on this computer', () => {
     const changed = clock
     await documents.show('site', path)
     expect(await documents.list()).toMatchObject([{ firstShownAt: first, changedShownAt: changed }])
+  })
+
+  it('say whether one that is open is still what was read, without reading it', async () => {
+    const file = join(shop, 'list.md')
+    writeFileSync(file, '200 cups')
+    await documents.show('site', file, {})
+    const { id } = (await documents.list())[0]!
+    const stands = async () => {
+      const now = await documents.now(id)
+      return now.ok ? now.as : now.reason
+    }
+    const read = (await documents.read(id)) as { as?: string }
+    expect(await stands()).toBe(read.as)
+    // As long as before: only its time tells.
+    writeFileSync(file, '240 cups')
+    utimesSync(file, 2_000, 2_000)
+    expect(await stands()).not.toBe(read.as)
+    unlinkSync(file)
+    expect(await stands()).toBe('gone')
+    mkdirSync(file)
+    expect(await stands()).toBe('gone')
+    expect(await documents.now('doc_nowhere')).toMatchObject({ reason: 'no-such-resource' })
   })
 
   it('draw a picture, and only what is one', async () => {
@@ -527,6 +554,42 @@ describe.skipIf(process.platform === 'win32')('documents on a server', () => {
     const drawn = await documents.draw(id)
     expect(drawn.ok && Buffer.from(drawn.bytes).equals(all)).toBe(true)
     expect(existsSync(join(shop, 'loaf.png'))).toBe(false)
+  })
+
+  it('are asked after once something happened there, however briefly, else seldom', async () => {
+    const file = join(there, 'list.md')
+    writeFileSync(file, '200 cups')
+    await documents.show('bread', file, {})
+    const { id } = (await documents.list())[0]!
+    let { as } = (await documents.read(id)) as { as?: string }
+    const asked = async (seconds: number, each = () => {}) => {
+      const before = looksThere()
+      const heard = []
+      for (let second = 0; second < seconds; second += 1) {
+        each()
+        heard.push(await documents.now(id))
+      }
+      return { times: looksThere() - before, last: heard.at(-1) }
+    }
+    expect(await asked(50)).toMatchObject({ times: 0, last: { ok: true, as } })
+
+    // An agent wrote it and was done, all between two looks.
+    events += 3
+    writeFileSync(file, '240 cups')
+    utimesSync(file, 2_000, 2_000)
+    const written = await asked(50)
+    expect(written.times).toBe(1)
+    expect(written.last).toMatchObject({ ok: true })
+    expect(written.last).not.toMatchObject({ as })
+    ;({ as } = (await documents.read(id)) as { as?: string })
+    expect(await asked(50)).toMatchObject({ times: 0, last: { ok: true, as } })
+
+    const working = await asked(20, () => (events += 1))
+    expect(working.times).toBeGreaterThanOrEqual(3)
+    expect(working.times).toBeLessThanOrEqual(5)
+    away(true)
+    expect((await asked(70)).last).toMatchObject({ ok: false, reason: 'server-unavailable' })
+    away(false)
   })
 
   it('hand a page the files where it is there', async () => {

@@ -314,7 +314,11 @@ const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadRes
 const modalDepth = useModalDepth()
 const filePanel = computed<FilePanel | null>(() =>
   preview.available.value
-    ? { open: (id) => void openResource(id), inSight: () => modalDepth.value === 0 }
+    ? {
+        open: (id) => void openResource(id),
+        pressed: preview.pressed,
+        inSight: () => modalDepth.value === 0,
+      }
     : null,
 )
 provide(FILE_PANEL, filePanel)
@@ -853,6 +857,8 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             :drawing="showing.drawing"
             :reveal="props.onRevealResource"
             :browse="shownHere.openInBrowser"
+            :now="preview.now.value"
+            @renew="preview.renew"
             @close="preview.close()"
           >
             <template #provenance>

@@ -15,6 +15,7 @@ import {
   waitFor,
   settle,
   aGate,
+  held,
   root,
   now,
   handles,
@@ -148,6 +149,65 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       await settle()
       expect(toldItStalled(lead)).toBe(false)
     })
+
+    const cutBesideARealQuestion = async (): Promise<string> => {
+      const { lead, worker } = await aGivenPieceIsCut('running')
+      const asked = await callOn(lead, 'ask_question', {
+        who_answers: 'a-person',
+        question: 'Which draft should I use?',
+      })
+      expect(asked['outcome'], JSON.stringify(asked)).toBe('ok')
+      await now.host.closeAll()
+      return worker
+    }
+
+    const expectQueueBesideTheQuestion = async (worker?: string): Promise<void> => {
+      const queue = await now.host.personsQueue()
+      if ('refused' in queue) throw new Error(queue.refused)
+      expect(queue.questions?.rows).toHaveLength(1)
+      expect(queue.stalled?.rows).toMatchObject(
+        worker === undefined ? [] : [{ owner: worker, because: 'turn_interrupted' }],
+      )
+      expect(now.host.waitingOnAPerson()).toBe(worker === undefined ? 1 : 2)
+    }
+
+    it('leaves work that is about to resume out of the person’s queue at restart', async () => {
+      const worker = await cutBesideARealQuestion()
+      const beforeTheProviderIsUp = held('the worker could not start')
+      starts(SOON, { turnsStayOpen: true, beforeTheProviderIsUp }, true, false)
+      await expectQueueBesideTheQuestion()
+      expect(askedFor(now, worker)).toBe(0)
+
+      await now.host.listConversations()
+      await waitFor(() => askedFor(now, worker) > 0, 'the planned restart to reach the provider')
+      await expectQueueBesideTheQuestion()
+
+      beforeTheProviderIsUp.end()
+      await waitFor(() => typeof stateOf(worker) === 'object', 'the restart attempt to end')
+      await settle()
+      await expectQueueBesideTheQuestion(worker)
+    })
+
+    it.each([false, true])(
+      'keeps the queue correct while handing over a continuation (refused: %s)',
+      async (refused) => {
+        const worker = await cutBesideARealQuestion()
+        const gate = aGate()
+        const beforeTheWordsAreTaken = refused
+          ? held('the continuation was refused')
+          : { promise: gate.promise, end: gate.open }
+
+        starts(SOON, { turnsStayOpen: true, beforeTheWordsAreTaken })
+        await waitFor(() => stateOf(worker) === 'queued', 'the continuation to be held')
+        await settle()
+        await expectQueueBesideTheQuestion()
+
+        beforeTheWordsAreTaken.end()
+        if (!refused) await waitFor(() => stateOf(worker) === 'sent', 'the continuation to be sent')
+        await settle()
+        await expectQueueBesideTheQuestion(refused ? worker : undefined)
+      },
+    )
 
     /**
      * A service whose turn on `lead`'s piece One is running when the app crashes, with `other`'s piece

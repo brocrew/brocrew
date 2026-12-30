@@ -1575,6 +1575,7 @@ export class RuntimeHost implements LiveHost {
           foreign,
         )
       }
+      if (deps.deferStartupUntilFirstList) this.theWorldMoved('persons')
       this.startupAfterRestart.wakeForBriefsTheQuitLeft(quitClosed, running)
       try {
         for (const one of this.deps.store.servicesBorn()) {
@@ -1658,7 +1659,11 @@ export class RuntimeHost implements LiveHost {
   private beginTheDeferredStartup(): void {
     if (this.startupBegun || this.launches.closed) return
     this.startupBegun = true
-    void this.startupAfterRestart.finishTheDeferredStartup()
+    void this.startupAfterRestart.finishTheDeferredStartup().finally(() => {
+      if (this.finishStartup === undefined) return
+      this.finishStartup = undefined
+      this.theWorldMoved('persons')
+    })
   }
 
   private readonly startupAfterRestart = new StartupAfterRestart(() => this.deps, {
@@ -1745,12 +1750,14 @@ export class RuntimeHost implements LiveHost {
   private readonly restartCuts: RestartCuts = new RestartCuts(() => this.deps, {
     aProgramsWakeComes: (...args) => this.cutTurnContinuations.aProgramsWakeComes(...args),
     askItsGiversAgain: (...args) => this.startupAfterRestart.askItsGiversAgain(...args),
+    continuationLife: () => this.continuationLife,
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
     goAtTheReset: (...args) => this.limitHold.goAtTheReset(...args),
     forgetTheAccountsOf: (gone) => this.limitHold.forgetTheAccountsOf(gone),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
     notContinued: (...args) => this.cutTurnContinuations.notContinued(...args),
+    personQueueMoved: () => this.theWorldMoved('persons'),
     readTheWalls: (now) => this.limitHold.readTheWalls(now),
     releaseTheFirstBatch: (...args) => this.cutTurnContinuations.releaseTheFirstBatch(...args),
     runsOrStartsHere: (...args) => this.runsOrStartsHere(...args),
@@ -1796,6 +1803,8 @@ export class RuntimeHost implements LiveHost {
     startComingAfterTheRestart: () => this.startComingAfterTheRestart,
     startsForAJob: (one) => this.wakeUps.get(one)?.forATimeAhead === false,
     startsInFlight: () => this.startsInFlight,
+    startupAwaitingActivation: () => this.finishStartup !== undefined,
+    upSince: () => this.upSince,
     watchingTheCut: () => this.watchingTheCut,
   })
 
@@ -1860,6 +1869,7 @@ export class RuntimeHost implements LiveHost {
     markTheCutTurn: (...args) => this.restartCuts.markTheCutTurn(...args),
     moveTheCut: (conversation, state) => this.restartCuts.moveTheCut(conversation, state),
     now: () => this.now(),
+    personQueueMoved: () => this.theWorldMoved('persons'),
     publishOurs: (session, event) => this.publishOurs(session, event),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     somethingIsOnItsWayTo: (session) => this.somethingIsOnItsWayTo(session),
@@ -2186,6 +2196,11 @@ export class RuntimeHost implements LiveHost {
       const now = this.deliveryAndWindow.theOneInItsPlace(id)
       return this.deps.store.recordedOne(now) === null ? null : now
     },
+    eventsOn: (host) =>
+      [...this.slots.values()]
+        .flatMap(({ session }) => session ?? [])
+        .filter(({ connection }) => this.deps.documentsOnServer?.(connection.id)?.host === host)
+        .reduce((all, { ordinal }) => all + ordinal, 0),
     now: () => this.now(),
     tell: (conversation, event) => this.ledgerWrites.writeIntoItsLedger(conversation, event),
     changed: () => this.theWorldMoved('documents'),
@@ -2195,6 +2210,10 @@ export class RuntimeHost implements LiveHost {
 
   listDocuments(): ReturnType<PersonDocuments['list']> {
     return this.personDocuments.list()
+  }
+
+  documentNow(id: string): ReturnType<PersonDocuments['now']> {
+    return this.personDocuments.now(id)
   }
 
   openDocument(id: string): ReturnType<PersonDocuments['open']> {
@@ -3544,6 +3563,7 @@ export class RuntimeHost implements LiveHost {
       reconciliationReading: (...args) => this.reconciliation.reconciliationReading(...args),
       reconciliationReceiptsFor: (...args) =>
         this.reconciliation.reconciliationReceiptsFor(...args),
+      resumesTheInterruptedPiece: (...args) => this.restartCuts.resumesTheInterruptedPiece(...args),
       runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
       shown: (...args) => this.workspaceReads.shown(...args),
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
@@ -5184,6 +5204,7 @@ export class RuntimeHost implements LiveHost {
       this.wakeUpArming.theWordsAboutItsJobsWereSent(conversation),
     theContinuationWasSent: (session, noticeId) =>
       this.cutTurnContinuations.theContinuationWasSent(session, noticeId),
+    aContinuationWasNotTaken: (batch) => this.cutTurnContinuations.aContinuationWasNotTaken(batch),
     acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
     askRecording: () => this.askRecording,
     heldQueue: () => this.heldQueue,

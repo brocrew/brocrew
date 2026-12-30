@@ -5,6 +5,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { formOfName, hasPreview } from '../../shared/documents'
 import { libraryMatches, libraryWords } from '../../shared/files-library'
 import type {
+  DocumentNow,
   DocumentOpened,
   DocumentOpens,
   DocumentShownEvent,
@@ -13,7 +14,14 @@ import type {
 } from '../../shared/person-documents'
 import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
-import { documentsHere, isStanding, type DocumentPlace, type Looked } from '../documents-here'
+import { aMoment } from '../asked-twice'
+import {
+  documentsHere,
+  isStanding,
+  type DocumentPlace,
+  type Looked,
+  type Standing,
+} from '../documents-here'
 import { expandHome } from '../expand-home'
 import { newDocumentId } from '../ids'
 import { openMessagePath, THIS_COMPUTER } from '../message-paths'
@@ -44,6 +52,8 @@ interface DocumentsOver {
   server(connection: string): DocumentServer | null
   /** Where a conversation works: its folder if it has one, and its connection when that is a server's. */
   worksIn(conversation: string): { readonly cwd: string; readonly server: string | null }
+  /** How much has happened in the conversations open on this server. */
+  eventsOn(host: string): number
   /** Every id a conversation has gone by. */
   idsOf(conversation: string): readonly string[]
   /** The conversation an id names now; null once it was deleted. */
@@ -111,6 +121,16 @@ const LATELY_WAITS_MS = 300
  */
 const MOST_FETCHED_AT_ONCE = 6
 
+/**
+ * How soon a server is asked again whether an open file changed: soon once something happened in a
+ * conversation there, else seldom, for a change that came another way.
+ */
+const ASKED_AFTER_EVENTS_MS = 5_000
+const ASKED_AT_REST_MS = 60_000
+
+/** How a file stands: one that was written again stands otherwise. */
+const standsAs = ({ updatedAt, bytes }: Standing): string => `${updatedAt}:${bytes}`
+
 /** A path as an agent in this folder writes it: from the folder when it is in there, else whole. */
 function fromIts(cwd: string, place: ItsPlace): string {
   const inside = (place.server === null ? relative : posix.relative)(cwd, place.path)
@@ -118,6 +138,13 @@ function fromIts(cwd: string, place: ItsPlace): string {
     return place.path
   return isFolder(place) ? inside + place.path.at(-1)! : inside
 }
+
+/** Why a file that was looked at can't be read. */
+const notRead = ({ server }: ItsPlace, looked: Exclude<Looked, Standing>) =>
+  ({
+    ok: false,
+    reason: looked === 'gone' ? 'gone' : server === null ? 'unreadable' : 'not-readable-there',
+  }) as const
 
 const filesOf = (server: DocumentServer | null): DocumentPlace => server?.files ?? documentsHere
 
@@ -156,11 +183,37 @@ export class PersonDocuments {
       })
   }
 
+  private lists = 0
+  /** The files that stood there when they were last listed, each with the last list that found it. */
+  private readonly stood = new Map<string, number>()
+
+  /** Those that stand there. One that has just left may only be written anew, and is asked twice. */
+  private async listed(rows: readonly Placed[]) {
+    const mine = ++this.lists
+    const find = async (asked: readonly Placed[]) => {
+      const there = await this.standing(asked)
+      for (const { row } of there)
+        this.stood.set(row.id, Math.max(mine, this.stood.get(row.id) ?? mine))
+      return there
+    }
+    const there = await find(rows)
+    const ids = new Set(there.map(({ row }) => row.id))
+    const left = rows.filter(({ id }) => this.stood.has(id) && !ids.has(id))
+    if (left.length === 0) return there
+    await aMoment()
+    const back = await find(left)
+    // One that a later list has found meanwhile stood there after this one missed it.
+    for (const { id } of left)
+      if (this.stood.get(id)! <= mine && !back.some(({ row }) => row.id === id))
+        this.stood.delete(id)
+    return [...there, ...back]
+  }
+
   /** The documents of the workspace, last changed first. */
   async list(): Promise<PersonDocument[]> {
     const rows = this.placed()
     const shown = this.whoShowed()
-    const listed = (await this.standing(rows)).map(({ row, now }) => {
+    const listed = (await this.listed(rows)).map(({ row, now }) => {
       const updatedAt = now !== null && isStanding(now) ? now.updatedAt : null
       const { by = [], firstShownAt, changedShownAt } = shown.get(row.id) ?? {}
       const said: PersonDocument = {
@@ -402,12 +455,48 @@ export class PersonDocuments {
     } catch (error) {
       return { ok: false, reason: 'server-unavailable', why: errorMessage(error) } as const
     }
-    if (read === 'gone') return { ok: false, reason: 'gone' } as const
-    if ('why' in read) {
-      const reason = row.server === null ? 'unreadable' : 'not-readable-there'
-      return { ok: false, reason } as const
-    }
+    if (!isStanding(read)) return notRead(row, read)
     return { ok: true, read } as const
+  }
+
+  /**
+   * What was last heard of a file on a server, when, and how much had happened there by then.
+   * `unsure`: it was missed for the first time, which one that is written anew is for a moment.
+   */
+  private readonly heard = new Map<
+    string,
+    { said: DocumentNow; at: number; events: number; unsure: boolean }
+  >()
+
+  /** How an open document stands now; of one on a server, mostly what was last heard. */
+  async now(id: string): Promise<DocumentNow> {
+    const row = this.one(id)
+    const at = this.over.now()
+    if (row === null) return { ok: false, reason: 'no-such-resource', at }
+    if (row.server === null) return this.told(row, (await documentsHere.look([row.path]))[0]!, at)
+    const events = this.over.eventsOn(row.server.host)
+    const last = this.heard.get(id)
+    if (last !== undefined) {
+      const rests = events === last.events && !last.unsure
+      if (at - last.at < (rests ? ASKED_AT_REST_MS : ASKED_AFTER_EVENTS_MS)) return last.said
+    }
+    const said = await row.server.files.look([row.path]).then(
+      ([looked]) => this.told(row, looked!, at),
+      () => ({ ok: false, reason: 'server-unavailable', at }) as const,
+    )
+    // Read again while it was looked at: what the read heard is newer.
+    const newer = this.heard.get(id)
+    if (newer !== undefined && newer !== last) return newer.said
+    this.heard.set(id, { said, at, events, unsure: !said.ok && last?.said.ok !== false })
+    return said
+  }
+
+  private told(row: Placed, looked: Looked, at: number): DocumentNow {
+    if (!isStanding(looked)) return { ...notRead(row, looked), at }
+    // A folder where the file was is not that file.
+    if (isFolder({ path: looked.path, server: row.server }))
+      return { ok: false, reason: 'gone', at }
+    return { ok: true, as: standsAs(looked), at }
   }
 
   /** A document as it is now: its text, or what it is when it has none a window shows. */
@@ -417,12 +506,20 @@ export class PersonDocuments {
     const name = nameOf(row)
     const form = formOfName(name)
     const hasText = form !== 'image' && form !== 'pdf'
+    // Before the file is read, so nothing that happens meanwhile is missed.
+    const before =
+      row.server === null
+        ? null
+        : { at: this.over.now(), events: this.over.eventsOn(row.server.host) }
     const found = await this.headOf(row, hasText ? MAX_TEXT_RESOURCE_BYTES : 1)
     if (!found.ok) return found
     const { bytes, head } = found.read
     const text = hasText && bytes <= MAX_TEXT_RESOURCE_BYTES ? previewOf(head) : null
+    const as = standsAs(found.read)
     const server = row.server === null ? {} : { server: row.server.name }
-    return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, ...server }
+    if (before)
+      this.heard.set(id, { said: { ok: true, as, at: before.at }, ...before, unsure: false })
+    return { ok: true, resourceId: id, name, path: row.path, form, text, bytes, as, ...server }
   }
 
   /** A page itself, or a file where it is that it is drawn with: a picture, a style. */

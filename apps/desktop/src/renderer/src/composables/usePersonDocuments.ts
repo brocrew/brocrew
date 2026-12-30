@@ -16,7 +16,7 @@ export interface ConversationWithFiles {
  * files are looked at on every read, so one that was deleted leaves both lists together.
  */
 export function createPersonDocuments(options: {
-  api: Pick<ClientSessionApi, 'documents'>
+  api: Pick<ClientSessionApi, 'documents' | 'documentNow'>
   workspace: () => string | null
   conversationName: (id: string) => string
   agentIn: (id: string) => string | null
@@ -68,6 +68,8 @@ export function createPersonDocuments(options: {
     failed,
     refresh,
     attention,
+    /** How one that is open stands now. */
+    now: (id: string) => options.api.documentNow({ id }),
     /** What was shown in one conversation; null until the first answer. */
     shownIn: (conversation: string): readonly PersonDocument[] | null =>
       documents.value?.filter((one) => one.conversations.includes(conversation)) ?? null,
