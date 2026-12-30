@@ -45,6 +45,7 @@ class Starts extends CapturingRuntime {
 function aHost({
   signedIn = ['claude', 'codex'] as readonly Provider[],
   held = signedIn,
+  alsoOn = '',
   notChecked = [],
   keyOn = [],
   text = () => TEXT,
@@ -52,6 +53,8 @@ function aHost({
 }: {
   signedIn?: readonly Provider[]
   held?: readonly Provider[]
+  /** An added connection whose sign-in is ready. */
+  alsoOn?: string
   notChecked?: readonly Provider[]
   keyOn?: readonly Provider[]
   text?: () => string
@@ -72,8 +75,13 @@ function aHost({
     },
     providerAuth: {
       credentialHome: (provider: Provider) => join(world.dir, provider),
-      check: async (provider: Provider) =>
-        signedIn.includes(provider)
+      check: async (
+        provider: Provider,
+        _profile: string,
+        _signal: AbortSignal,
+        connection?: ProviderConnection,
+      ) =>
+        signedIn.includes(provider) || connection?.id === alsoOn
           ? { state: 'usable', login: 'account', expiresAt: null }
           : notChecked.includes(provider)
             ? { state: 'unknown', reason: 'The check took too long.' }
@@ -215,18 +223,13 @@ it.each([
 })
 
 it.each([
-  ['another provider’s sign-in', 'codex', 'codex:sign-in'],
-  ['a sign-in a person added', 'claude', 'second'],
+  ['another provider’s sign-in', { signedIn: ['codex'] }, 'codex:sign-in'],
+  ['a sign-in a person added', { signedIn: [], alsoOn: 'second' }, 'second'],
 ] as const)(
   'runs on %s, though the last conversation was started on a key',
-  async (_what, signedIn, connection) => {
-    const builtIn = BUILT_IN.filter(({ id }) => id !== 'claude:sign-in')
-    const { host } = aHost({
-      signedIn: [signedIn],
-      held: [],
-      keyOn: ['claude'],
-      records: [...builtIn, ...(signedIn === 'claude' ? [aSecondSignIn()] : [])],
-    })
+  async (_what, standing, connection) => {
+    const records = [...BUILT_IN, aSecondSignIn()]
+    const { host } = aHost({ ...standing, keyOn: ['claude'], records })
     await lastStartedOn(host, 'claude:api-key')
     expect(world.store.connectionOf(await started(host))).toBe(connection)
   },
