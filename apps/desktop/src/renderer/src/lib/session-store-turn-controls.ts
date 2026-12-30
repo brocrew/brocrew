@@ -22,7 +22,6 @@ export function createTurnControls(
   | 'send'
   | 'queueMessage'
   | 'cancelQueuedMessage'
-  | 'takeBackAndStop'
   | 'respondPermission'
   | 'decideMoveRequest'
   | 'respondUserInput'
@@ -72,10 +71,6 @@ export function createTurnControls(
 
     async cancelQueuedMessage(sessionId, messageId) {
       await forSession(sessionId, () => bridge.cancelQueuedMessage({ sessionId, messageId }))
-    },
-
-    async takeBackAndStop(sessionId, messageId) {
-      await forSession(sessionId, () => bridge.takeBackAndStop({ sessionId, messageId }))
     },
 
     async respondPermission(sessionId, requestId, decision, cardOrdinal) {

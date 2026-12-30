@@ -8,6 +8,7 @@ import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composable
 const props = defineProps<{
   text: string
   compact?: boolean
+  clamped?: boolean
   streaming?: boolean
   lead?: string
   paths?: PathsHere | null
@@ -53,7 +54,7 @@ function clicked(event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="markdown-words" :class="{ compact }" @click="clicked">
+  <div class="markdown-words" :class="{ compact, clamped }" @click="clicked">
     <!-- eslint-disable-next-line vue/no-v-html -- the shared chat renderer disables author HTML. -->
     <div class="md-chat" v-html="rendered"></div>
     <p
@@ -80,10 +81,20 @@ function clicked(event: MouseEvent): void {
 }
 
 .markdown-words.compact .md-chat,
-.markdown-words.compact :deep(.md-chat :is(p, pre, ul, ol, li, blockquote, hr)),
+.markdown-words.compact :deep(.md-chat :is(p, ul, ol, li, blockquote, hr)),
 .markdown-words.compact :deep(.md-chat :is(h1, h2, h3, h4, h5, h6)),
-.markdown-words.compact :deep(.md-chat :is(table, thead, tbody, tr, th, td)) {
+.markdown-words:is(.compact, .clamped) :deep(.md-chat :is(pre, table, thead, tbody, tr, th, td)) {
   display: inline;
+}
+
+/* A line clamp counts text lines, not table rows or scrolling blocks. */
+.markdown-words.clamped :deep(.md-chat :is(pre, th, td)) {
+  border: 0;
+  padding-block: 0;
+}
+
+.markdown-words.clamped :deep(.md-chat pre) {
+  white-space: pre-wrap;
 }
 
 .markdown-words.compact,
