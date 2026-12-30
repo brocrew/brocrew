@@ -312,10 +312,11 @@ function pathMarkup(
     return pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) + '</span>'
   const inThePanel =
     words.panel === true && !found.onServer && found.kind === 'file' && hasPreview(found.name)
+  const pressable = words.plainLinks !== true
   return (
-    pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label, true) +
+    pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label, pressable) +
     `<button type="button" class="message-path-icon" data-cy="message-path" ` +
-    `${inThePanel ? '' : BESIDE_ITS_NAME} ${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
+    `${inThePanel || !pressable ? '' : BESIDE_ITS_NAME} ${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="${opens ? 'true' : 'false'}" ` +
     `title="${name}" aria-label="${name}">${icon(opens ? '#i-open' : '#i-folder')}</button></span>`
   )
 }
