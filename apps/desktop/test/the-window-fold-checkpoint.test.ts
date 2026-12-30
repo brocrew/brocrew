@@ -186,7 +186,9 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
   const stalled = (engine: ReturnType<typeof anEngine>['engine']) => {
     const read = engine.read({ kind: 'incidents' })
     if (read.kind !== 'incidents') throw new Error('no incidents')
-    return read.owners.find((one) => one.sessionId === f.holder)?.pieces.find((piece) => piece.piece === given.id)
+    return read.owners
+      .find((one) => one.sessionId === f.holder)
+      ?.pieces.find((piece) => piece.piece === given.id)
   }
   const cold = stalled(anEngine(f.file).engine)
   expect(cold).toMatchObject({ piece: given.id, state: 'stalled', stalledBecause: 'turn_ended' })
@@ -201,7 +203,9 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
       reuse: { token: listing.cacheToken, changed: [] },
     })
     if (read.kind !== 'incidents') throw new Error('no incidents')
-    return read.owners.find((one) => one.sessionId === f.holder)?.pieces.find((piece) => piece.piece === given.id)
+    return read.owners
+      .find((one) => one.sessionId === f.holder)
+      ?.pieces.find((piece) => piece.piece === given.id)
   }
   expect(reused()).toEqual(cold)
   expect(restarted.counted.rows).toBe(0)
@@ -216,7 +220,11 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
   const carried = reused()
   const coldEngine = anEngine(f.file)
   const coldAgain = stalled(coldEngine.engine)
-  expect(coldAgain).toMatchObject({ piece: given.id, state: 'stalled', stalledBecause: 'turn_ended' })
+  expect(coldAgain).toMatchObject({
+    piece: given.id,
+    state: 'stalled',
+    stalledBecause: 'turn_ended',
+  })
   expect(carried).toEqual(coldAgain)
   // Carried on, not refolded: fewer piece-fold rows walked than the cold fold walks.
   expect(restarted.counted.rows).toBeLessThan(coldEngine.counted.rows)

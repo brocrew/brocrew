@@ -111,8 +111,10 @@ export function registerATimedWaitFiresOnceCases(context: FiresOnceContext): voi
     await context.cycle()
 
     expect(
-      context.store().piecesOwnedBy(child.owner).find((piece) => piece.piece === child.piece)
-        ?.statusLine?.on,
+      context
+        .store()
+        .piecesOwnedBy(child.owner)
+        .find((piece) => piece.piece === child.piece)?.statusLine?.on,
     ).toEqual({ kind: 'time', at })
     expect(theTimeHasCome(child.owner)).toBe(0)
 

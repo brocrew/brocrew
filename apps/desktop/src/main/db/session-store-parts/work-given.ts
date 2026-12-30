@@ -80,8 +80,7 @@ type FromPieceFolds = Pick<
   | 'stallsToldToSession'
 >
 
-interface WorkGivenPartDeps
-  extends FromTurnReads, FromWorkStatements, FromPieceFolds {
+interface WorkGivenPartDeps extends FromTurnReads, FromWorkStatements, FromPieceFolds {
   readonly db: AppDatabase
   readonly committed: ReturnType<typeof committedChangesOf>
   readonly ledgerWrites: ReturnType<typeof ledgerWritesFor>

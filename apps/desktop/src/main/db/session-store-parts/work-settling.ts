@@ -251,7 +251,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       target,
       message.generation,
       message.ordinal,
-    ) as { payload: string; created_at: number; turn: string | null; closed_at: number | null } | undefined
+    ) as
+      | { payload: string; created_at: number; turn: string | null; closed_at: number | null }
+      | undefined
     if (opened === undefined || opened.turn === null) return 'not-delivered'
     const turn = JSON.parse(opened.payload) as TranscriptEvent
     if (

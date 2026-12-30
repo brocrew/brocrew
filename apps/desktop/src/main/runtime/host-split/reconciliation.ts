@@ -322,7 +322,9 @@ export class Reconciliation {
             line?.waiting !== true &&
             work.givenBy !== null &&
             folded.stalledBecause !== 'turn_ended' &&
-            this.deps.store.workReportedTo(work.givenBy).has(toldOf(work.piece, folded.stalledBecause))
+            this.deps.store
+              .workReportedTo(work.givenBy)
+              .has(toldOf(work.piece, folded.stalledBecause))
           ) {
             rows.push(one)
             continue
