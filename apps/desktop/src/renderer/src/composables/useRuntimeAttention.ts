@@ -107,6 +107,7 @@ export function useRuntimeAttention({
     () =>
       needsYou.value.length > 0 ||
       (persons.view.value?.count ?? 0) > 0 ||
+      persons.workWaits.value.todos.rows.length > 0 ||
       (persons.limits.value?.walls.length ?? 0) > 0 ||
       (persons.stalled.value?.rows.length ?? 0) > 0 ||
       persons.workWaits.value.incidents.rows.length > 0 ||

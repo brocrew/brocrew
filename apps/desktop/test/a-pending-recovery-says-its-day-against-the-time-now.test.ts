@@ -2,9 +2,10 @@ import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref, watch } from 'vue'
-import { createPersonsQueue } from '../src/renderer/src/lib/persons-queue'
+import { createPersonsQueue, type PersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import { whenSaid } from '../src/renderer/src/lib/work-waits'
 import type { WorkIncident } from '../src/shared/work-incidents'
+import { askedOfAPerson, routedProviderQuestion } from './helpers/queue-fixtures'
 import { readScreenModules } from './lib/runtime-screen-source'
 
 /**
@@ -48,7 +49,20 @@ const EMPTY = {
   rowsUnread: 0,
 } as const
 
-function aScreen(somethingElseWaits: boolean) {
+const TO_DO = routedProviderQuestion(
+  askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_fictional', at: EVENING - 120_000 }),
+  () => 'Ada',
+  undefined,
+  { raisedBy: 'this-app', action: { text: 'Check the fictional report.', files: [] } },
+)
+
+function aScreen(
+  somethingElseWaits: boolean,
+  waits: { questions: Parameters<PersonsQueue['supply']>[0]; incidents: WorkIncident[] } = {
+    questions: EMPTY,
+    incidents: [RECOVERY],
+  },
+) {
   const persons = createPersonsQueue()
   const needsYou = ref<unknown[]>(somethingElseWaits ? [{ key: 'fictional:request' }] : [])
   const clock = runInNewContext(`${theScreensClock()}\n;clock`, {
@@ -63,7 +77,7 @@ function aScreen(somethingElseWaits: boolean) {
   // The screen's look supplies the queue with the clock as it stands, every few seconds.
   const look = (): void =>
     persons.supply(
-      EMPTY,
+      waits.questions,
       EMPTY,
       {
         held: new Set(),
@@ -78,10 +92,11 @@ function aScreen(somethingElseWaits: boolean) {
       undefined,
       undefined,
       undefined,
-      { incidents: [RECOVERY], lastLookAnswered: true },
+      { incidents: waits.incidents, lastLookAnswered: true },
     )
   const says = (): string | undefined => persons.workWaits.value.recoveries.rows[0]?.says
-  return { look, says }
+  const todoAge = (): string | null | undefined => persons.workWaits.value.todos.rows[0]?.when
+  return { look, says, todoAge }
 }
 
 beforeEach(() => {
@@ -109,4 +124,13 @@ describe('a pending recovery says its day against the time now', () => {
     expect(whenSaid(RESUMES, Date.now())).toMatch(/^at /)
     expect(screen.says()).toContain(`picks up again ${whenSaid(RESUMES, Date.now())},`)
   })
+})
+
+it('says how old a to-do is against the time now when it is the only thing waiting', async () => {
+  const screen = aScreen(false, { questions: { ...EMPTY, rows: [TO_DO] }, incidents: [] })
+  screen.look()
+  expect(screen.todoAge()).toBe('2m ago')
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  screen.look()
+  expect(screen.todoAge()).toBe('12m ago')
 })
