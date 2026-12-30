@@ -48,6 +48,8 @@ export interface HandedPath {
    * said would be a message the person did not write.
    */
   missing?: true
+  /** Main’s report for a completed folder copy that left entries out. */
+  copyNote?: string
 }
 
 /**

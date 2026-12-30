@@ -639,9 +639,6 @@ describe('starting an agent on a server', () => {
       copy: async () => {
         throw new Error('This test has no server to copy files to')
       },
-      pathOf: () => {
-        throw new Error('This test has no server to copy files to')
-      },
     }),
     prepare: async (_of, request) => {
       asked.push(request)

@@ -11,6 +11,13 @@ import {
   LOCAL_LINK_END,
   REMOVED_BACKSLASH,
 } from './markdown'
+import type { FolderSize } from '../../../shared/runtime-ipc-parts/resources'
+import {
+  COPYING_FOLDER,
+  folderAmount,
+  OPEN_FOLDER_COPY,
+  PREPARING_FOLDER,
+} from '../../../shared/folder-copy-words'
 import type { FoundMessagePath } from './message-paths'
 import { hasPreview } from '../../../shared/documents'
 
@@ -229,7 +236,14 @@ export function pathsNamedIn(rendered: string, bareNames = false): string[] {
 }
 
 /** What the markup says about where a path is shown, and whether a press may open it. */
+export interface FolderCopyView {
+  readonly preparing?: boolean
+  readonly copying?: boolean
+  readonly size?: FolderSize
+}
+
 export interface PathWords {
+  readonly folderCopy?: (text: string) => FolderCopyView | undefined
   /** False when this window has no open call. */
   readonly canOpen: boolean
   /** "Finder", "Explorer" or "your file manager". */
@@ -308,6 +322,25 @@ function pathMarkup(
   // This window can't bring a server's file here, and there is nothing of it to show.
   if (found.onServer && !opens)
     return pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) + '</span>'
+  if (found.onServer && found.kind === 'folder' && opens) {
+    const status = words.folderCopy?.(found.text)
+    const line = status?.copying ? COPYING_FOLDER : status?.preparing ? PREPARING_FOLDER : undefined
+    const amount = status?.size
+      ? `<span class="message-folder-size" data-cy="folder-copy-size">${escaped(folderAmount(status.size))}</span>`
+      : ''
+    return (
+      pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) +
+      amount +
+      `<button type="button" class="message-path-icon message-folder-open" data-cy="message-path" ` +
+      `${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="true" ` +
+      `title="${OPEN_FOLDER_COPY}" aria-label="${OPEN_FOLDER_COPY}"${line ? ' disabled aria-disabled="true"' : ''}>` +
+      `${OPEN_FOLDER_COPY}</button>` +
+      (line
+        ? `<span class="message-folder-size" role="status" data-cy="folder-copy-progress">${line}</span>`
+        : '') +
+      '</span>'
+    )
+  }
   const inThePanel =
     words.panel === true && !found.onServer && found.kind === 'file' && hasPreview(found.name)
   return (

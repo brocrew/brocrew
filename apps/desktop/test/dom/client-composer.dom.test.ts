@@ -1,8 +1,14 @@
-import { inertVoice } from '../lib/inert-window-api'
+import { inertRuntime, inertVoice } from '../lib/inert-window-api'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
+import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
-import type { ChosenAttachment, DroppedPathVerdict } from '../../src/shared/runtime-ipc'
+import type {
+  ChosenAttachment,
+  DroppedPathVerdict,
+  MessagePath,
+  MessagePathAsk,
+} from '../../src/shared/runtime-ipc'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { desktopClient } from '../lib/desktop-client'
@@ -14,26 +20,33 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
-function screen(composer?: ClientComposerApi) {
+function screen(
+  composer?: ClientComposerApi,
+  folderSize?: (ask: MessagePathAsk) => Promise<MessagePath[]>,
+) {
   Object.defineProperty(window, 'api', {
     configurable: true,
     get() {
       throw new Error('Injected composer must not reach desktop globals')
     },
   })
+  const sessions = folderSize
+    ? ({ ...inertRuntime, resolveMessagePaths: folderSize } as unknown as ClientSessionApi)
+    : undefined
   const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },
     () => undefined,
     undefined,
-    undefined,
+    () => sessions,
     () => composer,
   )
   const book = createAttachmentBook()
   const identity = ref('first')
   const draft = ref('Inspect this')
   const send = vi.fn()
+  const awaiting = ref(false)
   const view = mount(
     defineComponent({
       setup() {
@@ -44,6 +57,8 @@ function screen(composer?: ClientComposerApi) {
             draft: draft.value,
             cwd: '/fictional',
             canAttach: true,
+            serverFolders: folderSize !== undefined,
+            awaitingSend: awaiting.value,
             handing: book.handing(identity.value),
             onSend: send,
             'onUpdate:draft': (value: string) => {
@@ -54,7 +69,7 @@ function screen(composer?: ClientComposerApi) {
     }),
     {},
   )
-  return { view, book, identity, send }
+  return { view, book, identity, send, awaiting }
 }
 
 function operations(): ClientComposerApi {
@@ -165,4 +180,35 @@ it('requests a pathless paste during dispatch, leaves text paste alone, and show
     expect(c.view.q('composer-notice').textContent).toContain('Fictional clipboard is empty'),
   )
   expect(composer.pasteImage).toHaveBeenCalledOnce()
+})
+
+it('prepares the folder size before enabling Send and labels a pending copy', async () => {
+  let measured!: (paths: MessagePath[]) => void
+  const path = '/fictional/Photos'
+  const c = screen(operations(), (ask) => {
+    expect(ask).toEqual({ sessionId: null, texts: [path], includeFolderSize: true })
+    return new Promise((resolve) => {
+      measured = resolve
+    })
+  })
+  c.book.handing('first').stage([{ path, kind: 'directory', outsideCwd: false }])
+  await nextTick()
+  expect(c.view.q('composer-hint').textContent).toContain('Preparing folder…')
+  expect(c.view.q('send-prompt').hasAttribute('disabled')).toBe(true)
+  measured([
+    {
+      text: path,
+      found: true,
+      absolute: path,
+      name: 'Photos',
+      kind: 'folder',
+      opens: false,
+      folderSize: { files: 3, bytes: 1024 },
+    },
+  ])
+  await vi.waitFor(() => expect(c.view.q('folder-size').textContent?.trim()).toBe('3 files · 1 KB'))
+  expect(c.view.q('send-prompt').hasAttribute('disabled')).toBe(false)
+  c.awaiting.value = true
+  await nextTick()
+  expect(c.view.q('composer-hint').textContent).toContain('Copying folder…')
 })

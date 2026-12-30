@@ -422,6 +422,7 @@ export class SendBlock {
         undefined,
         onWaitingToSend,
         turnBlock,
+        handed.providerPaths,
       )
       this.host.aPressReachedHandoff(sessionId, how.pressed)
       await handover.accepted

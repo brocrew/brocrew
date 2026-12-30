@@ -386,9 +386,8 @@ export class QueuedDeliveries {
             ...authorship,
             ...(handed.paths.length === 0 ? {} : { attachments: handed.paths }),
           }
-          // The ordinary recorder may keep a live session after a write fails; a move must not send,
-          // so it waits for its row before the handover, and a failed one is said, then throws
-          // before it.
+          // A move waits for its ledger row before handing over. If the write fails, report it
+          // and throw before sending, even if the session is still live.
           const at = this.host.now()
           await this.host.recordCommand(
             session,
@@ -444,6 +443,7 @@ export class QueuedDeliveries {
                 one.queued.interrupting,
                 undefined,
                 turnBlock,
+                one.handed.providerPaths,
               )
             : turnHandover.handTogetherToProvider(
                 session,

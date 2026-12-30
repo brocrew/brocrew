@@ -2,7 +2,11 @@ import { afterEach, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import { useClientMessagePaths } from '../../src/renderer/src/composables/useMessagePaths'
-import type { MessagePath, OpenMessagePathResult } from '../../src/shared/runtime-ipc'
+import type {
+  MessagePath,
+  MessagePathAsk,
+  OpenMessagePathResult,
+} from '../../src/shared/runtime-ipc'
 import { mount, record, unmountAll } from './harness'
 import { said, settle } from './message-path-world'
 
@@ -13,7 +17,11 @@ afterEach(() => {
 })
 
 /** A message of a conversation on a server that names one file there. */
-async function shown(pressed: OpenMessagePathResult) {
+async function shown(
+  pressed: OpenMessagePathResult | Promise<OpenMessagePathResult>,
+  kind: 'file' | 'folder' = 'file',
+) {
+  const path = kind === 'folder' ? '/srv/shop/project/' : PATH
   const away = ref(false)
   const reachable = ref(true)
   const opened: string[] = []
@@ -22,7 +30,10 @@ async function shown(pressed: OpenMessagePathResult) {
     configurable: true,
     value: {
       runtime: {
-        resolveMessagePaths: async ({ texts }: { texts: string[] }): Promise<MessagePath[]> => {
+        resolveMessagePaths: async ({
+          texts,
+          includeFolderSize,
+        }: MessagePathAsk): Promise<MessagePath[]> => {
           asks += 1
           if (!reachable.value) throw new Error('The server did not answer.')
           return texts.map((text) => ({
@@ -30,7 +41,8 @@ async function shown(pressed: OpenMessagePathResult) {
             found: true,
             absolute: `/srv/shop/${text}`,
             name: 'checkout.md',
-            kind: 'file',
+            kind,
+            ...(includeFolderSize ? { folderSize: { files: 42, bytes: 2048 } } : {}),
             opens: false,
             onServer: true,
           }))
@@ -39,7 +51,7 @@ async function shown(pressed: OpenMessagePathResult) {
       },
     },
   })
-  const { items } = record([said(`I wrote it down in ${PATH}.`)]).transcript
+  const { items } = record([said(`I wrote it down in ${path}.`)]).transcript
   const Holder = defineComponent({
     setup() {
       const paths = useClientMessagePaths(
@@ -105,4 +117,24 @@ it('stays plain while the server is away, and gets its buttons once it is back',
   await settle()
   expect(view.all('message-path')).toHaveLength(1)
   expect(asks()).toBe(2)
+})
+
+it('shows the folder size before Open a copy and keeps the action available after an interruption', async () => {
+  let finish!: (result: OpenMessagePathResult) => void
+  const pending = new Promise<OpenMessagePathResult>((resolve) => {
+    finish = resolve
+  })
+  const { start } = await shown(pending, 'folder')
+  const view = start()
+  await settle()
+  expect(view.q('folder-copy-size').textContent).toBe('42 files · 2 KB')
+  expect(view.q('message-path').textContent).toBe('Open a copy')
+  view.q('message-path').click()
+  await settle()
+  expect(view.q('folder-copy-progress').textContent).toBe('Copying folder…')
+  expect(view.q('message-path').hasAttribute('disabled')).toBe(true)
+  finish({ ok: false, reason: 'failed', why: 'Connection closed' })
+  await settle()
+  expect(view.host.textContent).toContain('Connection lost. Try again.')
+  expect(view.q('message-path').hasAttribute('disabled')).toBe(false)
 })

@@ -221,7 +221,14 @@ function boundHandedPaths(attachments: unknown): HandedPath[] {
         (each.kind === 'file' || each.kind === 'directory'),
     )
     .slice(0, MAX_HANDED_PATHS)
-    .map((each) => ({ path: each.path, kind: each.kind, outsideCwd: each.outsideCwd === true }))
+    .map((each) => ({
+      path: each.path,
+      kind: each.kind,
+      outsideCwd: each.outsideCwd === true,
+      ...(each.kind === 'directory' && typeof each.copyNote === 'string'
+        ? { copyNote: each.copyNote.slice(0, WORDS_CAP) }
+        : {}),
+    }))
 }
 
 export function isAStoredId(value: unknown): value is string {

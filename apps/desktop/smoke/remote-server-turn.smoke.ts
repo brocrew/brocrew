@@ -409,8 +409,8 @@ it.skipIf(config === undefined)(
     const handed = handedOnTheServer(files)
     const localFile = join(work, 'report.txt')
     writeFileSync(localFile, 'The server copy is complete.')
-    await handed.copy([{ path: localFile, kind: 'file' }])
-    const serverFile = handed.pathOf(localFile)
+    const copies = await handed.copy([{ path: localFile, kind: 'file' }])
+    const serverFile = copies[0]!.path
     expect(serverFile.startsWith(`${home}/.brocrew/c/turn1/files/`)).toBe(true)
     let startFacts: unknown
     const runtime = createRemoteRuntime('codex', link, {

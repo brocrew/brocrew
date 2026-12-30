@@ -19,6 +19,7 @@ import {
 } from '../../../shared/runtime-ipc'
 import { answerFor, pressFailedWords, type PathCalls } from '../lib/message-paths'
 import { fileManagerHere } from '../lib/this-computer'
+import { folderCopyFailed } from '../../../shared/folder-copy-words'
 import { escaped } from '../lib/named-in-a-reply'
 import {
   LINK_COPY_ATTRIBUTE,
@@ -26,6 +27,7 @@ import {
   namePressed,
   pathClicked,
   pathsNamedIn,
+  type FolderCopyView,
   type PathWords,
 } from '../lib/the-paths-a-message-names'
 
@@ -129,6 +131,7 @@ export function useMessagePaths(
   const answers = shallowReactive(new Map<string, MessagePath>())
   const asking = new Set<string>()
   let presses = 0
+  const folders = shallowReactive(new Map<string, FolderCopyView>())
   const fileManager = fileManagerHere()
   const keyOf = (session: string | null, text: string): string => `${session ?? ''}\n${text}`
   // A conversation's state is replaced with every word of how it stands. Only a different answer
@@ -146,6 +149,7 @@ export function useMessagePaths(
       canOpen: here.open !== null,
       panel: panel !== null,
       fileManager,
+      folderCopy: (text) => folders.get(keyOf(session, text)),
     }
     const known = (text: string): MessagePath | undefined => answers.get(keyOf(session, text))
 
@@ -155,6 +159,27 @@ export function useMessagePaths(
         // Still not there says nothing new, and must not have every message that names it searched.
         answers.set(key, keptIfSame(answers.get(key), answerFor(text, said[index])))
         asking.delete(key)
+        const found = said[index]
+        if (
+          here.open === null ||
+          !found?.found ||
+          !found.onServer ||
+          found.kind !== 'folder' ||
+          folders.has(key)
+        )
+          return
+        folders.set(key, { preparing: true })
+        void here.resolve({ sessionId: session, texts: [text], includeFolderSize: true }).then(
+          ([measured]) => {
+            folders.set(
+              key,
+              measured?.found && measured.folderSize ? { size: measured.folderSize } : {},
+            )
+          },
+          () => {
+            folders.set(key, {})
+          },
+        )
       })
     }
 
@@ -186,6 +211,11 @@ export function useMessagePaths(
         if (text === '') return null
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
+        const folder = answer?.found && answer.onServer && answer.kind === 'folder'
+        const key = keyOf(session, text)
+        const state = folders.get(key)
+        if (folder && (state?.preparing || state?.copying)) return null
+        if (folder && here.open !== null) folders.set(key, { ...state, copying: true })
         const { open, reveal } = here
         const seen = panel?.inSight() ? panel : null
         const mine = ++presses
@@ -200,16 +230,25 @@ export function useMessagePaths(
           }
           const did = await open(inThePanel && seen !== null ? { ...asked, panel: true } : asked)
           if (!did.ok)
-            return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
+            return folder
+              ? folderCopyFailed(did.why)
+              : (did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours))
           if (did.did !== 'kept' && did.did !== 'panel') return null
           if (seen === null) return 'Copy saved. Find it in Graph, under Attachments.'
           if (isLast()) seen.open(did.resourceId)
           return null
         }
-        const said = await go().catch(() =>
-          pressFailedWords('failed', kind, fileManager, open === null ? 'show' : 'open'),
-        )
-        return isLast() ? said : undefined
+        try {
+          const said = await go()
+          return isLast() ? said : undefined
+        } catch {
+          if (!isLast()) return undefined
+          return folder
+            ? folderCopyFailed()
+            : pressFailedWords('failed', kind, fileManager, open === null ? 'show' : 'open')
+        } finally {
+          if (folder && open !== null) folders.set(key, state ?? {})
+        }
       },
     }
   })

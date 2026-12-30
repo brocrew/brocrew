@@ -406,6 +406,10 @@ export async function composeRuntimeHost(
       beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
     },
   })
+  const folderLocations = {
+    staging: join(userData, 'folder-transfers'),
+    received: join(userData, 'received-folders'),
+  }
   const serverLink = agentHostLinkOver(
     agentHostFile(),
     (plugin) => {
@@ -417,6 +421,7 @@ export async function composeRuntimeHost(
       }
     },
     (connection) => runtimeHost.takeInAnswersFrom(connection),
+    folderLocations,
   )
   const pastWorkSearchReader = startPastWorkSearch(database.name)
   const runtimeHost = new RuntimeHost({
@@ -515,7 +520,7 @@ export async function composeRuntimeHost(
     },
     filesOnServer: (connectionId, cwd) => {
       const connection = serverOf(connectionId)
-      return connection === undefined ? null : filesOnServer(connection, cwd)
+      return connection === undefined ? null : filesOnServer(connection, cwd, folderLocations)
     },
     documentsOnServer: (connectionId, shownFile) => {
       const connection =
@@ -558,6 +563,7 @@ export async function composeRuntimeHost(
     openPath: (path) => shell.openPath(path),
     providerHomesRoot: () => providerHomesRoot(userData),
     resourcesRoot: () => resourcesRoot(userData),
+    receivedFoldersRoot: () => folderLocations.received,
     stopWorkerCommands: (cwd, occupied) => stopWorkerCommands(userData, cwd, occupied),
     whichBuild: () => ({ ...buildIdentity(), schema: migrationsAppliedOrNull() }),
     providerSnapshot: (provider, model) => snapshotFor(provider, model),
