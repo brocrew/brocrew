@@ -331,11 +331,7 @@ it.each([false, true])(
     const m = await rail(
       Array.from({ length: 20 }, (_, n) => conversation(`paging_${n}`)),
       900,
-      {
-        collapsed,
-        librarySearchCaller: 'paging_0',
-        searchConversations: async () => ({ ok: false, reason: 'unavailable' }),
-      },
+      { collapsed },
     )
     const more = m.q('rail-show-more')
     const row = m.host.querySelector<HTMLElement>('.rail-group-rows .rail-item')!
@@ -347,13 +343,6 @@ it.each([false, true])(
     expect(moreStyle.paddingTop).toBe(rowStyle.paddingTop)
     expect(moreStyle.paddingBottom).toBe(rowStyle.paddingBottom)
     expect(moreStyle.color).toBe(rowStyle.color)
-    if (!collapsed) {
-      const findStyle = getComputedStyle(m.q('rail-find-conversation'))
-      expect(findStyle.color).toBe(getComputedStyle(m.q('rail-find-destination')).color)
-      expect(findStyle.gridTemplateColumns.split(' ')[0]).toBe(
-        rowStyle.gridTemplateColumns.split(' ')[0],
-      )
-    }
     more.click()
     await nextTick()
     expect(m.all('rail-show-more')).toHaveLength(0)

@@ -498,16 +498,6 @@ const platform = platformHere()
         <p v-if="waitsShort" class="rail-unread" data-cy="rail-waits-unread">
           <strong>{{ ROWS_UNREAD_LEAD }}</strong> {{ waitsShort }}
         </p>
-        <button
-          v-if="paletteSearchCaller && props.searchConversations && !props.collapsed"
-          class="rail-item rail-find"
-          type="button"
-          data-cy="rail-find-conversation"
-          @click="palette?.toggle()"
-        >
-          <svg class="icon"><use href="#i-search" /></svg>
-          <span class="rail-copy"><strong>Find a conversation</strong></span>
-        </button>
       </div>
     </div>
     <div class="rail-bottom">

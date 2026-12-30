@@ -815,6 +815,11 @@ const groups = computed(() => {
 
 /* ---------------------------------------------------------------- the list */
 
+/* A row goes by the list's own width, which the column beside it takes from. */
+.rows {
+  container-type: inline-size;
+}
+
 .divider {
   margin: var(--space-6) 0 var(--space-1);
   color: var(--faint);
