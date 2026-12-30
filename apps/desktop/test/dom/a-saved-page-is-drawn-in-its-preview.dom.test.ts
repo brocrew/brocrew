@@ -64,14 +64,14 @@ it('offers the source of the next page shown in the same viewer', async () => {
   await vi.waitFor(() => expect(m.all('doc-view-raw')).toHaveLength(1))
 })
 
-it('says that parts of a page may only work in the browser: its scripts, another page in it', () => {
+it('says that parts of a page may only work in the browser: scripts from elsewhere, another page in it', () => {
   const said = (text: string, over: object = {}) =>
     viewer(reading({ text, ...over }))
       .all('canonical-document-partly')
       .map((note) => note.textContent)
   const LINE = ['Some parts may only work in the browser.']
-  expect(said(SOURCE)).toEqual(LINE)
-  expect(said('<button onclick="order()">Order</button>')).toEqual(LINE)
+  expect(said('<script src="https://bakery.example/chart.js"></script>')).toEqual(LINE)
+  expect(said('<script src="../chart.js"></script>')).toEqual(LINE)
   expect(said('<iframe src="https://bakery.example/map"></iframe>')).toEqual(LINE)
   expect(said('<object data="price-list.pdf"></object>')).toEqual(LINE)
   expect(said('<video src="shop.mp4"></video>')).toEqual(LINE)
@@ -79,8 +79,25 @@ it('says that parts of a page may only work in the browser: its scripts, another
   expect(
     said('<h1>Bakery</h1><img src="shop.png"><a href="https://bakery.example">Shop</a>'),
   ).toEqual([])
-  expect(said('<script type="application/ld+json">{}</script>')).toEqual([])
-  expect(said(SOURCE, { resourceId: 'res_page' })).toEqual([])
+  expect(said(SOURCE)).toEqual([])
+  expect(said('<button onclick="order()">Order</button>')).toEqual([])
+  expect(said('<script src="tabs.js"></script>')).toEqual([])
+  for (const asks of [
+    'localStorage.count = 1',
+    'window.sessionStorage.getItem("a")',
+    'indexedDB.open("shop")',
+    'alert("Sold")',
+    'if (confirm("Sure?")) order()',
+    'fetch("prices.json")',
+    'import { chart } from "https://bakery.example/chart.js"',
+    'await import("https://bakery.example/chart.js")',
+  ])
+    expect(said(`<script type="module">${asks}</script>`), asks).toEqual(LINE)
+  expect(
+    said('<script type="module">import { tabs } from "./tabs.js"; prefetch()</script>'),
+  ).toEqual([])
+  const framed = '<iframe src="https://bakery.example/map"></iframe>'
+  expect(said(framed, { resourceId: 'res_page' })).toEqual([])
 })
 
 it('keeps whatever a page draws inside its frame: around it everything stays BroCrew’s', async () => {

@@ -206,7 +206,7 @@ describe('562 · a press that opens the document it names', () => {
           }),
       })
       m.q('open-the-document').click()
-      m.q('drawer-tab-work').click()
+      m.q('drawer-tab-info').click()
       release(await OPENS(REAL))
       await nextTick()
       await nextTick()

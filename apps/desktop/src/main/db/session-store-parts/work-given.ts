@@ -1,6 +1,6 @@
 import type { Provider, SessionStatus } from '@brobot2/shared'
 import { formOfName, type ResourceRole } from '../../../shared/documents'
-import { pieceCalled, workGivenOut } from '../../../shared/piece-called'
+import { pieceCalled } from '../../../shared/piece-called'
 import type { LedgerWalk } from '../../../shared/question-contracts'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
@@ -118,7 +118,6 @@ type WorkGivenMethods = Pick<
   | 'workReportedTo'
   | 'holdersOfGivenWorkOn'
   | 'legacyOrdinaryStallWasReported'
-  | 'workGivenOutBy'
   | 'workThisOneGaveOut'
   | 'workThisOneWasGiven'
   | 'conversationTree'
@@ -342,28 +341,6 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
   const selectLegacyStallCut = db.prepare(
     'SELECT generation, through_ordinal FROM work_legacy_stall_cut WHERE session_id = ?',
   )
-  function walkWorkGivenBy<Row extends { readonly givenAt: number; readonly piece: string }>(
-    sessionId: string,
-    map: (piece: PieceRow, candidate: GivenWorkRow) => Row,
-  ): LedgerWalk<Row> {
-    const unread = rowsUnreadOnce()
-    const owners = selectOwnersGivenWorkBy.all(sessionId) as GivenWorkRow[]
-    const waiting = oneWaitReadPerHolder(unread)
-    const walked = walkLedgers(
-      'every-conversation-this-one-gave-work-to',
-      owners,
-      (owner, noteSkip, candidate) =>
-        composeWhatEachPieceIsWaitingOn(
-          [...piecesOfSession(owner, noteSkip)].filter((piece) => piece.giver === sessionId),
-          waiting,
-        ).map((piece) => map(piece, candidate)),
-      unread,
-    )
-    return walkInOrder(
-      walked,
-      (left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1),
-    )
-  }
 
   const identitiesOnce = (): ((sessionId: string | null) => string | null) => {
     const known = new Map<string, string | null>()
@@ -721,16 +698,24 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       }
     },
 
-    workGivenOutBy(sessionId) {
-      return walkWorkGivenBy(sessionId, (piece, candidate) =>
-        workGivenOut(piece, candidate.identity),
-      )
-    },
-
     workThisOneGaveOut(sessionId) {
       const giver = identitiesOnce()(sessionId)
-      return walkWorkGivenBy(sessionId, (piece, candidate) =>
-        workEdge(piece, candidate.identity, giver),
+      const unread = rowsUnreadOnce()
+      const owners = selectOwnersGivenWorkBy.all(sessionId) as GivenWorkRow[]
+      const waiting = oneWaitReadPerHolder(unread)
+      const walked = walkLedgers(
+        'every-conversation-this-one-gave-work-to',
+        owners,
+        (owner, noteSkip, candidate) =>
+          composeWhatEachPieceIsWaitingOn(
+            [...piecesOfSession(owner, noteSkip)].filter((piece) => piece.giver === sessionId),
+            waiting,
+          ).map((piece) => workEdge(piece, candidate.identity, giver)),
+        unread,
+      )
+      return walkInOrder(
+        walked,
+        (left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1),
       )
     },
 

@@ -730,12 +730,9 @@ export class WindowReadEngine {
         const asks = store.instructionAsksWaitingIn(query.sessionId, rowsUnreadOnce())
         const asking = asks === null ? null : [...new Set(asks.map((one) => one.conversation))]
         result = { kind: 'link-state', asking, ledgers, given, routedTo, named }
-      } else if (query.kind === 'work-given') {
+      } else if (query.kind === 'work-given-edges') {
         // Each small read says what its statements were bound to, so the host can tell whether a
         // write since its sample touched it (card 1378).
-        const { value: work, deps } = this.bound(() => store.workGivenOutBy(query.sessionId))
-        result = { kind: 'work-given', work, ...(deps === undefined ? {} : { deps }) }
-      } else if (query.kind === 'work-given-edges') {
         const { value: work, deps } = this.bound(() => store.workThisOneGaveOut(query.sessionId))
         result = { kind: 'work-given-edges', work, ...(deps === undefined ? {} : { deps }) }
       } else if (query.kind === 'work-under') {
