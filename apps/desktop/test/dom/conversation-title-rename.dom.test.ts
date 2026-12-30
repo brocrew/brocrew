@@ -869,7 +869,7 @@ it('keeps a half-typed goal while the agent writes or clears its own, until it i
 
 it('keeps a half-typed goal on another tab and in another conversation, until it is cancelled', async () => {
   const { m, save } = await editingAGoal()
-  m.q('drawer-tab-work').click()
+  m.q('drawer-tab-info').click()
   await expect.poll(() => m.all('card-rules').length).toBe(0)
   m.q('drawer-tab-open').click()
   await expect.poll(() => goalBox(m)).toBe('Finish the launch li')
@@ -885,7 +885,7 @@ it('keeps a half-typed goal on another tab and in another conversation, until it
   )!
   cancel.click()
   await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Keep the pace.')
-  m.q('drawer-tab-work').click()
+  m.q('drawer-tab-info').click()
   await expect.poll(() => m.all('card-rules').length).toBe(0)
   m.q('drawer-tab-open').click()
   await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Keep the pace.')

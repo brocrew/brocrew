@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A web page an agent saved, drawn as a browser draws it, with the pictures and styles beside it.
- * The policy it is served with runs no script. A link in it opens in the person's browser.
+ * Its buttons and forms work, within the policy it is served with. A link in it opens in the
+ * person's browser.
  * Each page has a frame of its own: what loads in one that holds a page is taken for a link in it.
  */
 defineProps<{ url: string; name: string }>()

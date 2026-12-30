@@ -40,7 +40,7 @@ function fixture() {
 }
 
 function hostWith(f: ReturnType<typeof fixture>, reader?: WindowStoreReader) {
-  const mainFold = vi.spyOn(f.store, 'workGivenOutBy').mockImplementation(() => {
+  const mainFold = vi.spyOn(f.store, 'workThisOneGaveOut').mockImplementation(() => {
     throw new Error('The window folded work on main')
   })
   const host = aLibraryHost(f.directory, {
@@ -71,16 +71,20 @@ function theFoldOf(engine: WindowReadEngine, owner: string, fails: () => boolean
   }) as AppDatabase['prepare'])
 }
 
-const query = { kind: 'work-given', sessionId: 'giver' } as const
+/** The rows the graph draws of what `giver` gave, as the window asks for them. */
+const givenBy = async (host: ReturnType<typeof hostWith>['host']) =>
+  (await host.whoCalledWhom('giver')).workGivenOut
+
+const query = { kind: 'work-given-edges', sessionId: 'giver' } as const
 
 it('carries the full canonical walk across cold reads, malformed rows and an external commit', () => {
   const f = fixture()
   const engine = new WindowReadEngine(f.file)
   cleanup.push(() => engine.close())
   const compare = () => {
-    const work = f.store.workGivenOutBy('giver')
+    const work = f.store.workThisOneGaveOut('giver')
     expect(work.rows.map((row) => row.piece)).toEqual(['given'])
-    expect(engine.read(query)).toMatchObject({ kind: 'work-given', work })
+    expect(engine.read(query)).toMatchObject({ kind: 'work-given-edges', work })
     return work
   }
   expect(compare()).toMatchObject({ ledgers: 1, rowsUnread: 0 })
@@ -108,8 +112,8 @@ it('carries the full canonical walk across cold reads, malformed rows and an ext
   f.store.checkCommitted()
   expect(compare().rowsUnread).toBe(1)
   expect(engine.read({ ...query, sessionId: 'unknown' })).toMatchObject({
-    kind: 'work-given',
-    work: f.store.workGivenOutBy('unknown'),
+    kind: 'work-given-edges',
+    work: f.store.workThisOneGaveOut('unknown'),
   })
 })
 
@@ -144,8 +148,7 @@ it.each(['work', 'files'] as const)(
       read: async (input) => engine.read(input),
       close: async () => engine.close(),
     })
-    const read = () =>
-      kind === 'work' ? host.workGivenBy('giver') : host.filesKeptForWindow('giver')
+    const read = () => (kind === 'work' ? givenBy(host) : host.filesKeptForWindow('giver'))
     const cold = await read()
     expect(rows).toBeGreaterThanOrEqual(3000)
     await host.readForWindow(() => undefined, 'listing')
@@ -250,7 +253,7 @@ it('reads Work cold after a rewrite overtakes its reused read', async () => {
   const asked: boolean[] = []
   const { host } = hostWith(f, {
     read: async (input) => {
-      if (input.kind === 'work-given') {
+      if (input.kind === 'work-given-edges') {
         asked.push('reuse' in input)
         f.db
           .prepare("UPDATE events SET payload=? WHERE session_id='holder' AND ordinal=?")
@@ -264,10 +267,10 @@ it('reads Work cold after a rewrite overtakes its reused read', async () => {
     close: async () => engine.close(),
   })
   await host.readForWindow(() => undefined, 'listing')
-  const answer = await host.workGivenBy('giver')
+  const answer = await givenBy(host)
   expect(asked).toEqual([true, false])
   expect(answer.rows[0]?.outcome).toBe('blocked')
-  expect(answer).toEqual(createSessionStore(f.db).workGivenOutBy('giver'))
+  expect(answer).toEqual(createSessionStore(f.db).workThisOneGaveOut('giver'))
 })
 
 it('executes the window command in a real worker and handles input before its held reply', async () => {
@@ -284,7 +287,7 @@ it('executes the window command in a real worker and handles input before its he
   const { host, mainFold } = hostWith(f, {
     read: async (input, signal) => {
       const result = await reader.read(input, signal)
-      if (input.kind === 'work-given') {
+      if (input.kind === 'work-given-edges') {
         arrived()
         await hold
       }
@@ -292,10 +295,10 @@ it('executes the window command in a real worker and handles input before its he
     },
     close: () => reader.close(),
   })
-  const expected = createSessionStore(f.db).workGivenOutBy('giver')
+  const expected = createSessionStore(f.db).workThisOneGaveOut('giver')
   let settled = false
   const pending = executeRuntimeCommand(host, new RecordingSink('work-window'), {
-    kind: 'workGivenBy',
+    kind: 'whoCalledWhom',
     sessionId: 'giver',
   }).then((answer) => {
     settled = true
@@ -310,7 +313,8 @@ it('executes the window command in a real worker and handles input before its he
   } finally {
     release()
   }
-  expect(await pending).toEqual(expected)
+  // The answer also marks what a person may do with each piece.
+  expect(await pending).toMatchObject({ workGivenOut: expected })
   expect(mainFold).not.toHaveBeenCalled()
 }, 60_000)
 
@@ -329,26 +333,10 @@ it.each(['missing', 'busy', 'failed'] as const)(
             close: async () => {},
           },
     )
-    await expect(host.workGivenBy('giver')).rejects.toThrow()
+    await expect(host.whoCalledWhom('giver')).rejects.toThrow()
     expect(mainFold).not.toHaveBeenCalled()
   },
 )
-
-it('retains the generic two-attempt snapshot rule when a writer overtakes each reply', async () => {
-  const f = fixture()
-  const engine = new WindowReadEngine(f.file)
-  const read = vi.fn(async (input: Parameters<WindowReadEngine['read']>[0]) => {
-    const result = engine.read(input)
-    if (input.kind === 'work-given')
-      f.store.setAgentDisplayName('holder', `Moved ${read.mock.calls.length}`)
-    return result
-  })
-  const { host, mainFold } = hostWith(f, { read, close: async () => engine.close() })
-  const before = createSessionStore(f.db).workGivenOutBy('giver')
-  expect(await host.workGivenBy('giver')).toEqual(before)
-  expect(read.mock.calls.filter(([input]) => input.kind === 'work-given')).toHaveLength(2)
-  expect(mainFold).not.toHaveBeenCalled()
-})
 
 it.each([
   ['another conversation', 'bystander', 1],
@@ -363,17 +351,17 @@ it.each([
     const read = vi.fn(async (input: Parameters<WindowReadEngine['read']>[0]) => {
       const result = engine.read(input)
       // A status line lands while the read waits, before its answer is judged.
-      if (input.kind === 'work-given' && !written) {
+      if (input.kind === 'work-given-edges' && !written) {
         written = true
         f.store.append(writer, f.store.nextOrdinal(writer), { type: 'status', state: 'working' }, 5)
       }
       return result
     })
     const { host, mainFold } = hostWith(f, { read, close: async () => engine.close() })
-    expect(await host.workGivenBy('giver')).toEqual(
-      createSessionStore(f.db).workGivenOutBy('giver'),
+    expect(await givenBy(host)).toMatchObject(createSessionStore(f.db).workThisOneGaveOut('giver'))
+    expect(read.mock.calls.filter(([input]) => input.kind === 'work-given-edges')).toHaveLength(
+      reads,
     )
-    expect(read.mock.calls.filter(([input]) => input.kind === 'work-given')).toHaveLength(reads)
     expect(mainFold).not.toHaveBeenCalled()
   },
 )
@@ -391,12 +379,12 @@ it('settles a pending read on close and never starts another one', async () => {
     read,
     close: async () => reject(new WindowReadUnavailable()),
   })
-  const pending = host.workGivenBy('giver')
+  const pending = host.whoCalledWhom('giver')
   const refused = expect(pending).rejects.toThrow()
   await host.closeAll()
   await refused
   const calls = read.mock.calls.length
-  await expect(host.workGivenBy('giver')).rejects.toThrow()
+  await expect(host.whoCalledWhom('giver')).rejects.toThrow()
   expect(read).toHaveBeenCalledTimes(calls)
   expect(mainFold).not.toHaveBeenCalled()
 })
@@ -471,30 +459,6 @@ it('admits Files and listing while two Work replies still hold their reader perm
   }
 }, 60_000)
 
-it('reads relationship edges without folding recipient history on main', async () => {
-  const f = fixture()
-  f.db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3000)
-    INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
-    SELECT 'recipient-status-' || i, 'holder', 0, i+10, 'status', '{"type":"status","state":"idle"}', 2
-    FROM n`)
-  f.store.append(
-    'holder',
-    f.store.nextOrdinal('holder'),
-    { type: 'work_replied', piece: 'given', outcome: 'done', summary: 'Done', resources: [] },
-    3,
-  )
-  const expected = createSessionStore(f.db).workThisOneGaveOut('giver')
-  const reader = await startAWindowReader(f.file, f.directory, 'relationships.cjs')
-  const { host } = hostWith(f, reader)
-  const foldedOnMain = vi.spyOn(f.store, 'workThisOneGaveOut')
-  const answer = await executeRuntimeCommand(host, new RecordingSink('relationships-window'), {
-    kind: 'whoCalledWhom',
-    sessionId: 'giver',
-  })
-  expect(answer).toMatchObject({ workGivenOut: expected })
-  expect(foldedOnMain).not.toHaveBeenCalled()
-}, 60_000)
-
 it('answers the relationship read from the second snapshot when a writer moves during both', async () => {
   const f = fixture()
   const engine = new WindowReadEngine(f.file)
@@ -503,12 +467,13 @@ it('answers the relationship read from the second snapshot when a writer moves d
     { type: 'work_replied', piece: 'given', outcome: 'done', summary: 'Done', resources: [] },
   ] as const
   let attempts = 0
-  let afterTheFirst: ReturnType<typeof f.store.workThisOneGaveOut> | undefined
+  const store = createSessionStore(f.db)
+  let afterTheFirst: ReturnType<typeof store.workThisOneGaveOut> | undefined
   const { host } = hostWith(f, {
     read: async (input) => {
       const result = engine.read(input)
       if (input.kind === 'work-given-edges') {
-        if (attempts === 1) afterTheFirst = f.store.workThisOneGaveOut('giver')
+        if (attempts === 1) afterTheFirst = store.workThisOneGaveOut('giver')
         const change = changes[attempts++]
         if (change !== undefined)
           f.store.append('holder', f.store.nextOrdinal('holder'), change, 3 + attempts)
@@ -526,7 +491,7 @@ it('answers the relationship read from the second snapshot when a writer moves d
   expect(answered.workGivenOut.rows[0]).not.toMatchObject({ state: 'answered' })
   expect(answered.workGivenOut.rows[0]).toMatchObject({ title: 'Revised work' })
   const current = await host.whoCalledWhom('giver')
-  expect(current.workGivenOut).toEqual(f.store.workThisOneGaveOut('giver'))
+  expect(current.workGivenOut).toEqual(store.workThisOneGaveOut('giver'))
   expect(current.workGivenOut.rows[0]).toMatchObject({
     title: 'Revised work',
     state: 'answered',

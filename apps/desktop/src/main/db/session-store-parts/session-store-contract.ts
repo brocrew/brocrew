@@ -38,12 +38,7 @@ import type {
   HumanFinalContext,
   UserTurnEvent,
 } from '../../../shared/human-answer-contracts'
-import type {
-  PieceRow,
-  StatusLine,
-  WorkGivenEvent,
-  WorkGivenOut,
-} from '../../../shared/task-contracts'
+import type { PieceRow, StatusLine, WorkGivenEvent } from '../../../shared/task-contracts'
 import {
   type ConversationTitle,
   type ConversationTitleHistory,
@@ -652,7 +647,6 @@ export interface SessionStore
    * reconciliation takes the open ones from the window worker's snapshot when it has them.
    */
   piecesGivenBy(sessionId: string, unread?: RowsUnread, only?: 'open'): readonly PieceRow[]
-  workGivenOutBy(sessionId: string): LedgerWalk<WorkGivenOut>
   spawnedBy(sessionId: string): LedgerWalk<SpawnedConversation>
   startedHereCounts(): readonly (readonly [conversation: string, count: number])[]
   /** A conversation and every conversation below it (`conversation-tree.ts`): itself first. */

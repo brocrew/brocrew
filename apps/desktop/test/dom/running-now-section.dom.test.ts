@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
+import { nextTick, ref } from 'vue'
 import { page } from 'vitest/browser'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
@@ -33,7 +33,7 @@ afterEach(async () => {
   await page.viewport(viewport.width, viewport.height)
 })
 
-function panel() {
+function panel(height = 1400, conversation = ref(OWNER)) {
   const scene = idlePanel(1)
   screenFacts().update({
     reading: scene.reading,
@@ -46,13 +46,13 @@ function panel() {
     SessionDrawer,
     () =>
       drawerProps({
-        session: { ...META, sessionId: OWNER },
+        session: { ...META, sessionId: conversation.value },
         state,
         identities: scene.identities,
       }),
     async () => [aDocument({ id: 'doc_map', conversations: [OWNER] })],
   )
-  return mount(Host, {}, { width: 400, height: 1400 })
+  return mount(Host, {}, { width: 400, height })
 }
 
 it('keeps the running count on a saved fold and leaves agent information visible', async () => {
@@ -90,7 +90,7 @@ it('matches neighboring cards and keeps the instructions-to-first-card spacing',
   const run = view.q('panel-agents')
   const task = view.q('card-task')
   expect(view.all('card-files')).toHaveLength(0)
-  expect(view.all('cast-sub-agents')).toHaveLength(0)
+  expect(view.all('cast-sub-agents')).toHaveLength(1)
   const style = getComputedStyle(task)
   for (const other of [run]) {
     const actual = getComputedStyle(other)
@@ -123,4 +123,26 @@ it('matches neighboring cards and keeps the instructions-to-first-card spacing',
       element: view.host,
       path: `${import.meta.env.VITE_RUNNING_SECTION_CAPTURE}/classic-collapsed.png`,
     })
+})
+
+it('ends with the agents started here, below the task and the jobs', async () => {
+  const view = panel()
+  await nextTick()
+  const parts = ['card-task', 'panel-agents', 'cast-sub-agents'].map((hook) => view.q(hook))
+  const tops = parts.map((part) => part.getBoundingClientRect().top)
+  expect(tops).toEqual([...tops].sort((a, b) => a - b))
+  expect(view.q('panel-body').lastElementChild?.contains(parts[2]!)).toBe(true)
+})
+
+it('shows the panel of another conversation from its top', async () => {
+  const conversation = ref(OWNER)
+  const view = panel(420, conversation)
+  await nextTick()
+  const body = view.q('panel-body')
+  body.scrollTop = body.scrollHeight
+  expect(body.scrollTop).toBeGreaterThan(0)
+  conversation.value = 'fictional-reader-1'
+  await nextTick()
+  expect(body.isConnected && body.scrollHeight > body.clientHeight, 'still long enough').toBe(true)
+  expect(body.scrollTop).toBe(0)
 })

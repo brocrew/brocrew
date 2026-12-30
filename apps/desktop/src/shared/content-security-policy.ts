@@ -69,7 +69,8 @@ const ASSET_SCHEME = 'brobot-asset:'
  *    frames only a PDF. ⚠️ A `blob:` document inherits this policy, which runs no inline script, but
  *    `'self'` on a `file:` origin admits any local script file — measured, a page framed as a `blob:`
  *    by mistake ran one — so this line is not what keeps a page out of that frame.
- *    `brocrew-page:` is a saved web page, whose own policy runs no script (`agent-page-policy.ts`).
+ *    `brocrew-page:` is a saved web page, with a policy and an origin of its own
+ *    (`agent-page-policy.ts`).
  *    `http:` and `https:` load in no frame of this window's: the guard hands them to the browser.
  *    Without them here a link pressed in such a page is stopped before the guard, and empties it.
  *  - **`base-uri 'none'`** — a `<base>` element would re-point every relative URL in the document
