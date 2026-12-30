@@ -193,7 +193,7 @@ export class ChangeTracking {
     return this.host.stateSaid()
   }
 
-  theWorldMoved(what: RuntimeChangeMessage['what']): void {
+  theWorldMoved(what: RuntimeChangeMessage['what'], stopped?: string): void {
     if (!['starred-conversations', 'scheduled-work', 'documents'].includes(what)) {
       this.host.linkAnswers().invalidate()
       this.host.moveTheListing()
@@ -206,6 +206,7 @@ export class ChangeTracking {
           ? {
               what,
               published: { epoch: this.host.publicationEpoch(), seq: this.host.publicationSeq() },
+              ...(stopped === undefined ? {} : { stopped: [stopped] }),
             }
           : { what },
       )

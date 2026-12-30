@@ -59,7 +59,14 @@ export class ProcessMemoryReads {
     return {
       conversations: [...whose].flatMap(([pid, conversation]) => {
         const bytes = bytesOf.get(pid)
-        return bytes === undefined ? [] : [{ conversation, bytes }]
+        const currentPid = this.host.slots().get(conversation)?.session?.handle.providerPid
+        if (
+          bytes === undefined ||
+          currentPid !== pid ||
+          this.host.runningStateOf(conversation) === 'not-running'
+        )
+          return []
+        return [{ conversation, bytes }]
       }),
     }
   }

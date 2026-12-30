@@ -46,11 +46,12 @@ function aWatch(
     lifecycle?: (now: () => number) => WhatTheAppWasDoing
     log?: (line: string) => void
     later?: (run: () => void) => void
+    threadCpuMicros?: () => number
   } = {},
 ): {
   work: MainThreadWork
   lines: string[]
-  advance: (ms: number, cpuMs: number) => void
+  advance: (ms: number, cpuMs: number, threadCpuMs?: number) => void
   stop: () => void
   cleared: unknown[]
   watch: StallWatch
@@ -61,6 +62,7 @@ function aWatch(
 } {
   let at = 0
   let cpuMicros = 0
+  let threadCpuMicros = 0
   let tick: (() => void) | undefined
   const lines: string[] = []
   const cleared: unknown[] = []
@@ -72,6 +74,7 @@ function aWatch(
     ...(lifecycle === undefined ? {} : { lifecycle }),
     now: () => at,
     cpuMicros: () => cpuMicros,
+    threadCpuMicros: options.threadCpuMicros ?? (() => threadCpuMicros),
     tickMs: TICK,
     floorMs: FLOOR,
     setInterval: (run) => {
@@ -93,9 +96,10 @@ function aWatch(
     wait: (ms) => {
       at += ms
     },
-    advance: (ms, cpuMs) => {
+    advance: (ms, cpuMs, threadCpuMs = cpuMs) => {
       at += ms
       cpuMicros += cpuMs * 1000
+      threadCpuMicros += threadCpuMs * 1000
       if (tick === undefined) throw new Error('the watch never set its interval')
       tick()
     },
@@ -103,6 +107,87 @@ function aWatch(
 }
 
 const OUTSIDE = 'most of it ran outside the timed work'
+
+describe('the main thread and the process have separate CPU figures', () => {
+  it('distinguishes computing from waiting while a worker uses the CPU, keeping the old prefix and counts', () => {
+    const watch = aWatch()
+    watch.work.add('command read', 900)
+    watch.advance(1000, 950, 900)
+    watch.work.add('command read', 900)
+    watch.advance(1000, 950, 5)
+    expect(watch.lines).toEqual([
+      'main thread blocked for up to 1000 ms; frozen; during it: command read 900 ms; main-thread CPU 900 ms; process CPU 950 ms',
+      'main thread blocked for up to 1000 ms; frozen; during it: command read 900 ms; main-thread CPU 5 ms; process CPU 950 ms',
+    ])
+    expect(watch.watch.takeCounts()).toMatchObject({ stalls: 2, waits: 0 })
+  })
+
+  it('adds both figures to a wait, measured since its preceding tick', () => {
+    const watch = aWatch()
+    watch.advance(100, 80, 70)
+    watch.work.add('command read', 900)
+    watch.advance(1000, 40, 3)
+    expect(watch.lines).toEqual([
+      'main thread waited up to 1000 ms using 40 ms of CPU; during it: command read 900 ms; main-thread CPU 3 ms; process CPU 40 ms',
+    ])
+  })
+
+  it('uses the whole run, excluding the on-time tick that ends it', () => {
+    const watch = aWatch()
+    watch.advance(100, 80, 70)
+    watch.work.add('command read', 600)
+    watch.advance(400, 350, 20)
+    watch.advance(400, 350, 15)
+    watch.advance(100, 900, 800)
+    expect(watch.lines).toEqual([
+      'main thread fell behind 2 times in a row over 800 ms, 600 ms late in all, using 700 ms of CPU; during it: command read 600 ms; main-thread CPU 35 ms; process CPU 700 ms',
+    ])
+  })
+
+  it('keeps the first tick baseline when a run ends in a longer stall', () => {
+    const watch = aWatch()
+    watch.work.add('command read', 900)
+    watch.advance(400, 350, 20)
+    watch.advance(700, 600, 5)
+    expect(watch.lines).toEqual([
+      'main thread fell behind 2 times in a row over 1100 ms, 900 ms late in all, using 950 ms of CPU; during it: command read 900 ms; main-thread CPU 25 ms; process CPU 950 ms',
+    ])
+  })
+
+  it('says unknown after an unreadable CPU sample and recovers only with two readable endpoints', () => {
+    let reads = 0
+    const watch = aWatch({
+      threadCpuMicros: () => {
+        reads += 1
+        if (reads === 2) throw new Error('thread CPU unavailable')
+        return reads * 10_000
+      },
+    })
+    for (let tick = 0; tick < 3; tick++) watch.advance(1000, 900)
+    expect(watch.lines).toHaveLength(3)
+    expect(watch.lines[0]).toMatch(/; main-thread CPU unknown; process CPU 900 ms$/)
+    expect(watch.lines[1]).toMatch(/; main-thread CPU unknown; process CPU 900 ms$/)
+    expect(watch.lines[2]).toMatch(/; main-thread CPU 10 ms; process CPU 900 ms$/)
+    expect(watch.watch.takeCounts()).toMatchObject({ stalls: 3 })
+  })
+
+  it('reads thread CPU only at startup and the existing ticks, before the delayed line is written', () => {
+    const pending: (() => void)[] = []
+    const threadCpuMicros = vi.fn(() => 0)
+    const watch = aWatch({ threadCpuMicros, later: (run) => pending.push(run) })
+    expect(threadCpuMicros).toHaveBeenCalledTimes(1)
+    watch.advance(100, 20)
+    expect(threadCpuMicros).toHaveBeenCalledTimes(2)
+    expect(watch.lines).toEqual([])
+    threadCpuMicros.mockReturnValueOnce(7_000)
+    watch.advance(1000, 900)
+    threadCpuMicros.mockReturnValueOnce(97_000)
+    watch.advance(100, 100)
+    for (const run of pending) run()
+    expect(threadCpuMicros).toHaveBeenCalledTimes(4)
+    expect(watch.lines[0]).toMatch(/; main-thread CPU 7 ms; process CPU 900 ms$/)
+  })
+})
 
 function tally(
   what: string,
@@ -135,7 +220,7 @@ it('records a measured main-thread block as frozen, apart from hidden-page starv
   watch.work.timed('command start', () => watch.wait(700))
   watch.advance(100, 800)
   expect(watch.lines).toEqual([
-    'main thread blocked for up to 800 ms; frozen; during it: command start 700 ms',
+    'main thread blocked for up to 800 ms; frozen; during it: command start 700 ms; main-thread CPU 800 ms; process CPU 800 ms',
   ])
   expect(watch.lines.join('\n')).not.toContain('starved')
 })
@@ -145,7 +230,7 @@ describe('§2 · a late tick with little CPU is a wait, unless the system paused
     const watch = aWatch()
     watch.advance(TICK + 2000, 100)
     expect(watch.lines).toEqual([
-      `main thread waited up to 2100 ms using 100 ms of CPU; no timed work ran in it; ${OUTSIDE} (event delivery or a timer)`,
+      `main thread waited up to 2100 ms using 100 ms of CPU; no timed work ran in it; ${OUTSIDE} (event delivery or a timer); main-thread CPU 100 ms; process CPU 100 ms`,
     ])
 
     watch.advance(TICK + 2000, 1900)
@@ -158,7 +243,7 @@ describe('§2 · a late tick with little CPU is a wait, unless the system paused
     watch.work.add('command start', 1900)
     watch.advance(TICK + 1900, 50)
     expect(watch.lines).toEqual([
-      'main thread waited up to 2000 ms using 50 ms of CPU; during it: command start 1900 ms',
+      'main thread waited up to 2000 ms using 50 ms of CPU; during it: command start 1900 ms; main-thread CPU 50 ms; process CPU 50 ms',
     ])
   })
 
@@ -448,10 +533,10 @@ describe('§9 · a run of late ticks', () => {
     expect(watch.lines).toEqual([
       aRunSays(1650, 3, 1350, 1350, [
         { what: 'command listResumable', count: 3, ms: 1350, longest: 450 },
-      ]),
+      ]) + '; main-thread CPU 1350 ms; process CPU 1350 ms',
     ])
     expect(watch.lines[0]).toBe(
-      'main thread fell behind 3 times in a row over 1650 ms, 1350 ms late in all, using 1350 ms of CPU; during it: command listResumable 1350 ms (3×, longest 450 ms)',
+      'main thread fell behind 3 times in a row over 1650 ms, 1350 ms late in all, using 1350 ms of CPU; during it: command listResumable 1350 ms (3×, longest 450 ms); main-thread CPU 1350 ms; process CPU 1350 ms',
     )
   })
 
@@ -465,7 +550,7 @@ describe('§9 · a run of late ticks', () => {
     watch.work.add('later', 700)
     watch.advance(TICK + 700, 700)
     expect(watch.lines).toEqual([
-      'main thread blocked for up to 800 ms; frozen; during it: later 700 ms',
+      'main thread blocked for up to 800 ms; frozen; during it: later 700 ms; main-thread CPU 700 ms; process CPU 700 ms',
     ])
   })
 
@@ -474,7 +559,7 @@ describe('§9 · a run of late ticks', () => {
     watch.advance(TICK + 300, 300)
     watch.advance(TICK + 600, 600)
     expect(watch.lines).toEqual([
-      `main thread fell behind 2 times in a row over 1100 ms, 900 ms late in all, using 900 ms of CPU; no timed work ran in it; ${OUTSIDE} (event delivery or a timer)`,
+      `main thread fell behind 2 times in a row over 1100 ms, 900 ms late in all, using 900 ms of CPU; no timed work ran in it; ${OUTSIDE} (event delivery or a timer); main-thread CPU 900 ms; process CPU 900 ms`,
     ])
   })
 
@@ -484,7 +569,7 @@ describe('§9 · a run of late ticks', () => {
     watch.advance(TICK + 300, 10)
     watch.advance(TICK, TICK)
     expect(watch.lines).toEqual([
-      `main thread fell behind 2 times in a row over 800 ms, 600 ms late in all, using 20 ms of CPU; no timed work ran in it; ${OUTSIDE} (event delivery or a timer)`,
+      `main thread fell behind 2 times in a row over 800 ms, 600 ms late in all, using 20 ms of CPU; no timed work ran in it; ${OUTSIDE} (event delivery or a timer); main-thread CPU 20 ms; process CPU 20 ms`,
     ])
     ;(watch.lifecycle as WhatTheAppWasDoing).asleep()
     watch.advance(TICK + 300, 10)

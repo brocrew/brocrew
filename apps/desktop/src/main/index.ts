@@ -9,6 +9,7 @@ import { registerProviderSetup } from './provider-setup/ipc'
 import { workspaceLaunchMessage } from './workspace-routing'
 import { registerPluginSettings } from './plugins/settings'
 import { productionPluginController } from './plugins/production'
+import { timeProgramStarts } from './program-starts'
 import { PluginSupervisorAttachment, pluginSupervisorRoot } from './plugins/supervisor/client'
 import { sharedDataOwner } from './plugins/shared-data'
 import { installPluginUiRpc } from './plugins/ui/host'
@@ -339,6 +340,7 @@ const windowChangeNotices = changeNotices(
 )
 
 const mainThreadWork = new MainThreadWork()
+timeProgramStarts(mainThreadWork)
 
 let debugChoiceRead: Promise<void> = Promise.resolve()
 
