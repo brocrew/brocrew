@@ -62,8 +62,8 @@ import type { ActedBy } from './who-did-it'
  * ⚠️ **This text rides into every launch of the identity it belongs to**, inside a bundle that
  * `HO-073` §1 measured at **3.5 KB**. ⛔ So the question is not *how much prose might somebody
  * write* but *how much of a provider's context may one person's standing rules take before the work
- * has room*. ⚑ 16,000 characters is roughly 4,000 tokens — about 2% of a 200k window — and about
- * four times the whole bundle it joins.
+ * has room*. ⚑ 20,000 characters is roughly 5,000 tokens — about 2.5% of a 200k window — and about
+ * five times the whole bundle it joins.
  *
  * 🔴 **And it is deliberately large**, because `HO-073` §2.2 says what this layer is FOR: *"this
  * is how his operating model stops being a thing he pastes into every dispatch and becomes a thing
@@ -73,7 +73,7 @@ import type { ActedBy } from './who-did-it'
  * ⚠️ **Characters and not bytes**: a person counting what they typed counts characters, and a byte
  * bound refuses a shorter text for containing accented words.
  */
-export const OWN_INSTRUCTIONS_CHARS = 16_000
+export const OWN_INSTRUCTIONS_CHARS = 20_000
 
 /**
  * 🔴 **Who put one version there — a CLOSED vocabulary, because `HO-009` §2.2 closed it.**
