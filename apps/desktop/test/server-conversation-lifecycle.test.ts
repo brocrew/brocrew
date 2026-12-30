@@ -260,9 +260,13 @@ async function aStoppableServerTurn(reply: Promise<void>) {
   return { ...made, app, sink, sessionId, handle, ended, asks, disconnect, stopped, done }
 }
 
-it.each([{ kind: 'interrupt' }, { kind: 'pause', act: 'stopTurns' }])(
+it.each([
+  { presses: [{ kind: 'interrupt' }] },
+  { presses: [{ kind: 'pause', act: 'stopTurns' }] },
+  { presses: [{ kind: 'pause', act: 'stopTurns' }, { kind: 'interrupt' }] },
+])(
   'opened again while its server is away, a person’s stop ends the commands of its turn too: %o',
-  async (press) => {
+  async ({ presses }) => {
     const turn = await aStoppableServerTurn(Promise.resolve())
     const { sessionId, ended, handle } = turn
     const window = new RecordingSink('webContents:1')
@@ -277,7 +281,8 @@ it.each([{ kind: 'interrupt' }, { kind: 'pause', act: 'stopTurns' }])(
       app = turn.host()
       // Its own first question, asked as it opens, has had no answer.
       await executeRuntimeCommand(app, window, { kind: 'look', sessionId, checkStatus: true })
-      await executeRuntimeCommand(app, window, { ...press, sessionId })
+      for (const press of presses) await executeRuntimeCommand(app, window, { ...press, sessionId })
+      expect(turn.asks()).toHaveLength(presses.length)
       expect(
         turn.world.store
           .events(sessionId)
@@ -330,6 +335,23 @@ it('a Stop while disconnected says Stop requested and goes once Check again reat
     await turn.stopped()
   } finally {
     answer.release()
+    await turn.done()
+  }
+})
+
+it('a Stop of that conversation is recorded once beside Stop now while disconnected', async () => {
+  const turn = await aStoppableServerTurn(Promise.resolve())
+  const { app, sessionId, asks } = turn
+  const window = new RecordingSink('webContents:1')
+  try {
+    await turn.disconnect()
+    await executeRuntimeCommand(app, window, { kind: 'pause', act: 'stopTurns' })
+    await executeRuntimeCommand(app, window, { kind: 'interrupt', sessionId })
+    await executeRuntimeCommand(app, window, { kind: 'interrupt', sessionId })
+    expect(asks()).toHaveLength(2)
+    expect(asks()[0]?.event).toMatchObject({ by: 'a-person', everyAgent: true })
+    expect(asks()[1]?.event).not.toHaveProperty('everyAgent')
+  } finally {
     await turn.done()
   }
 })
