@@ -1,7 +1,7 @@
 {
   "format": 2,
   "id": "elevenlabs",
-  "version": "0.1.8-private.5",
+  "version": "0.1.8-private.4.1",
   "sourceCommit": "0000000000000000000000000000000000000000",
   "platforms": [
     {
@@ -299,7 +299,7 @@
     ]
   },
   "permissions": {
-    "description": "Text agents send, and answers you have read aloud in an agent’s voice, go to ElevenLabs to make speech, and recordings you dictate or your agents transcribe go there to become text. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
+    "description": "Text agents send, and answers you have read aloud in an agent’s voice, go to ElevenLabs to make speech, and recordings you dictate or your agents transcribe, other people’s voices included, go there to become text and stay there by default. Both use your ElevenLabs credits. Speech plays on this computer. The API key and each agent’s voice choice stay in the plugin’s private storage.",
     "resources": [
       {
         "id": "elevenlabs",
@@ -309,7 +309,7 @@
       },
       {
         "id": "dictation",
-        "label": "Recordings you or your agents transcribe, sent to ElevenLabs",
+        "label": "Recordings you or your agents transcribe, with other people’s voices, sent to ElevenLabs, which keeps them by default",
         "read": true,
         "write": false
       }

@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { argsValidator } from '../../shared/argument-validation.js'
@@ -94,6 +95,20 @@ export function createToolServer(
       },
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
         speech.speak(agent, args.text as string, signal),
+    },
+    {
+      definition: {
+        name: 'transcribe',
+        description:
+          'Turn a voice message, sound file or video on this computer into text with ElevenLabs, in whatever language is spoken. Give the file’s full path, for example the one WhatsApp’s get_media answers with as "saved". The whole recording goes to ElevenLabs.',
+        inputSchema: schema('file', 'The full path of the recording.'),
+      },
+      run: async (_agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) => {
+        const path = args.file as string
+        const found = await stat(path).catch(() => undefined)
+        if (!found?.isFile()) throw new SpeechError(`There is no file at ${path}.`)
+        return { text: await speech.transcribe({ path, bytes: found.size }, signal) }
+      },
     },
   ]
   const core = toolServerCore(

@@ -198,3 +198,24 @@ it('drops its request to ElevenLabs when the app gives up', async () => {
   expect(await asked).toBe('cancelled')
   await vi.waitFor(() => expect(f.provider.recordings[0].bytes).toBe('dropped'))
 })
+
+it('gives an agent the words of a voice message, from its path alone', async () => {
+  const f = await boot()
+  const file = join(temporary(), 'voice.ogg')
+  writeFileSync(file, 'made-up sound')
+  expect(await f.call('transcribe', { file })).toEqual({ text: 'What was said.' })
+  expect(f.provider.recordings).toEqual([
+    {
+      model: 'scribe_v2',
+      events: 'false',
+      name: 'recording.ogg',
+      type: 'audio/ogg',
+      bytes: 'made-up sound',
+    },
+  ])
+  const missing = join(temporary(), 'gone.ogg')
+  expect(await f.refuse('transcribe', { file: missing })).toContain(
+    `There is no file at ${missing}.`,
+  )
+  expect(f.provider.recordings).toHaveLength(1)
+})
