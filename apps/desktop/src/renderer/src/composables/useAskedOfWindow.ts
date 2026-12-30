@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
 import { leaveEverySheet } from '../components/OverlayHost.vue'
+import type { DraftBook } from '../lib/drafts'
 import type { DrawerTab } from '../lib/drawer'
 import type { ResolveMessageLink } from '../lib/message-links'
 import { answeredHere } from '../lib/owed-here'
@@ -33,6 +34,7 @@ import {
 import type { StartEnded } from './useRuntimeConversations'
 import { isAChange, useChangesForPerson } from './useChangesForPerson'
 import { isAControl, useControlsForPerson, type WindowControls } from './useControlsForPerson'
+import { isADraft, useDraftsForPerson } from './useDraftsForPerson'
 import { isAPress, usePressesForPerson, type ConversationPresses } from './usePressesForPerson'
 import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
@@ -92,6 +94,7 @@ export function useAskedOfWindow({
   controls,
   nameIn,
   passedOn,
+  drafts,
 }: {
   persons: PersonsQueue
   /** What Waiting on you lists, one line each. */
@@ -128,6 +131,8 @@ export function useAskedOfWindow({
   nameIn: (sessionId: string) => string | undefined
   /** These words of the person went to an agent. */
   passedOn: (to: string, words: string) => void
+  /** What stands in the message boxes, unsent. */
+  drafts: DraftBook
 }): AsksWindow {
   const press = usePressesForPerson({ resolveLink, ...conversations })
   const change = useChangesForPerson({
@@ -136,6 +141,29 @@ export function useAskedOfWindow({
     rereadLibrary,
   })
   const control = useControlsForPerson({ resolveLink, ...controls })
+  function boxInUse(sessionId: string): HTMLTextAreaElement | null {
+    const box = document.activeElement
+    return box instanceof HTMLTextAreaElement &&
+      box.matches('[data-cy="conversation-pane"] [data-cy="prompt-input"]') &&
+      controls.onScreen() === sessionId
+      ? box
+      : null
+  }
+  const draft = useDraftsForPerson({
+    drafts,
+    find: conversationToWriteIn,
+    boxInUse,
+    async show(target, sessionId) {
+      // Opening takes the keyboard for a moment, and would cut off a letter half put together.
+      if (boxInUse(sessionId)) return null
+      const opened = await open({ kind: 'conversation', target })
+      if (!opened.done) return opened
+      return controls.onScreen() === sessionId
+        ? null
+        : not('It is only shown to read, so there is no message box.')
+    },
+    send: sendTo,
+  })
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
   const questionOf = (id: string): PersonsQueueRow | undefined =>
@@ -338,15 +366,23 @@ export function useAskedOfWindow({
   }
 
   async function write({ kind, target, words, by }: ToWrite): Promise<WindowDid> {
-    return kind === 'write' ? writeInto(target, words, by) : startWith(target, words, by)
+    if (kind === 'start') return startWith(target, words, by)
+    const found = await conversationToWriteIn(target)
+    return 'done' in found ? found : sendTo(found, words, by)
   }
 
-  async function writeInto(target: string, words: string, passedOnBy: string): Promise<WindowDid> {
+  async function conversationToWriteIn(target: string) {
     const found = await conversationCalled(resolveLink, target)
     if ('done' in found) return agentsCalled(target, agents() ?? []).length ? not(AN_AGENT) : found
     if (!('sessionId' in found.opens)) return not(AN_AGENT)
-    const { sessionId } = found.opens
-    const name = found.title ?? target
+    return { sessionId: found.opens.sessionId, name: found.title ?? target }
+  }
+
+  async function sendTo(
+    { sessionId, name }: { sessionId: string; name: string },
+    words: string,
+    passedOnBy: string,
+  ): Promise<WindowDid> {
     try {
       const { outcome } = await queueMessage({ sessionId, text: marked(words), passedOnBy })
       passedOn(nameIn(sessionId) ?? name, words)
@@ -390,6 +426,7 @@ export function useAskedOfWindow({
     if (asked.kind === 'answer') return answer({ ...asked, target })
     if (asked.kind === 'to-do') return settle({ ...asked, target })
     if (asked.kind === 'write' || asked.kind === 'start') return write({ ...asked, target })
+    if (isADraft(asked)) return draft({ ...asked, target })
     if (isAPress(asked)) return press({ ...asked, target })
     if (isAChange(asked)) return change({ ...asked, target })
     return open({ ...asked, target })

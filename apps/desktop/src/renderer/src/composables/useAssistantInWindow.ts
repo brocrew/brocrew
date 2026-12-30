@@ -138,6 +138,7 @@ export function useAssistantInWindow({
       read: readResource,
     }),
     agents: () => agentStore.identities.value?.identities ?? null,
+    drafts: conversations.drafts,
     queueMessage: (input) => client.sessions.queueMessage(input),
     startAs: async (profileId, words, passedOnBy) => {
       const form = await theUntouchedForm(

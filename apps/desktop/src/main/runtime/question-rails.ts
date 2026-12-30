@@ -1,6 +1,7 @@
 import type { SendReceipt } from '../../shared/tool-outcome'
 import { questionPromptForModel, type ReadableSendOverflow } from './send-overflow'
 import { ANSWER_QUESTION_INSTRUCTION, questionPartWords } from './outbound-question-words'
+import { anAgents, putTogether, type WordsPutTogether } from './agents-words'
 import type { ResourceRefusal } from '../resources/resources'
 import type {
   QuestionFiles,
@@ -353,7 +354,9 @@ export function questionText(
     lines.push(`Additional context recorded with the question: ${request.context}`)
   }
   lines.push(
-    ...questionPartWords(request.questions, request.raisedBy === 'this-app'),
+    ...questionPartWords(request.questions, request.raisedBy === 'this-app').map(
+      ({ text }) => text,
+    ),
     ANSWER_QUESTION_INSTRUCTION,
   )
   return lines.join('\n\n')
@@ -378,24 +381,26 @@ export function answerText(
   /** A decline's reason; used only when answers is null. */
   said: string | null = null,
   origin: AnAnswersOrigin | null = null,
-): string {
+): WordsPutTogether {
   const who = answerer ?? 'A person'
+  const theirs = (words: string) => (answerer === null ? words : anAgents(words))
   const about = question.label === null ? '' : ` about ${question.label}`
-  const lines =
+  const lines: (string | WordsPutTogether)[] =
     answers === null
       ? [
           `${who} declined to answer the question you asked${about}, ${quotingTheQuestion(question.id)}`,
         ]
       : [`${who} answered the question you asked${about}, ${quotingTheQuestion(question.id)}`]
-  if (answers === null && said !== null) lines.push(`It said: ${said}`)
+  if (answers === null && said !== null) lines.push(putTogether(['It said: ', theirs(said)]))
   if (answers !== null && origin === 'a-person-answered-it-where-it-was-passed-up') {
     lines.push(
       'A person answered earlier in this question’s history. The answer below is in the answering conversation’s own words.',
     )
   }
   lines.push(`You asked: ${question.prompt}`)
-  for (const one of answers ?? []) lines.push(`  ${one.part}: ${one.answer.join(', ')}`)
-  return lines.join('\n\n')
+  for (const one of answers ?? [])
+    lines.push(putTogether([`  ${one.part}: `, theirs(one.answer.join(', '))]))
+  return putTogether(lines, '\n\n')
 }
 
 /** The two options a to-do offers, and the answers recorded for it. */
@@ -407,7 +412,7 @@ export function aToDoAnsweredText(
   answerer: string | null,
   question: { readonly id: string; readonly prompt: string; readonly label: string | null },
   answers: readonly { readonly part: string; readonly answer: readonly string[] }[],
-): string | null {
+): WordsPutTogether | null {
   const said = answers.find((one) => one.part === 'answer')?.answer
   if (said?.length !== 1 || (said[0] !== A_TO_DO_DONE && said[0] !== A_TO_DO_NOT_DONE)) return null
   const about = question.label === null ? '' : ` about ${question.label}`
@@ -417,13 +422,16 @@ export function aToDoAnsweredText(
     .join('\n')
     .trim()
   const done = said[0] === A_TO_DO_DONE
-  return [
+  const lines = [
     answerer !== null
       ? `${answerer} answered for the person${about}: ${done ? 'done' : 'can’t do it'}, ${quotingTheQuestion(question.id)}`
       : done
         ? `A person did what you asked them to do${about}, ${quotingTheQuestion(question.id)}`
         : `A person could not do what you asked them to do${about}, ${quotingTheQuestion(question.id)}`,
     `You asked: ${question.prompt}`,
-    ...(note === '' ? [] : [`Their note: ${note}`]),
-  ].join('\n\n')
+    ...(note === ''
+      ? []
+      : [putTogether(['Their note: ', answerer === null ? note : anAgents(note)])]),
+  ]
+  return putTogether(lines, '\n\n')
 }

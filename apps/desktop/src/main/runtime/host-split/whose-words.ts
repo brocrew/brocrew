@@ -42,7 +42,13 @@ export function whoseWordsTheseAre(
   identityOf: (conversation: string) => string | null,
   facts: Pick<
     TurnFacts,
-    'report' | 'carriedFor' | 'appNotice' | 'answeredQuestion' | 'viaAssistant' | 'passedOnBy'
+    | 'report'
+    | 'carriedFor'
+    | 'appNotice'
+    | 'answeredQuestion'
+    | 'viaAssistant'
+    | 'passedOnBy'
+    | 'agentsWords'
   > = {},
   /**
    * 🔴 **What the caller said these words are** (687 · `678` H1) — {@link UserTurnEvent.says}.
@@ -57,6 +63,11 @@ export function whoseWordsTheseAre(
    * spelling; only `queueAs` passes it, to both of its branches.
    */
   says?: AgentMessageKind,
+  /**
+   * The receiver, when it is the person's assistant: only it reads which words another agent wrote,
+   * so only there they are kept. Its own words are not another's.
+   */
+  theAssistant: string | null = null,
 ): TurnAuthorship {
   const { report, carriedFor, appNotice, answeredQuestion } = facts
   const wroteIt = carriedFor ?? sessionSpeakingAs(by) ?? undefined
@@ -79,6 +90,10 @@ export function whoseWordsTheseAre(
     ...(named === undefined ? {} : { relayedFromProfile: named }),
     ...(appNotice === undefined ? {} : { appNotice }),
     ...(answeredQuestion === undefined ? {} : { answeredQuestion }),
+    ...(theAssistant !== null &&
+      facts.agentsWords !== undefined && {
+        agentsWords: wroteIt === theAssistant ? [] : facts.agentsWords,
+      }),
     ...(says === undefined || sessionSpeakingAs(by) === null ? {} : { says }),
   }
 }

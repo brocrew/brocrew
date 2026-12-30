@@ -1,3 +1,4 @@
+import { NOT_SENT_YET } from '../src/shared/asked-of-window'
 import { describe, expect, it } from 'vitest'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { TOOL_NAMES } from '../src/main/runtime/agent-tools'
@@ -91,6 +92,14 @@ describe('a call that did nothing', () => {
     expect(as('not-done')).toMatchObject({ head: not, amiss: [] })
     expect(as('not-known')).toMatchObject({ head: maybe, amiss: [] })
     expect(lineOf(call('a', tool), answer('a', 'It is there.'))).toMatchObject({ head: done })
+  })
+
+  it('says of words that stand in a message box that they have not gone', () => {
+    const line = lineOf(
+      call('a', 'write_for_person'),
+      answer('a', `${NOT_SENT_YET}it stands in the message box of Harbour log.`),
+    )
+    expect(line).toMatchObject({ head: 'Message written, not sent', amiss: [] })
   })
 
   it('is told of by its answer, also where that came back on one line', () => {

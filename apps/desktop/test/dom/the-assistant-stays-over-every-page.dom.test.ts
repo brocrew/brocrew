@@ -255,8 +255,11 @@ it('leaves both buttons in its corner free where nothing the person said stands 
   await expect.poll(() => isOpen(m)).toBe(false)
 })
 
-/** What the assistant asks of the window, as main hands it over; an agent it writes to is busy. */
-function askedByTheAssistant() {
+/**
+ * What the assistant asks of the window, as main hands it over; an agent it writes to is busy.
+ * `leadsTo`: the conversation that what it names opens.
+ */
+function askedByTheAssistant(leadsTo = 'fictional-harbour') {
   let askWindow: AsksWindow | undefined
   const queueMessage = vi.fn(async () => ({ outcome: 'queued', messageId: 'held' }))
   window.api = {
@@ -272,7 +275,7 @@ function askedByTheAssistant() {
     kind: 'conversation',
     title: 'Harbour log',
     status: 'Idle',
-    opens: { sessionId: 'fictional-harbour' },
+    opens: { sessionId: leadsTo },
   })
   const asks = (asked: Record<string, string>) =>
     askWindow!({ target: 'W3', by: DESK, ...asked } as unknown as Parameters<AsksWindow>[0])
@@ -364,6 +367,22 @@ it.each(['1 1', '1 0.5'])(
     await expect.poll(() => wentIn(m).length).toBe(8)
   },
 )
+
+it('shows what went from a message box as the person had changed it', async () => {
+  const { queueMessage, asks } = askedByTheAssistant(HERE)
+  const { m } = await screen(1200, false)
+  await expect(asks({ kind: 'draft', words: 'read the menu' })).resolves.toMatchObject({
+    done: true,
+  })
+  expect(wentIn(m), 'it is not sent yet').toEqual([])
+  const pageBox = m.q('composer-band').querySelector<HTMLElement>('[data-cy="prompt-input"]')!
+  await userEvent.fill(pageBox, 'read the menu twice')
+  await expect(asks({ kind: 'send-draft' })).resolves.toMatchObject({ done: true })
+  expect(queueMessage).toHaveBeenCalledOnce()
+  await expect
+    .poll(() => wentIn(m))
+    .toEqual([expect.stringMatching(/^To .+: “read the menu twice”$/)])
+})
 
 it('shows what began a new conversation, and nothing where it did not go', async () => {
   const { asks } = askedByTheAssistant()
