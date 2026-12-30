@@ -87,6 +87,7 @@ import {
 } from './runtime/agent-memory'
 import {
   ApiKeys,
+  anotherConnectionToServer,
   createConnections,
   deriveProviderHome,
   homePathsForProvider,
@@ -516,8 +517,10 @@ export async function composeRuntimeHost(
       const connection = serverOf(connectionId)
       return connection === undefined ? null : filesOnServer(connection, cwd)
     },
-    documentsOnServer: (connectionId) => {
-      const connection = serverOf(connectionId)
+    documentsOnServer: (connectionId, shownFile) => {
+      const connection =
+        serverOf(connectionId) ??
+        (shownFile ? anotherConnectionToServer(database, connectionId) : undefined)
       if (connection === undefined) return null
       const { sshHost, name } = connection
       return { host: sshHost!, name, files: documentsThere(sshHost!) }

@@ -2182,7 +2182,7 @@ export class RuntimeHost implements LiveHost {
 
   readonly personDocuments = new PersonDocuments({
     store: () => this.deps.store.personDocuments(),
-    server: (connection) => this.deps.documentsOnServer?.(connection) ?? null,
+    server: (connection, shownFile) => this.deps.documentsOnServer?.(connection, shownFile) ?? null,
     worksIn: (conversation) => {
       const live = this.slots.get(conversation)?.session
       const cwd = live?.cwd ?? this.deps.store.find(conversation)?.cwd ?? ''
@@ -5160,17 +5160,7 @@ export class RuntimeHost implements LiveHost {
     workSetsOffTo: (session) => this.heldQueue.workSetsOffTo(session),
     sendAs: (sessionId, text, by, attachments, how) =>
       this.sendBlock.sendAs(sessionId, text, by, attachments, how),
-    noteTheSending: (origin, target, kind, about, messageId, toProfile, words, receiver) =>
-      this.sendNotices.noteTheSending(
-        origin,
-        target,
-        kind,
-        about,
-        messageId,
-        toProfile,
-        words,
-        receiver,
-      ),
+    noteTheSending: (...args) => this.sendNotices.noteTheSending(...args),
     assertAcceptsMessages: (session, verb) => this.turnGate.assertAcceptsMessages(session, verb),
     preparedTurnCanGo: (...args) => this.turnGate.preparedTurnCanGo(...args),
     thePieceTheseWordsDrive: (recipient, facts) =>

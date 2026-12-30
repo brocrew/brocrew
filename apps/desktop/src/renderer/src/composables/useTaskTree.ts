@@ -109,10 +109,16 @@ export function useTaskTree(source: {
       if (!current()) return
       const { open: opened, ended: over, unread, root = null } = (ended ?? open).counts
       const hadRoot = !!levels.value.get(piece)?.root
+      // The ended ones may have been folded while they were read. Where they are still shown,
+      // their newer answer wins if a piece ended between the two reads.
+      const endedList = want.ended === 0 ? null : (ended?.list ?? null)
+      const endedPieces = new Set(endedList?.rows.map((row) => row.piece))
       put(piece, {
-        open: open.list,
-        // The ended ones may have been folded while they were read.
-        ended: want.ended === 0 ? null : (ended?.list ?? null),
+        open: {
+          ...open.list,
+          rows: open.list.rows.filter((row) => !endedPieces.has(row.piece)),
+        },
+        ended: endedList,
         counts: { open: opened, ended: over, unread },
         root,
         failed: false,
