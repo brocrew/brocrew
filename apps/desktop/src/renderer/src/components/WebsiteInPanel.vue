@@ -33,9 +33,9 @@ const canGoBack = ref(false)
 const didNotLoad = ref(false)
 
 function isAt(url: string): void {
+  // Keep edited text while the address field has focus.
+  if (document.activeElement !== field.value || written.value === here.value) written.value = url
   here.value = url
-  // Somebody may be writing the next address already.
-  if (document.activeElement !== field.value) written.value = url
   canGoBack.value = page.value?.canGoBack() ?? false
 }
 
