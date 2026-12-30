@@ -1,12 +1,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
+import { savedSites, withSite } from '../blockedSites.js'
 import { privateFolder } from '../privatePaths.js'
 import {
   createProfileStore,
   checkDescription,
   checkDisplayName,
   checkDisplayNameAvailable,
+  displayLabel,
   RENAME_ERRORS,
   isProfileName,
   ProfileStoreError,
@@ -74,6 +76,8 @@ interface Registry {
   revision: number
   workspaces: Record<string, Workspace>
   profiles: SharedRecord[]
+  /** One list for every profile and workspace; older plugin copies keep it as it is. */
+  blockedSites?: unknown
   [key: string]: unknown
 }
 /** workspaceId/workspaceLabel are historical schema names for the verified plugin OWNER/root,
@@ -94,16 +98,6 @@ export interface SharedStoreOptions {
   /** Trusted fictional-volume tests only; never a plugin or workspace configuration field. */
   readVolumeIdentity?: (path: string, device: string) => string | undefined
 }
-const displayLabel = (s: string) =>
-  Array.from(
-    s
-      .normalize('NFC')
-      .replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu, ' ')
-      .replace(/\s+/gu, ' ')
-      .trim(),
-  )
-    .slice(0, 80)
-    .join('') || 'another'
 // A hung process list must not hold the one lease observation slot for the run. Well above the
 // ~23 s one Windows process list took on a busy hosted machine (0.4–0.6 s on a normal one).
 const LEASE_OBSERVATION_MS = 60_000
@@ -696,6 +690,12 @@ export function createSharedProfileStore(
       transaction((r) => {
         localAvailable(lp, r)
         local.remove(lp.name)
+      })
+    },
+    blockedSites: () => savedSites(read().blockedSites),
+    setBlockedSite(site, blocked) {
+      transaction((r) => {
+        r.blockedSites = withSite(savedSites(r.blockedSites), site, blocked)
       })
     },
   }

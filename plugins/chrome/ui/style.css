@@ -452,6 +452,44 @@ li + li {
   gap: 6px;
   font-weight: 600;
 }
+.blocked-sites {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.blocked-sites[hidden],
+#blocked:empty,
+#not-blocked:empty,
+#site-error:empty {
+  display: none;
+}
+.blocked-sites h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.blocked-sites > p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+#not-blocked {
+  color: var(--danger);
+}
+#blocked li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px 12px;
+}
+#blocked span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#block {
+  margin: 0;
+}
 @media (max-width: 560px) {
   main {
     padding: 16px;

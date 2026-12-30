@@ -38,7 +38,12 @@ export function createChromeBrowser(
     },
     logger,
     ...(browser ? { browser } : {}),
-    extensionsFor: (name) => store.get(name)?.allowExtensions === true,
+    // A temporary profile has no extensions of its own, but needs the helper to block sites.
+    extensionsFor: (name) => {
+      const rec = store.get(name)
+      return rec?.allowExtensions === true || rec?.temporary === true
+    },
+    blockedSites: store.blockedSites,
     syncFor: (name) => store.get(name)?.allowSync === true,
     nameOf: (name) => {
       const rec = store.get(name)

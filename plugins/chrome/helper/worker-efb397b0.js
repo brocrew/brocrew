@@ -4,6 +4,7 @@
 const MARKER = /^about:blank#new-tab-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const PROFILE_ITEM = 'profile-name'
+const BLOCKED_SITES = 1
 
 const jobs = {
   // The one line of BroCrew's menu on its toolbar icon: which profile this Chrome is.
@@ -20,6 +21,29 @@ const jobs = {
       ),
     )
     await chrome.contextMenus.update(PROFILE_ITEM, { title })
+    return { ok: true }
+  },
+  // Keeps the person's listed sites, and everything in front of them, from opening. Chrome holds the
+  // rule by itself, also while this worker sleeps, until it is closed.
+  'block-sites': async (input) => {
+    const sites = input?.sites
+    if (!Array.isArray(sites) || sites.some((site) => typeof site !== 'string'))
+      return { ok: false, error: 'invalid input' }
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: [BLOCKED_SITES],
+      addRules: sites.length
+        ? [
+            {
+              id: BLOCKED_SITES,
+              action: { type: 'block' },
+              condition: {
+                requestDomains: sites,
+                resourceTypes: ['main_frame', 'sub_frame', 'object'],
+              },
+            },
+          ]
+        : [],
+    })
     return { ok: true }
   },
   // Opens a background tab in the given window. Chrome never shows or activates the window.

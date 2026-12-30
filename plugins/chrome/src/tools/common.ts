@@ -7,6 +7,7 @@ import { isProfileName, RENAME_ERRORS } from '../profiles/store.js'
 import type { ProfileStore } from '../profiles/store.js'
 import { TabError, type TabRegistry, type TabState } from '../tabs.js'
 import type { WindowTasks } from '../windows.js'
+import { blockingWorks, refuseBlocked, stoppedLine } from './blocking.js'
 import { MAX_TEXT, ToolError } from './schema.js'
 import type { CallTrace } from '../callJournal.js'
 import type { ToolActivity } from '../shared/toolServer.js'
@@ -107,12 +108,17 @@ export const generationOf =
   (deps: Pick<ToolDeps, 'browser'>): ((profile: string) => number | null) =>
   (p) =>
     deps.browser.state(p)?.generation ?? null
-export function checkUrl(raw: string): string {
+function checkUrl(raw: string): string {
   try {
     return navigationUrl(raw)
   } catch (error) {
     throw new ToolError((error as Error).message)
   }
+}
+export function openableUrl(deps: Pick<ToolDeps, 'store'>, raw: string): string {
+  const address = checkUrl(raw)
+  refuseBlocked(deps, address)
+  return address
 }
 /** Download transport never inherits local navigation support, including redirects. */
 export function checkDownloadUrl(raw: string): string {
@@ -181,6 +187,7 @@ export async function useTab(deps: ToolDeps, args: Record<string, unknown>): Pro
     deps.tabs.resolve(id, generationOf(deps))
     usableProfile(deps, tab.profile)
     try {
+      await blockingWorks({ ...deps, signal: ready.signal }, tab.profile)
       await deps.browser.usePage(tab.profile, tab.page, ready.signal)
     } catch (error) {
       if (ready.signal.aborted) throw ready.notReady(id, 'browser')
@@ -274,11 +281,19 @@ export function actOnTab<T>(
 ) {
   return onTab(deps, args, fn, { captureChooser: true })
 }
+/** Closing a tab is allowed where nothing else is. */
+export function closeOnTab<T>(
+  deps: ToolDeps,
+  args: Record<string, unknown>,
+  fn: (c: TabCall) => Promise<T>,
+) {
+  return onTab(deps, args, fn, { closing: true })
+}
 export async function onTab<T>(
   deps: ToolDeps,
   args: Record<string, unknown>,
   fn: (c: TabCall) => Promise<T>,
-  { waitForWindow = true, captureChooser = false } = {},
+  { waitForWindow = true, captureChooser = false, closing = false } = {},
 ): Promise<{
   value: T
   notes: string[]
@@ -304,6 +319,7 @@ export async function onTab<T>(
       deps.tabs.resolve(id, generationOf(deps))
       usableProfile(deps, tab.profile)
       requireNoDialog(tab)
+      if (!closing) await blockingWorks({ ...deps, signal: ready.signal }, tab.profile)
       if (waitForWindow)
         try {
           await deps.browser.usePage(tab.profile, tab.page, ready.signal)
@@ -350,6 +366,8 @@ export async function onTab<T>(
           throw new TabError(`${note}. The action's completion is unknown; do not replay it.`)
         if (fileChooserNotes.length)
           throw new TabError(`${fileChooserNotes.join(' ')} ${describeError(error)}`)
+        const stopped = await stoppedLine(deps, tab, error)
+        if (stopped) throw new TabError(stopped)
         const reason = describeError(error)
         // A cancelled call's own error is read-only, and never carries a log.
         if (error instanceof Error && error.message !== reason) error.message = reason
@@ -373,6 +391,8 @@ export async function onTab<T>(
   })
   const notes = tab.notes.splice(0)
   notes.push(...fileChooserNotes)
+  const stopped = await stoppedLine(deps, tab)
+  if (stopped) notes.push(stopped)
   const dialog = openDialogNote(tab)
   if (dialog) notes.push(dialog)
   return { value, notes }

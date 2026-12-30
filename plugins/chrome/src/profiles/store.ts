@@ -49,6 +49,17 @@ export function checkDisplayName(value: unknown): string {
     throw new ProfileStoreError(RENAME_ERRORS.invalid)
   return text
 }
+/** A workspace's name as others read it. */
+export const displayLabel = (s: string) =>
+  Array.from(
+    s
+      .normalize('NFC')
+      .replace(/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/gu, ' ')
+      .replace(/\s+/gu, ' ')
+      .trim(),
+  )
+    .slice(0, 80)
+    .join('') || 'another'
 export const displayNameOf = (p: Pick<ProfileRecord, 'name' | 'displayName'>): string =>
   p.displayName ?? p.name
 export function checkDisplayNameAvailable(
@@ -79,6 +90,9 @@ export interface ProfileStore {
   setFlags(name: string, flags: Partial<ProfileFlags>): ProfileRecord
   setHelper(name: string, helper: HelperSwitch): ProfileRecord
   remove(name: string): void
+  /** Sites the person keeps closed in every profile. */
+  blockedSites(): string[]
+  setBlockedSite(site: string, blocked: boolean): void
 }
 export function isProfileName(value: unknown): value is string {
   return typeof value === 'string' && PROFILE_NAME.test(value)
@@ -247,6 +261,11 @@ export function createProfileStore(opts: {
       fs.rmSync(dir, { recursive: true, force: true })
       all.splice(index, 1)
       write(all)
+    },
+    // The list lies in the folder the workspaces share, which the app always gives this plugin.
+    blockedSites: () => [],
+    setBlockedSite() {
+      throw new ProfileStoreError('Blocked sites need the shared Chrome folder.')
     },
   }
 }

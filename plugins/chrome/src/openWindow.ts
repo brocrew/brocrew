@@ -19,7 +19,11 @@ export function createProfileOpener(opts: {
         await browser.exclusive(profile, async () => {
           if (opts.profileExists?.(profile) === false) throw new Error('profile does not exist')
           await browser.ensure(profile, signal)
+          // Before the first window, which can bring tabs of the last time back, and once a page is
+          // there. The person's window opens even where Chrome can't hold their blocked sites.
+          await browser.blockSites?.(profile, signal)
           const fresh = await browser.newPage(profile, { newWindow: false, signal })
+          await browser.blockSites?.(profile, signal)
           await fresh.bringToFront()
           // The window is already up, so Open answers once the page starts arriving, not when it has
           // loaded. A page that did not arrive still shows a window; a closed page or Chrome does not.

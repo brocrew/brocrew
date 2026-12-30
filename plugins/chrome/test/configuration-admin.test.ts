@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { withSite } from '../src/blockedSites.js'
 import { personProfile } from './person-profile-fixture.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
@@ -136,4 +137,26 @@ it('opens temporary profiles and applies their supported flags and helper while 
   expect((await f.request('/profiles/scratch/open', {})).status).toBe(202)
   expect(f.browser.launches.at(-1)).toEqual({ profile: 'scratch' })
   expect((await f.request('/profiles/scratch/flags', { allowSync: 'yes' })).status).toBe(400)
+})
+it('blocks a site the person types and shows it as a person reads it', async () => {
+  const f = await boot()
+  let sites: string[] = []
+  f.store.blockedSites = () => sites
+  f.store.setBlockedSite = (site, blocked) => (sites = withSite(sites, site, blocked))
+  const list = async () => (await f.request('/configuration')).body.blockedSites
+  const applied = { status: 200, body: { applied: true } }
+  expect(await list()).toEqual([])
+  expect(
+    await f.apply({ action: 'block-site', site: ' https://www.Müller.example/some/page ' }),
+  ).toEqual(applied)
+  expect(await f.apply({ action: 'block-site', site: 'blocked.example' })).toEqual(applied)
+  expect(await list()).toEqual(['müller.example', 'blocked.example'])
+  expect(f.store.blockedSites()).toEqual(['xn--mller-kva.example', 'blocked.example'])
+  expect(await f.apply({ action: 'unblock-site', site: 'müller.example' })).toEqual(applied)
+  expect(await list()).toEqual(['blocked.example'])
+  for (const site of ['my mail', '', 'example', 7])
+    expect(await f.apply({ action: 'block-site', site })).toEqual({
+      status: 400,
+      body: { error: 'Enter a site, such as example.com.' },
+    })
 })
