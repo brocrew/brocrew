@@ -188,11 +188,19 @@ describe.skipIf(process.platform === 'win32')(
         })
         const client = await parentClient(clientOptions(f, bridge.path))
         try {
-          const before = await diskBytes(f.root)
+          const stored = () =>
+            Promise.all(
+              ['state', 'lifecycle-effects', 'package-vault'].map((folder) =>
+                diskBytes(join(f.root, folder)),
+              ),
+            )
+          const before = await stored()
+          const events = [...f.events]
           await expect(connectPluginSettings(clientOptions(f, bridge.path))).rejects.toMatchObject({
             code: 'unavailable',
           })
-          expect(await diskBytes(f.root)).toEqual(before)
+          expect(await stored()).toEqual(before)
+          expect(f.events).toEqual(events)
           expect(await client.catalogue()).toMatchObject([{ installed: true, state: 'Running' }])
           const screen = await client.screen('whatsapp')
           expect(screen.current(screen.binding)).toBe(true)
