@@ -14,12 +14,14 @@ import {
   removePrivateCode,
 } from '../node-host-files'
 import { PluginSupervisorError } from '../supervisor/protocol'
+import { readJournal } from '../state/journal'
 
 /** Immutable verified archive cache, distinct from mutable profiles/downloads. */
 type VaultRelease = Pick<PluginRelease, 'id' | 'version' | 'manifestSha256'> & {
   archive: Pick<PluginRelease['archive'], 'sha256'>
 }
 type Retirement = { operationId: string; installId: string }
+type PackageRetirement = Retirement & { removeCode(digest: string): Promise<void> }
 export class PluginPackageVault {
   constructor(
     private readonly root: string,
@@ -83,7 +85,7 @@ export class PluginPackageVault {
     const directory = await privateChild(folder, release.archive.sha256, false)
     return this.checked(directory, release, admitted)
   }
-  async remove(
+  private async remove(
     release: Readonly<VaultRelease>,
     ownership: Retirement,
     beforeRetire?: () => Promise<void>,
@@ -97,16 +99,38 @@ export class PluginPackageVault {
       },
     })
   }
-  keepsRollbackPackages(): Promise<boolean> {
-    // The migration-day journal can still name a release that was later updated or removed.
-    return pathExists(join(this.root, 'state', 'lifecycle-guard')).catch(() => true)
+  private async rollbackDigests(): Promise<ReadonlySet<string> | null> {
+    const guard = 'state/lifecycle-guard'
+    try {
+      if (!(await pathExists(join(this.root, guard)))) return new Set()
+      const { admitted, pending } = readJournal(await privateChild(this.root, guard, false))
+      const kept = new Set([...admitted.values()].map((entry) => entry.release.archiveSha256))
+      if (pending) kept.add(pending.next.release.archiveSha256)
+      return kept
+    } catch {
+      // An unreadable rollback journal cannot prove that any archive is safe to remove.
+      return null
+    }
+  }
+  async retire(
+    release: Readonly<VaultRelease>,
+    action: 'install' | 'update' | 'uninstall',
+    ownership: PackageRetirement,
+  ): Promise<void> {
+    const digest = release.archive.sha256
+    // Uninstall and install recovery must clear even damaged unpacked code. Rollback needs the archive.
+    if (action !== 'update') await ownership.removeCode(digest)
+    const rollback = await this.rollbackDigests()
+    if (!rollback) return
+    if (action !== 'update' && !rollback.has(digest)) await this.remove(release, ownership)
+    if (action !== 'install') await this.removeOlder(release, ownership, rollback).catch(() => {})
   }
   /** Under the mutation fence, remove previous versions proved by their own vault records. */
-  async removeOlder(
+  private async removeOlder(
     release: Readonly<VaultRelease>,
-    ownership: Retirement & { removeCode(digest: string): Promise<void> },
+    ownership: PackageRetirement,
+    rollback: ReadonlySet<string>,
   ): Promise<void> {
-    if (await this.keepsRollbackPackages()) return
     const folder = await privateChild(this.root, 'package-vault', false)
     const retirementId = `${ownership.operationId}-${ownership.installId}`
     const retiredPrefix = `.retired-${retirementId}-`
@@ -115,7 +139,7 @@ export class PluginPackageVault {
       try {
         if (name.startsWith(retiredPrefix)) {
           const digest = name.slice(retiredPrefix.length)
-          if (!/^[a-f0-9]{64}$/.test(digest)) continue
+          if (!/^[a-f0-9]{64}$/.test(digest) || rollback.has(digest)) continue
           // A prior attempt at this operation already verified and moved this archive.
           await removePrivateCode(folder, digest, {
             retirementId,
@@ -123,7 +147,11 @@ export class PluginPackageVault {
               throw new PluginSupervisorError('unavailable')
             },
           })
-        } else if (/^[a-f0-9]{64}$/.test(name) && name !== release.archive.sha256) {
+        } else if (
+          /^[a-f0-9]{64}$/.test(name) &&
+          name !== release.archive.sha256 &&
+          !rollback.has(name)
+        ) {
           const directory = await privateChild(folder, name, false)
           const catalogue = await sourceBytes(
             join(directory, 'catalogue.json'),

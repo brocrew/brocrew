@@ -839,7 +839,7 @@ export class PluginLifecycleController {
     this.options.fault?.('ready')
     await this.effects.write({ ...effect, phase: 'committed' })
     this.options.state.complete(effect.operationId)
-    await this.removeOlderPackages(install, effect.operationId)
+    await this.retirePackages(effect, install)
     this.given(install)
     this.cleanup.delete(install.pluginId)
     this.options.fault?.('activated')
@@ -963,22 +963,12 @@ export class PluginLifecycleController {
     ])
     return results.every((one) => one.status === 'fulfilled')
   }
-  private async removeFiles(install: Installation, operationId: string): Promise<void> {
-    if (await this.vault.keepsRollbackPackages()) return
-    await this.options.runtime.removeCode(install.pluginId, install.release.archiveSha256)
-    await this.vault.remove(this.preparation.descriptor(install), {
-      operationId,
+  private retirePackages(effect: Effect, install: Installation): Promise<void> {
+    return this.vault.retire(this.preparation.descriptor(install), effect.action, {
+      operationId: effect.operationId,
       installId: install.installId,
+      removeCode: (digest) => this.options.runtime.removeCode(install.pluginId, digest),
     })
-  }
-  private async removeOlderPackages(install: Installation, operationId: string): Promise<void> {
-    await this.vault
-      .removeOlder(this.preparation.descriptor(install), {
-        operationId,
-        installId: install.installId,
-        removeCode: (digest) => this.options.runtime.removeCode(install.pluginId, digest),
-      })
-      .catch(() => {})
   }
   private async beforeRemoval(id: string, removal: Effect['removal']): Promise<string | undefined> {
     const running = this.runs.get(id)
@@ -1027,8 +1017,7 @@ export class PluginLifecycleController {
       if (!this.options.runtime.removeData) return pending()
       await this.options.runtime.removeData(install.pluginId)
     }
-    await this.removeFiles(install, effect.operationId)
-    await this.removeOlderPackages(install, effect.operationId)
+    await this.retirePackages(effect, install)
     const state = this.options.state.inspect()
     // After a crash between the two, recover() still sees a prepared operation and finishes the
     // removal again.
@@ -1139,7 +1128,7 @@ export class PluginLifecycleController {
         this.cleanup.add(entry.pluginId)
         return pending()
       }
-      await this.removeFiles(entry, effect.operationId)
+      await this.retirePackages(effect, entry)
       this.options.state.abort(effect.operationId)
     } else if (entry.phase === 'active') {
       if (entry.releaseRevision !== 1 || entry.configRevision !== 0) return pending()

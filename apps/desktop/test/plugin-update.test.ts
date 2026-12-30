@@ -142,41 +142,59 @@ describe('old plugin package retirement', () => {
       const vault = new PluginPackageVault(f.root, f.opts.target)
       const chrome = packageFixture({ manifest: { ...f.old.manifest, id: 'chrome' } })
       await vault.stage(chrome.release, chrome.archive, chrome)
+      const stale = packageFixture({ manifest: { ...f.old.manifest, version: '0.0.9' } })
+      if (migrated) await vault.stage(stale.release, stale.archive, stale)
       const otherData = join(f.root, 'data', 'chrome')
       await mkdir(otherData)
       await writeFile(join(otherData, 'settings'), 'fictional chrome settings')
       const old = f.old.release.archive.sha256
       const next = f.next.release.archive.sha256
       const other = chrome.release.archive.sha256
+      const retiredByUpdate = migrated ? stale.release.archive.sha256 : old
+      const releases = new Map(
+        [f.old.release, f.next.release, stale.release].map((release) => [
+          release.archive.sha256,
+          release,
+        ]),
+      )
       const folders = () => readdir(join(f.root, 'package-vault')).then((names) => names.sort())
       const checkedRetirements: string[] = []
       const removeCode = vi
         .spyOn(f.opts.runtime, 'removeCode')
         .mockImplementation(async (_id, digest) => {
-          await vault.load(digest === old ? f.old.release : f.next.release)
+          await vault.load(releases.get(digest)!)
           checkedRetirements.push(digest)
         })
       await controller.refreshCatalogue(pluginSha256(f.next.bytes))
       await controller.update(handle, 'whatsapp')
       expect(await folders()).toEqual((migrated ? [old, next, other] : [next, other]).sort())
-      expect(removeCode.mock.calls).toEqual(migrated ? [] : [['whatsapp', old]])
-      expect(checkedRetirements).toEqual(migrated ? [] : [old])
+      expect(removeCode.mock.calls).toEqual([['whatsapp', retiredByUpdate]])
+      expect(checkedRetirements).toEqual([retiredByUpdate])
 
       // An archive left behind by a previous version is still retired on uninstall.
       if (!migrated) await vault.stage(f.old.release, f.old.archive, f.old)
       removeCode.mockClear()
       checkedRetirements.length = 0
       await controller.uninstall(handle, 'whatsapp')
-      expect(await folders()).toEqual((migrated ? [old, next, other] : [other]).sort())
+      expect(await folders()).toEqual((migrated ? [old, other] : [other]).sort())
+      const retiredByUninstall = migrated ? [next] : [next, old]
       expect(removeCode.mock.calls).toEqual(
-        migrated
-          ? []
-          : [
-              ['whatsapp', next],
-              ['whatsapp', old],
-            ],
+        retiredByUninstall.map((digest) => ['whatsapp', digest]),
       )
-      expect(checkedRetirements).toEqual(migrated ? [] : [next, old])
+      expect(checkedRetirements).toEqual(retiredByUninstall)
+      if (migrated) {
+        // Reinstalling the journal's version can repair code while keeping the rollback archive.
+        f.opts.refreshCatalogue = async () => ({
+          catalogue: { bytes: f.old.bytes },
+          names: f.opts.names,
+        })
+        await controller.refreshCatalogue(pluginSha256(f.old.bytes))
+        await controller.install(handle, 'whatsapp')
+        removeCode.mockClear()
+        await controller.uninstall(handle, 'whatsapp')
+        expect(removeCode.mock.calls).toEqual([['whatsapp', old]])
+        await vault.load(f.old.release)
+      }
       expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
       expect(await readFile(join(f.data, 'settings'), 'utf8')).toBe('{"fictionalGroup":true}')
       expect(await readFile(join(otherData, 'settings'), 'utf8')).toBe('fictional chrome settings')
