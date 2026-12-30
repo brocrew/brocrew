@@ -650,9 +650,8 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     })
 
     /** Its turn was refused and it is started again; whose the login is stays unanswered. */
-    async function asking(waitsBehindIt?: string): Promise<string> {
+    async function asking(): Promise<string> {
       const one = await working()
-      if (waitsBehindIt !== undefined) await host.queueMessage(one.id, waitsBehindIt, person)
       login = 'second login'
       answering = new Promise<void>((resolve) => (answer = resolve))
       await refuse(one)
@@ -801,13 +800,23 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       ['goes once', false],
       ['stays where a person stopped it', true],
     ])('after a crash while it is asked, what waits behind it %s', async (_what, stopped) => {
-      const id = await asking(WAITED)
+      const id = await asking()
+      await host.pause('pause', person)
+      await host.queueMessage(id, WAITED, person)
       const waits = () => store.messagesWaitingIn(id).map(({ text }) => text)
       expect(waits()).toEqual([WAITED])
-      if (stopped) await host.interrupt(id, person)
+      expect(isBeingDecided(id)).toBe(true)
+      if (stopped) {
+        host.noteUserCommand(id, 'interrupted', person)
+        await host.interrupt(id, person)
+      }
       const before = launches.length
       await crashes()
+      expect(launches).toHaveLength(before)
+      expect(waits()).toEqual([WAITED])
+      await host.pause('resume', person)
       if (stopped) {
+        await settle()
         expect(launches).toHaveLength(before)
         expect(waits()).toEqual([WAITED])
       } else {
