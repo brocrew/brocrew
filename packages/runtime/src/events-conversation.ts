@@ -208,16 +208,27 @@ export const subAgentEventSchema = z.object({
   summary: z.string().optional(),
 })
 
-/** `windowSource` says where a proportional window came from; older readings may lack it. */
+/** The model a reading is of, where its size is not named with every reading. */
+const readingModel = z.string().max(200).optional()
+
+/**
+ * `windowSource` says where a proportional window came from; stored readings may lack it, or name
+ * `model-table` for a size that was written into the app.
+ */
 export const contextReadingSchema = z.object({
   type: z.literal('context_reading'),
   reading: z.discriminatedUnion('kind', [
-    z.object({ kind: z.literal('tokens'), used: z.number().finite().nonnegative() }),
+    z.object({
+      kind: z.literal('tokens'),
+      used: z.number().finite().nonnegative(),
+      model: readingModel,
+    }),
     z.object({
       kind: z.literal('proportional'),
       used: z.number().finite().nonnegative(),
       window: z.number().finite().positive(),
       windowSource: z.enum(['reported', 'model-table']).optional(),
+      model: readingModel,
     }),
   ]),
   source: z.string().max(120),
