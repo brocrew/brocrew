@@ -41,8 +41,8 @@ async function screen(before?: () => void): Promise<Mounted> {
 /** Nobody has said anything to it in this workspace yet. */
 const isNew = () => runtime.assistant.mockResolvedValue({ on: true, conversation: null })
 /** What the first press brings about in main. */
-function firstPressMakesIt(): void {
-  anAssistant(DESK)
+function firstPressMakesIt(started?: Promise<void>): void {
+  anAssistant(DESK, [], started)
   isNew()
   runtime.startAssistant.mockImplementation(async () => {
     marks(DESK)
@@ -88,8 +88,9 @@ it('starts nothing before the first press, which makes it', async () => {
 
 it('keeps what is said while it is being made, and sends it once', async () => {
   let made!: () => void
+  let runs!: () => void
   const m = await screen(() => {
-    firstPressMakesIt()
+    firstPressMakesIt(new Promise((done) => (runs = done)))
     runtime.startAssistant.mockImplementation(
       () =>
         new Promise((done) => {
@@ -102,11 +103,18 @@ it('keeps what is said while it is being made, and sends it once', async () => {
   })
   await press(m)
   await ask(m, 'What is on the menu?')
-  expect(m.q('assistant-heard').textContent).toContain('What is on the menu?')
-  expect(m.q('assistant-doing').textContent).toBe('Starting…')
+  const saysSo = () => {
+    expect(m.q('assistant-heard').textContent).toContain('What is on the menu?')
+    expect(m.q('assistant-doing').textContent).toBe('Starting…')
+    expect(sent()).toEqual([])
+  }
+  saysSo()
   await userEvent.fill(box(m), 'And tomorrow')
-  expect(sent()).toEqual([])
   made()
+  await expect.poll(() => runtime.resume.mock.calls.length).toBe(1)
+  await settle()
+  saysSo()
+  runs()
   await expect.poll(sent).toEqual([[DESK, 'What is on the menu?']])
   await expect.poll(() => box(m).value).toBe('And tomorrow')
   expect(runtime.startAssistant).toHaveBeenCalledOnce()
