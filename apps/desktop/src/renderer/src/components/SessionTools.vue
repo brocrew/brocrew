@@ -14,7 +14,6 @@ import {
   type InventoryReading,
   type ToolStanding,
 } from '../lib/tool-inventory'
-import { REGISTER_WORDS } from '../lib/digest'
 import type { ToolRegistry } from '../lib/transcript'
 
 /**
@@ -250,9 +249,9 @@ const emptiness = computed<string | null>(() => {
       <p v-if="asOf !== null" class="provenance as-of" data-cy="tools-as-of">
         <span
           class="digest-register observed"
-          :title="REGISTER_WORDS.observed.title"
+          title="the engine watched this happen"
           data-cy="tools-register"
-          >{{ REGISTER_WORDS.observed.label }}</span
+          >observed</span
         >
         <span data-cy="tools-as-of-moment">{{ asOf }}. {{ TOOLS_ARE_AS_OF_A_STATEMENT }}</span>
       </p>

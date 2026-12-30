@@ -8,7 +8,7 @@ export interface PersistedEvent {
   event: TranscriptEvent
 }
 
-export interface DigestRow {
+export interface ActivityRow {
   readonly sessionId: string
   readonly ordinal: number
   /** The row's `created_at`: when the event happened, not when it was read back. */

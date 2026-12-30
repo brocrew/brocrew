@@ -97,7 +97,7 @@ export interface WhoseWords {
 
 /**
  * ⛔ **Exhaustive by type**, so a seventh owner does not compile until it has a heading and a
- * membership sentence — `REGISTER_WORDS`' idiom, and the reason it is that idiom.
+ * membership sentence.
  */
 export const WHOSE_WORDS: Readonly<Record<WhoseText, WhoseWords>> = {
   /**

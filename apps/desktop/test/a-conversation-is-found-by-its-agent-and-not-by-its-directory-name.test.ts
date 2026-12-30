@@ -37,9 +37,6 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  */
 
 const NOW = 1_800_000_000_000
-const HOUR = 3_600_000
-const FROM = NOW - HOUR
-const TO = NOW + HOUR
 
 function conversationsOf(forest: TheWholeForest): readonly ForestConversation[] {
   return forest.nodes.rows.filter((row): row is ForestConversation => row.node === 'a-conversation')
@@ -181,22 +178,6 @@ describe('a conversation is found by its agent and not by its directory name', (
     expect(counted?.all).toBe(4)
     expect(store.conversationsHeldByNoAgent()).toBe(1)
     expect((counted?.all ?? 0) + store.conversationsHeldByNoAgent()).toBe(rowCount('1 = 1'))
-  })
-
-  it('the digest window reads placed conversations by identity, so a pre-profile row is in it and a conversation no agent holds is not', () => {
-    const window = store.digestWindow(FROM, TO)
-
-    const inTheWindow = [...new Set(window.rows.map((row) => row.sessionId))].sort()
-    // The positive: the pre-profile row (identity, no directory name) and the mixed-case row.
-    expect(inTheWindow).toContain('sess_pre')
-    expect(inTheWindow).toContain('sess_mixed')
-    // The negative from the same read: the stranger has an event and no identity, and is out.
-    expect(inTheWindow).not.toContain('sess_swept')
-    expect(inTheWindow).toEqual(['sess_mixed', 'sess_pre'])
-    // The ledgers are the placed conversations, whether or not they produced an event.
-    expect(window.ledgers).toBe(4)
-
-    expect(host.digest(FROM, TO).heldByNoAgent).toBe(1)
   })
 
   it("every reader answers the identity's folded slug and never the directory's spelling", async () => {
