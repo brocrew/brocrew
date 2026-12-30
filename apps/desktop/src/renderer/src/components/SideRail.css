@@ -1,11 +1,6 @@
 @import './RailItem.css';
 @import './RailCount.css';
 
-.rail-find {
-  font: inherit;
-  grid-template-columns: var(--space-12) minmax(0, 1fr) auto;
-}
-
 .rail {
   position: relative;
   display: flex;
