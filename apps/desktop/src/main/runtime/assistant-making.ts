@@ -29,8 +29,8 @@ interface AssistantMakingHost {
   writeRules(said: OwnInstructionsWrite, at: number): Promise<OwnInstructionsVersion | null>
   markSeen(slug: string, version: number, by: ActedBy): Promise<unknown>
   nameIt(slug: string, name: string): Promise<unknown>
-  /** For the connection a new conversation would start on. */
-  launchChoices(provider: Provider): Promise<ProviderLaunchChoices>
+  /** With no connection named, for the one a new conversation would start on. */
+  launchChoices(provider: Provider, connectionId?: string): Promise<ProviderLaunchChoices>
   /** The provider a new conversation would start on. */
   usualProvider(): Provider | undefined
   now(): number
@@ -154,8 +154,9 @@ export class AssistantMaking {
 
   /**
    * A provider that names a model for it goes first, where its sign-in is on this computer. Whether
-   * that sign-in works is not waited for: its conversation says so if not. Else it starts as a new
-   * conversation would, and one whose standing is not known is taken only where none is ready.
+   * that sign-in works is not waited for: its conversation says so if not. Else it starts where a
+   * new conversation would, also where that has not answered, then on any other connection that is
+   * ready. A saved key is paid by use, so it comes last.
    */
   private async whatItRunsOn(): Promise<RunsOn | null> {
     const { connections } = this.host.deps().door
@@ -166,17 +167,28 @@ export class AssistantMaking {
         return { provider, connectionId, ...byName }
     }
     const usual = this.host.usualProvider()
-    let perhaps: RunsOn | null = null
-    for (const provider of new Set([...(usual ? [usual] : []), ...OFFERED_PROVIDERS])) {
-      const { defaultConnectionId, defaultModelToSend, list, ready } =
-        await this.host.launchChoices(provider)
-      if (ready === false || defaultConnectionId === undefined) continue
-      const pair = defaultModelToSend ?? list.startsOn
-      if (pair === null) continue
-      const runsOn = { provider, connectionId: defaultConnectionId, ...pair }
-      if (ready) return runsOn
-      perhaps ??= runsOn
+    let notKnown: RunsOn | null = null
+    let aKey: RunsOn | null = null
+    for await (const { auth, defaultConnectionId, ready, ...choices } of this.whereItCouldRun(
+      usual,
+    )) {
+      const pair = choices.defaultModelToSend ?? choices.list.startsOn
+      if (ready === false || defaultConnectionId === undefined || pair === null) continue
+      const runsOn = { provider: choices.list.provider, connectionId: defaultConnectionId, ...pair }
+      if (auth.state === 'usable' && auth.login === 'api-key') aKey ??= runsOn
+      else if (ready || runsOn.provider === usual) return runsOn
+      else notKnown ??= runsOn
     }
-    return perhaps
+    return notKnown ?? aKey
+  }
+
+  /** Each provider where a new conversation would start on it, then on its other connections. */
+  private async *whereItCouldRun(usual?: Provider): AsyncGenerator<ProviderLaunchChoices> {
+    for (const provider of new Set([...(usual ? [usual] : []), ...OFFERED_PROVIDERS])) {
+      const choices = await this.host.launchChoices(provider)
+      yield choices
+      for (const { id } of choices.connections ?? [])
+        if (id !== choices.defaultConnectionId) yield await this.host.launchChoices(provider, id)
+    }
   }
 }
