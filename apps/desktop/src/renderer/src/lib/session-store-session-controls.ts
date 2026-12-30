@@ -31,6 +31,7 @@ export function createSessionControls(
         return
       }
       const window = record.window
+      const heard = record.nextOrdinal
       const { ok, value: page } = await forSession(sessionId, () =>
         bridge.latestHistory({ sessionId }),
       )
@@ -41,7 +42,7 @@ export function createSessionControls(
       // events counted in `behind` are in the ledger, so the page already contains them, and any
       // attempt to splice them onto a window that ends elsewhere would be inventing a contiguity
       // that is not there.
-      reopenAtLatest(latest, page)
+      reopenAtLatest(latest, page, heard)
     },
 
     /**
