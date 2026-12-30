@@ -97,13 +97,16 @@ export class PluginPackageVault {
       },
     })
   }
-  /** Under the uninstall fence, remove previous versions proved by their own vault records. */
+  keepsRollbackPackages(): Promise<boolean> {
+    // The migration-day journal can still name a release that was later updated or removed.
+    return pathExists(join(this.root, 'state', 'lifecycle-guard')).catch(() => true)
+  }
+  /** Under the mutation fence, remove previous versions proved by their own vault records. */
   async removeOlder(
     release: Readonly<VaultRelease>,
     ownership: Retirement & { removeCode(digest: string): Promise<void> },
   ): Promise<void> {
-    // The migration-day journal may still need an earlier release for an app rollback.
-    if (await pathExists(join(this.root, 'state', 'lifecycle-guard'))) return
+    if (await this.keepsRollbackPackages()) return
     const folder = await privateChild(this.root, 'package-vault', false)
     const retirementId = `${ownership.operationId}-${ownership.installId}`
     const retiredPrefix = `.retired-${retirementId}-`
@@ -113,7 +116,7 @@ export class PluginPackageVault {
         if (name.startsWith(retiredPrefix)) {
           const digest = name.slice(retiredPrefix.length)
           if (!/^[a-f0-9]{64}$/.test(digest)) continue
-          // A prior attempt at this uninstall already verified and moved this archive.
+          // A prior attempt at this operation already verified and moved this archive.
           await removePrivateCode(folder, digest, {
             retirementId,
             verifyPublished: async () => {
@@ -137,7 +140,7 @@ export class PluginPackageVault {
           if (older) await this.remove(older, ownership, () => ownership.removeCode(name))
         }
       } catch {
-        // An entry that cannot be verified or retired leaves the active uninstall free to finish.
+        // An entry that cannot be verified or retired does not block the committed change.
       }
     }
   }

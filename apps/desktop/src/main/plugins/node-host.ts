@@ -169,7 +169,7 @@ export function createPluginNodeHost(options: {
   })
   let closing = false
   const messages = new PluginHostMessages()
-  const starts = new Map<string, Promise<PluginNodeProcess>>()
+  const starts = new Map<string, { releaseDigest: string; process: Promise<PluginNodeProcess> }>()
   const readyMs = options.readyMs ?? 15000
   if (!Number.isFinite(readyMs) || readyMs < 10 || readyMs > 30000)
     throw new PluginHostError('start')
@@ -601,8 +601,9 @@ export function createPluginNodeHost(options: {
     })
   }
   return {
-    async removePackage(id: string, releaseDigest: string): Promise<void> {
-      if (starts.has(id)) throw new PluginHostError('cleanup')
+    async removePackage(_id: string, releaseDigest: string): Promise<void> {
+      if ([...starts.values()].some((start) => start.releaseDigest === releaseDigest))
+        throw new PluginHostError('cleanup')
       const root = await privateRoot(options.root)
       const packages = await privateChild(root, 'packages')
       await removePrivateCode(packages, releaseDigest)
@@ -620,16 +621,17 @@ export function createPluginNodeHost(options: {
       const promise = launch({ ...spec }).catch((error: unknown) => {
         throw error instanceof PluginHostError ? error : new PluginHostError('start')
       })
-      starts.set(id, promise)
+      const starting = { releaseDigest: spec.releaseDigest, process: promise }
+      starts.set(id, starting)
       void promise.catch(() => {
-        if (starts.get(id) === promise) starts.delete(id)
+        if (starts.get(id) === starting) starts.delete(id)
       })
       return promise
     },
     async stop(): Promise<PluginNodeExit> {
       closing = true
       const results = await Promise.allSettled(
-        [...starts.values()].map(async (value) => (await value).stop()),
+        [...starts.values()].map(async (start) => (await start.process).stop()),
       )
       return {
         exited: results.every((result) => result.status === 'fulfilled' && result.value.exited),

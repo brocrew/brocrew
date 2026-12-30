@@ -839,6 +839,7 @@ export class PluginLifecycleController {
     this.options.fault?.('ready')
     await this.effects.write({ ...effect, phase: 'committed' })
     this.options.state.complete(effect.operationId)
+    await this.removeOlderPackages(install, effect.operationId)
     this.given(install)
     this.cleanup.delete(install.pluginId)
     this.options.fault?.('activated')
@@ -963,11 +964,21 @@ export class PluginLifecycleController {
     return results.every((one) => one.status === 'fulfilled')
   }
   private async removeFiles(install: Installation, operationId: string): Promise<void> {
+    if (await this.vault.keepsRollbackPackages()) return
     await this.options.runtime.removeCode(install.pluginId, install.release.archiveSha256)
     await this.vault.remove(this.preparation.descriptor(install), {
       operationId,
       installId: install.installId,
     })
+  }
+  private async removeOlderPackages(install: Installation, operationId: string): Promise<void> {
+    await this.vault
+      .removeOlder(this.preparation.descriptor(install), {
+        operationId,
+        installId: install.installId,
+        removeCode: (digest) => this.options.runtime.removeCode(install.pluginId, digest),
+      })
+      .catch(() => {})
   }
   private async beforeRemoval(id: string, removal: Effect['removal']): Promise<string | undefined> {
     const running = this.runs.get(id)
@@ -1017,13 +1028,7 @@ export class PluginLifecycleController {
       await this.options.runtime.removeData(install.pluginId)
     }
     await this.removeFiles(install, effect.operationId)
-    await this.vault
-      .removeOlder(this.preparation.descriptor(install), {
-        operationId: effect.operationId,
-        installId: install.installId,
-        removeCode: (digest) => this.options.runtime.removeCode(install.pluginId, digest),
-      })
-      .catch(() => {})
+    await this.removeOlderPackages(install, effect.operationId)
     const state = this.options.state.inspect()
     // After a crash between the two, recover() still sees a prepared operation and finishes the
     // removal again.

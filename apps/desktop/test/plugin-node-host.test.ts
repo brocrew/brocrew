@@ -256,6 +256,23 @@ const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'));`,
     await removalsSettled()
     expect(await readdir(runs)).toEqual([unproven])
   })
+  it('retires a stopped package while the replacement code is running', async () => {
+    const { host, home } = await context()
+    const previous = fixture()
+    const old = await host.start(previous)
+    await old.ready()
+    expect(await old.stop()).toEqual({ exited: true })
+
+    const replacement = fixture(source + '\n// Fictional replacement')
+    const current = await host.start(replacement)
+    await current.ready()
+    await expect(host.removePackage('chrome', replacement.releaseDigest)).rejects.toThrow(
+      'plugin-host-cleanup',
+    )
+    await host.removePackage('chrome', previous.releaseDigest)
+    expect(await readdir(join(home, 'packages'))).toEqual([replacement.releaseDigest])
+    expect(await current.stop()).toEqual({ exited: true })
+  })
   it('inherits the parent environment while using the durable app copy and private roots', async () => {
     const { host, home } = await context()
     process.env.FICTIONAL_HOST_MARKER = 'fictional-only'

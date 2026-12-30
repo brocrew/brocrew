@@ -25,11 +25,23 @@ afterEach(async () => {
   await cleanupLifecycleFixtures()
   vi.unstubAllGlobals()
 })
-async function setup(repo = false, journal = false) {
+async function setup(
+  repo = false,
+  journal = false,
+  dataOnUninstall: 'retain' | 'delete' = 'delete',
+) {
   const f = await fixture(
     {},
     'whatsapp',
-    { removal: { data: 'delete', note: 'Fictional local data is removed.' } },
+    {
+      removal: {
+        data: dataOnUninstall,
+        note:
+          dataOnUninstall === 'retain'
+            ? 'Fictional local data is kept.'
+            : 'Fictional local data is removed.',
+      },
+    },
     { journal },
   )
   if (journal) {
@@ -110,54 +122,91 @@ async function unreadyUpdate() {
   }
   return { f, before, started }
 }
+describe('old plugin package retirement', () => {
+  it.each(['fresh', 'migrated'] as const)(
+    'update and uninstall retire unused packages and preserve rollback in a %s vault',
+    async (rootKind) => {
+      const migrated = rootKind === 'migrated'
+      const f = await setup(false, migrated, 'retain')
+      f.opts.refreshCatalogue = async () => ({
+        catalogue: { bytes: f.next.bytes },
+        names: f.opts.names,
+      })
+      let { controller, handle } = f
+      if (migrated) {
+        await controller.drain()
+        const state = reopenLifecycleFixture(f)
+        controller = await PluginLifecycleController.open({ ...f.opts, state })
+        handle = await controller.attach(projection().sink)
+      }
+      const vault = new PluginPackageVault(f.root, f.opts.target)
+      const chrome = packageFixture({ manifest: { ...f.old.manifest, id: 'chrome' } })
+      await vault.stage(chrome.release, chrome.archive, chrome)
+      const otherData = join(f.root, 'data', 'chrome')
+      await mkdir(otherData)
+      await writeFile(join(otherData, 'settings'), 'fictional chrome settings')
+      const old = f.old.release.archive.sha256
+      const next = f.next.release.archive.sha256
+      const other = chrome.release.archive.sha256
+      const folders = () => readdir(join(f.root, 'package-vault')).then((names) => names.sort())
+      const checkedRetirements: string[] = []
+      const removeCode = vi
+        .spyOn(f.opts.runtime, 'removeCode')
+        .mockImplementation(async (_id, digest) => {
+          await vault.load(digest === old ? f.old.release : f.next.release)
+          checkedRetirements.push(digest)
+        })
+      await controller.refreshCatalogue(pluginSha256(f.next.bytes))
+      await controller.update(handle, 'whatsapp')
+      expect(await folders()).toEqual((migrated ? [old, next, other] : [next, other]).sort())
+      expect(removeCode.mock.calls).toEqual(migrated ? [] : [['whatsapp', old]])
+      expect(checkedRetirements).toEqual(migrated ? [] : [old])
+
+      // An archive left behind by a previous version is still retired on uninstall.
+      if (!migrated) await vault.stage(f.old.release, f.old.archive, f.old)
+      removeCode.mockClear()
+      checkedRetirements.length = 0
+      await controller.uninstall(handle, 'whatsapp')
+      expect(await folders()).toEqual((migrated ? [old, next, other] : [other]).sort())
+      expect(removeCode.mock.calls).toEqual(
+        migrated
+          ? []
+          : [
+              ['whatsapp', next],
+              ['whatsapp', old],
+            ],
+      )
+      expect(checkedRetirements).toEqual(migrated ? [] : [next, old])
+      expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
+      expect(await readFile(join(f.data, 'settings'), 'utf8')).toBe('{"fictionalGroup":true}')
+      expect(await readFile(join(otherData, 'settings'), 'utf8')).toBe('fictional chrome settings')
+      await controller.drain()
+    },
+  )
+  it('keeps both packages during an interrupted update and retires the old one on recovery', async () => {
+    const f = await setup()
+    await f.offer()
+    f.opts.fault = (point) => {
+      if (point === 'ready') throw new Error('fictional interruption before activation')
+    }
+    await expect(f.controller.update(f.handle, 'whatsapp')).rejects.toThrow()
+    expect(f.state.inspect().pending?.request.consent.action).toBe('update')
+    const vault = new PluginPackageVault(f.root, f.opts.target)
+    await vault.load(f.old.release)
+    await vault.load(f.next.release)
+    expect(f.events).not.toContain('remove-code')
+
+    const state = reopenLifecycleFixture(f)
+    await PluginLifecycleController.open({ ...f.opts, state, fault: undefined })
+    expect(state.inspect().pending).toBeNull()
+    expect(state.exportActivation().entries[0]?.release.version).toBe(f.next.release.version)
+    expect(await readdir(join(f.root, 'package-vault'))).toEqual([f.next.release.archive.sha256])
+    expect(await readFile(join(f.data, 'login'), 'utf8')).toBe('fictional-paired-phone')
+  })
+})
 describe.skipIf(process.platform === 'win32')(
   'journaled plugin update with fictional data and inert runs',
   () => {
-    it.each(['fresh', 'migrated'] as const)(
-      'uninstall retires older packages except for a rollback journal in a %s vault',
-      async (rootKind) => {
-        const migrated = rootKind === 'migrated'
-        const f = await setup(false, migrated)
-        f.opts.refreshCatalogue = async () => ({
-          catalogue: { bytes: f.next.bytes },
-          names: f.opts.names,
-        })
-        let { controller, handle } = f
-        if (migrated) {
-          await controller.drain()
-          const state = reopenLifecycleFixture(f)
-          controller = await PluginLifecycleController.open({ ...f.opts, state })
-          handle = await controller.attach(projection().sink)
-        }
-        await controller.refreshCatalogue(pluginSha256(f.next.bytes))
-        await controller.update(handle, 'whatsapp')
-        const vault = new PluginPackageVault(f.root, f.opts.target)
-        await vault.load(f.old.release)
-        await vault.load(f.next.release)
-        const chrome = packageFixture({ manifest: { ...f.old.manifest, id: 'chrome' } })
-        await vault.stage(chrome.release, chrome.archive, chrome)
-        f.opts.runtime.removeData = async () => {}
-        let olderArchivePresentAtRemoval = false
-        const removeCode = vi
-          .spyOn(f.opts.runtime, 'removeCode')
-          .mockImplementation(async (_id, digest) => {
-            if (digest === f.old.release.archive.sha256) {
-              await vault.load(f.old.release)
-              olderArchivePresentAtRemoval = true
-            }
-          })
-        await controller.uninstall(handle, 'whatsapp')
-
-        const kept = [chrome.release.archive.sha256]
-        if (migrated) kept.push(f.old.release.archive.sha256)
-        expect((await readdir(join(f.root, 'package-vault'))).sort()).toEqual(kept.sort())
-        const removedCode = [['whatsapp', f.next.release.archive.sha256]]
-        if (!migrated) removedCode.push(['whatsapp', f.old.release.archive.sha256])
-        expect(removeCode.mock.calls).toEqual(removedCode)
-        expect(olderArchivePresentAtRemoval).toBe(!migrated)
-        await controller.drain()
-      },
-    )
     it('keeps the login, settings, installation and other workspace; stops before starting the verified replacement', async () => {
       const f = await setup()
       const before = f.state.exportActivation().entries[0]!
