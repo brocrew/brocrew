@@ -211,7 +211,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
   )
   theFoldIndexHolds(selectReconciliationMessage)
   const selectTurnAfterReconciliation = db.prepare(
-    `SELECT e.payload, t.id AS turn, t.closed_at FROM events e LEFT JOIN turn t ON t.id = e.turn_id
+    `SELECT e.payload, e.created_at, t.id AS turn, t.closed_at FROM events e LEFT JOIN turn t ON t.id = e.turn_id
       WHERE e.session_id = ? AND e.generation = ? AND e.ordinal > ?
         AND e.type IN ('user_turn', 'provider_turn', 'launched', 'reopened')
       ORDER BY e.ordinal LIMIT 1`,
@@ -222,6 +222,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     messageId: string,
     appNotice: AppNotice,
     needsDisposition: boolean,
+    onStarted?: (at: number) => void,
   ): ProviderFailureNoticeProgress {
     const message = (needsDisposition ? selectReconciliationMessage : selectQueuedMessage).get({
       target,
@@ -251,7 +252,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       target,
       message.generation,
       message.ordinal,
-    ) as { payload: string; turn: string | null; closed_at: number | null } | undefined
+    ) as
+      | { payload: string; created_at: number; turn: string | null; closed_at: number | null }
+      | undefined
     if (opened === undefined || opened.turn === null) return 'not-delivered'
     const turn = JSON.parse(opened.payload) as TranscriptEvent
     if (
@@ -259,6 +262,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       !theMessagesOf(turn).some((one) => one.text === event.text && one.appNotice === appNotice)
     )
       return 'not-delivered'
+    onStarted?.(opened.created_at)
     return opened.closed_at === null ? 'running' : 'turn-ended'
   }
 
@@ -777,9 +781,15 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     providerFailureNoticeProgress(target, messageId) {
       return readQueuedPromptProgress(target, messageId, 'a-provider-turn-failed', true)
     },
-    reconciliationDelivery(target, messageId) {
-      const progress = queuedPromptProgress(target, messageId, 'a-work-wait-needs-attention')
-      return progress === 'missing' ? 'not-delivered' : progress
+    reconciliationDelivery(target, messageId, onStarted) {
+      const progress = readQueuedPromptProgress(
+        target,
+        messageId,
+        'a-work-wait-needs-attention',
+        false,
+        onStarted,
+      )
+      return progress === 'missing' || progress === 'retracted' ? 'not-delivered' : progress
     },
   }
   return { methods, selectServicesBorn, selectServiceBorn }

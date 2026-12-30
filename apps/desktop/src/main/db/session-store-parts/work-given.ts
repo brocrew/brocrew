@@ -46,7 +46,6 @@ import {
 import {
   countedOrKept,
   noSuchConversation,
-  pieceStallOrdinals,
   scheduleLevelFromRow,
   underWhat,
   walkInOrder,
@@ -54,7 +53,6 @@ import {
 } from './store-helpers'
 import type { createTurnReadsPart } from './turn-reads'
 import type { createWorkStatementsPart } from './work-statements'
-import type { createAgentIdentitiesPart } from './agent-identities'
 import type { createPieceFoldsPart } from './piece-folds'
 
 type FromTurnReads = Pick<
@@ -71,11 +69,6 @@ type FromWorkStatements = Pick<
   'chainUp' | 'retitlesOf' | 'spawnSql' | 'titleNow' | 'workSql'
 >
 
-type FromAgentIdentities = Pick<
-  ReturnType<typeof createAgentIdentitiesPart>,
-  'workerReplacementChain'
->
-
 type FromPieceFolds = Pick<
   ReturnType<typeof createPieceFoldsPart>,
   | 'foldPiecesKept'
@@ -87,8 +80,7 @@ type FromPieceFolds = Pick<
   | 'stallsToldToSession'
 >
 
-interface WorkGivenPartDeps
-  extends FromTurnReads, FromWorkStatements, FromAgentIdentities, FromPieceFolds {
+interface WorkGivenPartDeps extends FromTurnReads, FromWorkStatements, FromPieceFolds {
   readonly db: AppDatabase
   readonly committed: ReturnType<typeof committedChangesOf>
   readonly ledgerWrites: ReturnType<typeof ledgerWritesFor>
@@ -117,7 +109,6 @@ type WorkGivenMethods = Pick<
   | 'forestNodesOf'
   | 'workReportedTo'
   | 'holdersOfGivenWorkOn'
-  | 'legacyOrdinaryStallWasReported'
   | 'workThisOneGaveOut'
   | 'workThisOneWasGiven'
   | 'conversationTree'
@@ -159,7 +150,6 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     stallsToldToSession,
     theKeptOnly,
     titleNow,
-    workerReplacementChain,
     workSql,
   } = deps
   const scheduleLevelsSql = (owners: string) =>
@@ -337,9 +327,6 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
        JOIN work w ON w.owner_session_id = s.id
       WHERE c.id = ? AND c.ssh_host IS NOT NULL AND c.enabled = 0
         AND w.given_by_session_id IS NOT NULL`,
-  )
-  const selectLegacyStallCut = db.prepare(
-    'SELECT generation, through_ordinal FROM work_legacy_stall_cut WHERE session_id = ?',
   )
 
   const identitiesOnce = (): ((sessionId: string | null) => string | null) => {
@@ -671,31 +658,6 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       return (selectHoldersOnARemovedServer.all(connectionId) as { id: string }[]).map(
         ({ id }) => id,
       )
-    },
-    legacyOrdinaryStallWasReported(owner, piece, giver) {
-      const cut = selectLegacyStallCut.get(owner) as
-        { generation: number; through_ordinal: number } | undefined
-      if (cut === undefined || cut.generation !== activeGeneration(owner)) return false
-      let unread = false
-      const pieces = piecesOfSession(owner, () => {
-        unread = true
-      })
-      const ordinal = pieceStallOrdinals.get(pieces)?.get(piece)
-      if (unread || ordinal === undefined || ordinal > cut.through_ordinal) return false
-      try {
-        let told = false
-        for (const id of workerReplacementChain(giver)) {
-          let incomplete = false
-          const receipts = stallsToldToSession(id, () => {
-            incomplete = true
-          })
-          if (incomplete) return false
-          if (receipts.has(piece)) told = true
-        }
-        return told
-      } catch {
-        return false
-      }
     },
 
     workThisOneGaveOut(sessionId) {

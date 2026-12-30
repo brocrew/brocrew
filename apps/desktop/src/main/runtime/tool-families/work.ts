@@ -259,7 +259,7 @@ export function createUpdateWorkTool(
         })
         .optional()
         .describe(
-          'Marks the status line in this call as a deliberate wait, naming what will end it: exactly one of agent, person, time or event. The piece then reads waiting on purpose, not stalled, until a new brief, a follow-up about it, a reply, or a status line without on. Needs status.',
+          'Marks the status line in this call as a deliberate wait, naming what will end it: exactly one of agent, person, time or event. The piece then reads waiting on purpose, not stalled, until a new brief, a follow-up about it, a reply, or a status line without on. A timed wait also survives follow-ups until its deadline. Needs status.',
         ),
       definition_of_done: z
         .string()
