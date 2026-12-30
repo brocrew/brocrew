@@ -107,15 +107,15 @@ describe('§1 · no re-read of the work on a clock', () => {
       '!cast.reading.value.answered',
     )
 
-    const forest = linesWith(GLANCE, 'readWhoIsWorking()')
+    const forest = linesWith(GLANCE, 'readWhoIsWorking(true)')
     expect(forest).toHaveLength(1)
-    const forestAt = GLANCE.indexOf('void readWhoIsWorking()')
+    const forestAt = GLANCE.indexOf('void readWhoIsWorking(true)')
     const teamGuard = GLANCE.slice(GLANCE.lastIndexOf('if (', forestAt), forestAt)
     expect(teamGuard).toContain("surface.value === 'team'")
     expect(teamGuard).not.toContain('theForest.value === null')
-    expect(GLANCE.slice(forestAt)).toMatch(/void readWhoIsWorking\(\)\s+return/)
+    expect(GLANCE.slice(forestAt)).toMatch(/void readWhoIsWorking\(true\)\s+return/)
     expect(SCREEN).toContain(
-      'const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: true })',
+      'const readWhoIsWorking = oneReadAtATime(readWhoIsWorkingOnce, { spaced: GRAPH_SPACE_MS })',
     )
   })
 

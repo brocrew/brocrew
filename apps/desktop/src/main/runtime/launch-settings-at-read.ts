@@ -11,15 +11,20 @@ import {
   settingWords,
   type SettingWords,
 } from '../../shared/launch-setting-display'
+import { ASKS_FIRST } from '../../shared/what-ask-does'
 
 /** What a provider says of its own launch settings, as the registry offers it. */
 type GivenPolicy = (typeof providerKnowledge)[Provider]['instructions']['given']
 
-function appSetting(key: string, value: LaunchSettingValue): SettingWords | undefined {
+function appSetting(
+  key: string,
+  value: LaunchSettingValue,
+  askSays: string,
+): SettingWords | undefined {
   if (key === 'approval')
     return settingWords(
       'Approval',
-      value === 'ask' ? 'Asks first.' : value === 'auto' ? 'Runs without asking.' : null,
+      value === 'ask' ? askSays : value === 'auto' ? 'Runs without asking.' : null,
     )
   if (key === 'tools-off' || key === 'tools-left-on')
     return settingWords(
@@ -38,6 +43,7 @@ export function launchSettingDisplay(
   settings: GivenLaunchSettings,
   policy: Partial<Pick<GivenPolicy, 'launchSetting' | 'planningKey'>>,
   captured: { readonly approval: string; readonly planning: boolean } | undefined,
+  askSays: string = ASKS_FIRST,
 ): GivenLaunchSettingDisplay {
   const at = (key: string | undefined) =>
     settings.settings.find((one) => one.key === key)?.atLaunch ?? null
@@ -46,7 +52,7 @@ export function launchSettingDisplay(
   return {
     rows: launchSettingRows(
       settings,
-      (key, value) => policy.launchSetting?.(key, value) ?? appSetting(key, value),
+      (key, value) => policy.launchSetting?.(key, value) ?? appSetting(key, value, askSays),
     ),
     modeDiffersFromCopy:
       captured !== undefined &&
@@ -60,6 +66,8 @@ export function launchSettingsAtRead(
   policy: Pick<GivenPolicy, 'planningKey' | 'launchSetting'>,
   standsNow: { readonly approval: string | null; readonly planning: boolean | null },
   captured: { readonly approval: string; readonly planning: boolean } | undefined,
+  /** What Ask does for this agent, where it runs. */
+  askSays: string,
 ): { launchSettings: GivenLaunchSettings; launchSettingDisplay: GivenLaunchSettingDisplay } {
   const nowOf = (key: string): { now: LaunchSettingValue } | object =>
     key === 'approval'
@@ -83,6 +91,6 @@ export function launchSettingsAtRead(
         }
   return {
     launchSettings,
-    launchSettingDisplay: launchSettingDisplay(launchSettings, policy, captured),
+    launchSettingDisplay: launchSettingDisplay(launchSettings, policy, captured, askSays),
   }
 }

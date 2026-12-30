@@ -2,17 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ForestReading, ForestScope } from '../../src/shared/the-whole-forest'
 import { deferred } from '../helpers/test-timing'
 import { conv, forestDrawn, forestOf, readingOf } from './forest-fixture'
-import { META, mount, type Mounted } from './harness'
+import { aConversationsGraph, theTeamGraph } from './graphs-of-the-screen'
+import type { Mounted } from './harness'
 import {
-  changed,
+  changedInItsTurn,
   disposeRuntimeScreenFixture,
   installRuntimeScreenFixture,
   runtime,
-  sessions,
 } from './runtime-screen-fixture'
-
-const { default: RuntimeScreen } =
-  await import('../../src/renderer/src/components/RuntimeScreen.vue')
 
 beforeEach(installRuntimeScreenFixture)
 afterEach(disposeRuntimeScreenFixture)
@@ -39,30 +36,6 @@ const cards = (m: Mounted): string[] =>
   [...m.host.querySelectorAll<HTMLElement>('[data-kind="a-conversation"]')]
     .map((card) => card.dataset.cy!.slice('forest-row-'.length))
     .sort()
-
-async function theTeamGraph(): Promise<Mounted> {
-  const m = mount(RuntimeScreen, {})
-  m.q('rail-team').click()
-  await expect.poll(() => m.all('team-tab-forest').length).toBe(1)
-  m.q('team-tab-forest').click()
-  return m
-}
-
-async function aConversationsGraph(): Promise<Mounted> {
-  runtime.attachOpen.mockResolvedValueOnce([
-    {
-      ...META,
-      sessionId: ROOT,
-      handover: 'attached',
-      history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
-    },
-  ])
-  expect(await sessions.attachOpen()).toEqual([ROOT])
-  const m = mount(RuntimeScreen, {})
-  await expect.poll(() => m.all('main-tab-graph').length).toBe(1)
-  m.q('main-tab-graph').click()
-  return m
-}
 
 /** Every reading has two pages; the second one of the next reading waits until it is let go. */
 function nextPageWaits(later: string) {
@@ -91,7 +64,7 @@ describe.each([
     const m = await shownWhole()
     const root = m.q(`forest-row-${ROOT}`)
     const page = nextPageWaits('second-helper')
-    changed({ what: 'work' })
+    await changedInItsTurn({ what: 'work' })
     await expect.poll(asked).toBe(1)
     await forestDrawn()
     expect(cards(m)).toEqual([ROOT, 'first-helper'])
@@ -108,7 +81,7 @@ describe.each([
       const m = await shownWhole()
       const page = nextPageWaits('second-helper')
       runtime.forestNodes.mockResolvedValue(pageOf('second-helper'))
-      changed({ what: 'work' })
+      await changedInItsTurn({ what: 'work' })
       await expect.poll(asked).toBe(1)
       page.resolve({ ...pageOf('second-helper'), gone: ['second-helper'] })
       await forestDrawn()

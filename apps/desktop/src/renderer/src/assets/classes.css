@@ -172,6 +172,21 @@
 :root[data-accent-style='solid'] .bb-button--primary:hover {
   background: var(--accent-solid-hover);
 }
+/* An answer that says in a second line what it does. */
+.bb-says {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  text-align: left;
+}
+.bb-says small {
+  font-size: var(--type-caption);
+  font-weight: var(--fw-normal);
+  line-height: var(--leading-tight);
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
 .bb-button--quiet {
   border-color: transparent;
   background: transparent;

@@ -1,6 +1,7 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
   conversationOfSlot,
+  goalDraftSlot,
   profileOfNewAgentSlot,
   type SavedDraft,
 } from '../../../shared/saved-drafts'
@@ -345,6 +346,19 @@ export function createAttachmentBook(): AttachmentBook {
   }
 }
 
+/** A conversation's goal as a person has typed it and not saved, `''` when there is none. */
+export interface GoalDraft {
+  readonly text: string
+  keep(text: string): void
+}
+
+export const goalDraft = (book: DraftBook, sessionId: string): GoalDraft => ({
+  get text() {
+    return book.read(goalDraftSlot(sessionId))
+  },
+  keep: (text) => book.write(goalDraftSlot(sessionId), text),
+})
+
 /** What a start page sent, shown in its conversation until the provider has taken it. */
 export interface FirstMessage {
   readonly text: string
@@ -553,11 +567,18 @@ export function sweepDrafts(
       for (const sessionId of waiting) {
         if (liveIds.has(sessionId)) untilOpen.delete(sessionId)
       }
-      drafts.keepOnly([
+      const kept = new Set([
         ...liveDraftSlots(live, shown),
-        ...holding.map(draftKey),
-        ...waiting.map(draftKey),
-        ...inTheList.map(draftKey),
+        ...[...holding, ...waiting, ...inTheList].map(draftKey),
+      ])
+      // A goal being edited stays as long as its conversation's message does.
+      const goals = drafts.keys().filter((slot) => {
+        const sessionId = conversationOfSlot(slot)
+        return typeof sessionId === 'string' && kept.has(draftKey(sessionId))
+      })
+      drafts.keepOnly([
+        ...kept,
+        ...goals,
         ...drafts.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.keys().filter(isAKeptProfileSlot),
       ])

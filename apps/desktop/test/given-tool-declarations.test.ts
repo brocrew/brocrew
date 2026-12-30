@@ -76,6 +76,7 @@ function read(provider: Provider, published: readonly string[] | null): WhatTheR
     context: null,
     now: 12,
     standsNow: { approval: null, planning: null },
+    askSays: 'Asks before acting.',
   }
 }
 

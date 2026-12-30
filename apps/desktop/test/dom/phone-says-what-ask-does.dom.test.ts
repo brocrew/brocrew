@@ -74,7 +74,7 @@ const says = (host: HTMLElement) =>
 it.each([
   [
     'codex',
-    `${FIRST} On a Mac or a Linux server, Codex works in the conversation's folder without asking.`,
+    `${FIRST} On a Mac or a Linux server, Codex edits files and runs most commands in the conversation's folder without asking.`,
   ],
   ['claude', FIRST],
 ] as const)('says what Ask does for %s, wherever the computer is', async (provider, said) => {
