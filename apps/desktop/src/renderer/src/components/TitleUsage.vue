@@ -52,6 +52,13 @@ function holdsShown(group: (typeof groups.value)[number]): boolean {
   return group.agents.some((row) => row.sessionId === cast.shownConversation.value)
 }
 
+/** A key has no usage to show, only its limit once it is there. */
+function hasFigure(group: ConnectionUsage): boolean {
+  if (group.atItsLimit !== null) return true
+  if (group.kind === 'API key') return false
+  return group.tightest !== null || !(group.onServer || group.unmetered)
+}
+
 /** The windows a pill draws a bar for: an unsaid amount has none, which would read as nothing used. */
 function barred(group: ConnectionUsage) {
   return group.windows.filter((window) => window.reading.usedPercent !== null)
@@ -89,7 +96,7 @@ function leave(go: () => void): void {
         </span>
         <WorkingCount class="pill-count" :count="group.working.length" compact />
         <span
-          v-if="!(group.onServer || group.unmetered) || group.tightest || group.atItsLimit"
+          v-if="hasFigure(group)"
           class="pill-usage"
           :class="{
             historical:
@@ -98,8 +105,7 @@ function leave(go: () => void): void {
             limit: group.atItsLimit,
           }"
         >
-          <span v-if="group.kind === 'API key'" class="pill-figure">API key</span>
-          <template v-else-if="group.tightest">
+          <template v-if="group.tightest && group.kind !== 'API key'">
             <span class="pill-bars" aria-hidden="true">
               <span
                 v-for="window in barred(group)"
@@ -118,7 +124,9 @@ function leave(go: () => void): void {
         </span>
       </button>
     </div>
-    <span v-if="totals.memory" class="memory" data-cy="app-usage-memory">{{ totals.memory }}</span>
+    <span v-if="totals.open && totals.memory" class="memory" data-cy="app-usage-memory">{{
+      totals.memory
+    }}</span>
     <button
       type="button"
       class="all"
