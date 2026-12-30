@@ -114,6 +114,7 @@ type storedMessage struct {
 
 // StoreMessage is an upsert, not a replace: a later copy of a message must not clear what the bridge recorded of its own sends.
 // The line for a missed message never replaces content. Content that comes after it moves to the end, as a new arrival.
+// The first wording of a message that comes after its edit or deletion doesn't bring the old words back.
 func (store *MessageStore) StoreMessage(m storedMessage) error {
 	if m.Content == "" && m.MediaType == "" {
 		return nil
@@ -126,16 +127,17 @@ func (store *MessageStore) StoreMessage(m storedMessage) error {
 			rowid = CASE WHEN messages.content LIKE ?15 THEN (SELECT MAX(rowid) + 1 FROM messages) ELSE messages.rowid END,
 			sender = excluded.sender,
 			sender_name = CASE WHEN excluded.sender_name != '' THEN excluded.sender_name ELSE messages.sender_name END,
-			content = excluded.content, timestamp = excluded.timestamp, is_from_me = excluded.is_from_me,
+			content = CASE WHEN messages.content LIKE ?16 THEN messages.content ELSE excluded.content END,
+			timestamp = excluded.timestamp, is_from_me = excluded.is_from_me,
 			media_type = excluded.media_type, filename = excluded.filename,
 			url = CASE WHEN excluded.url != '' THEN excluded.url ELSE messages.url END,
 			media_key = COALESCE(excluded.media_key, messages.media_key),
 			file_sha256 = COALESCE(excluded.file_sha256, messages.file_sha256),
 			file_enc_sha256 = COALESCE(excluded.file_enc_sha256, messages.file_enc_sha256),
 			file_length = excluded.file_length
-		WHERE excluded.content NOT LIKE ?15`,
+		WHERE excluded.content NOT LIKE ?15 AND messages.content != ?17`,
 		m.ID, m.ChatJID, m.Sender, m.SenderName, m.Content, m.Time.Unix(), m.FromMe, m.MediaType, m.FileName, m.URL,
-		m.MediaKey, m.FileSHA256, m.FileEncSHA256, m.FileLength, missed+"%",
+		m.MediaKey, m.FileSHA256, m.FileEncSHA256, m.FileLength, missed+"%", edited+"%", deleted,
 	)
 	if err == nil {
 		select {
