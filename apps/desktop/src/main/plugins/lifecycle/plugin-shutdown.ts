@@ -90,7 +90,7 @@ export class PluginShutdown {
   /** What stops a clean shutdown, in plain words, so a refused drain names its cause. */
   shutdownBlockers(): string[] {
     const pending = this.options.state.inspect().pending
-    const leftover = this.drained ? pending?.next?.pluginId : undefined
+    const leftover = this.drained ? pending?.next.pluginId : undefined
     const blockers: string[] = []
     for (const id of this.pluginWork.ids())
       blockers.push(`${id} has a lifecycle operation in progress`)

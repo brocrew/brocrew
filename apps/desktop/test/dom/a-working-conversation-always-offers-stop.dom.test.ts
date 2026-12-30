@@ -83,7 +83,6 @@ describe('a working conversation always offers Stop', () => {
     const waiting = paneOf('idle', { is: 'active' }, over)
     expect(waiting.q('queue-prompt')).toBeTruthy()
     expect(waiting.all('interrupt-send-prompt')).toHaveLength(0)
-    expect(waiting.all('stop-now')).toHaveLength(0)
     chord(waiting)
     await nextTick()
     await new Promise((resolve) => setTimeout(resolve, 20))

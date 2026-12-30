@@ -1,7 +1,7 @@
 import { SESSION_RELEASE_EVENTS } from './lib/session-release-events'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi, type Mock } from 'vitest'
 import type { WebContents } from 'electron'
 import { PDF_VIEWER_ORIGIN } from '../src/shared/content-security-policy'
 import {
@@ -251,14 +251,19 @@ function fakeContents(): {
     options?: { isMainFrame?: boolean },
   ) => { prevented: boolean; reached: string[] }
   openWindow: (url: string) => { action: string }
-  attachWebview: () => { prevented: boolean }
+  attachWebsite: () => {
+    gets: object
+    website: Record<'setWindowOpenHandler' | 'loadURL', Mock> & {
+      session: Record<'setPermissionCheckHandler' | 'setPermissionRequestHandler', Mock>
+    }
+  }
   /** Whether anything was wired to this event. */
   listensTo: (event: string) => boolean
   /** Raise an event that carries no navigation payload (`did-navigate`, `destroyed`). */
   emit: (event: string, arg?: unknown) => void
 } {
   const registered: string[] = []
-  const listeners = new Map<string, (arg: never) => unknown>()
+  const listeners = new Map<string, (arg: never, more?: never) => unknown>()
   let openHandler: ((details: { url: string }) => { action: string }) | null = null
   const contents = {
     mainFrame: { frames: [] },
@@ -276,10 +281,10 @@ function fakeContents(): {
       openHandler = handler
     },
   }
-  const call = (event: string, arg: unknown): void => {
+  const call = (event: string, arg: unknown, more?: unknown): void => {
     const listener = listeners.get(event)
     if (!listener) throw new Error(`nothing is listening for '${event}'`)
-    listener(arg as never)
+    listener(arg as never, more as never)
   }
   const fire = (
     event: string,
@@ -326,10 +331,16 @@ function fakeContents(): {
       if (!openHandler) throw new Error('no window-open handler was installed')
       return openHandler({ url })
     },
-    attachWebview: () => {
-      let prevented = false
-      call('will-attach-webview', { preventDefault: () => void (prevented = true) })
-      return { prevented }
+    attachWebsite: () => {
+      const gets = {}
+      call('will-attach-webview', {}, gets)
+      const website = {
+        session: { setPermissionCheckHandler: vi.fn(), setPermissionRequestHandler: vi.fn() },
+        setWindowOpenHandler: vi.fn(),
+        loadURL: vi.fn(async () => {}),
+      }
+      call('did-attach-webview', {}, website)
+      return { gets, website }
     },
     listensTo: (event) => listeners.has(event),
     emit: (event, arg) => call(event, arg),
@@ -349,7 +360,12 @@ describe('the guard covers every surface that can put a document in this window'
     // handled but undocumented; asserting only the second would pass with one listed and forgotten.
     const { registered } = guarded(PACKAGED)
     const presses = ['before-mouse-event', 'before-input-event']
-    expect(registered).toEqual([...presses, ...GUARDED_NAVIGATION_EVENTS, 'will-attach-webview'])
+    expect(registered).toEqual([
+      ...presses,
+      ...GUARDED_NAVIGATION_EVENTS,
+      'will-attach-webview',
+      'did-attach-webview',
+    ])
   })
 
   it('refuses a hostile URL on EVERY navigation event, not just will-navigate', async () => {
@@ -470,8 +486,17 @@ describe('the guard covers every surface that can put a document in this window'
     expect(opened, 'only the web link goes outside').toEqual(['https://example.com/'])
   })
 
-  it('refuses to attach a webview — the one document that would get its own preload', () => {
-    expect(guarded(PACKAGED).attachWebview().prevented).toBe(true)
+  it('keeps a website apart: a session of its own, no permission, and its new windows in its place', () => {
+    const { gets, website } = guarded(PACKAGED).attachWebsite()
+    expect(gets).toEqual({ partition: 'websites' })
+    const answer = vi.fn()
+    website.session.setPermissionRequestHandler.mock.lastCall![0](null, 'media', answer)
+    expect(website.session.setPermissionCheckHandler.mock.lastCall![0](null, 'media')).toBe(false)
+    expect(answer.mock.calls).toEqual([[false]])
+    const opens = website.setWindowOpenHandler.mock.lastCall![0]
+    for (const url of ['https://example.com/map', 'file:///etc/hosts'])
+      expect(opens({ url }), url).toEqual({ action: 'deny' })
+    expect(website.loadURL.mock.calls).toEqual([['https://example.com/map']])
   })
 })
 
