@@ -1,5 +1,4 @@
 import { observeAdmission, type AdmissionObserver } from '../route-admission-trace'
-import { createContributionRegistry, pluginContributions } from '../contributions'
 import type { AdmittedCatalogues } from './admitted-catalogues'
 import { pending, refuse } from './refusals'
 import type {
@@ -35,9 +34,8 @@ interface ViewPeers {
 
 /**
  * What agents and screens see of the plugins: each workspace's attached plugins, the scope an
- * agent waits on, the contributions a screen registers, and the host-changed listeners. It reads
- * the controller's maps (workspaces, runs, blocks, start failures, registrations, admitted
- * catalogues) by reference and owns the listener set and the checks of the views it has made.
+ * agent waits on, and the host-changed listeners. It reads the controller's maps (workspaces, runs,
+ * blocks, start failures, admitted catalogues) by reference and owns the listener set and the checks of the views it has made.
  */
 export class AgentViews {
   private readonly attachmentChecks = new WeakMap<object, WorkspaceAdmissionCheck>()
@@ -47,7 +45,6 @@ export class AgentViews {
     private readonly runs: ReadonlyMap<string, Running>,
     private readonly blocks: ReadonlyMap<string, symbol>,
     private readonly startFailures: ReadonlyMap<string, string>,
-    private readonly registrations: ReturnType<typeof createContributionRegistry>,
     private readonly admittedCatalogues: AdmittedCatalogues,
     private readonly peers: ViewPeers,
   ) {}
@@ -95,8 +92,6 @@ export class AgentViews {
   ): T {
     if (this.peers.draining()) return pending()
     return this.options.state.withWorkspaceAdmission((state) => {
-      // A global restore changes every plugin; one plugin's operation leaves the others readable.
-      if (state.pendingPlugin === '*') return pending()
       const active = state.installations
       const consumers = [...this.workspaces.values()].filter(
         (one) => one.live && one.sink.workspaceId === workspaceId,
@@ -119,7 +114,7 @@ export class AgentViews {
         if (!run && this.startFailures.has(pluginId)) return { pluginId, is: 'off' }
         if (
           run?.installId === installed.installId &&
-          (!run.package.manifest.server || !pluginContributions(run.package).tools)
+          (!run.package.manifest.server || !run.package.compatibility.tools)
         )
           return { pluginId, is: 'off' }
         const view = views.find((one) => one.installation.pluginId === pluginId)
@@ -161,12 +156,7 @@ export class AgentViews {
     return [...this.runs.keys()].sort().flatMap((id) => {
       try {
         const view = this.screenIn(handle, id, read)
-        if (
-          !view.package.manifest.server ||
-          !view.package.compatibility.tools ||
-          !pluginContributions(view.package).tools
-        )
-          return []
+        if (!view.package.manifest.server || !view.package.compatibility.tools) return []
         const run = this.runs.get(id)!
         const attachment = {
           ...view,
@@ -194,27 +184,6 @@ export class AgentViews {
         return []
       }
     })
-  }
-  contributions(handle: LifecycleWorkspace, id: string, switchRevision = 0) {
-    const view = this.screen(handle, id)
-    const running = this.runs.get(id)!
-    const identity = {
-      pluginId: id,
-      releaseDigest: view.installation.release.archiveSha256,
-      installId: view.installation.installId,
-      incarnation: view.installation.incarnation,
-      runId: running.run.runId,
-      workspaceId: view.workspaceId,
-      switchRevision,
-    }
-    return this.registrations.register(
-      view.package,
-      identity,
-      () =>
-        this.peers.admitted(handle, id, identity.installId) &&
-        this.runs.get(id)?.run.runId === identity.runId &&
-        this.peers.current(id)?.incarnation === identity.incarnation,
-    )
   }
   screen(handle: LifecycleWorkspace, id: string) {
     return this.screenIn(handle, id, this.options.state.readWorkspaceAdmission())

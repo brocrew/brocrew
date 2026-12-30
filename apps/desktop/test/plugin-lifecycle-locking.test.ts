@@ -156,46 +156,41 @@ it('serializes Chrome restart after its profile apply', async () => {
   expect(stopped).toHaveBeenCalledOnce()
 })
 
-it.each(['update', 'global-restore'] as const)(
-  'attach excludes pending %s without waiting for its writer',
-  async (action) => {
-    const f = await installedPair()
-    const peers = runtime()
-    const controller = await PluginLifecycleController.open({ ...f.opts, runtime: peers.peer })
-    const entered = deferred<void>(),
-      release = deferred<void>()
-    const operationId = randomUUID()
-    const writer = f.state.withExclusive(async () => {
-      const state = f.state.inspect(),
-        before = f.state.exportActivation()
-      const chrome = before.entries.find((one) => one.pluginId === 'chrome')!
-      f.state.prepare({
-        operationId,
-        snapshot: action === 'global-restore' ? before : null,
-        consent: {
-          action,
-          pluginId: action === 'update' ? 'chrome' : null,
-          at: 1000,
-          expectedSequence: state.sequence,
-          expectedInstallId: action === 'update' ? chrome.installId : null,
-          release: action === 'update' ? chrome.release : null,
-        },
-      })
-      entered.resolve()
-      await release.promise
-      f.state.abort(operationId)
+it('attach excludes a pending update without waiting for its writer', async () => {
+  const f = await installedPair()
+  const peers = runtime()
+  const controller = await PluginLifecycleController.open({ ...f.opts, runtime: peers.peer })
+  const entered = deferred<void>(),
+    release = deferred<void>()
+  const operationId = randomUUID()
+  const writer = f.state.withExclusive(async () => {
+    const chrome = f.state.exportActivation().entries.find((one) => one.pluginId === 'chrome')!
+    f.state.prepare({
+      operationId,
+      snapshot: null,
+      consent: {
+        action: 'update',
+        pluginId: 'chrome',
+        at: 1000,
+        expectedSequence: f.state.inspect().sequence,
+        expectedInstallId: chrome.installId,
+        release: chrome.release,
+      },
     })
-    await entered.promise
-    const attaching = controller.attach(projection().sink)
-    try {
-      await attaching
-      expect(peers.starts).toEqual(action === 'update' ? ['whatsapp'] : [])
-    } finally {
-      release.resolve()
-      await Promise.all([writer, attaching])
-    }
-  },
-)
+    entered.resolve()
+    await release.promise
+    f.state.abort(operationId)
+  })
+  await entered.promise
+  const attaching = controller.attach(projection().sink)
+  try {
+    await attaching
+    expect(peers.starts).toEqual(['whatsapp'])
+  } finally {
+    release.resolve()
+    await Promise.all([writer, attaching])
+  }
+})
 
 it('drain waits for an attach start already in flight and stops its late run', async () => {
   const f = await fixture()

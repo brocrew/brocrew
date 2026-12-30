@@ -73,6 +73,7 @@ const BUSY_TITLE = 'Stop — the turn is asked to stop (Esc)'
 const FROZEN_TITLE = 'Stop instead of answering — the turn is asked to stop (Esc)'
 const BUSY_FOOT =
   'Codex is working — type to queue a message. Esc is Stop: the turn is asked to stop.'
+const DRAFT_FOOT = 'Not sent yet · Queue sends it when Codex finishes. Esc stops the agent.'
 const FROZEN_FOOT = 'Esc stops the agent.'
 const ASKS_NOW_PENDING_AUTO = 'Asks before acting. Auto starts with your next message.'
 const AUTO_NOW_PENDING_ASK =
@@ -352,13 +353,13 @@ describe('§5 · the words beside the Stop are untouched (scope)', () => {
     // ⚑ The pair's title and the foot are real sentences, so the negatives below are about them.
     const [title] = titlesOf(html, 'interrupt-send-prompt')
     expect(title).toBe(`Stop and send (${INTERRUPT_KEY})`)
-    expect(footOf(html)).toBe('Not sent yet · Queue sends it when Codex finishes')
+    expect(footOf(html)).toBe(DRAFT_FOOT)
     // ⚑ …and none of them is the busy Stop's own sentence, which this draw did not move.
     expect(title).not.toBe(BUSY_TITLE)
     expect(footOf(html)).not.toBe(BUSY_FOOT)
     // With something already waiting, the foot is the same line.
     const queued = await composer({ state: 'busy', draft: 'no, do this instead', hasQueued: true })
-    expect(footOf(queued)).toBe('Not sent yet · Queue sends it when Codex finishes')
+    expect(footOf(queued)).toBe(DRAFT_FOOT)
     expect(footOf(queued)).not.toBe(BUSY_FOOT)
   })
 
@@ -389,8 +390,7 @@ describe('§5b · interrupt-and-send, which `739` moved: its title is Stop and s
   it('🔴 `busy` with a draft: the pair’s title says Stop and send in R43’s words, with the host’s limit', async () => {
     const html = await composer({ state: 'busy', draft: 'no, do this instead' })
     expect(titlesOf(html, 'interrupt-send-prompt')).toEqual([`Stop and send (${INTERRUPT_KEY})`])
-    // The foot no longer explains the keys; it says the words are not sent yet.
-    expect(footOf(html)).toBe('Not sent yet · Queue sends it when Codex finishes')
+    expect(footOf(html)).toBe(DRAFT_FOOT)
     const queued = await composer({ state: 'busy', draft: 'no, do this instead', hasQueued: true })
     expect(titlesOf(queued, 'interrupt-send-prompt')).toEqual([`Stop and send (${INTERRUPT_KEY})`])
   })

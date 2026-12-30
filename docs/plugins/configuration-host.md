@@ -31,7 +31,7 @@ Peers must honor the supplied abort signal; late results are discarded.
 
 The owning Settings controller attaches/detaches the view and calls `close` when
 the screen closes. Its `onInvalidate` registration must revoke on uninstall,
-lease loss, upgrade and global restore. Navigation, reload, crash, popup and
+lease loss and upgrade. Navigation, reload, crash, popup and
 download attempts also revoke locally. Revocation immediately removes RPC
 registration and aborts calls/subscriptions, then closes the contents, waits for
 Electron's destruction event, and clears the private session. Explicit `close`

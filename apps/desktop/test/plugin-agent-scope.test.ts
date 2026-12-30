@@ -25,8 +25,7 @@ it('only committed absence is off; an installed plugin whose run is not up is pe
 })
 
 // The event: while one plugin installed or updated, every plugin dropped out for agents and the
-// Plugins page. A pending operation now holds back only the plugin it changes; a global restore,
-// which names none, still holds back every plugin.
+// Plugins page. A pending operation now holds back only the plugin it changes.
 async function twoPlugins(installWhatsapp: boolean) {
   const f = await fixture()
   const manifest = manifestFor()
@@ -62,8 +61,8 @@ async function twoPlugins(installWhatsapp: boolean) {
 }
 function pend(
   state: Awaited<ReturnType<typeof fixture>>['state'],
-  action: 'install' | 'update' | 'uninstall' | 'global-restore',
-  pkg: ReturnType<typeof packageFixture> | null,
+  action: 'install' | 'update' | 'uninstall',
+  pkg: ReturnType<typeof packageFixture>,
 ) {
   const view = state.inspect()
   const guard = view.guards.find((one) => one.pluginId === 'whatsapp')
@@ -72,21 +71,21 @@ function pend(
     operationId,
     consent: {
       action,
-      pluginId: action === 'global-restore' ? null : 'whatsapp',
+      pluginId: 'whatsapp',
       at: 1000,
       expectedSequence: view.sequence,
-      expectedInstallId: action === 'global-restore' ? null : (guard?.installId ?? null),
+      expectedInstallId: guard?.installId ?? null,
       release:
-        (action === 'install' || action === 'update') && pkg
-          ? {
+        action === 'uninstall'
+          ? null
+          : {
               version: pkg.release.version,
               archiveSha256: pkg.release.archive.sha256,
               manifestSha256: pkg.release.manifestSha256,
               dataSchema: pkg.manifest.dataSchema,
-            }
-          : null,
+            },
     },
-    snapshot: action === 'global-restore' ? state.exportActivation() : null,
+    snapshot: null,
   })
   return operationId
 }
@@ -126,14 +125,6 @@ it('a new agent attaching during an update starts the others and never the old r
     t.controller.agentAttachments(late.sink.workspaceId).map((one) => one.installation.pluginId),
   ).toEqual(['chrome'])
 })
-it('a pending global restore still holds back every plugin', async () => {
-  const t = await twoPlugins(true)
-  const [view] = t.controller.agentAttachments(t.agent.sink.workspaceId)
-  pend(t.f.state, 'global-restore', null)
-  expect(() => t.controller.agentScope(t.agent.sink.workspaceId)).toThrow()
-  expect(t.attached()).toEqual([])
-  expect(view?.current()).toBe(false)
-})
 it.each([true, false])(
   "once the other plugin's install resolves (completed: %s), Chrome is unchanged",
   async (completed) => {
@@ -153,7 +144,7 @@ it.each([true, false])(
 )
 it("a refused Chrome update or uninstall during WhatsApp's unfinished uninstall leaves Chrome usable", async () => {
   const t = await twoPlugins(true)
-  pend(t.f.state, 'uninstall', null)
+  pend(t.f.state, 'uninstall', t.other)
   // Nothing newer is offered, so the update is refused without changing anything.
   await expect(t.controller.update(t.handle, 'chrome')).rejects.toMatchObject({
     code: 'unavailable',

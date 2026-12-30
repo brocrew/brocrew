@@ -85,7 +85,7 @@ describe('portable plugin lifecycle data', () => {
       expect.objectContaining({ code: 'busy' }),
     )
   })
-  it('keeps only the latest operation of each plugin, and of a global restore', () => {
+  it('keeps only the latest operation of each plugin', () => {
     const { state, request, run } = fixture()
     const install = request('install')
     run(install)

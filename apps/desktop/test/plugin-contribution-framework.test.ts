@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { randomUUID } from 'node:crypto'
 import { mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parsePluginManifest } from '../src/main/plugins/package-schema'
-import { createContributionRegistry, pluginContributions } from '../src/main/plugins/contributions'
+import { pluginNodePolicy } from '../src/main/plugins/node-policy'
 import { loadRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { hookOnlyFields, manifestFor, packageFixture, verified } from './plugin-package-fixtures'
 import { repoListFor } from './plugin-repo-list-fixtures'
@@ -18,33 +17,21 @@ afterEach(async () => {
 })
 
 describe('versioned contribution metadata', () => {
-  it('reads a hook-only Node manifest without inventing tools or configuration', () => {
-    const manifest = parsePluginManifest(Buffer.from(JSON.stringify(modernManifest())))
-    const pkg = packageFixture({ manifest })
-    const contributions = pluginContributions(verified(pkg))
-    expect(contributions.executor).toEqual({ kind: 'node', entry: 'dist/recipe.mjs' })
-    expect(contributions.tools).toBeNull()
-    expect(contributions.configuration).toBeNull()
-  })
-  it.each(['speech.transcribe', 'transcript.cleanup'])(
-    'keeps reserved %s visibly unsupported',
+  it.each(['turn.context.titles', 'speech.transcribe', 'transcript.cleanup'])(
+    'reads a declared %s in a verified package that brings no tools',
     (kind) => {
       const raw = modernManifest()
-      raw.hooks = [
-        {
-          id: 'fictional-engine',
-          kind,
-          api: 1,
-          optional: true,
-          inputs:
-            kind === 'speech.transcribe' ? ['audio', 'vocabulary'] : ['transcript', 'vocabulary'],
-        },
-      ]
+      const inputs = {
+        'turn.context.titles': ['resource-titles'],
+        'speech.transcribe': ['audio', 'vocabulary'],
+        'transcript.cleanup': ['transcript', 'vocabulary'],
+      }[kind]!
+      raw.hooks = [{ id: 'fictional-engine', kind, api: 1, optional: true, inputs }]
       const manifest = parsePluginManifest(Buffer.from(JSON.stringify(raw)))
-      const entries = pluginContributions(verified(packageFixture({ manifest })))
-      expect(entries.hooks).toMatchObject([{ kind, supported: false }])
-      expect(entries.tools).toBeNull()
-      expect(entries.configuration).toBeNull()
+      const checked = verified(packageFixture({ manifest }))
+      expect(checked.manifest.hooks).toEqual(raw.hooks)
+      expect(checked.compatibility.tools).toBe(false)
+      expect(() => pluginNodePolicy(checked)).toThrow()
     },
   )
   it('refuses undeclared executable paths and required unknown hooks', () => {
@@ -54,31 +41,6 @@ describe('versioned contribution metadata', () => {
     const required = modernManifest()
     Object.assign(required.hooks[0]!, { optional: false })
     expect(() => parsePluginManifest(Buffer.from(JSON.stringify(required)))).toThrow()
-  })
-  it('binds registrations to verified bytes and invalidates stale run authority', () => {
-    const pkg = packageFixture({
-      manifest: parsePluginManifest(Buffer.from(JSON.stringify(modernManifest()))),
-    })
-    const checked = verified(pkg)
-    const registry = createContributionRegistry()
-    const identity = {
-      pluginId: pkg.manifest.id,
-      releaseDigest: pkg.release.archive.sha256,
-      installId: randomUUID(),
-      incarnation: randomUUID(),
-      runId: randomUUID(),
-      workspaceId: randomUUID(),
-      switchRevision: 0,
-    }
-    expect(() => registry.register({ ...checked }, identity, () => true)).toThrow()
-    let live = true
-    const entry = registry.register(checked, identity, () => live)
-    expect(entry.current()).toBe(true)
-    live = false
-    expect(entry.current()).toBe(false)
-    live = true
-    registry.revoke(pkg.manifest.id)
-    expect(entry.current()).toBe(false)
   })
   it('loads a slow catalogue while bytes keep arriving', async () => {
     const root = await realpath(await mkdtemp(join(tmpdir(), 'fictional-slow-catalogue-')))

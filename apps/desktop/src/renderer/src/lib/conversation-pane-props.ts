@@ -160,8 +160,6 @@ export interface ConversationPaneEmits {
   compactNow: [intent: 'now' | 'queue']
   /** Take back the held message that was pressed. */
   cancelQueued: [messageId: string]
-  /** Take a held stop word back and stop the turn, as one host call. */
-  stopQueued: [messageId: string]
   handBack: []
   checkStatus: []
   /** Open the delete confirmation for this conversation. */
