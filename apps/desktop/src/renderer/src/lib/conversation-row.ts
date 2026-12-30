@@ -1,3 +1,4 @@
+import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { Provider } from '@brobot2/shared'
 import type { LibraryEntry } from '../../../shared/runtime-ipc'
 import type { AgentFacets, Standing } from './agent-state'
@@ -28,6 +29,7 @@ export interface ConversationRowView {
   readonly id: string
   /** The plate's facets, or null for a row with no live state (a library entry). */
   readonly facets: AgentFacets | null
+  readonly state?: AgentState | undefined
   readonly plateLabel: string
   readonly head: 'brobot' | 'worker' | 'plain'
   /** The title is the recorded one (the conversation has an address). */

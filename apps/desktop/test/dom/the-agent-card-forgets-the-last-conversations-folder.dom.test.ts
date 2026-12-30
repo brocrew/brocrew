@@ -14,7 +14,7 @@ it('a folder message about one conversation is not shown on the next one', async
         return () =>
           h(SessionDrawer as never, {
             ...drawerProps({
-              tab: 'open',
+              tab: 'info',
               session: session.value,
               onRevealPath: async (): Promise<RevealResult> => ({ ok: false, reason: 'gone' }),
             }),
@@ -25,14 +25,14 @@ it('a folder message about one conversation is not shown on the next one', async
     { width: 380, height: 900 },
   )
 
-  view.host.querySelector<HTMLButtonElement>('[data-cy="card-workspace-open"]')!.click()
-  await vi.waitFor(() => expect(view.host.textContent).toContain('That folder is no longer there.'))
+  view.host.querySelector<HTMLButtonElement>('[data-cy="info-reveal-cwd"]')!.click()
+  await vi.waitFor(() => expect(view.host.textContent).toContain('there is nothing there any more'))
 
   // The person selects another conversation; the drawer is reused in place.
   session.value = { ...META, sessionId: 'sess_2', cwd: '/work/other' }
   await nextTick()
   await nextTick()
 
-  expect(view.host.querySelector('[data-cy="card-workspace-open"]')).not.toBeNull()
-  expect(view.host.textContent).not.toContain('That folder is no longer there.')
+  expect(view.host.querySelector('[data-cy="info-reveal-cwd"]')).not.toBeNull()
+  expect(view.host.textContent).not.toContain('there is nothing there any more')
 })

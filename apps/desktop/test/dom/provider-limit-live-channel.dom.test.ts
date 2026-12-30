@@ -127,7 +127,6 @@ describe('The real store receives current provider facts on its liveness channel
       queued: [{ ...queue, holdReasonStatus: 'current', holdReason: null }],
     })
     expect(header()).toBe('Idle')
-    expect(m.q('session-bot-word').textContent).toBe('idle')
     expect(m.q('queued-state').textContent?.trim()).toBe('not sent · waiting for the turn to end')
     expect(record.meta?.queued?.map((one) => one.id)).toEqual(['recipe-word'])
     await publish({ queued: [] })

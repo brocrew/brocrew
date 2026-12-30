@@ -156,8 +156,10 @@ describe('the prose is moved rather than deleted (356 §1)', () => {
     // leaf on EITHER provider, and one of the two never reads that name from a home at all.
     const { host, q } = panel()
 
+    expect(q('session-profile').checkVisibility()).toBe(false)
     q('info-why-home').click()
     await nextTick()
+    expect(q('session-profile').checkVisibility()).toBe(true)
 
     const said = host.textContent ?? ''
     expect(said).not.toContain('its own CLAUDE.md')

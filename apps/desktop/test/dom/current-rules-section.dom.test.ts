@@ -44,7 +44,7 @@ describe('the current rules on the agent card', () => {
     expect(input.value).toBe(RULES)
     input.value = 'Keep the pace at two an hour.'
     input.dispatchEvent(new Event('input', { bubbles: true }))
-    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('(29/320)'))
+    await vi.waitFor(() => expect(view.q('card-rules-size').textContent).toContain('29/320'))
     await page.screenshot({ element: view.host, path: '__screenshots__/current-rules-editing.png' })
     // The panel re-reads on any work in the app: the same rules read again keep the edit open.
     view.rules.value = { ...view.rules.value }
@@ -76,4 +76,25 @@ describe('the current rules on the agent card', () => {
     )
     expect(save).toHaveBeenCalledExactlyOnceWith('')
   })
+})
+
+it('moves the note below the goal at narrow widths and keeps a single counter', async () => {
+  const { host, q } = shown({ text: RULES, by: 'agent', at: Date.now() })
+  host.style.container = 'agent-card / inline-size'
+  host.style.width = '380px'
+  const rect = (el: Element) => el.getBoundingClientRect()
+  const size = q('card-rules-size')
+  const note = q('card-rules').querySelector('.rules-note')!
+  const dot = q('card-rules').querySelector('.rules-dot')!
+  expect(note.textContent).toBe(' · sent with every turn ')
+  expect(rect(dot).width).toBe(0)
+  expect(rect(note).height).toBeGreaterThan(0)
+  expect(rect(note).top).toBeGreaterThanOrEqual(rect(q('card-rules-text')).bottom)
+  expect(rect(size).bottom).toBeLessThan(rect(q('card-rules-text')).top)
+  host.style.width = '500px'
+  expect(rect(note).bottom).toBeLessThan(rect(q('card-rules-text')).top)
+  // A dot before the note and a space after it.
+  expect(rect(dot).width).toBeGreaterThan(0)
+  expect(rect(note).right).toBeLessThanOrEqual(rect(size).left + 0.5)
+  expect(size.textContent).toMatch(/^\(\d+\/320\)$/)
 })

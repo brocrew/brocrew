@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tabDestination } from '../lib/tab-destination'
+import TabStrip from './TabStrip.vue'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
@@ -68,19 +68,6 @@ const emit = defineEmits<{ close: [] }>()
 const tab = ref(0)
 const id = useId()
 
-function onTabKey(event: KeyboardEvent): void {
-  const next = tabDestination(event.key, tab.value, labels.value.length)
-  if (next === null) return
-  event.preventDefault()
-  const strip = event.currentTarget as HTMLElement
-  tab.value = next
-  // After the tabs re-render, so the strip scrolls to the tab that is now selected and focused.
-  void nextTick(() => {
-    const chosen = strip.querySelector<HTMLElement>(`[data-cy="input-tab-${String(next)}"]`)
-    chosen?.focus()
-    chosen?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  })
-}
 const client = useClientApi()
 const given = ref<WhatThisAgentWasGiven | null>(null)
 const givenWhy = ref<string | null>('Reading…')
@@ -196,30 +183,15 @@ const versionLine = computed(() =>
       </button>
     </template>
 
-    <div
-      class="bb-tabs popup-tabs"
-      role="tablist"
-      aria-label="What it receives, in the order it gets it"
-      @keydown="onTabKey"
-    >
-      <button
-        v-for="(label, index) in labels"
-        :key="label"
-        :id="`${id}-tab-${index}`"
-        class="bb-tab"
-        type="button"
-        role="tab"
-        :aria-selected="tab === index"
-        :aria-controls="`${id}-panel`"
-        :tabindex="tab === index ? 0 : -1"
-        :data-cy="`input-tab-${String(index)}`"
-        :data-position="tabs[index - 1]?.key"
-        @click="tab = index"
-      >
-        <span v-if="index > 0" class="tab-number">{{ index }}</span>
-        {{ label }}
-      </button>
-    </div>
+    <TabStrip
+      v-model="tab"
+      class="popup-tabs"
+      :tabs="labels.map((label, id) => ({ id, label: id > 0 ? `${id} ${label}` : label }))"
+      label="What it receives, in the order it gets it"
+      :tab-id="(one) => `${id}-tab-${one}`"
+      :panel-id="() => `${id}-panel`"
+      cy="input-tab-"
+    />
 
     <div
       :id="`${id}-panel`"

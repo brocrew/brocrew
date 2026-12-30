@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import { clockTime } from '../../src/shared/clock'
 import AgentState from '../../src/renderer/src/components/AgentState.vue'
-import SessionBot from '../../src/renderer/src/components/SessionBot.vue'
-import { mount, unmountAll, visible, type Mounted } from './harness'
+import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
+import { META, mount, unmountAll, visible, type Mounted } from './harness'
 
 /**
  * An agent waiting on another agent keeps its robot and wears one hourglass in the plate's corner,
@@ -121,18 +121,19 @@ describe('a wait on another agent wears an hourglass', () => {
     expect(description(dot)).toBeNull()
   })
 
-  it('🔴 the agent card’s plate: the word says the wait, the plate wears the hourglass', async () => {
+  it('🔴 the conversation header: the word says the wait, the plate wears the hourglass', async () => {
     const m = mount(
-      SessionBot,
+      SessionHeader,
       {
         facets: { doing: 'idle', waiting: 'waiting-on-a-worker' },
-        who: 'BroBot',
+        session: META,
+        status: 'idle',
         state: { is: 'waiting-on-a-worker', on: [GLINT] },
       },
       { width: 520, height: 160 },
     )
     await nextTick()
-    expect(m.q('session-bot-word').textContent).toContain('waiting on Glint')
+    expect(m.q('session-status').textContent).toContain('Waiting on Glint')
     expect(mark(m)).not.toBeNull()
     expect(description(m)).toBe(`Waiting on ${GLINT}.`)
   })
@@ -207,18 +208,19 @@ describe('an answer owed to another agent wears a speech bubble in the same corn
     expect(dot.host.querySelector('.work-mark')).toBeNull()
   })
 
-  it('🔴 the agent card’s plate: the word names who it owes, the plate wears the bubble', async () => {
+  it('🔴 the conversation header: the word names who it owes, the plate wears the bubble', async () => {
     const m = mount(
-      SessionBot,
+      SessionHeader,
       {
         facets: { doing: 'idle', owes: [GLINT] },
-        who: 'BroBot',
+        session: META,
+        status: 'idle',
         state: { is: 'owes-an-answer', to: [GLINT] },
       },
       { width: 520, height: 160 },
     )
     await nextTick()
-    expect(m.q('session-bot-word').textContent).toContain('owes an answer to Glint')
+    expect(m.q('session-status').title).toContain('owes an answer to Glint')
     expect(owesMark(m)).not.toBeNull()
     expect(description(m)).toBe(`Owes an answer to ${GLINT}.`)
   })
