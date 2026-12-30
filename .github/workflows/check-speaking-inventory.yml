@@ -1,0 +1,28 @@
+name: Check speaking inventory preservation
+on:
+  push:
+    branches: [scratch-speaking-inventory-check]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Confirm the original checker rejects the new file
+        run: |
+          file=scripts/lib/update-rehearsal-state.mjs
+          git show HEAD~3:$file > "$file"
+          if pnpm exec vitest run --project scripts mac-signed-upgrade.test.mjs -t 'first speaking inventory' > "$RUNNER_TEMP/control.log" 2>&1; then
+            exit 1
+          fi
+          grep -F 'Error: State presence changed: speaking.json' "$RUNNER_TEMP/control.log"
+          git restore --source HEAD -- "$file"
+      - name: Check the updated state-preservation contract
+        run: |
+          pnpm exec vitest run --project scripts mac-signed-upgrade.test.mjs upgrade-state-preservation.test.mjs
+          pnpm exec prettier --check scripts/lib/update-rehearsal-state.mjs scripts/test/mac-signed-upgrade.test.mjs
