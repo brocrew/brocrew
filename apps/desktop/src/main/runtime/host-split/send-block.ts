@@ -51,6 +51,7 @@ import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import { RecordWriteFailed } from '../record-write'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './ask-handoffs'
 import type { DeliveryAndWindow } from './delivery-and-window'
+import type { TheAssistant } from '../the-assistant'
 import type { TurnGate } from './turn-gate'
 import type { TurnHandover } from './turn-handover'
 
@@ -61,6 +62,7 @@ export interface CaughtSendHold {
 
 /** Live state and operations borrowed from RuntimeHost for sends and their ledger rows. */
 interface SendBlockHost {
+  aTurnTook: TheAssistant['aTurnTook']
   theScreenWasTold(sessionId: string, onScreen: string): void
   takesADeliveryNow(sessionId: string): boolean
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
@@ -714,7 +716,10 @@ export class SendBlock {
       session.itsTurnDrives =
         event.askedForTheStop === true && session.itsTurnDrives !== drives ? null : drives
       session.aPersonsWordsOpenedIt = theMessagesOf(event).some(aPersonsOwnWords)
-      session.passedOnBy = new Set(theMessagesOf(event).flatMap((one) => one.passedOnBy ?? []))
+      this.host.aTurnTook(
+        session.id,
+        theMessagesOf(event).flatMap((one) => one.passedOnBy ?? []),
+      )
       if (session.aPersonsWordsOpenedIt) session.aPersonLastWroteAt = this.host.now()
     }
     if (event.type === 'user_turn') {

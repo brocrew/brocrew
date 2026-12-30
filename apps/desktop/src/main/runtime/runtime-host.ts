@@ -1779,6 +1779,8 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly restartCuts: RestartCuts = new RestartCuts(() => this.deps, {
+    hadInHand: (...args) => this.assistant.hadInHand(...args),
+    whatWasPassedOnEnded: (...args) => this.assistant.whatWasPassedOnEnded(...args),
     aProgramsWakeComes: (...args) => this.cutTurnContinuations.aProgramsWakeComes(...args),
     askItsGiversAgain: (...args) => this.startupAfterRestart.askItsGiversAgain(...args),
     continuationLife: () => this.continuationLife,
@@ -4533,6 +4535,7 @@ export class RuntimeHost implements LiveHost {
   private makeSendBlock(): SendBlock {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
+      aTurnTook: (...args) => this.assistant.aTurnTook(...args),
       theScreenWasTold: (...told) => this.assistant.wasTold(...told),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
@@ -6716,8 +6719,16 @@ export class RuntimeHost implements LiveHost {
     },
     named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
     lastExchange: (id) => this.deps.store.lastExchange(id),
-    tellNow: (conversation, words) =>
-      this.tellNow(conversation, words, { appNotice: 'what-was-passed-on-was-answered' }),
+    tellNow: async (conversation, words) => {
+      const facts = { appNotice: 'what-was-passed-on-was-answered' } as const
+      if (!this.launches.closed) return this.tellNow(conversation, words, facts)
+      await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
+    },
+    // Only a kept cut goes on once the app has been closed.
+    goesOnByItself: (id) =>
+      this.restartCuts.aCutStillGoesOn(id) ||
+      (!this.launches.closed &&
+        (this.aReopenIsBeingDecidedFor.has(id) || this.goesOnAfterResume(id))),
   })
 
   private agentToolsForSession(sessionId: string): AgentToolset {
@@ -7689,6 +7700,7 @@ export class RuntimeHost implements LiveHost {
       )
       for (const result of sessionsClosed)
         if (result.status === 'rejected') failures.push(result.reason)
+      this.assistant.theAppCloses()
       confirmed = await terminated
     } catch (error) {
       failures.push(error)
@@ -7804,6 +7816,7 @@ export class RuntimeHost implements LiveHost {
     if (pending) this.stoppedBeforeGoingOn.add(sessionId)
     if (waits) this.cutTurnContinuations.aPersonEndedItsCarryOn(sessionId, by)
     this.everythingPaused.letsGoOfItsTurn(sessionId)
+    this.assistant.whatWasPassedOnEnded(sessionId)
     return waits
   }
 
@@ -7820,6 +7833,7 @@ export class RuntimeHost implements LiveHost {
         this.flushQueued(session)
       }
     }
+    this.assistant.whatWasPassedOnEnded(sessionId)
     this.stallNotices.tellWhoeverGaveTheWork(sessionId)
   }
 
@@ -7884,6 +7898,7 @@ export class RuntimeHost implements LiveHost {
       } finally {
         this.goingOnAfterResume.delete(sessionId)
         this.stoppedBeforeGoingOn.delete(sessionId)
+        this.assistant.whatWasPassedOnEnded(sessionId)
         this.reconciliation.reconcileWork(new Set([sessionId]))
       }
     }

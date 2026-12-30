@@ -157,6 +157,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   theActiveGeneration: () => 0,
   aLifeOpenedTheTurn: () => false,
   howATurnEnded: () => null,
+  whoPassedOn: () => [],
   whatBecameOfAMessage: () => 'absent',
   whatBecameOfHeldMessages: (messages) => messages.map(() => 'not-found' as const),
   startupRepairOwners: () => [],

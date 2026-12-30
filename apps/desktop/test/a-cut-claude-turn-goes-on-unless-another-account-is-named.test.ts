@@ -7,10 +7,13 @@ import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { SEND_A_MESSAGE_TO_CARRY_ON } from '../src/main/error-presentation'
 import { noWordsSinceAPersonsStop } from '../src/main/runtime/host-split/reconciliation-notices'
 import type { SessionSlot } from '../src/main/runtime/host-split/session-slot'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { pauseKeptIn } from '../src/main/update-settings'
+import { THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { callAs } from './helpers/call-tool'
 import { pollUntil, settle } from './helpers/test-timing'
+import { whatItHeard } from './helpers/what-an-assistant-heard'
 import { type ClaudeLaunch, GOES_ON, refused, scriptedClaude } from './lib/a-window-over-a-host'
 import { fixtureLaunches, RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -128,10 +131,17 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   }
 
   /** A conversation whose login Claude Code has been asked about, in the middle of a turn. */
-  async function working(): Promise<{ id: string; cut: ClaudeLaunch }> {
+  async function working(passedOnBy?: string): Promise<{ id: string; cut: ClaudeLaunch }> {
     const id = await open()
     const cut = launches.at(-1)!
-    await host.send(id, 'a long job', person)
+    if (passedOnBy === undefined) await host.send(id, 'a long job', person)
+    else
+      await executeRuntimeCommand(host, person, {
+        kind: 'send',
+        sessionId: id,
+        text: 'a long job',
+        passedOnBy,
+      })
     cut.fq.emit(sdkInit('provider-1', join(scratch.dir, 'work')))
     await settle()
     return { id, cut }
@@ -209,6 +219,73 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     const again = await refuse(one)
     expect(again.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('third login')
     await waitsForAPerson(one.id, again)
+  })
+
+  describe('with what an assistant passed on', () => {
+    let assistant: string
+    const heard = () => whatItHeard(store, assistant)
+    const hears = async (what: string): Promise<void> => {
+      await until(() => heard().length > 0, 'the assistant to hear')
+      await settle()
+      expect(heard()).toEqual([expect.stringContaining(what)])
+    }
+    const itAnswers = ({ fq }: ClaudeLaunch) => {
+      fq.emit(sdkSays('The beds are watered.'))
+      fq.emit(sdkResult())
+    }
+
+    beforeEach(async () => {
+      assistant = await open()
+      await host.close(assistant, THE_APP_ITSELF)
+    })
+
+    it('the assistant hears only the answer of the turn that goes on', async () => {
+      accounts = { 'first login': ONE, 'second login': ONE }
+      const one = await working(assistant)
+      login = 'second login'
+      const again = await refuse(one)
+      await until(() => again.fq.sent.length === 1, 'the turn going on')
+      await decided(one.id)
+      await settle()
+      expect(heard()).toEqual([])
+      itAnswers(again)
+      await hears('has answered what you passed on.')
+      expect(heard()[0]).toContain('The beds are watered.')
+    })
+
+    it('the assistant hears that it waits for a person', async () => {
+      accounts = { 'first login': ONE, 'second login': ANOTHER }
+      const one = await working(assistant)
+      login = 'second login'
+      await refuse(one)
+      await decided(one.id)
+      await hears('could not finish what you passed on')
+    })
+
+    it.each(['Resume', 'a Stop', 'a quit'])('while a pause keeps it, until %s', async (what) => {
+      accounts = { 'first login': ONE, 'second login': ONE }
+      const one = await working(assistant)
+      login = 'second login'
+      await host.pause('pause', person)
+      const again = await refuse(one)
+      await decided(one.id)
+      await settle()
+      expect(heard()).toEqual([])
+      if (what === 'Resume') {
+        await host.pause('resume', person)
+        await until(() => again.fq.sent.length === 1, 'the turn going on')
+        expect(heard()).toEqual([])
+        itAnswers(again)
+        await hears('has answered what you passed on.')
+        return
+      }
+      if (what === 'a Stop') await host.interrupt(one.id, person)
+      else {
+        await host.closeAll()
+        opensTheApp()
+      }
+      await hears('could not finish what you passed on')
+    })
   })
 
   describe('while another conversation was told of another account', () => {
