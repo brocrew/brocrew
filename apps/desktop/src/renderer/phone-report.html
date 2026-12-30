@@ -31,6 +31,23 @@
       li {
         margin: 4px 0;
       }
+      /* What the window's own checklist boxes are measured and drawn with. */
+      :root {
+        --space-1: 2px;
+        --space-2: 4px;
+        --space-9: 18px;
+        --border-width: 1px;
+        --radius-2xs: 4px;
+      }
+      .md-task-box {
+        box-sizing: border-box;
+      }
+      .icon {
+        fill: none;
+        stroke: currentcolor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
       img {
         max-width: 100%;
       }
