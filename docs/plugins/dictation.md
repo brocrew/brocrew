@@ -15,6 +15,7 @@ The app sends `POST /transcribe` under the plugin's admin path, with the admin t
 
 - Dictation sends WebM with Opus sound, in a file whose name ends in `.webm`. Only read it; the app deletes it.
 - Where the app lets agents transcribe recordings, theirs come the same way, as a copy under the file's own ending, such as `.ogg`, `.m4a` or `.mp4`. If you can't read a kind, say so in your sentence. Your `dictation-note` then has to say that agents' recordings go too.
+- While the person still speaks, an app may also ask for the words so far: the same request with a `.wav` file, 16 kHz, 16 bit, one channel, at most 10 seconds of it. An error ends those tries for that recording, so answer one only when you can't go on, and send nothing out for a form you can't read. Say in your `dictation-note` that sound goes out while the person speaks.
 - Answer status 200 with `{ "text": "…" }`.
 - Otherwise answer an error status with `{ "error": "…" }`: one full sentence to the person, saying what they can do, never empty. The app shows your sentence to the person and cuts it after 300 characters. No codes such as `invalid`.
 - When the person cancels, the app closes the request. Stop the work, and any sending.
