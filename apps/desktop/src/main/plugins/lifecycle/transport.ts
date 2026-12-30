@@ -63,26 +63,25 @@ export class PersonChannel {
     return () => this.lost.delete(callback)
   }
   private send(packet: z.infer<typeof Packet>): void {
-    if (this.closed || this.socket.writableLength > OWNER_LIMITS.packet * 4)
-      throw new PluginSupervisorError('unavailable')
-    this.socket.write(
-      pack({
-        challenge: this.challenge,
-        sequence: ++this.sent,
-        packet,
-      }),
+    if (this.socket.writableLength > OWNER_LIMITS.personPacket * 4) this.close()
+    if (this.closed) throw new PluginSupervisorError('unavailable')
+    const frame = pack(
+      { challenge: this.challenge, sequence: this.sent + 1, packet },
+      OWNER_LIMITS.personPacket,
     )
+    this.sent++
+    this.socket.write(frame)
   }
   private read(bytes: string): void {
     this.input += bytes
     // Deliberately bound a batch as well as individual frames: no unbounded buffered callers.
-    if (Buffer.byteLength(this.input) > OWNER_LIMITS.packet * 4) return this.close()
+    if (Buffer.byteLength(this.input) > OWNER_LIMITS.personPacket * 4) return this.close()
     let newline: number
     while ((newline = this.input.indexOf('\n')) !== -1) {
       const line = this.input.slice(0, newline + 1)
       this.input = this.input.slice(newline + 1)
       try {
-        if (Buffer.byteLength(line) > OWNER_LIMITS.packet) throw new Error('unavailable')
+        if (Buffer.byteLength(line) > OWNER_LIMITS.personPacket) throw new Error('unavailable')
         const frame = Frame.parse(unpack(line))
         if (frame.sequence !== ++this.received) throw new Error('unavailable')
         const packet = frame.packet
@@ -161,6 +160,8 @@ export class PersonChannel {
                 })
               },
             )
+            // An answer too large to send fails its own call; the line stays for the others.
+            .catch(() => this.send({ kind: 'reply', id: packet.id, ok: false, value: null }))
             .catch(() => this.close())
             .finally(() => {
               this.incoming--
@@ -173,7 +174,7 @@ export class PersonChannel {
         return
       }
     }
-    if (Buffer.byteLength(this.input) > OWNER_LIMITS.packet) this.close()
+    if (Buffer.byteLength(this.input) > OWNER_LIMITS.personPacket) this.close()
   }
   call(
     value: unknown,
@@ -190,8 +191,10 @@ export class PersonChannel {
       this.pending.set(id, { resolve, reject, timer, progress, within })
       try {
         this.send({ kind: 'call', id, value })
-      } catch {
-        this.close()
+      } catch (error) {
+        clearTimeout(timer)
+        this.pending.delete(id)
+        reject(error)
       }
     })
   }
