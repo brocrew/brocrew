@@ -93,6 +93,46 @@ describe.each([
     },
   )
 
+  it(
+    'says so when a refresh fails again, keeps its cards, and reads again on Try again',
+    { timeout: 20_000 },
+    async () => {
+      const m = await shownWhole()
+      const top = () => m.q(`forest-row-${ROOT}`).getBoundingClientRect().top
+      const before = top()
+      const unavailable = new Error('The work ledger is unavailable')
+      // Fails only once the clock is real again, so that the quiet second try has its wait on it.
+      const first = deferred<ForestReading>()
+      runtime.forestReading
+        .mockReset()
+        .mockImplementationOnce(() => first.promise)
+        .mockRejectedValue(unavailable)
+      await changedInItsTurn({ what: 'work' })
+      await expect.poll(() => runtime.forestReading.mock.calls.length).toBe(1)
+      first.reject(unavailable)
+      const said = () =>
+        m.all('forest-error').flatMap((one) => [...one.children].map((part) => part.textContent))
+      await expect
+        .poll(said, { timeout: 9_000 })
+        .toEqual(['Could not finish reading the graph.', 'Try again'])
+      expect(cards(m)).toEqual([ROOT, 'first-helper'])
+      expect(top()).toBe(before)
+      // An agent at work has it read again. That fails too, and it goes on saying so.
+      const reads = runtime.forestReading.mock.calls.length
+      await changedInItsTurn({ what: 'work' })
+      await expect.poll(() => runtime.forestReading.mock.calls.length).toBeGreaterThan(reads)
+      expect(said()).toHaveLength(2)
+
+      const page = nextPageWaits('second-helper')
+      m.q('forest-error').querySelector('button')!.click()
+      await expect.poll(said).toEqual([])
+      expect(cards(m)).toEqual([ROOT, 'first-helper'])
+      page.resolve(pageOf('second-helper'))
+      await expect.poll(() => cards(m)).toEqual([ROOT, 'second-helper'])
+      expect(m.all('forest-drawn')).toHaveLength(1)
+    },
+  )
+
   it('shows a time window the person chooses page by page, at once', async () => {
     const m = await shownWhole()
     const page = nextPageWaits('second-helper')
@@ -100,6 +140,21 @@ describe.each([
     await expect.poll(() => cards(m)).toEqual([ROOT])
     page.resolve(pageOf('second-helper'))
     await expect.poll(() => cards(m)).toEqual([ROOT, 'second-helper'])
+  })
+
+  it('keeps what a first opening has got when it and the next reading fail', async () => {
+    const page = nextPageWaits('first-helper')
+    const m = await open()
+    await expect.poll(() => cards(m)).toEqual([ROOT])
+    page.resolve({ ...pageOf('first-helper'), gone: ['first-helper'] })
+    await expect.poll(() => m.all('forest-error').length).toBe(1)
+    runtime.forestReading.mockRejectedValue(new Error('The work ledger is unavailable'))
+    const reads = runtime.forestReading.mock.calls.length
+    await changedInItsTurn({ what: 'work' })
+    await expect.poll(() => runtime.forestReading.mock.calls.length).toBeGreaterThan(reads)
+    await forestDrawn()
+    expect(cards(m)).toEqual([ROOT])
+    expect(m.all('forest-error')).toHaveLength(1)
   })
 
   it('still says so when the first opening fails', async () => {

@@ -21,7 +21,8 @@ import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
 import { platformHere } from '../lib/this-computer'
-import { provideMainTab, type MainTab } from './useMainTab'
+import { provideGraphPlaces } from './useGraphPlaces'
+import { provideMainTab, provideTeamTab, type MainTab, type TeamTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
 import type { AgentStore } from '../lib/agent-store'
 import type { SessionStore } from '../lib/session-store'
@@ -268,6 +269,9 @@ export function useRuntimeNavigation({
    */
   const mainTab = ref<MainTab>('conversation')
   provideMainTab(mainTab)
+  provideGraphPlaces()
+  const teamTab = ref<TeamTab>('roster')
+  provideTeamTab(teamTab)
   const places = createPlaceHistory()
   /** Set while Back or Forward puts a place on screen, so nothing reads that as a move of its own. */
   let showingFromHistory = false
@@ -352,7 +356,7 @@ export function useRuntimeNavigation({
           SCREEN_NAME[where] ?? (where === 'tools' || where === 'providers' ? 'Settings' : where),
         conversation: null,
         identity: null,
-        tab: where === 'settings' ? settingsTab.value : null,
+        tab: where === 'settings' ? settingsTab.value : where === 'team' ? teamTab.value : null,
       }
     }
     const id = activeId.value
@@ -497,6 +501,7 @@ export function useRuntimeNavigation({
       }
       linkedIdentity.value = null
       const screen = target.key.slice('screen:'.length)
+      if (screen === 'team') teamTab.value = (target.tab as TeamTab | null) ?? 'roster'
       if (screen === 'settings') openSettings((target.tab as SettingsTab | null) ?? 'providers')
       else place.value = screen
     } finally {

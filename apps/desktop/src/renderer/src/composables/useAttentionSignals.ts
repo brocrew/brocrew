@@ -1,4 +1,4 @@
-import { ref, watch, type Ref } from 'vue'
+import { computed, ref, type Ref } from 'vue'
 
 /** The main process's saved choice: whether the Dock, taskbar and badge say when something needs you. */
 export interface AttentionPreferenceBridge {
@@ -9,8 +9,9 @@ export interface AttentionPreferenceBridge {
 /** Where earlier builds kept the choice, in the window. Retired by 731: main is the one home. */
 const WINDOW_KEY = 'brobot2.attentionSignals'
 
-let shared: Ref<boolean> | null = null
-let wired = false
+const shown = ref(true)
+/** Main, from the time it was first asked what it keeps. */
+let main: AttentionPreferenceBridge | undefined
 
 function savedHere(): string | null {
   try {
@@ -28,37 +29,41 @@ function forgetSavedHere(): void {
   }
 }
 
+/** Saves the choice in main and shows what main kept. */
+async function saveAttentionSignals(
+  bridge: AttentionPreferenceBridge,
+  on: boolean,
+): Promise<boolean> {
+  shown.value = await bridge.write(on)
+  return shown.value
+}
+
+// The switch saves as it is set. A watcher would end with the page that happened to make it.
+const choice = computed({
+  get: () => shown.value,
+  set: (on: boolean) => {
+    shown.value = on
+    if (main === undefined) return
+    void saveAttentionSignals(main, on).catch((error: unknown) => {
+      console.warn('The attention signals choice could not be saved.', error)
+    })
+  },
+})
+
 /**
  * The attention-signals switch Settings shows. ⚑ Main keeps the choice, so it holds with no window
  * open; this is a view of it. A choice a person made in the window before 731 is carried to main
  * once, only when it was "off", and the window's copy is forgotten.
  */
 export function useAttentionSignals(bridge?: AttentionPreferenceBridge): Ref<boolean> {
-  shared ??= ref(true)
-  const enabled = shared
-  if (bridge === undefined || wired) return enabled
-  wired = true
-  let applying = true
-  watch(
-    enabled,
-    (on) => {
-      if (applying) return
-      void bridge.write(on).catch((error: unknown) => {
-        console.warn('The attention signals choice could not be saved.', error)
-      })
-    },
-    { flush: 'sync' },
-  )
+  if (bridge === undefined || main !== undefined) return choice
+  main = bridge
   void (async () => {
     if (savedHere() === 'false') await bridge.write(false)
     forgetSavedHere()
-    enabled.value = await bridge.read()
-  })()
-    .catch((error: unknown) =>
-      console.warn('The attention signals choice could not be read.', error),
-    )
-    .finally(() => {
-      applying = false
-    })
-  return enabled
+    shown.value = await bridge.read()
+  })().catch((error: unknown) =>
+    console.warn('The attention signals choice could not be read.', error),
+  )
+  return choice
 }
