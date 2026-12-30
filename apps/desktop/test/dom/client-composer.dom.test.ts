@@ -1,8 +1,14 @@
 import { inertRuntime, inertVoice } from '../lib/inert-window-api'
 import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, ref } from 'vue'
+import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
-import type { ChosenAttachment, DroppedPathVerdict, MessagePath, MessagePathAsk } from '../../src/shared/runtime-ipc'
+import type {
+  ChosenAttachment,
+  DroppedPathVerdict,
+  MessagePath,
+  MessagePathAsk,
+} from '../../src/shared/runtime-ipc'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { desktopClient } from '../lib/desktop-client'
@@ -24,13 +30,16 @@ function screen(
       throw new Error('Injected composer must not reach desktop globals')
     },
   })
+  const sessions = folderSize
+    ? ({ ...inertRuntime, resolveMessagePaths: folderSize } as unknown as ClientSessionApi)
+    : undefined
   const api = desktopClient(
     (): never => {
       throw new Error('No provider read expected')
     },
     () => undefined,
     undefined,
-    () => folderSize ? { ...inertRuntime, resolveMessagePaths: folderSize } : undefined,
+    () => sessions,
     () => composer,
   )
   const book = createAttachmentBook()
@@ -178,13 +187,25 @@ it('prepares the folder size before enabling Send and labels a pending copy', as
   const path = '/fictional/Photos'
   const c = screen(operations(), (ask) => {
     expect(ask).toEqual({ sessionId: null, texts: [path], includeFolderSize: true })
-    return new Promise((resolve) => { measured = resolve })
+    return new Promise((resolve) => {
+      measured = resolve
+    })
   })
   c.book.handing('first').stage([{ path, kind: 'directory', outsideCwd: false }])
   await nextTick()
   expect(c.view.q('composer-hint').textContent).toContain('Preparing folder…')
   expect(c.view.q('send-prompt').hasAttribute('disabled')).toBe(true)
-  measured([{ text: path, found: true, absolute: path, name: 'Photos', kind: 'folder', opens: false, folderSize: { files: 3, bytes: 1024 } }])
+  measured([
+    {
+      text: path,
+      found: true,
+      absolute: path,
+      name: 'Photos',
+      kind: 'folder',
+      opens: false,
+      folderSize: { files: 3, bytes: 1024 },
+    },
+  ])
   await vi.waitFor(() => expect(c.view.q('folder-size').textContent?.trim()).toBe('3 files · 1 KB'))
   expect(c.view.q('send-prompt').hasAttribute('disabled')).toBe(false)
   c.awaiting.value = true
