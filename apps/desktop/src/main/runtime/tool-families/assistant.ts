@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import {
   CHANGES,
+  DRAFT_PRESSES,
   FOR_EVERYONE,
   OPENS_IN_WINDOW,
   PRESSES,
@@ -51,17 +52,25 @@ const toWrite = z
     to: target,
     agent: z.string().trim().default(''),
     message: z.string().trim().min(1),
+    unsent: z.boolean().default(false),
   })
   .refine(({ to, agent }) => (to === 'new') === (agent !== ''), {
     path: ['agent'],
     message: 'name the agent with to "new", and only then',
   })
+  .refine(({ to, unsent }) => !unsent || to !== 'new', {
+    path: ['unsent'],
+    message: 'only for a conversation that is there already',
+  })
 
 const toPress = z.object({
-  press: z.enum(PRESSES),
+  press: z.enum([...PRESSES, ...DRAFT_PRESSES]),
   target,
   reason: z.string().trim().default(''),
 })
+
+const isForADraft = (press: string): press is (typeof DRAFT_PRESSES)[number] =>
+  DRAFT_PRESSES.some((one) => one === press)
 
 type Change = (typeof CHANGES)[number]
 const TAKES_A_NAME = new Set<Change>(['create-workspace', 'rename-workspace', 'rename-connection'])
@@ -232,7 +241,7 @@ export function createWriteForPersonTool(
   return {
     name: 'write_for_person',
     description:
-      'Write to an agent for the person you are talking with, when they tell you to: in a conversation, or in a new one with the agent they name. Write what they said, a yes included, and nothing they did not say. It goes out at once as their message, marked as sent by you. Tell them afterwards what you did; once the agent has answered, this app tells you what they said. For anything you ask or say yourself, use message_agent. Approval cards and choices such as Ask or Auto stay with them: this cannot settle those.',
+      'Write to an agent for the person you are talking with, when they tell you to: in a conversation, or in a new one with the agent they name. Write what they said, a yes included, and nothing they did not say. Unless unsent, it goes out at once as their message, marked as sent by you. Tell them afterwards what you did; once the agent has answered, this app tells you what they said. For anything you ask or say yourself, use message_agent. Approval cards and choices such as Ask or Auto stay with them: this cannot settle those.',
     input: {
       to: z
         .string()
@@ -242,11 +251,17 @@ export function createWriteForPersonTool(
         .optional()
         .describe('With new only: the name of the agent to start it with.'),
       message: z.string().describe('What the person says to the agent.'),
+      unsent: z
+        .boolean()
+        .optional()
+        .describe(
+          'True only if they want to see it before it goes, or say not to send it yet: it then stands in that conversation’s message box. Not with new.',
+        ),
     },
     call: (args) =>
-      asksOf(askWindow, toWrite, args, ({ to, agent, message: words }) =>
+      asksOf(askWindow, toWrite, args, ({ to, agent, message: words, unsent }) =>
         agent === ''
-          ? { kind: 'write', target: to, words, by }
+          ? { kind: unsent ? 'draft' : 'write', target: to, words, by }
           : { kind: 'start', target: agent, words, by },
       ),
   }
@@ -254,6 +269,7 @@ export function createWriteForPersonTool(
 
 export function createPressForPersonTool(
   askWindow: AsksWindow,
+  by: string,
 ): AgentToolDefinition & { readonly name: 'press_for_person' } {
   return {
     name: 'press_for_person',
@@ -274,11 +290,11 @@ export function createPressForPersonTool(
         ),
     },
     call: (args) =>
-      asksOf(askWindow, toPress, args, ({ press, target: what, reason }) => ({
-        kind: press,
-        target: what,
-        words: reason,
-      })),
+      asksOf(askWindow, toPress, args, ({ press, target: what, reason }) =>
+        isForADraft(press)
+          ? { kind: press, target: what, by }
+          : { kind: press, target: what, words: reason },
+      ),
   }
 }
 

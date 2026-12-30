@@ -224,6 +224,16 @@ it.each(['claude', 'codex'] as const)(
     ])
       expect((await write.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
     expect(open).toHaveBeenCalledTimes(8)
+    await write.call({ to: 'W1.2', message: 'read the menu', unsent: true })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'draft',
+      target: 'W1.2',
+      words: 'read the menu',
+      by: chosen,
+    })
+    const inANewOne = await write.call({ to: 'new', agent: 'Ada', message: 'read', unsent: true })
+    expect(inANewOne.structured).toMatchObject({ outcome: 'refused' })
+    expect(open).toHaveBeenCalledTimes(9)
 
     const press = tools.find(({ name }) => name === 'press_for_person')!
     for (const reason of [undefined, 'the fair is off']) {
@@ -238,7 +248,11 @@ it.each(['claude', 'codex'] as const)(
     expect(open).toHaveBeenLastCalledWith({ kind: 'star', target: 'W1.2', words: 'read' })
     for (const unclear of [{ press: 'delete', target: 'W1.2' }, { press: 'cancel-scheduled' }])
       expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(11)
+    expect(open).toHaveBeenCalledTimes(12)
+    for (const kind of ['take-out-draft', 'bring-back-draft', 'send-draft']) {
+      await press.call({ press: kind, target: 'W1.2' })
+      expect(open).toHaveBeenLastCalledWith({ kind, target: 'W1.2', by: chosen })
+    }
 
     const change = tools.find(({ name }) => name === 'change_for_person')!
     await change.call({ change: 'create-workspace', name: ' Garden ' })
@@ -293,7 +307,7 @@ it.each(['claude', 'codex'] as const)(
       { change: 'add-server', target: 'build-box', provider: 'fern' },
     ])
       expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(18)
+    expect(open).toHaveBeenCalledTimes(22)
 
     const control = tools.find(({ name }) => name === 'control_for_person')!
     expect(control.readyFromTheStart, 'looked up when it is needed').toBeUndefined()
@@ -331,11 +345,11 @@ it.each(['claude', 'codex'] as const)(
       { do: 'start-the-plan', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(24)
+    expect(open).toHaveBeenCalledTimes(28)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(24)
+    expect(open).toHaveBeenCalledTimes(28)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
@@ -780,12 +794,14 @@ describe.each(['claude', 'codex'] as const)(
         'to-do': { done: false, says: 'That to-do is not waiting for the person any more.' },
         'create-workspace': { done: true, says: 'Harbour is open.' },
         archive: { done: true, says: 'The menu is archived.' },
+        draft: { done: true, says: 'It stands in the message box of The menu.' },
         model: { done: false, says: 'It is not known whether it was changed.' },
       }
       const { call, isTold, isCut } = await anAssistant(async ({ kind }) => became[kind]!)
       await isCut(() => {
         void call('write_for_person', { to: 'new', agent: 'Ada', message: 'read\nthe menu' })
         void call('write_for_person', { to: 'W1.2', message: 'a'.repeat(200) })
+        void call('write_for_person', { to: 'W1.3', message: 'come at six', unsent: true })
         void call('answer_for_person', { question: 'req_a', answer: 'the canal one' })
         void call('answer_for_person', { question: 'req_b', done: true })
         void call('change_for_person', { change: 'create-workspace', name: 'Harbour' })
@@ -799,6 +815,9 @@ describe.each(['claude', 'codex'] as const)(
       expect(told).toContain('- Answer to req_a, “the canal one”: It is not known whether it was')
       expect(told).toContain('- To-do req_b: That to-do is not waiting for the person any more.')
       expect(told).toContain('- create-workspace, “Harbour”: Harbour is open.')
+      expect(told).toContain(
+        '- Unsent message to W1.3, “come at six”: It stands in the message box',
+      )
       expect(told).toContain('- archive W1.2: The menu is archived.')
       expect(told).toContain('- model W1.2, “high”: It is not known whether it was changed.')
       expect(await isTold('thank you')).not.toContain('Ada')

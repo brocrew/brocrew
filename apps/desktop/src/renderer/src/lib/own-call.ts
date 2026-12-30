@@ -1,5 +1,6 @@
 import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import { toolWords } from '@brobot2/shared/tool-naming'
+import { NOT_SENT_YET } from '../../../shared/asked-of-window'
 import { hasDirectRefusalOpening } from '../../../shared/tool-outcome'
 import { TOOL_OUTCOMES_DONE, toolOutcome } from './tool-outcome'
 import type { ToolItem, Undone } from './transcript-tool-contracts'
@@ -77,6 +78,8 @@ export const asAHeading = (words: string): string => words.charAt(0).toUpperCase
 export function callWords(item: ToolItem): string {
   if (item.undone !== undefined) return item.undone.says
   if (item.own === undefined) return item.toolSaid ?? item.name
+  if (item.own === 'write_for_person' && item.result?.summary.startsWith(NOT_SENT_YET))
+    return 'message written, not sent'
   const done = TOOL_OUTCOMES_DONE.includes(toolOutcome(item)) ? WHAT_IT_DOES[item.own] : undefined
   return done?.join(' ').trimStart() ?? toolWords(item.own)
 }

@@ -18,6 +18,12 @@ export const PRESSES = [
   'unstar',
 ] as const
 
+/** What it does with the words it put into a conversation's message box, once they stand there. */
+export const DRAFT_PRESSES = ['take-out-draft', 'bring-back-draft', 'send-draft'] as const
+
+/** How the answer begins for words that stand in a message box and have not gone. */
+export const NOT_SENT_YET = 'Not sent yet: '
+
 /** The rarer things it can do for the person, also as their own press does them. */
 export const CHANGES = [
   'open-workspace',
@@ -107,6 +113,9 @@ export type AskedOfWindow =
   /** What the person says to an agent: in a conversation, or in a new one with the agent named. */
   | ({ readonly kind: 'write' } & PassedOnWords)
   | ({ readonly kind: 'start' } & PassedOnWords)
+  /** Words for a conversation's message box, where the person reads them before they go. */
+  | ({ readonly kind: 'draft' } & PassedOnWords)
+  | ({ readonly kind: (typeof DRAFT_PRESSES)[number] } & Omit<PassedOnWords, 'words'>)
   | {
       readonly kind: (typeof PRESSES)[number]
       /** The id of something scheduled or of one due time of a reminder, or a conversation. */

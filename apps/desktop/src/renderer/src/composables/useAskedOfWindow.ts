@@ -1,5 +1,6 @@
 import type { Ref } from 'vue'
 import { leaveEverySheet } from '../components/OverlayHost.vue'
+import type { DraftBook } from '../lib/drafts'
 import type { DrawerTab } from '../lib/drawer'
 import type { ResolveMessageLink } from '../lib/message-links'
 import { answeredHere } from '../lib/owed-here'
@@ -25,6 +26,7 @@ import { agentCalled, conversationCalled, did, keepingTheKeyboard, not } from '.
 import type { StartEnded } from './useRuntimeConversations'
 import { isAChange, useChangesForPerson } from './useChangesForPerson'
 import { isAControl, useControlsForPerson, type WindowControls } from './useControlsForPerson'
+import { isADraft, useDraftsForPerson } from './useDraftsForPerson'
 import { isAPress, usePressesForPerson, type ConversationPresses } from './usePressesForPerson'
 import { MOVE_IT } from '../../../shared/move-request'
 import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
@@ -80,6 +82,7 @@ export function useAskedOfWindow({
   conversations,
   rereadLibrary,
   controls,
+  drafts,
 }: {
   persons: PersonsQueue
   /** What Waiting on you lists, one line each. */
@@ -112,6 +115,8 @@ export function useAskedOfWindow({
   /** Reads All conversations again where it is open. */
   rereadLibrary: () => Promise<void>
   controls: WindowControls
+  /** What stands in the message boxes, unsent. */
+  drafts: DraftBook
 }): AsksWindow {
   const press = usePressesForPerson({ resolveLink, ...conversations })
   const change = useChangesForPerson({
@@ -120,6 +125,29 @@ export function useAskedOfWindow({
     rereadLibrary,
   })
   const control = useControlsForPerson({ resolveLink, ...controls })
+  function boxInUse(sessionId: string): HTMLTextAreaElement | null {
+    const box = document.activeElement
+    return box instanceof HTMLTextAreaElement &&
+      box.matches('[data-cy="conversation-pane"] [data-cy="prompt-input"]') &&
+      controls.onScreen() === sessionId
+      ? box
+      : null
+  }
+  const draft = useDraftsForPerson({
+    drafts,
+    find: conversationToWriteIn,
+    boxInUse,
+    async show(target, sessionId) {
+      // Opening takes the keyboard for a moment, and would cut off a letter half put together.
+      if (boxInUse(sessionId)) return null
+      const opened = await open({ kind: 'conversation', target })
+      if (!opened.done) return opened
+      return controls.onScreen() === sessionId
+        ? null
+        : not('It is only shown to read, so there is no message box.')
+    },
+    send: (to, words, by) => sendTo(to, passedOn(words), by),
+  })
   const lineOf = (id: string): WaitingLine | undefined =>
     waiting.value.find((line) => idOf(line) === id)
   const questionOf = (id: string): PersonsQueueRow | undefined =>
@@ -314,20 +342,31 @@ export function useAskedOfWindow({
     return not(after?.said ?? 'That to-do is not waiting for the person any more.')
   }
 
-  async function write({ kind, target, words, by }: ToWrite): Promise<WindowDid> {
+  function passedOn(words: string): string {
     // Anything after a command's name is an argument to it.
     const named = theCommandItNames(words)
     const isCommand = named !== null && LOOKS_LIKE_A_COMMAND.test(named.base)
-    const said = isCommand ? words : `${words}\n\n${VIA_ASSISTANT}`
-    return kind === 'write' ? writeInto(target, said, by) : startWith(target, said, by)
+    return isCommand ? words : `${words}\n\n${VIA_ASSISTANT}`
   }
 
-  async function writeInto(target: string, text: string, passedOnBy: string): Promise<WindowDid> {
+  async function write({ kind, target, words, by }: ToWrite): Promise<WindowDid> {
+    if (kind === 'start') return startWith(target, passedOn(words), by)
+    const found = await conversationToWriteIn(target)
+    return 'done' in found ? found : sendTo(found, passedOn(words), by)
+  }
+
+  async function conversationToWriteIn(target: string) {
     const found = await conversationCalled(resolveLink, target)
     if ('done' in found) return agentsCalled(target, agents() ?? []).length ? not(AN_AGENT) : found
     if (!('sessionId' in found.opens)) return not(AN_AGENT)
-    const { sessionId } = found.opens
-    const name = found.title ?? target
+    return { sessionId: found.opens.sessionId, name: found.title ?? target }
+  }
+
+  async function sendTo(
+    { sessionId, name }: { sessionId: string; name: string },
+    text: string,
+    passedOnBy: string,
+  ): Promise<WindowDid> {
     try {
       const { outcome } = await queueMessage({ sessionId, text, passedOnBy })
       if (outcome === 'sent') return did(`Sent to ${name}.`)
@@ -368,6 +407,7 @@ export function useAskedOfWindow({
     if (asked.kind === 'answer') return answer({ ...asked, target })
     if (asked.kind === 'to-do') return settle({ ...asked, target })
     if (asked.kind === 'write' || asked.kind === 'start') return write({ ...asked, target })
+    if (isADraft(asked)) return draft({ ...asked, target })
     if (isAPress(asked)) return press({ ...asked, target })
     if (isAChange(asked)) return change({ ...asked, target })
     return open({ ...asked, target })
