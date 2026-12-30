@@ -155,7 +155,9 @@ export function useMessagePaths(
             if (did.ok) {
               if (did.did !== 'kept') return null
               onServer.open?.(did.resourceId)
-              return onServer.open === undefined ? 'The copy is under Files.' : null
+              return onServer.open === undefined
+                ? 'Copy saved. Find it in Graph, under Attachments.'
+                : null
             }
             return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
           }

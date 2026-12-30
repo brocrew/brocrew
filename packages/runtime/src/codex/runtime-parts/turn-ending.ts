@@ -1,3 +1,4 @@
+import { CODEX_STOPPED_FOR_A_NEW_LOGIN } from '../auth-probe'
 import { blockedTurn } from '../provider-block'
 import { COMMANDS_END_WITHIN_MS, type CodexTurn, observedTurnFailure } from './turn-state'
 import { readString, readOptionalString, readField } from '../../wire-values'
@@ -18,6 +19,8 @@ export interface TurnEndingHost {
   readonly backgroundTerminals: BackgroundTerminals
   readonly rateLimits: RateLimitWatch
   launchedOnAKey(): boolean
+  /** The folder holds another sign-in than the one this program started on. */
+  aNewLoginIsThere(): boolean
   currentTurn(): CodexTurn | null
   endCurrentTurn(): void
   closeMessageCalls(): void
@@ -53,14 +56,19 @@ export class CodexTurnEnding {
     const hitItsUsage = codexTurnHitItsUsageLimit(params)
     const outOfQuota = hitItsUsage && this.host.launchedOnAKey()
     const limit = hitItsUsage && !outOfQuota ? this.host.rateLimits.reachedLimit() : undefined
-    const refused = codexTurnFailedOnItsCredential(params)
-      ? {
-          loginRefused: true as const,
-          ...(this.host.launchedOnAKey() ? { onAKey: true as const } : {}),
-        }
-      : outOfQuota
-        ? { billingRefused: true as const, onAKey: true as const }
-        : undefined
+    const stoppedForANewLogin =
+      readField(turn, 'status') === 'failed' &&
+      readOptionalString(error, 'message')?.endsWith(CODEX_STOPPED_FOR_A_NEW_LOGIN) === true &&
+      this.host.aNewLoginIsThere()
+    const refused =
+      codexTurnFailedOnItsCredential(params) || stoppedForANewLogin
+        ? {
+            loginRefused: true as const,
+            ...(this.host.launchedOnAKey() ? { onAKey: true as const } : {}),
+          }
+        : outOfQuota
+          ? { billingRefused: true as const, onAKey: true as const }
+          : undefined
     const over = codexRefusal(readField(error, 'codexErrorInfo'), readString(error, 'message'))
     const refusalFacts = { ...refused, ...block, ...over }
     const providerFailure =

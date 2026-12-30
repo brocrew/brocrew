@@ -100,13 +100,6 @@ function card(models: ModelList['models'] = []) {
     reprovisionProviderAuth: vi.fn<ClientProviderApi['reprovisionProviderAuth']>(
       async () => 'replaced',
     ),
-    reprovisionProviderHomes: vi.fn<ClientProviderApi['reprovisionProviderHomes']>(async () => ({
-      replaced: 1,
-      pending: 0,
-      skipped: 0,
-      failed: 0,
-      profiles: [{ profileId: 'fern', state: 'replaced' }],
-    })),
     signInProvider: async () => ({
       success: false,
       state: { state: 'unknown', reason: 'Not requested.' },
@@ -125,7 +118,6 @@ function card(models: ModelList['models'] = []) {
       removeApiKey: forbidden,
       checkApiKey: forbidden,
       reprovisionProviderAuth: forbidden,
-      reprovisionProviderHomes: forbidden,
     },
   })
   const version: ProviderVersion = {
@@ -246,7 +238,6 @@ it('keeps the supplied login and individual check without offering or sampling a
   await settle()
   expect(m.q('provider-status').textContent).toContain('Check again')
   expect(m.all('copy-all-sign-ins')).toHaveLength(0)
-  expect(api.reprovisionProviderHomes).not.toHaveBeenCalled()
   const before = check.mock.calls.length
   const button = [...m.q('provider-status').querySelectorAll<HTMLButtonElement>('button')].find(
     (item) => item.textContent?.trim() === 'Check again',
@@ -257,7 +248,6 @@ it('keeps the supplied login and individual check without offering or sampling a
   expect(check).toHaveBeenLastCalledWith(
     expect.objectContaining({ provider: 'claude', profileId: DEFAULT_PROFILE_ID }),
   )
-  expect(api.reprovisionProviderHomes).not.toHaveBeenCalled()
   expect(forbidden).not.toHaveBeenCalled()
 })
 

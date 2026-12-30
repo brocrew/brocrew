@@ -116,10 +116,9 @@ const shown = computed(() =>
     <!-- ⚠️ **The standing in WORDS** — the one place the forest says its holder's
        wait, since a plate never draws one (`645`); the task lines below it carry no
        dot since `668`, and `a-dot-says-one-thing.render.test.ts` §3 pins both. -->
-    <span class="state">
+    <span v-if="props.rootFiles" class="state">
       <!-- ⚑ **UI-002 · the files on its own root, counted** — a press opens the Files tab there. -->
       <button
-        v-if="props.rootFiles"
         type="button"
         class="files"
         data-cy="forest-root-files"

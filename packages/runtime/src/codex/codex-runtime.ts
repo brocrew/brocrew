@@ -73,7 +73,7 @@ import type {
   TurnProvenance,
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
-import type { CodexCopyIdentity } from './auth'
+import type { CodexCopyIdentity, CodexLogin } from './auth'
 import { withTimeout } from '../internal/bounded'
 import type { CodexFolderSignIn } from './start'
 import type { CodexMemoryConfigResult } from './memory-config'
@@ -254,6 +254,7 @@ export class CodexSessionHandle implements SessionHandle {
       backgroundTerminals: this.backgroundTerminals,
       rateLimits: this.rateLimits,
       launchedOnAKey: () => this.credential.launchedOnAKey,
+      aNewLoginIsThere: () => this.credential.aNewLoginIsThere(),
       currentTurn: () => this.currentTurn,
       endCurrentTurn: () => {
         this.currentTurn = null
@@ -929,13 +930,10 @@ export class CodexSessionHandle implements SessionHandle {
     return this.binding.compact(instructions)
   }
 
-  signInTag(): string | null {
-    return this.credential.signInTag()
-  }
+  signInTag = () => this.credential.signInTag()
+  checkSignIn = () => this.credential.checkSignIn()
 
-  checkSignIn(): Promise<boolean> {
-    return this.credential.checkSignIn()
-  }
+  signInIsTheSameAccount = async () => this.credential.signInIsTheSameAccount()
 
   get signInSuperseded(): boolean {
     return this.credential.signInSuperseded
@@ -945,8 +943,8 @@ export class CodexSessionHandle implements SessionHandle {
     return this.credential.signInCopyAtLaunch()
   }
 
-  noteLaunchAccount(account: string | null, copy: CodexCopyIdentity | null = null): void {
-    this.credential.noteLaunchAccount(account, copy)
+  noteLaunchLogin(login: CodexLogin | null, copy: CodexCopyIdentity | null = null): void {
+    this.credential.noteLaunchLogin(login, copy)
   }
 
   commandOutput(toolCallId: string): CommandTail | null {

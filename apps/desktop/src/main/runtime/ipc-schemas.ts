@@ -81,11 +81,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     probe: z.boolean().optional(),
   }),
   z.object({
-    kind: z.literal('reprovisionProviderHomes'),
-    provider: providerSchema,
-    statusOnly: z.boolean().optional(),
-  }),
-  z.object({
     kind: z.literal('reprovisionProviderAuth'),
     provider: providerSchema,
     profileId,

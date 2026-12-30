@@ -202,6 +202,7 @@ export const runtime = {
   mcpServerRequestsForAPerson: vi.fn(async () => []),
   readLimitsDisplay: vi.fn(async () => null),
   readWorkspace: vi.fn(async () => null),
+  documents: vi.fn<RuntimeBridge['documents']>(async () => []),
   filesKept: vi.fn<RuntimeBridge['filesKept']>(async () => ({ ok: true, files: [], added: [] })),
   whatEachConversationIsWaitingOn: vi.fn(async () => null),
   whoCalledWhom: vi.fn<RuntimeBridge['whoCalledWhom']>(),

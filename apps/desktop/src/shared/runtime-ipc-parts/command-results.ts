@@ -70,7 +70,6 @@ import type {
   KeptRules,
   ProviderCapabilityMap,
   ProviderConfigInfo,
-  ProviderHomesReprovision,
   ProviderProgramNow,
   ProviderResources,
   ProviderSignInResult,
@@ -246,6 +245,10 @@ export interface RuntimeCommandResults {
   drawResource: ResourceDrawing
   /** A kept file shown in the file manager by its id, or why not. */
   revealResource: ResourceReveal
+  /** The documents in the person's Files that are there now. */
+  documents: readonly import('../person-documents').PersonDocument[]
+  /** A page opened in the browser, or why not. */
+  openDocument: import('../person-documents').DocumentOpened
   /** The files kept in one scope, or the word for a scope that names nothing. */
   filesKept: FilesKeptForWindow
   filesLibrary: import('../files-library').FilesLibraryResult
@@ -381,7 +384,6 @@ export interface RuntimeCommandResults {
   /** Whether this profile's credential can still run a turn. */
   checkProviderAuth: AuthState
   reprovisionProviderAuth: ReprovisionOutcome
-  reprovisionProviderHomes: ProviderHomesReprovision
   /** How the sign-in ended, INCLUDING what the credential looks like afterwards. */
   signInProvider: ProviderSignInResult
   /** Nothing — cancelling is an acknowledgement, and cancelling nothing is still success. */

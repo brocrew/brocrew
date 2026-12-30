@@ -183,7 +183,10 @@ export function useRuntimeQueueActions({
           answerTodoFromTheQueue(() => store.answerAction(sessionId, request, done, note)).catch(
             readableError,
           ),
-        openFile: (resource) => void todoDocument.value?.open(resource),
+        openFile: (resource) => {
+          if (pane.value) void pane.value.openResource(resource)
+          else void todoDocument.value?.open(resource)
+        },
         closeWork: async (piece) => {
           const said = await closeWorkThrough(() => runtime().closeWork({ piece }))
           void lookForWhatIsYours()

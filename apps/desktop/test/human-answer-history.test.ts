@@ -11,7 +11,6 @@ import {
   createSessionRecord,
   openWindow,
 } from '../src/renderer/src/lib/session-record'
-import { panelWords } from '../src/renderer/src/lib/latest-words'
 import { visibleItems } from '../src/renderer/src/lib/transcript-mode'
 import { normalizeNotification } from '../../../packages/runtime/src/codex/normalize'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -136,7 +135,7 @@ describe('indexed human answer history', () => {
       expect(
         visibleItems(record.control.items, true).filter((item) => item.kind === 'unknown'),
       ).toHaveLength(1)
-      expect(panelWords(record.control)?.text).toBe('Actual answer')
+      expect(record.control.humanAnswers.latest?.final?.text).toBe('Actual answer')
       expect(
         record.control.items.filter((item) => item.kind === 'assistant' && item.humanFinal),
       ).toHaveLength(1)
@@ -163,7 +162,7 @@ describe('indexed human answer history', () => {
     const record = createSessionRecord('s')
     openWindow(record, page)
     page.entries.forEach((row) => acceptEvent(record, { ...row, sessionId: 's' }))
-    expect(panelWords(record.control)?.text).toBe('## My answer')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('## My answer')
     human('New pending question')
     expect(store.latestHumanAnswers('s').latest).toMatchObject({
       prompt: 'New pending question',
@@ -217,7 +216,7 @@ describe('indexed human answer history', () => {
         .filter((item) => item.humanFinal)
         .map((item) => item.text),
     ).toEqual(['Selected final'])
-    expect(panelWords(record.control)?.text).toBe('Selected final')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('Selected final')
   })
 
   it.each(['ended', 'reopened'] as const)(
@@ -239,7 +238,7 @@ describe('indexed human answer history', () => {
           .filter((item) => item.humanFinal)
           .map((item) => item.text),
       ).toEqual(['Original final'])
-      expect(panelWords(record.control)?.text).toBe('Original final')
+      expect(record.control.humanAnswers.latest?.final?.text).toBe('Original final')
     },
   )
 
@@ -265,7 +264,7 @@ describe('indexed human answer history', () => {
         .filter((item) => item.humanFinal)
         .map((item) => item.text),
     ).toEqual(['A1 inside cut page', 'A2 inside page'])
-    expect(panelWords(record.control)?.text).toBe('A2 inside page')
+    expect(record.control.humanAnswers.latest?.final?.text).toBe('A2 inside page')
     // An older-page request can begin partway through Q1 and contain A1 without Q1's prompt.
     const older = host.earlierHistory('s', 2603, 1)
     expect(older.turnAligned).toBe(false)
@@ -332,7 +331,9 @@ describe('indexed human answer history', () => {
           kind === 'app' ? [] : ['Selected answer'],
         )
       }
-      expect(panelWords(cold.control)).toEqual(panelWords(live.control))
+      expect(cold.control.humanAnswers.latest?.final).toEqual(
+        live.control.humanAnswers.latest?.final,
+      )
     },
   )
 

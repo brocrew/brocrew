@@ -26,7 +26,7 @@ import type {
   RefusedLaunch,
 } from '../../src/shared/runtime-ipc'
 import type { ResolvedMessageLink } from '../../src/renderer/src/lib/message-links'
-import { openPanel, panelRead } from './conversation-panel-screen'
+import { openPanel, openWorkPanel, panelRead } from './conversation-panel-screen'
 import { drawnReady } from './drawn'
 import { conv, forestOf, forestDrawn, readingOf } from './forest-fixture'
 import { mount, META, type Mounted } from './harness'
@@ -752,7 +752,7 @@ it.each(['activity', 'forest'] as const)(
             readingOf([], { is: 'the-tree-of', conversation: 'fictional-source' }, { readAt: 2 }),
           ),
     )
-    const screen = await panelScreen()
+    const screen = await openWorkPanel(RuntimeScreen)
     await expect.poll(() => screen.all('main-tab-graph').length).toBe(1)
     screen.q('main-tab-graph').click()
     try {
@@ -782,7 +782,7 @@ it.each(['activity', 'forest'] as const)(
 it('ends first-read loading on a refusal and keeps the unread line distinct from a real empty answer', async () => {
   const answer = deferred<Awaited<ReturnType<RuntimeBridge['whoCalledWhom']>>>()
   runtime.whoCalledWhom.mockReturnValueOnce(answer.promise)
-  const screen = await panelScreen()
+  const screen = await openWorkPanel(RuntimeScreen)
   await expect.poll(() => screen.all('cast-loading').length).toBe(1)
   // The bridge rejects; the session store returns null, rather than an invented empty list.
   runtime.whoCalledWhom.mockRejectedValueOnce(new Error('fictional read refused'))
@@ -807,7 +807,7 @@ it('coalesces graph refreshes and discards stale activity after a newer relation
   runtime.whoCalledWhom.mockResolvedValueOnce(panelRead())
   runtime.whatIsBeingDone.mockReturnValueOnce(oldActivity.promise)
   runtime.forestReading.mockReturnValueOnce(oldForest.promise)
-  const screen = await panelScreen()
+  const screen = await openWorkPanel(RuntimeScreen)
   await expect.poll(() => screen.all('main-tab-graph').length).toBe(1)
   screen.q('main-tab-graph').click()
   try {
@@ -842,7 +842,7 @@ it.each(['B', 'A'] as const)(
       if (sessionId === 'fictional-target') return answerB.promise
       throw new Error('Unexpected fictional conversation')
     })
-    const screen = await panelScreen(true)
+    const screen = await openWorkPanel(RuntimeScreen, true)
     const a1 = { ...panelRead(1), readAt: 100 }
     const a2 = { ...panelRead(3), readAt: 300 }
     const b = { ...panelRead(2), conversation: 'fictional-target', readAt: 200 }
@@ -905,7 +905,7 @@ it('keeps Graph unread until the independent forest arrives, then draws the curr
   )
   runtime.whoCalledWhom.mockResolvedValueOnce(panelRead())
   runtime.forestReading.mockReturnValueOnce(forest.promise)
-  const screen = await panelScreen()
+  const screen = await openWorkPanel(RuntimeScreen)
   try {
     await expect.poll(() => screen.all('cast-sub-agents').length).toBe(1)
     expect(useWhoCalledWhom().forest.value).toBeNull()
@@ -983,9 +983,12 @@ it('serializes Work reads and keeps only the latest visible conversation after a
     b.resolve(reading('current-target'))
     await expect.poll(() => screen.all('work-row-current-target').length).toBe(1)
 
+    expect(screen.q('drawer-tab-work-count').textContent?.trim()).toBe('1')
     read.mockRejectedValueOnce(new Error('Fictional Work read refusal'))
     await workChanged()
     await expect.poll(() => screen.all('work-doubt').length).toBe(1)
+    expect(screen.all('drawer-tab-work-count')).toHaveLength(0)
+    expect(screen.all('work-open-count')).toHaveLength(0)
     expect(screen.all('work-row-current-target')).toHaveLength(1)
     expect(read).toHaveBeenCalledTimes(3)
 

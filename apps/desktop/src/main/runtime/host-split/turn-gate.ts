@@ -16,6 +16,7 @@ import {
   TurnInProgress,
   withDeadline,
 } from '@brobot2/runtime'
+import { providerAuthPolicies } from '../../providers/index'
 import { ItsSignInMovedOn } from './sign-ins'
 import { REOPEN_LOOP_GUARD_MS } from './reopens'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
@@ -24,6 +25,7 @@ import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
+  aReopenWouldEndSomething(session: HostedSession): boolean
   itStoppedUnder(session: HostedSession): boolean
   noPickIsOnItsWay(sessionId: string): Promise<void>
   anEarlierSendIsUnsettled(conversation: string, pressed: PressStamp): boolean
@@ -111,7 +113,7 @@ export class TurnGate {
   /** For a turn with no words to hold, such as a compaction: it goes once a pick has ended. */
   async readyWithNoWords(session: HostedSession): Promise<void> {
     await this.host.noPickIsOnItsWay(session.id)
-    await this.assertSignInCurrent(session, 'send')
+    await this.assertSignInCurrent(session, 'send', false)
   }
 
   async whatTheseWordsAre(
@@ -165,13 +167,30 @@ export class TurnGate {
       )
   }
 
-  async assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void> {
+  /** `held`: whether what is asked for is words, which wait for a reopen; nothing else can. */
+  async assertSignInCurrent(
+    session: HostedSession,
+    verb: 'send' | 'queue',
+    held = true,
+  ): Promise<void> {
     const keyChanged = this.keyChangedSinceStart(session)
     if (!keyChanged && !(await session.handle.checkSignIn?.())) {
       delete session.reopenedForWhatWaited
       return
     }
+    if (!keyChanged && (await this.goesOnTheOldSignIn(session, held))) return
     this.signInMoved(session, verb, keyChanged)
+  }
+
+  /**
+   * The same account signed in again, and the sign-in this life started with may still work: a
+   * reopen is worth it only where it ends nothing. A turn refused on the old one is recovered.
+   */
+  private async goesOnTheOldSignIn(session: HostedSession, held: boolean): Promise<boolean> {
+    if (providerAuthPolicies[session.provider].copy.outlivesASignInOfItsAccount !== true)
+      return false
+    if ((await session.handle.signInIsTheSameAccount?.()) !== true) return false
+    return !held || this.host.aReopenWouldEndSomething(session)
   }
 
   private keyChangedSinceStart(session: HostedSession): boolean {

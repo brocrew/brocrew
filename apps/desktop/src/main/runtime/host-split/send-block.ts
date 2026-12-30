@@ -7,7 +7,7 @@ import {
   insertHeldMessage,
   type QueuedMessage,
 } from '../queued-message'
-import { sessionSignInKey, ItsSignInMovedOn } from './sign-ins'
+import { ItsSignInMovedOn } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type { HostedSession, ProviderHandover } from './hosted-session'
 import type {
@@ -34,7 +34,6 @@ import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { SessionSlot } from './session-slot'
 import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, whoseWordsTheseAre, grantOf } from './whose-words'
 import type { TurnOrigin } from '../turn-origin'
-import type { Provider } from '@brobot2/shared'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { SessionStore } from '../../db/session-store'
 import { AStartAfterItsWordsWereKept, ItStoppedUnderTheDelivery } from './deliveries'
@@ -83,7 +82,6 @@ interface SendBlockHost {
   aPressReachedHandoff(conversation: string, pressed: PressStamp | undefined): void
   originOf(by: Caller): TurnOrigin | null
   itStoppedUnder(session: HostedSession): boolean
-  readonly homeCopies: ReadonlyMap<Provider, ReadonlyMap<string, { readonly state: string }>>
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean
   queueAs(
     sessionId: string,
@@ -294,10 +292,7 @@ export class SendBlock {
       }
       if (
         how.ifItLosesTheRace === 'hold-it' &&
-        (aPersonIsAsking(by) ||
-          error instanceof TurnInProgress ||
-          this.host.homeCopies.get(session.provider)?.get(sessionSignInKey(session))?.state ===
-            'pending') &&
+        (aPersonIsAsking(by) || error instanceof TurnInProgress) &&
         this.host.aReopenCarriesIt(error, by, session)
       ) {
         await this.host.queueAs(

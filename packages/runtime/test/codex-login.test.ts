@@ -173,6 +173,78 @@ describe('185 · a credential gesture owns its app-server from the spawn', () =>
     await expectGateReleased(home)
   })
 
+  describe('while a check is being answered, which may renew the sign-in', () => {
+    let answerTheFirst: (account: unknown) => void
+    let closeTheFirst: (error: Error) => void
+    let first: ReturnType<typeof probeCodexAuthInHome>
+    let stopping: AbortController
+    let home: string
+    const factory = ({ providerHome }: { providerHome: string }): CodexTransport => {
+      const answers = answering(providerHome)
+      if (spawned.length === 0)
+        answers['account/read'] = new Promise((resolve, reject) => {
+          answerTheFirst = resolve
+          closeTheFirst = reject
+        })
+      return transports(answers)({ providerHome })
+    }
+    const check = (signal?: AbortSignal) => probeCodexAuthInHome(factory, home, home, signal)
+    const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20))
+
+    beforeEach(async () => {
+      home = join(root, 'codex')
+      stopping = new AbortController()
+      first = check(stopping.signal)
+      await vi.waitFor(() => expect(spawned[0]?.requests).toContain('account/read'))
+    })
+
+    it('everyone who asks meanwhile shares one check, which starts after it', async () => {
+      const others = [check(), check(), check()]
+      await aMoment()
+      expect(spawned, 'nobody asks beside the first').toHaveLength(1)
+
+      answerTheFirst(ACCOUNT_CHATGPT)
+      expect((await first).state).toBe('usable')
+      expect((await Promise.all(others)).map((other) => other.state)).toEqual(
+        others.map(() => 'usable'),
+      )
+      expect(spawned).toHaveLength(2)
+    })
+
+    it('one cut off keeps the next waiting until its app-server is gone', async () => {
+      let gone!: () => void
+      spawned[0]!.holdClose = new Promise((resolve) => {
+        gone = resolve
+      })
+      const second = check()
+      stopping.abort()
+      closeTheFirst(new Error('transport closed'))
+      await aMoment()
+      expect(spawned).toHaveLength(1)
+
+      gone()
+      expect((await first).state).toBe('unknown')
+      expect((await second).state).toBe('usable')
+    })
+
+    it('one cancelled while it waits answers at once and starts nothing', async () => {
+      const cancelled = new AbortController()
+      const second = check(cancelled.signal)
+      cancelled.abort()
+      expect((await second).state).toBe('unknown')
+      expect(spawned).toHaveLength(1)
+
+      answerTheFirst(ACCOUNT_CHATGPT)
+      expect((await first).state).toBe('usable')
+    })
+
+    it('a conversation can start in the same home', async () => {
+      await expectGateReleased(home)
+      answerTheFirst(ACCOUNT_CHATGPT)
+      await first
+    })
+  })
+
   it('⛔ B · a sign-in whose handshake never answers closes the child rather than stranding it', async () => {
     const home = join(root, 'codex')
 

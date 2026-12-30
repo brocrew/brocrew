@@ -75,8 +75,18 @@ watch(renamable, stopRenaming, { flush: 'sync' })
 </script>
 
 <template>
-  <div class="header-title" :class="{ compact: props.compact }">
-    <h1 :title="props.session?.cwd ?? ''" data-cy="conversation-title">
+  <div
+    class="header-title"
+    :class="{ compact: props.compact, single: !props.compact && !renaming }"
+  >
+    <h1
+      :title="
+        !props.compact
+          ? [title, props.session?.cwd].filter(Boolean).join(' · ')
+          : props.session?.cwd
+      "
+      data-cy="conversation-title"
+    >
       <template v-if="renamable && renaming">
         <input
           ref="titleInput"
@@ -100,16 +110,17 @@ watch(renamable, stopRenaming, { flush: 'sync' })
         :aria-label="`Rename ${title}`"
         @click="startRenaming"
       >
-        {{ title }}<span class="title-edit-mark" aria-hidden="true"></span>
+        <span class="title-words">{{ title }}</span
+        ><span class="title-edit-mark" aria-hidden="true"></span>
       </button>
       <template v-else>{{ title }}</template>
     </h1>
     <small v-if="!props.compact && (identity || (renaming && task))" class="title-detail">
-      <template v-if="identity">
+      <span v-if="identity" class="title-address">
         <template v-if="identity.author?.kind === 'person'">Named by you · </template>
         <span data-cy="conversation-address">Conversation {{ identity.address }}</span>
-      </template>
-      <template v-if="task">
+      </span>
+      <span v-if="task" class="title-work">
         <template v-if="identity"> · </template>
         <button
           v-if="props.openTask"
@@ -121,7 +132,7 @@ watch(renamable, stopRenaming, { flush: 'sync' })
           Task {{ task }}
         </button>
         <span v-else data-cy="conversation-linked-task">Task {{ task }}</span>
-      </template>
+      </span>
     </small>
     <small v-if="renaming" id="conversation-title-help" class="title-detail title-help">
       Name it after the job. Renaming keeps its address.
@@ -164,6 +175,32 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+/* Editing still needs its own help and error lines. Keep the task link
+   reachable when the address is longer than the room beside the title. */
+.header-title.single {
+  flex-wrap: nowrap;
+}
+
+.single h1,
+.single .title-press {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.single .title-detail {
+  overflow-x: auto;
+  max-width: 60%;
+  flex-shrink: 0;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.single .title-task {
+  max-width: none;
+  white-space: nowrap;
+}
+
 .header-title.compact h1 {
   color: inherit;
   display: -webkit-box;
@@ -196,7 +233,77 @@ h1 {
   font-size: var(--type-caption);
 }
 
+@media (min-width: 800px) {
+  /* The name, its address and task, and the state after them share the header's one line. What
+     gives way first is the task, then the address, then the state, and the name last. */
+  .header-title.single {
+    display: contents;
+  }
+
+  /* The address stands whole or not at all: without room it wraps out of sight. Its space before it
+     goes with it, so the row's gap is taken back here and given to what is in view. */
+  .single .title-detail {
+    display: flex;
+    max-width: none;
+    max-height: 1lh;
+    align-items: baseline;
+    flex: 0 1e12 auto;
+    flex-wrap: wrap;
+    margin-left: calc(-1 * var(--space-4));
+    overflow: clip;
+  }
+
+  .single .title-detail::before {
+    width: 0;
+    content: '\200b';
+  }
+
+  .single .title-detail > :first-child {
+    margin-left: var(--space-6);
+  }
+
+  .single .title-work {
+    display: flex;
+    min-width: 0;
+    max-width: max-content;
+    align-items: baseline;
+    flex: 1 1 5em;
+    gap: 0.3em;
+  }
+
+  .single .title-address + .title-work {
+    margin-left: 0.3em;
+  }
+
+  .single .title-work > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Reached with the keyboard, the task is in view, whatever the name leaves it. */
+  .single .title-detail:has(:focus-visible) {
+    flex-shrink: 0;
+  }
+
+  .single .title-press {
+    display: flex;
+    align-items: baseline;
+  }
+
+  .single .title-words {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .single .title-edit-mark {
+    flex: none;
+  }
+}
+
 .title-press:focus-visible,
+.title-task:focus-visible,
 .title-input:focus {
   outline-offset: calc(-1 * var(--focus-ring-width));
 }

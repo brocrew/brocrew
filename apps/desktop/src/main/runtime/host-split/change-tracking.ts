@@ -184,7 +184,7 @@ export class ChangeTracking {
   }
 
   theWorldMoved(what: RuntimeChangeMessage['what']): void {
-    if (what !== 'starred-conversations' && what !== 'scheduled-work') {
+    if (!['starred-conversations', 'scheduled-work', 'documents'].includes(what)) {
       this.host.linkAnswers().invalidate()
       this.host.moveTheListing()
       this.host.moveThePersons()

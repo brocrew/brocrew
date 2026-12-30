@@ -11,7 +11,6 @@ import { registerPluginSettings } from './plugins/settings'
 import { productionPluginController } from './plugins/production'
 import { PluginSupervisorAttachment, pluginSupervisorRoot } from './plugins/supervisor/client'
 import { sharedDataOwner } from './plugins/shared-data'
-import { PLUGIN_SCHEME } from './plugins/ui/assets'
 import { installPluginUiRpc } from './plugins/ui/host'
 import { ipcMain } from './app-ipc'
 import startStorageWorker from './db/storage.worker?nodeWorker'
@@ -99,8 +98,10 @@ import {
 } from './recovery/log-lines'
 import { createRecoveryWindowLifetime } from './recovery-window-lifetime'
 import { aCommandsKind, registerRuntimeIpc } from './runtime/ipc'
-import { ASSET_SCHEME_PRIVILEGES, installAssetProtocol } from './asset-protocol'
-import { THEME_SCHEME_PRIVILEGES, installThemeProtocol } from './themes/asset-protocol'
+import { installAssetProtocol } from './asset-protocol'
+import { OWN_SCHEMES } from './own-schemes'
+import { installPageProtocol } from './page-protocol'
+import { installThemeProtocol } from './themes/asset-protocol'
 import {
   DEFAULT_THEME_BACKGROUND,
   BUILT_IN_THEME_IDS,
@@ -167,11 +168,7 @@ try {
 }
 nameTheAppToWindows(app)
 
-protocol.registerSchemesAsPrivileged([
-  ASSET_SCHEME_PRIVILEGES,
-  THEME_SCHEME_PRIVILEGES,
-  PLUGIN_SCHEME,
-])
+protocol.registerSchemesAsPrivileged(OWN_SCHEMES)
 
 let db: AppDatabase | null = null
 const memoryJournal = createMemoryJournalLifetime(() => db)
@@ -824,6 +821,7 @@ function start(ownership: HostGateVerdict): void {
         },
       })
       installAssetProtocol(session.defaultSession.protocol)
+      installPageProtocol(session.defaultSession.protocol, () => host?.personDocuments)
       installThemeProtocol(session.defaultSession.protocol, themes)
       theDataOpened = true
       if (updateReopenAtLaunch !== null) {

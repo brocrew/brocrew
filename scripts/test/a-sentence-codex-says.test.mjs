@@ -23,6 +23,7 @@ describe('the sentences Codex refuses a sign-in with, checked at a Codex update'
       ),
     ).toEqual([
       'workspace routing discovery unauthorized (401)',
+      'application network policy is unavailable',
       'Please log out and sign in again.',
     ])
     // ⛔ A file that no longer declares it there is an error, never an empty sentence.

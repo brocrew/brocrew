@@ -19,6 +19,7 @@ export const RUNTIME_CHANGE_SUBJECTS = [
   'files',
   /** What a Team graph reading reads: a conversation's status and last update, its turns, names. */
   'team-graph',
+  'documents',
 ] as const
 
 /** One of {@link RUNTIME_CHANGE_SUBJECTS}. */

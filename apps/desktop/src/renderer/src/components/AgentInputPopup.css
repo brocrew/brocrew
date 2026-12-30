@@ -28,22 +28,11 @@
 
 .popup-tabs {
   margin: var(--space-5) var(--dialog-padding) 0;
-  /* One strip of tabs at every width: a narrow popup scrolls it sideways rather than stacking it. */
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
-.popup-tabs .bb-tab,
 .input-popup :deep(.list-head-actions .bb-button),
 .intro .bb-button {
   white-space: nowrap;
-}
-
-.tab-number {
-  margin-right: var(--space-2);
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .popup-body {
@@ -390,10 +379,6 @@
   /* The tab's intro and its Open all stack, so neither is squeezed. */
   .intro {
     flex-direction: column;
-  }
-
-  .popup-tabs .bb-tab {
-    padding-inline: var(--space-4);
   }
 }
 

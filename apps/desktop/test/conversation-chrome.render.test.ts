@@ -96,7 +96,6 @@ const drawer = (over: Record<string, unknown> = {}): Promise<string> =>
         h(
           SessionDrawer as never,
           withPaneFacts({
-            canOpenInputs: true,
             ...{
               session: META,
               state: createTranscript(),
@@ -366,39 +365,22 @@ describe('one drawer, every tab live (079 §2 → 096 → 508)', () => {
     expect(info).not.toContain('data-cy="event-stream"')
   })
 
-  it('only the ACTIVE tab carries its label — at both widths, all six present (088 §2)', async () => {
-    // Draw text only on the active drawer tab; inactive tabs show only icons. Exactly one
-    // label is visible, so width does not need to choose which labels to hide.
+  it('shows every tab label at both widths', async () => {
     for (const fit of ['comfortable', 'narrow'] as const) {
-      const open = await drawer({ fit, tab: 'open' })
-      expect(open, `${fit}: the active tab lost its label`).toContain('>Agent</span>')
-      for (const quiet of ['Events', 'Info', 'Changes']) {
-        expect(open, `${fit}: ${quiet} is labelled while inactive`).not.toContain(
-          `>${quiet}</span>`,
-        )
-      }
-
-      // …and the label MOVES with the active tab rather than Open being special.
-      const info = await drawer({ fit, tab: 'info' })
-      expect(info, `${fit}: the label did not move`).toContain('>Info</span>')
-      expect(info).not.toContain('>Agent</span>')
-
-      // ⚠️ The assertion that matters, unchanged from 079: every tab is STILL THERE as an icon. A
-      // strip that dropped a tab — or hid one behind a "more" menu — would be hiding an attention
-      // signal, which is the hazard the whole model exists for.
-      // RESERVED_TABS was spread in here and is empty since 096, contributing zero iterations under a
-      // comment that said "every tab" — dropped rather than left reading as coverage (review).
-      for (const tab of DRAWER_TABS) {
-        expect(open, `${tab.id} vanished at ${fit}`).toContain(`data-cy="drawer-tab-${tab.id}"`)
+      for (const selected of DRAWER_TABS) {
+        const html = await drawer({ fit, tab: selected.id })
+        for (const tab of DRAWER_TABS) {
+          expect(html).toContain(`data-cy="drawer-tab-${tab.id}"`)
+          expect(html).toContain(`>${tab.label}</span>`)
+        }
       }
     }
   })
-
-  it('the active tab is the one marked active and the one with the words (088 §3)', async () => {
+  it('marks the active tab', async () => {
     const html = await drawer({ tab: 'changes' })
     expect(tag(html, 'drawer-tab-changes')).toContain('data-active="true"')
     expect(tag(html, 'drawer-tab-open')).toContain('data-active="false"')
-    expect(html).toContain('>Changes</span>')
+    expect(html).toContain('>Files here</span>')
   })
 
   it('floats over the transcript with a scrim rather than crushing it', async () => {

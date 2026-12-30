@@ -344,16 +344,15 @@ export function followTheTurnsErrors(
   const renewed = state.renewedLine
   const continued =
     event.attribution === 'app_authored' && event.appNotice === 'a-turn-continued-after-sign-in'
-  if (continued && renewed !== null) {
+  const carriedOn = event.carriesOn === true
+  if (
+    renewed !== null &&
+    (continued || (carriedOn && event.carriedOnAfterAccountChange === true))
+  ) {
+    // The refusal is over: its rows would still say that the conversation cannot go on.
     removeRows(state, state.turnErrorRows)
     renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
-  } else if (
-    renewed !== null &&
-    event.carriesOn === true &&
-    event.carriedOnAfterAccountChange === true
-  ) {
-    renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
-  } else if (event.carriesOn === true && renewed?.replacedCopy === true) {
+  } else if (carriedOn && renewed?.replacedCopy === true) {
     renewed.line.text = A_RENEWED_SIGN_IN_SAYS.carriedOn(renewed.name)
   } else if (saysItGoesOn(state)) {
     // Another message went in first, and the cut turn does not go on beside it.

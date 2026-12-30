@@ -11,6 +11,7 @@ export { type ThreadLeadRow } from '../database/sqlite/ledger/thread-lead-reader
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createOwnNotesStore } from '../database/sqlite/agents/own-notes-store'
 import { sqliteStarredConversations } from '../database/sqlite/starred-conversations'
+import { personDocumentsIn } from '../database/sqlite/workspace/person-documents'
 import { scheduledWorkIn } from '../database/sqlite/workspace/scheduled-work'
 export type { StoredScheduledWork } from '../database/sqlite/workspace/scheduled-work'
 import { createMemoryRecoveryStore } from './memory-recovery'
@@ -216,10 +217,14 @@ export function createSessionStore(
     theFoldIndexHolds(read)
   }
   let scheduledWork: ReturnType<typeof scheduledWorkIn> | undefined
+  let personDocuments: ReturnType<typeof personDocumentsIn> | undefined
   return {
     ...ownNotesStore,
     scheduledWork() {
       return (scheduledWork ??= scheduledWorkIn(connection))
+    },
+    personDocuments() {
+      return (personDocuments ??= personDocumentsIn(connection))
     },
     ...sqliteStarredConversations(connection),
     ...turnReads.methods,

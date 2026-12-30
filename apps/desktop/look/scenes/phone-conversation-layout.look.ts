@@ -38,7 +38,7 @@ scene('phone-conversation-layout', async (stage) => {
   transcript.dispatchEvent(new Event('scroll'))
   await nextTick()
   const bar = pane.host.querySelector<HTMLButtonElement>('[data-cy="jump-to-latest"]')!
-  expect(bar.textContent).toContain('Jump to latest')
+  expect(bar.getAttribute('aria-label')).toBe('Jump to latest')
   expect(transcript.contains(bar)).toBe(true)
   await crop('phone-conversation-scrolled', boxOf(transcript, composer))
 })

@@ -52,7 +52,7 @@ const emit = defineEmits<{
 }>()
 
 /** ⚑ **One card's width, in pixels**, the gutter between siblings, and the gap between generations. */
-const CARD = 192
+const CARD = 312
 const GUTTER = 16
 const BAND = 48
 /** ⚑ A card's height before it is measured — only its first frame is placed with it. */

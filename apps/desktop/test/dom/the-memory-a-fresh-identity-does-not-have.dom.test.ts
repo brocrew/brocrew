@@ -1,3 +1,4 @@
+import { DRAWER_W_MIN, DRAWER_W_MAX } from '../../src/renderer/src/lib/drawer'
 import type {
   InjectedInstruction,
   SessionInstructions,
@@ -101,22 +102,12 @@ describe('the Info entry at both drawer widths', () => {
       { width, height: 900 },
     )
 
-  /** The drawer's floor and ceiling, read from `tokens.css` (fluid between the two). */
-  function drawerWidths(): number[] {
-    const style = getComputedStyle(document.documentElement)
-    return ['--drawer-w-min', '--drawer-w-max'].map((name) => {
-      const px = Number.parseInt(style.getPropertyValue(name).trim(), 10)
-      expect(px, `${name} is gone from tokens.css`).toBeGreaterThan(0)
-      return px
-    })
-  }
-
   it('🔴 the entry that opens the sheet NAMES memory, and draws it whole at both drawer widths', async () => {
-    for (const width of drawerWidths()) {
+    for (const width of [DRAWER_W_MIN, DRAWER_W_MAX]) {
       await page.viewport(Math.max(width + 200, 1200), 900)
       const m = openIndex(width)
       await drawnReady()
-      const says = m.q('told-index-says')
+      const says = m.q('told-index-title')
       expect((says.textContent ?? '').replace(/\s+/g, ' ').trim()).toContain('memory')
       assertDrawn(says, `the index entry’s sentence at ${String(width)}px`)
       m.unmount()

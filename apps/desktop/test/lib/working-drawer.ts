@@ -5,7 +5,6 @@ import { withPaneFacts } from './pane-facts'
 /** The drawer's Open tab on a conversation that is working; a test names what it is about. */
 export function aWorkingOpenDrawer(over: Record<string, unknown>): Record<string, unknown> {
   return withPaneFacts({
-    canOpenInputs: true,
     state: createTranscript(),
     shown: createTranscript(),
     window: createWindow(),

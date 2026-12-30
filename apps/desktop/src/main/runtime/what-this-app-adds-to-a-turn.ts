@@ -68,6 +68,9 @@ export const TURN_BLOCK_WORDS = {
     `Your current goal, set by ${by === 'person' ? 'the person' : 'you'} ${ago}:`,
   keepCurrentRules:
     'Keep this up to date with update_work current_goal, and clear it when it no longer applies.',
+  shown: 'Shown to the person here, latest first:',
+  changeTheShown:
+    'If one of these needs a change, change it rather than making another. find_shown lists the rest.',
   currentRulesCut: `The rest is cut: current goal holds at most ${String(CURRENT_RULES_CHARS)} characters.`,
 } as const
 
@@ -143,6 +146,15 @@ export function peerActivityText(others: OtherConversations, includeTimes = true
   ].join('\n')
 }
 
+/** Something the conversation showed the person, as its agent is reminded of it. */
+export interface ShownLately {
+  readonly title: string
+  /** What it is for, in the agent's words; null when it gave none. */
+  readonly about: string | null
+  /** From the agent's working folder when it is in there, else the full path. */
+  readonly path: string
+}
+
 export interface ExtraTurnFacts {
   readonly scheduledWork?: readonly ScheduledWorkRow[]
   readonly profileChanges?: readonly string[]
@@ -161,6 +173,8 @@ export interface ExtraTurnFacts {
   /** The conversation's current rules and who set them last, said on every turn they exist. */
   readonly currentRules?: CurrentRules | null
   readonly openHeldCount?: number
+  /** What was shown last, said when it changes and again after a while. */
+  readonly shown?: readonly ShownLately[]
 }
 
 /**
@@ -242,6 +256,20 @@ export function currentWorkLine(current: CurrentWorkInTheTurn, conversation?: st
     : TURN_BLOCK_WORDS.currentUnavailable
 }
 
+/** What the conversation showed last, as the footer says it; none when it has shown nothing. */
+export function shownLines(shown: readonly ShownLately[]): string[] {
+  if (shown.length === 0) return []
+  return [
+    TURN_BLOCK_WORDS.shown,
+    ...shown
+      .map(({ title, about, path }) =>
+        [oneLine(title, 120), ...(about === null ? [] : [oneLine(about, 160)]), path].join(' — '),
+      )
+      .map((line) => `- ${line}`),
+    TURN_BLOCK_WORDS.changeTheShown,
+  ]
+}
+
 function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean): string[] {
   const lines: string[] = []
   const scheduled = facts.scheduledWork ?? []
@@ -308,6 +336,7 @@ function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean
       lines.push(TURN_BLOCK_WORDS.updateGivenWork)
   }
   lines.push(...currentRulesLines(facts.currentRules, now))
+  lines.push(...shownLines(facts.shown ?? []))
   const count = facts.openHeldCount ?? 0
   if (count > 0) lines.push(TURN_BLOCK_WORDS.openHeld(count))
   const context = facts.currentContext ?? null

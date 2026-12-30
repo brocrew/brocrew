@@ -55,7 +55,6 @@ function render(props: {
         h(
           SessionDrawer as never,
           withPaneFacts({
-            canOpenInputs: true,
             ...{
               session: props.session,
               state: createTranscript(),

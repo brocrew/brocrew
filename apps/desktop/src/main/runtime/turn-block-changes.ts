@@ -3,9 +3,11 @@ import { sha256Hex } from '../resources/resources'
 import {
   WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
   currentWorkLine,
+  shownLines,
   type AHelperInTheTurn,
   type CurrentWorkInTheTurn,
   type ExtraTurnFacts,
+  type ShownLately,
 } from './what-this-app-adds-to-a-turn'
 
 export { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from '../../shared/turn-helper-bounds'
@@ -63,12 +65,14 @@ export interface TurnBlockSnapshot {
   readonly personWait: { readonly signature: string; readonly at: number } | null
   readonly hintedTurn: string | null
   readonly currentWork: { readonly signature: string; readonly at: number } | null
+  readonly shown: { readonly signature: string; readonly at: number } | null
 }
 
 export const EMPTY_TURN_BLOCK: TurnBlockSnapshot = {
   personWait: null,
   hintedTurn: null,
   currentWork: null,
+  shown: null,
 }
 
 export function turnBlockChanges(
@@ -86,6 +90,8 @@ export function turnBlockChanges(
     readonly replyQuestionTurn: string | null
     readonly current: CurrentWorkInTheTurn
     readonly conversation: string
+    /** What the conversation showed last; undefined when that could not be read. */
+    readonly shown?: readonly ShownLately[]
   },
   before: TurnBlockSnapshot,
 ): { readonly extra: ExtraTurnFacts; readonly next: TurnBlockSnapshot } {
@@ -96,6 +102,7 @@ export function turnBlockChanges(
     replyQuestion?: boolean
     currentWork?: CurrentWorkInTheTurn
     conversation?: string
+    shown?: readonly ShownLately[]
   } = {}
   const promptUpdates = { ...before.promptUpdates }
   let baselineChanged = false
@@ -266,6 +273,12 @@ export function turnBlockChanges(
     extra.currentWork = input.current
     extra.conversation = input.conversation
   }
+  const shown = input.shown === undefined ? null : shownLines(input.shown).join('\n')
+  const shownDue =
+    shown !== null &&
+    (shown !== (before.shown?.signature ?? '') ||
+      (shown !== '' && input.now - before.shown!.at > WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS))
+  if (shownDue && shown !== '') extra.shown = input.shown
   return {
     extra,
     next: {
@@ -278,6 +291,7 @@ export function turnBlockChanges(
             : before.personWait,
       hintedTurn: hint ? input.replyQuestionTurn : before.hintedTurn,
       currentWork: currentDue ? { signature: currentWork, at: input.now } : before.currentWork,
+      shown: shownDue ? { signature: shown, at: input.now } : before.shown,
     },
   }
 }
