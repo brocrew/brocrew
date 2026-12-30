@@ -4,6 +4,7 @@ import { expect, it } from 'vitest'
 import type { AgentToolset, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderAuthOps } from '../src/main/connections/auth-operations'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { assistantKeptIn, assistantTextIn } from '../src/main/update-settings'
 import { agentName } from '../src/shared/runtime-ipc'
@@ -169,22 +170,27 @@ async function byHand(host: RuntimeHost, profileId: string): Promise<string> {
   return sessionId
 }
 
-it('is the one a person had prepared and chosen in an older build', async () => {
-  const { host } = aHost()
-  await host.createAgent({ slug: 'helper', provider: null }, window())
-  byThePerson('helper', 'You help me.')
-  const conversation = await byHand(host, 'helper')
-  // As 0.2.102 keeps the choice.
-  writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify({ sessionId: conversation }))
+it.each(['helper', 'assistant'])(
+  'is the %s a person had prepared and chosen in an older build',
+  async (helper) => {
+    const { host } = aHost()
+    await host.createAgent({ slug: helper, provider: null }, window())
+    await host.setAgentDisplayName(helper, 'Zelda')
+    byThePerson(helper, 'You help me.')
+    const conversation = await byHand(host, helper)
+    // As 0.2.102 keeps the choice.
+    writeFileSync(join(world.dir, 'assistant.json'), JSON.stringify({ sessionId: conversation }))
 
-  expect(await host.assistantAsTheWindowOpens()).toEqual({ on: true, conversation })
-  expect(await started(host)).toBe(conversation)
-  expect(world.store.agentIdentities()).toHaveLength(1)
-  expect(rulesOf('helper')).toBe('You help me.')
-  expect((await host.agentIdentities()).assistant).toEqual({ conversation, agent: 'helper' })
-  host.switchAssistant(false)
-  expect(host.switchAssistant(true)).toEqual({ on: true, conversation })
-})
+    expect(await host.assistantAsTheWindowOpens()).toEqual({ on: true, conversation })
+    expect(await started(host)).toBe(conversation)
+    const agents = world.store.agentIdentities()
+    expect(agents.map(({ slug }) => agentName(slug, agents))).toEqual(['Zelda'])
+    expect(rulesOf(helper)).toBe('You help me.')
+    expect((await host.agentIdentities()).assistant).toEqual({ conversation, agent: helper })
+    host.switchAssistant(false)
+    expect(host.switchAssistant(true)).toEqual({ on: true, conversation })
+  },
+)
 
 it('leaves an agent with other conversations in the lists, and its rules alone', async () => {
   const { host } = aHost()
@@ -194,6 +200,29 @@ it('leaves an agent with other conversations in the lists, and its rules alone',
   expect(await host.assistantAsTheWindowOpens()).toEqual({ on: true, conversation })
   expect((await host.agentIdentities()).assistant).toEqual({ conversation })
   expect(rulesOf('helper')).toBeUndefined()
+})
+
+it('leaves an agent of its own role whole that was prepared and never chosen', async () => {
+  const { host } = aHost()
+  const maker = await byHand(host, 'maker')
+  await host.createAgentFor(
+    maker,
+    { slug: 'assistant', provider: null },
+    { ownerId: agentCallerId(maker) },
+    'You were prepared.',
+  )
+  const theirs = await byHand(host, 'assistant')
+  const prepared = () => world.store.agentIdentityOf('assistant')
+  const was = prepared()
+
+  const conversation = await started(host)
+  expect(agentOf(conversation)).toBe('assistant-2')
+  const agents = world.store.agentIdentities()
+  expect(agentName('assistant-2', agents)).toBe('Assistant')
+  expect((await host.agentIdentities()).assistant).toEqual({ conversation, agent: 'assistant-2' })
+  expect(prepared()).toEqual(was)
+  expect(rulesOf('assistant')).toBe('You were prepared.')
+  expect(agentOf(theirs)).toBe('assistant')
 })
 
 it('is made again by the same agent once its conversation is deleted', async () => {
