@@ -325,3 +325,57 @@ export const LEDGER_WALK_KINDS = [
   'no-ledger',
   'every-conversation-that-holds-work',
 ] as const
+
+/**
+ * 🔴 **What each walk COVERS, in words a person reads** — `448`'s reach sentences, one axis over.
+ *
+ * ⛔ **Each sentence is about the WALK and never about what it found.** A count is what it found;
+ * this is the question that produced it, which is the half `rows.length` can never supply. ⚑ Same
+ * rule `448` stated for its own: *each sentence says what the LIST is, never what the caller
+ * may do about it.*
+ *
+ * ⚠️ **The generation clause is in every sentence that read a ledger, and it is the one narrowing
+ * they share.** `routedRequestsOfSession`, `piecesOfSession` and `selectDigestWindow` all read the
+ * ACTIVE generation — *"a superseded projection's rows are
+ * garbage, not history"* — so a row that exists only in a projection this app has replaced is not
+ * counted. ⛔ Leaving it out would make *"whole workspace"* the strongest claim in the app and a
+ * false one.
+ *
+ * 🔴 **466 · the forest's sentence carries it too.** Its rows are conversations, and the generation
+ * cannot remove one of those — but each conversation's open work is folded through `piecesOfSession`
+ * at `activeGeneration(sessionId)`, so a conversation whose piece rows live only in a replaced
+ * projection is drawn with NO open work beside it. ⛔ The narrowing lands one field in, on `work`,
+ * and the sentence says so.
+ */
+export const WALK_COVERS: Readonly<Record<LedgerWalkKind, string>> = {
+  'every-conversation-that-routed':
+    'Every conversation in this app that has ever routed a request was read: no window, no page and no limit narrowed it. Only each conversation’s live projection is read, so a request that exists solely in one this app has replaced is not counted.',
+  'one-window-over-every-agents-conversation':
+    'Every conversation one of this app’s agents holds was read, and from each one only the rows stamped inside the window you chose: no page and no limit narrowed it further. Only each conversation’s live projection is read, so a row that exists solely in one this app has replaced is not counted.',
+  // The clause about a parent outside the reading keeps the picture honest: the tree is short at
+  // the top, which is the end a person would not notice.
+  'every-conversation-this-app-placed':
+    'Every conversation in this reading was read: the window or tree you chose, and the conversations above them that connect them. A drawn conversation whose parent is outside the reading says so rather than pointing at nothing. A conversation no agent of this app holds is in no forest and is counted separately. Only each conversation’s live projection is read, so work that exists solely in one this app has replaced is not drawn beside it.',
+  'every-conversation-this-one-gave-work-to':
+    'Every conversation this one has ever given work to was read, whether or not anything is still open in it: no window, no page and no limit narrowed it. Only each of those conversations’ live projections is read, so work that exists solely in one this app has replaced is not counted.',
+  // ⛔ **The one sentence in this table that promises nothing about a ledger, because this walk
+  // opens none** — see this word's own entry.
+  'every-conversation-this-one-spawned':
+    'Every conversation this app recorded as started by this one was read, whether or not this app is still running it: no window, no page and no limit narrowed it. No conversation’s record was opened, so nothing here is folded from a transcript.',
+  'every-piece-of-work-this-one-was-given':
+    'This conversation’s own record was read whole for the work it was given, whoever gave it: no window, no page and no limit narrowed it. Only its live projection is read, so work that exists solely in one this app has replaced is not counted.',
+  'every-conversation-that-holds-work': 'Every conversation that holds work, including roots.',
+  'every-conversation-that-was-given-work':
+    'Every conversation in this app that another conversation has ever given work to was read, whichever one gave it: no window, no page and no limit narrowed it. Only each conversation’s live projection is read, so work that exists solely in one this app has replaced is not counted.',
+  // ⛔ **"the last month" is a SPELLING of `PROVIDER_WALL_LOOKBACK_MS` and not a second opinion
+  // about it** — `a-wall-he-finds-out-about.test.ts` §1 pins the two against each other, which is
+  // this repository's own device for a constant that cannot be imported without a cycle (331).
+  // ⚑ The generation clause every sentence above carries is deliberately absent; see this word's
+  // own entry in `LEDGER_WALK_KINDS` for why it would be false here.
+  'every-provider-wall-recently-recorded':
+    'Every conversation in this app was read, and from all of them together the moments a provider reported a limit inside the last month: no page narrowed it. A wall whose window has already reset is not counted, and neither is one this app recorded before that stretch began.',
+  'no-such-conversation':
+    'Nothing was read, because this app holds no conversation by that id. An empty list here is a statement about the id that was asked for and not about what anybody spawned or was given.',
+  'no-ledger':
+    'Nothing was read, because this app has no ledger open. An empty list here is a statement about this app and not about what is waiting on you.',
+}

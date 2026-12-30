@@ -33,12 +33,12 @@ import {
   RECIPIENT_MEANS,
   REQUEST_IS_OPEN,
   aPersonsSince,
-  escalationChain,
   isQuestionRecipient,
   permissionShaped,
   theChannelRefusalIn,
   whereItWent,
 } from '../src/shared/questions'
+import { escalationChain } from '../src/main/runtime/question-chains'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 

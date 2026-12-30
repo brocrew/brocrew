@@ -5,7 +5,7 @@ import { personsQueueView, type PersonsQueueKind } from '../src/renderer/src/lib
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { applyEvent, isAwaitingAnswer } from '../src/renderer/src/lib/transcript'
-import { decisionReading, readingSentence } from '../src/shared/questions'
+import { decisionReading, readingSentence } from '../src/main/runtime/question-chains'
 import type { CreatedSession, RuntimeEvent } from '../src/shared/runtime-ipc'
 
 /**

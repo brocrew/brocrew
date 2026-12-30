@@ -33,7 +33,7 @@ import {
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
 import { mailboxOf } from '../src/shared/mailbox'
-import { deriveRoutedRequests } from '../src/shared/questions'
+import { deriveRoutedRequests } from './helpers/derive-routed-requests'
 import { ENDING_SENTENCE } from '../src/renderer/src/lib/ending'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { askedToStopSays } from '../src/renderer/src/lib/stop-unanswered'

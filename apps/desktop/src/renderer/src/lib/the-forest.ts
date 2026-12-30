@@ -4,7 +4,7 @@ import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contr
 import type { AgentIdentityName } from '../../../shared/runtime-ipc'
 import { agentNamer } from '../../../shared/runtime-ipc'
 
-import { WALK_COVERS } from '../../../shared/questions'
+import { WALK_COVERS } from '../../../shared/ledger-walk'
 import type {
   ForestConversation,
   ForestParent,

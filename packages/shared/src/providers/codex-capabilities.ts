@@ -49,7 +49,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
   },
   /**
    * `unwired`: Codex has `thread/revert` (history only, it does not revert local file changes) and nothing here calls
-   * it. The `rollback(...)` calls in `codex-runtime.ts` are an unrelated in-memory helper from `next-turn.ts`.
+   * it. The `rollback(...)` calls in `codex-session-settings.ts` are an unrelated in-memory helper from `next-turn.ts`.
    */
   rewind: {
     state: 'unwired',

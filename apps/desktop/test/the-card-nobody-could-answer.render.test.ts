@@ -26,7 +26,7 @@ import {
   type NoPositiveBecause,
   type PermissionOutcome,
 } from '../src/renderer/src/lib/transcript'
-import { decisionReading, readingSentence } from '../src/shared/questions'
+import { decisionReading, readingSentence } from '../src/main/runtime/question-chains'
 
 /**
  * 🔴 **487 · the card a person could not answer at all, and the sentence above it** (`483`'s
