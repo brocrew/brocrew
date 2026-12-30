@@ -114,7 +114,7 @@ describe.skipIf(process.platform === 'win32')(
   'journaled plugin update with fictional data and inert runs',
   () => {
     it.each(['fresh', 'migrated'] as const)(
-      'uninstall retires older archives except for a rollback journal in a %s vault',
+      'uninstall retires older packages except for a rollback journal in a %s vault',
       async (rootKind) => {
         const migrated = rootKind === 'migrated'
         const f = await setup(false, migrated)
@@ -137,11 +137,24 @@ describe.skipIf(process.platform === 'win32')(
         const chrome = packageFixture({ manifest: { ...f.old.manifest, id: 'chrome' } })
         await vault.stage(chrome.release, chrome.archive, chrome)
         f.opts.runtime.removeData = async () => {}
+        let olderArchivePresentAtRemoval = false
+        const removeCode = vi
+          .spyOn(f.opts.runtime, 'removeCode')
+          .mockImplementation(async (_id, digest) => {
+            if (digest === f.old.release.archive.sha256) {
+              await vault.load(f.old.release)
+              olderArchivePresentAtRemoval = true
+            }
+          })
         await controller.uninstall(handle, 'whatsapp')
 
         const kept = [chrome.release.archive.sha256]
         if (migrated) kept.push(f.old.release.archive.sha256)
         expect((await readdir(join(f.root, 'package-vault'))).sort()).toEqual(kept.sort())
+        const removedCode = [['whatsapp', f.next.release.archive.sha256]]
+        if (!migrated) removedCode.push(['whatsapp', f.old.release.archive.sha256])
+        expect(removeCode.mock.calls).toEqual(removedCode)
+        expect(olderArchivePresentAtRemoval).toBe(!migrated)
         await controller.drain()
       },
     )

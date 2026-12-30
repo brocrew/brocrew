@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { newerVersion } from '../../newer-version'
+import { pathExists } from '../../recovery/files'
 import { createRepoAwarePluginVerifier, type VerifiedPluginCatalogue } from '../package-verifier'
 import type { PluginRelease, PluginTarget } from '../package-schema'
 import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
@@ -82,17 +83,27 @@ export class PluginPackageVault {
     const directory = await privateChild(folder, release.archive.sha256, false)
     return this.checked(directory, release, admitted)
   }
-  async remove(release: Readonly<VaultRelease>, ownership: Retirement): Promise<void> {
+  async remove(
+    release: Readonly<VaultRelease>,
+    ownership: Retirement,
+    beforeRetire?: () => Promise<void>,
+  ): Promise<void> {
     const folder = await privateChild(this.root, 'package-vault')
     await removePrivateCode(folder, release.archive.sha256, {
       retirementId: `${ownership.operationId}-${ownership.installId}`,
       verifyPublished: async (directory) => {
         await this.checked(directory, release)
+        await beforeRetire?.()
       },
     })
   }
   /** Under the uninstall fence, remove previous versions proved by their own vault records. */
-  async removeOlder(release: Readonly<VaultRelease>, ownership: Retirement): Promise<void> {
+  async removeOlder(
+    release: Readonly<VaultRelease>,
+    ownership: Retirement & { removeCode(digest: string): Promise<void> },
+  ): Promise<void> {
+    // The migration-day journal may still need an earlier release for an app rollback.
+    if (await pathExists(join(this.root, 'state', 'lifecycle-guard'))) return
     const folder = await privateChild(this.root, 'package-vault', false)
     const retirementId = `${ownership.operationId}-${ownership.installId}`
     const retiredPrefix = `.retired-${retirementId}-`
@@ -123,10 +134,10 @@ export class PluginPackageVault {
                 entry.archive.sha256 === name &&
                 newerVersion(release.version, entry.version),
             )
-          if (older) await this.remove(older, ownership)
+          if (older) await this.remove(older, ownership, () => ownership.removeCode(name))
         }
       } catch {
-        // An unknown or damaged cache entry does not prevent uninstalling the active package.
+        // An entry that cannot be verified or retired leaves the active uninstall free to finish.
       }
     }
   }
