@@ -229,7 +229,6 @@ describe('the lines of a turn say which reminders for the person are due and not
       helpers: [],
       personWait: '[]',
       nobodyWaiting: true,
-      replyQuestionTurn: null,
       current: { kind: 'none' as const },
       conversation: 'conversation W1 · Fictional job',
     }

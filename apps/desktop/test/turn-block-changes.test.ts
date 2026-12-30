@@ -16,7 +16,6 @@ const input = {
   helpers: [] as readonly AHelperInTheTurn[],
   personWait: '[]',
   nobodyWaiting: true,
-  replyQuestionTurn: null,
   current: { kind: 'none' as const },
   conversation: 'conversation W1 · Fictional job',
 }
@@ -391,20 +390,6 @@ describe('turn block changes', () => {
     expect(rendered).not.toContain('W1.2')
     expect(rendered).not.toContain('and 2 more: list_tasks')
     expect(rendered).toContain('and at least 1 more: list_tasks')
-  })
-
-  it('hints once per eligible reply, and never hints while somebody is waiting', () => {
-    const first = turnBlockChanges({ ...input, replyQuestionTurn: 'turn-1' }, EMPTY_TURN_BLOCK)
-    expect(block(first.extra)).toContain(TURN_BLOCK_WORDS.replyQuestion)
-    expect(
-      turnBlockChanges({ ...input, replyQuestionTurn: 'turn-1' }, first.next).extra.replyQuestion,
-    ).toBeUndefined()
-    expect(
-      turnBlockChanges(
-        { ...input, personWait: '["approval"]', nobodyWaiting: false, replyQuestionTurn: 'turn-2' },
-        first.next,
-      ).extra.replyQuestion,
-    ).toBeUndefined()
   })
 
   it('does not truncate an overlong address or present it as a complete helper list', () => {
