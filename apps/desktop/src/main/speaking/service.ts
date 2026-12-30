@@ -60,7 +60,8 @@ export class SpeakingService {
   silent(): readonly string[] {
     const chosen = this.chosen()
     if (chosen === undefined) return []
-    const known = this.choice.now().plugins ?? []
+    // Not known yet: asked now, for the next message.
+    const known = this.choice.now().plugins ?? this.choice.state().plugins ?? []
     return known.map(({ id }) => id).filter((id) => id !== chosen?.id)
   }
 

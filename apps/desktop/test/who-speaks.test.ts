@@ -30,8 +30,7 @@ function computer(
   const settings = join(beside?.home ?? home, 'settings.json')
   const folder = join(home, 'on-its-way')
   const plugins = { there }
-  /** The app started, and has heard from its plugins. */
-  const started = async () => {
+  const starts = () => {
     const speakingPlugins = async () => ({
       complete: true,
       installed: plugins.there.map(({ id }) => id),
@@ -43,10 +42,15 @@ function computer(
       { speakingPlugins, speak },
       () => {},
     )
+    return service
+  }
+  /** The app started, and has heard from its plugins. */
+  const started = async () => {
+    const service = starts()
     await vi.waitFor(() => expect(service.state().plugins).not.toBeNull())
     return service
   }
-  return { home, settings, folder, plugins, started }
+  return { home, settings, folder, plugins, starts, started }
 }
 
 it('leaves it to the person, and lets agents speak through every plugin until then', async () => {
@@ -72,6 +76,14 @@ it('keeps the person’s choice, and gives agents nothing of the others', async 
     attention: { signals: false },
   })
   expect(() => service.choose('yarrow')).toThrow()
+})
+
+it('asks for the plugins once an agent starts, where they are not known yet', async () => {
+  const c = computer([plugin('aster'), plugin('zinnia')])
+  ;(await c.started()).choose('zinnia')
+  const service = c.starts()
+  expect(service.silent()).toEqual([])
+  await vi.waitFor(() => expect(service.silent()).toEqual(['aster']))
 })
 
 it('does not let another plugin speak when the chosen one is removed', async () => {
