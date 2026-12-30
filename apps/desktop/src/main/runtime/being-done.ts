@@ -55,9 +55,11 @@ export class BeingDoneTracker {
       case 'tool_call':
         // A sub-agent's call belongs to its card, not this conversation.
         if (event.parentToolCallId === undefined) {
-          const called = this.tools?.declared
-            ? runningCallWords(this.tools.naming, this.tools.declared.server, event.name)
-            : event.name
+          const called =
+            event.toolSaid ??
+            (this.tools?.declared
+              ? runningCallWords(this.tools.naming, this.tools.declared.server, event.name)
+              : event.name)
           told = { said: 'an-activity', phase: 'tool', detail: called }
           streaming = false
           this.openCalls.set(event.id, called)

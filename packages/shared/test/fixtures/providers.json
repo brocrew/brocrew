@@ -166,7 +166,8 @@
       },
       "planMode": {
         "state": "available",
-        "note": "The agent researches and proposes first. You give the go-ahead, and it gets to work in the same conversation."
+        "note": "The agent researches and proposes first. You give the go-ahead, and it gets to work in the same conversation.",
+        "recordsAFinishedPlan": true
       },
       "thinking": {
         "state": "available",

@@ -310,7 +310,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
     <!-- Opened: what the call was asked, its live output, and what it answered, as sent. The
          `answer` slot is where the whole-answer panel puts the complete answer instead. -->
     <div class="tool-open">
-      <template v-if="item.own !== undefined">
+      <template v-if="item.own !== undefined || item.toolSaid !== undefined">
         <p class="cap">what was called</p>
         <pre class="text" data-cy="tool-called">{{ item.name }}</pre>
       </template>

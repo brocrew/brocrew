@@ -4,6 +4,7 @@ import type { WorkflowAgent } from '../../../shared/runtime-ipc'
 import { agentStateWords, scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 // Use the work table's wording rather than a second copy of its labels.
 import { WORK_STATE_WORD } from './work-report'
+import { planAwaitsAGoAhead } from './plan-mode'
 import type { SessionRecord } from './session-record'
 import type { RoutedAway, SubAgentCard, WorkflowRunCard } from './transcript'
 import {
@@ -179,7 +180,7 @@ export function recordFacets(
   const needing = needingFor({
     permissions: yours.permissions,
     questions: yours.questions,
-    planNeedsGoAhead: record.meta?.planNeedsGoAhead ?? false,
+    planNeedsGoAhead: planAwaitsAGoAhead(record),
   })
   return facetsForRecord(
     record,
