@@ -11,8 +11,9 @@ describe('the assistant sees which lines another agent wrote', () => {
   let assistant: string | null
   let ahead: number
   const kept = {
-    read: () => assistant,
-    write: (sessionId: string | null) => void (assistant = sessionId),
+    read: () => ({ on: assistant !== null, conversation: assistant }),
+    write: (now: { on: boolean; conversation: string | null }) =>
+      void (assistant = now.on ? now.conversation : null),
   }
   const launch = () => app.buildHost({ assistant: kept, now: () => Date.now() + ahead })
 
