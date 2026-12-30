@@ -176,9 +176,6 @@ export class PluginLifecycleController {
   catalogueIdentity(): string {
     return this.preparation.catalogueIdentity()
   }
-  legacyCatalogueIds(digest: string): readonly string[] {
-    return this.preparation.legacyCatalogueIds(digest)
-  }
   refreshCatalogue(expectedDigest: string): Promise<void> {
     return this.preparation.refreshCatalogue(expectedDigest)
   }

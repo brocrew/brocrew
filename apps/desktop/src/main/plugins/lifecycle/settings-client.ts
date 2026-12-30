@@ -192,54 +192,51 @@ export async function connectPluginSettings(options: {
     options.lost?.()
     for (const id of screens.keys()) void invalidate(id).catch(() => undefined)
   })
-  let modern = false
   try {
     const attached = await channel.call({
       kind: 'attach',
       workspaceId: options.projection.workspaceId,
     })
-    modern = z.strictObject({ personProtocol: z.literal(2) }).safeParse(attached).success
+    z.strictObject({ personProtocol: z.literal(2) }).parse(attached)
   } catch {
     channel.close()
     throw new PluginSupervisorError('unavailable')
   }
   let features: readonly string[] = Object.freeze([])
   let featureReadable = false
-  if (modern) {
-    await channel.call({ kind: 'features' }).then(
-      (reply) => {
-        try {
-          features = Object.freeze(
-            z
-              .strictObject({
-                features: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)).max(32),
-              })
-              .parse(reply).features,
-          )
-          featureReadable = true
-        } catch {
-          channel.close()
-          throw new PluginSupervisorError('incompatible')
-        }
-      },
-      () => undefined,
-    )
-    // An older owner rejects this request; the old ledger format is kept.
-    await channel.call({ kind: 'configure-ledger', format: 2 }).then(
-      (reply) => {
-        try {
-          z.strictObject({
-            format: z.literal(2),
-            maxRevision: z.literal(Number.MAX_SAFE_INTEGER),
-          }).parse(reply)
-        } catch {
-          channel.close()
-          throw new PluginSupervisorError('incompatible')
-        }
-      },
-      () => undefined,
-    )
-  }
+  await channel.call({ kind: 'features' }).then(
+    (reply) => {
+      try {
+        features = Object.freeze(
+          z
+            .strictObject({
+              features: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)).max(32),
+            })
+            .parse(reply).features,
+        )
+        featureReadable = true
+      } catch {
+        channel.close()
+        throw new PluginSupervisorError('incompatible')
+      }
+    },
+    () => undefined,
+  )
+  // An older owner rejects this request; the old ledger format is kept.
+  await channel.call({ kind: 'configure-ledger', format: 2 }).then(
+    (reply) => {
+      try {
+        z.strictObject({
+          format: z.literal(2),
+          maxRevision: z.literal(Number.MAX_SAFE_INTEGER),
+        }).parse(reply)
+      } catch {
+        channel.close()
+        throw new PluginSupervisorError('incompatible')
+      }
+    },
+    () => undefined,
+  )
   const failPolicy = (): never => {
     throw new PluginSupervisorError('policy-refused')
   }
@@ -266,7 +263,7 @@ export async function connectPluginSettings(options: {
         : null
   }
   async function readFeatures(ticket: number, noteStage?: (stage: PluginOwnerCheckStage) => void) {
-    if (!modern || !featureReadable) return
+    if (!featureReadable) return
     noteStage?.('owner-features')
     const reply = await channel.call({ kind: 'features' })
     if (!alive || generation !== ticket) {
@@ -481,17 +478,15 @@ export async function connectPluginSettings(options: {
           ? 'list-display'
           : features.includes('plugin-actions-v1')
             ? 'list-actions'
-            : modern
-              ? features.includes('tool-starting-v1')
-                ? 'list-tool-starting'
-                : features.includes('startup-diagnostic-v1')
-                  ? 'list-startup-diagnostic'
-                  : features.includes('tool-cause-v1')
-                    ? 'list-tool-cause'
-                    : features.includes('tool-health-v1')
-                      ? 'list-tool-health'
-                      : 'list-v2'
-              : 'list',
+            : features.includes('tool-starting-v1')
+              ? 'list-tool-starting'
+              : features.includes('startup-diagnostic-v1')
+                ? 'list-startup-diagnostic'
+                : features.includes('tool-cause-v1')
+                  ? 'list-tool-cause'
+                  : features.includes('tool-health-v1')
+                    ? 'list-tool-health'
+                    : 'list-v2',
         ...(display && features.includes('updating-v1') ? { updating: true } : {}),
       })
     } catch (error) {
@@ -520,34 +515,11 @@ export async function connectPluginSettings(options: {
         'schema',
       )
     }
-    const shown = await Promise.all(
-      cards.map(async (card) => {
-        let removal
-        if (!modern && card.installed) {
-          const installed = Installation.parse(
-            await channel.call({ kind: 'screen', pluginId: card.id }),
-          )
-          const checked = await vault.load({
-            id: card.id,
-            version: installed.release.version,
-            manifestSha256: installed.release.manifestSha256,
-            archive: { sha256: installed.release.archiveSha256 },
-          })
-          removal = checked.manifest.removal
-        }
-        return {
-          ...card,
-          ...(!modern && card.installed
-            ? {
-                uninstallDeletesData: removal?.data === 'delete',
-                ...(removal ? { uninstallNote: removal.note } : {}),
-              }
-            : {}),
-          ...(sourceFormat === 2 || blocked ? { preparationRequired: true as const } : {}),
-          ...(blocked ? { mutationBlocked: blocked } : {}),
-        }
-      }),
-    )
+    const shown = cards.map((card) => ({
+      ...card,
+      ...(sourceFormat === 2 || blocked ? { preparationRequired: true as const } : {}),
+      ...(blocked ? { mutationBlocked: blocked } : {}),
+    }))
     return { cards: shown, evidence }
   }
   return {
@@ -690,71 +662,67 @@ export async function connectPluginSettings(options: {
           },
         }
       : {}),
-    ...(modern
-      ? {
-          async refreshCatalogue(catalogueDigest: string, source?: { bytes: Uint8Array }) {
-            const bytes = source && Buffer.from(source.bytes)
-            pendingCatalogueRefreshes++
-            invalidateConsent()
-            switching = true
-            const work = catalogueRefresh
-              .then(async () => {
-                if (!alive || closing) return failPolicy()
-                const ticket = ++generation
-                invalidateConsent()
-                switching = true
-                try {
-                  if (bytes) {
-                    invalidLocalCatalogue = true
-                    if (pluginSha256(bytes) !== catalogueDigest) return failPolicy()
-                    const verified = createRepoAwarePluginVerifier({
-                      target: options.target,
-                    }).verifyCatalogue(bytes)
-                    if (sourceFormat === 2 && verified.format !== 2) return failPolicy()
-                    catalogueProof = { bytes }
-                    admitted = verified
-                    sourceFormat = verified.format
-                    invalidLocalCatalogue = false
-                  } else if (
-                    sourceFormat === 2 &&
-                    pluginSha256(catalogueProof.bytes) !== catalogueDigest
-                  ) {
-                    invalidLocalCatalogue = true
-                    return failPolicy()
-                  }
-                  ownerListBehind = false
-                  try {
-                    await channel.call({ kind: 'refresh', catalogueDigest })
-                  } catch (error) {
-                    if (
-                      sourceFormat !== 2 ||
-                      !(error instanceof PluginSupervisorError) ||
-                      error.code !== 'source-mismatch'
-                    )
-                      throw error
-                    // An older owner can keep its list. It still checks the selected release.
-                    ownerListBehind = true
-                  }
-                  if (ticket !== generation || !alive) return failPolicy()
-                  if (sourceFormat === 2) await negotiate(true)
-                  if (blocked) return refuseBlocked()
-                } catch (error) {
-                  if (sourceFormat === 2) blocked = 'owner-incompatible'
-                  throw error
-                }
-              })
-              .finally(() => {
-                pendingCatalogueRefreshes--
-                if (pendingCatalogueRefreshes === 0) switching = false
-              })
-            catalogueRefresh = work.catch(() => {})
-            return work
-          },
-          async update(pluginId: string, consent?: PluginMutationConsent) {
-            await mutate('update', pluginId, consent)
-          },
-        }
-      : {}),
+    async refreshCatalogue(catalogueDigest: string, source?: { bytes: Uint8Array }) {
+      const bytes = source && Buffer.from(source.bytes)
+      pendingCatalogueRefreshes++
+      invalidateConsent()
+      switching = true
+      const work = catalogueRefresh
+        .then(async () => {
+          if (!alive || closing) return failPolicy()
+          const ticket = ++generation
+          invalidateConsent()
+          switching = true
+          try {
+            if (bytes) {
+              invalidLocalCatalogue = true
+              if (pluginSha256(bytes) !== catalogueDigest) return failPolicy()
+              const verified = createRepoAwarePluginVerifier({
+                target: options.target,
+              }).verifyCatalogue(bytes)
+              if (sourceFormat === 2 && verified.format !== 2) return failPolicy()
+              catalogueProof = { bytes }
+              admitted = verified
+              sourceFormat = verified.format
+              invalidLocalCatalogue = false
+            } else if (
+              sourceFormat === 2 &&
+              pluginSha256(catalogueProof.bytes) !== catalogueDigest
+            ) {
+              invalidLocalCatalogue = true
+              return failPolicy()
+            }
+            ownerListBehind = false
+            try {
+              await channel.call({ kind: 'refresh', catalogueDigest })
+            } catch (error) {
+              if (
+                sourceFormat !== 2 ||
+                !(error instanceof PluginSupervisorError) ||
+                error.code !== 'source-mismatch'
+              )
+                throw error
+              // An older owner can keep its list. It still checks the selected release.
+              ownerListBehind = true
+            }
+            if (ticket !== generation || !alive) return failPolicy()
+            if (sourceFormat === 2) await negotiate(true)
+            if (blocked) return refuseBlocked()
+          } catch (error) {
+            if (sourceFormat === 2) blocked = 'owner-incompatible'
+            throw error
+          }
+        })
+        .finally(() => {
+          pendingCatalogueRefreshes--
+          if (pendingCatalogueRefreshes === 0) switching = false
+        })
+      catalogueRefresh = work.catch(() => {})
+      return work
+    },
+    async update(pluginId: string, consent?: PluginMutationConsent) {
+      await mutate('update', pluginId, consent)
+    },
     async install(pluginId, consent) {
       await mutate('install', pluginId, consent)
     },

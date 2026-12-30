@@ -64,12 +64,6 @@ export class MutationPreparation {
   catalogueIdentity(): string {
     return pluginSha256(this.options.catalogue.bytes)
   }
-  /** An unknown digest is incompatible. */
-  legacyCatalogueIds(digest: string): readonly string[] {
-    const ids = this.admittedCatalogues.get(digest)
-    if (!ids) throw new PluginSupervisorError('incompatible')
-    return ids
-  }
   async refreshCatalogue(expectedDigest: string): Promise<void> {
     if (!/^[a-f0-9]{64}$/.test(expectedDigest) || !this.options.refreshCatalogue) return refuse()
     await this.mutationFence(async () => {

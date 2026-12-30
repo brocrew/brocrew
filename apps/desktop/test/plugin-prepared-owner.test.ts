@@ -441,12 +441,11 @@ it.each([
   },
 )
 
-it('keeps existing v1 incompatible failures unchanged before policy negotiation', async () => {
+it('refuses the retired list request without affecting the current listing', async () => {
   const f = await setup(false, false, true),
     c = await f.wire()
   const cards = await c.call({ kind: 'list-v2' }),
     before = f.snapshot()
-  // The legacy list path requires a legacy catalogue binding, unlike list-v2.
   await expect(c.call({ kind: 'list' })).rejects.toMatchObject({
     code: 'unavailable',
     message: 'Plugin unavailable. Try again.',

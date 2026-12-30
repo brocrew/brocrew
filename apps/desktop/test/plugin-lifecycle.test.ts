@@ -804,7 +804,6 @@ it.skipIf(process.platform === 'win32')(
       await legacy.call({
         kind: 'attach',
         workspaceId: randomUUID(),
-        catalogueDigest: pluginSha256(f.opts.catalogue.bytes),
       })
       expect((await client.catalogue())[0]).not.toHaveProperty('toolsUnavailable')
       expect((await client.catalogue())[0]).not.toHaveProperty('action')
@@ -838,9 +837,6 @@ it.skipIf(process.platform === 'win32')(
       expect(restartPlugin).not.toHaveBeenCalled()
       await client.action!('chrome', 'fixture-restart')
       expect(restartPlugin).toHaveBeenCalledOnce()
-      expect(
-        ((await legacy.call({ kind: 'list' })) as Record<string, unknown>[])[0],
-      ).not.toHaveProperty('toolsUnavailable')
       unavailable = false
       expect((await client.catalogue())[0]).not.toHaveProperty('toolsUnavailable')
     } finally {
@@ -901,7 +897,6 @@ it.skipIf(process.platform === 'win32')(
       await legacy.call({
         kind: 'attach',
         workspaceId: randomUUID(),
-        catalogueDigest: pluginSha256(f.opts.catalogue.bytes),
       })
       expect((await client.catalogue())[0]).toMatchObject({
         state: 'Unavailable',
@@ -917,7 +912,7 @@ it.skipIf(process.platform === 'win32')(
         installedVersion: z.string().optional(),
         toolsCause: z.string().optional(),
       })
-      for (const kind of ['list', 'list-v2', 'list-tool-health', 'list-tool-cause']) {
+      for (const kind of ['list-v2', 'list-tool-health', 'list-tool-cause']) {
         const reply = await legacy.call({ kind })
         expect(z.array(oldCard).safeParse(reply).success, kind).toBe(true)
         expect((reply as object[])[0]).not.toHaveProperty('startupDiagnostic')

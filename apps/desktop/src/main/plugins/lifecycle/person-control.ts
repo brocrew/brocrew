@@ -22,9 +22,7 @@ const Request = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('attach'),
     workspaceId: z.uuid(),
-    catalogueDigest: Hex.optional(),
   }),
-  z.strictObject({ kind: z.literal('list') }),
   z.strictObject({ kind: z.literal('list-v2') }),
   z.strictObject({ kind: z.literal('list-tool-health') }),
   z.strictObject({ kind: z.literal('list-tool-cause') }),
@@ -113,7 +111,6 @@ type PersonSession = {
   mutationNegotiated?: boolean
   preparations: Map<string, PreparedPluginMutation>
   transfers: Map<string, AbortController>
-  legacyIds?: readonly string[]
   detaching?: Promise<void>
 }
 export async function servePersonPluginControl(options: {
@@ -173,16 +170,9 @@ export async function servePersonPluginControl(options: {
         if (request.kind === 'attach') {
           if (session.handle || session.attaching || session.lost || session.failed)
             throw new PluginSupervisorError('unavailable')
-          // legacyCatalogueIds finds the catalogue by digest among those kept for this owner.
-          session.legacyIds =
-            request.catalogueDigest === undefined
-              ? undefined
-              : options.controller.legacyCatalogueIds(request.catalogueDigest)
           clearTimeout(authentication)
           session.attaching = true
           const tell = async (command: z.infer<typeof ConsumerCommand>): Promise<unknown> => {
-            const id = command.kind === 'reconcile' ? command.change.pluginId : command.pluginId
-            if (session.legacyIds && !session.legacyIds.includes(id)) return true
             if (!channel.open) return true
             try {
               return await channel.call(command)
@@ -216,15 +206,7 @@ export async function servePersonPluginControl(options: {
         }
         if (!session.handle || session.failed) throw new PluginSupervisorError('unavailable')
         const handle = session.handle
-        if (
-          'pluginId' in request &&
-          session.legacyIds &&
-          !session.legacyIds.includes(request.pluginId)
-        )
-          throw new PluginSupervisorError('incompatible')
-        const visible = (id: string) => !session.legacyIds || session.legacyIds.includes(id)
-        const visibleCards = async () =>
-          (await options.controller.status()).cards.filter((card) => visible(card.id))
+        const readCards = async () => (await options.controller.status()).cards
         const withTransfer = async <T>(
           requestId: string | undefined,
           pluginId: string,
@@ -298,21 +280,10 @@ export async function servePersonPluginControl(options: {
                   : []),
               ],
             }
-          case 'list':
-            if (!session.legacyIds) throw new PluginSupervisorError('incompatible')
-            return (await visibleCards()).map(
-              ({ id, name, state, installed, priorityClamped }) => ({
-                id,
-                name,
-                state,
-                installed,
-                ...(priorityClamped !== undefined ? { priorityClamped } : {}),
-              }),
-            )
           case 'list-v2':
             // Clients of older list kinds validate their reply strictly, so newer fields are
             // removed.
-            return (await visibleCards()).map((card) => {
+            return (await readCards()).map((card) => {
               const legacy = { ...card }
               delete legacy.unavailableReason
               delete legacy.startupDiagnostic
@@ -322,7 +293,7 @@ export async function servePersonPluginControl(options: {
               return legacy
             })
           case 'list-tool-health':
-            return (await visibleCards()).map((card) => {
+            return (await readCards()).map((card) => {
               const health = { ...card }
               delete health.unavailableReason
               delete health.startupDiagnostic
@@ -331,7 +302,7 @@ export async function servePersonPluginControl(options: {
               return health
             })
           case 'list-tool-cause':
-            return (await visibleCards()).map((card) => {
+            return (await readCards()).map((card) => {
               const legacy = { ...card }
               delete legacy.unavailableReason
               delete legacy.startupDiagnostic
@@ -340,41 +311,35 @@ export async function servePersonPluginControl(options: {
               return legacy
             })
           case 'list-startup-diagnostic':
-            return (await visibleCards()).map((card) => {
+            return (await readCards()).map((card) => {
               const legacy = { ...card }
               delete legacy.toolsPending
               if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
               return legacy
             })
           case 'list-tool-starting':
-            return visibleCards()
+            return readCards()
           case 'list-display':
           case 'list-actions': {
             const status = await options.controller.status()
             const updating =
               request.kind === 'list-display' && request.updating ? status.updating : undefined
             const cards = await Promise.all(
-              status.cards
-                .filter((card) => visible(card.id))
-                .map(async (card) => ({
-                  ...card,
-                  ...(card.id === updating ? { unavailableReason: 'updating' } : {}),
-                  ...(options.restartPlugin &&
-                  card.installed &&
-                  (card.toolsUnavailable || card.state === 'Unavailable')
-                    ? { action: await options.controller.action(card.id) }
-                    : {}),
-                })),
+              status.cards.map(async (card) => ({
+                ...card,
+                ...(card.id === updating ? { unavailableReason: 'updating' } : {}),
+                ...(options.restartPlugin &&
+                card.installed &&
+                (card.toolsUnavailable || card.state === 'Unavailable')
+                  ? { action: await options.controller.action(card.id) }
+                  : {}),
+              })),
             )
             return request.kind === 'list-display' ? { cards, evidence: status.evidence } : cards
           }
           case 'plugin-action': {
             const action = await options.controller.action(request.pluginId)
-            if (
-              !options.restartPlugin ||
-              !visible(request.pluginId) ||
-              action?.id !== request.actionId
-            )
+            if (!options.restartPlugin || action?.id !== request.actionId)
               throw new PluginSupervisorError('incompatible')
             await options.restartPlugin(request.pluginId)
             return true

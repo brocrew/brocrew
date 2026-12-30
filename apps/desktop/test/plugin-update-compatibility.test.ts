@@ -131,7 +131,7 @@ describe.skipIf(process.platform === 'win32')(
         }
       },
     )
-    it('the parent client keeps listing and Configure against a new owner with a newer catalogue', async () => {
+    it('refuses the retired parent client while the current client can list and configure', async () => {
       const f = await prepared()
       const bridge = await servePersonPluginControl({
         root: f.root,
@@ -139,16 +139,11 @@ describe.skipIf(process.platform === 'win32')(
         controller: f.controller,
         read: async () => ({}),
       })
-      const client = await parentClient(clientOptions(f, bridge.path))
+      const client = await connectPluginSettings(clientOptions(f, bridge.path))
       try {
+        await expect(parentClient(clientOptions(f, bridge.path))).rejects.toThrow()
         expect(await client.catalogue()).toMatchObject([
           { id: 'whatsapp', installed: true, state: 'Running' },
-        ])
-        expect(Object.keys((await client.catalogue())[0]!).sort()).toEqual([
-          'id',
-          'installed',
-          'name',
-          'state',
         ])
         const screen = await client.screen('whatsapp')
         expect(screen.current(screen.binding)).toBe(true)
@@ -164,7 +159,7 @@ describe.skipIf(process.platform === 'win32')(
       }
     })
     it.each([true, false])(
-      'the new client lists and configures under the actual parent owner with removal declaration %s without offering unsupported verbs',
+      'the new client leaves the retired owner with removal declaration %s untouched',
       async (declared) => {
         const f = await fixture(
           {},
@@ -191,26 +186,14 @@ describe.skipIf(process.platform === 'win32')(
           controller,
           read: async () => ({}),
         })
-        // The window's list can have advanced while the older owner retains its admitted list.
-        const next = packageFixture({ manifest: { ...f.pkg.manifest, version: '1.0.3' } })
-        const client = await connectPluginSettings({
-          ...clientOptions(f, bridge.path),
-          catalogue: { bytes: next.bytes },
-        })
+        const client = await parentClient(clientOptions(f, bridge.path))
         try {
-          expect(client.refreshCatalogue).toBeUndefined()
-          expect(client.update).toBeUndefined()
-          if (declared) {
-            expect(await client.catalogue()).toMatchObject([
-              { installed: true, state: 'Running', uninstallDeletesData: true },
-            ])
-          } else {
-            const cards = await client.catalogue()
-            expect(cards).toMatchObject([
-              { installed: true, state: 'Running', uninstallDeletesData: false },
-            ])
-            expect(cards[0]?.uninstallNote).toBeUndefined()
-          }
+          const before = await diskBytes(f.root)
+          await expect(connectPluginSettings(clientOptions(f, bridge.path))).rejects.toMatchObject({
+            code: 'unavailable',
+          })
+          expect(await diskBytes(f.root)).toEqual(before)
+          expect(await client.catalogue()).toMatchObject([{ installed: true, state: 'Running' }])
           const screen = await client.screen('whatsapp')
           expect(screen.current(screen.binding)).toBe(true)
           expect(screen.verified.manifest.version).toBe(f.pkg.manifest.version)
