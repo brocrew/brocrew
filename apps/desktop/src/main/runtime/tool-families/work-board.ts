@@ -231,13 +231,13 @@ const HOW_TO_LIST_MORE_PIECES =
 export function createListTasksTool(
   host: Pick<
     AgentToolHost,
-    | 'agentCard'
+    | 'agentCards'
     | 'answersHeldFor'
     | 'madeByItsProfile'
     | 'nameByItsWork'
     | 'nameByItsWorkUnder'
     | 'listedBoard'
-    | 'pieceRecord'
+    | 'pieceRecordForRead'
     | 'pieceIdForAddress'
     | 'listConversationTasks'
     | 'servicePieceForStatus'
@@ -380,7 +380,14 @@ export function createListTasksTool(
       /**
        * Live state comes from the holder's card, not the row: a row is a pure fold of its ledger.
        */
-      const cardOf = oncePerAnswer((owner) => host.agentCard(owner, by, me) ?? null)
+      const cards = new Map<string, AgentCard | null>()
+      const readCardsOf = async (rows: readonly PieceRow[]): Promise<void> => {
+        for (const [owner, card] of await host.agentCards([
+          ...new Set(rows.map((row) => row.owner)),
+        ]))
+          cards.set(owner, card)
+      }
+      const cardOf = (owner: string): AgentCard | null => cards.get(owner) ?? null
       const ownerIs = (row: PieceRow): AgentCard['state'] | null => cardOf(row.owner)?.state ?? null
       const ownerFacts = (row: PieceRow): Readonly<Record<string, unknown>> => {
         const card = cardOf(row.owner)
@@ -479,6 +486,7 @@ export function createListTasksTool(
           })
         const hold = listedFrom(board.hold, false)
         const gave = listedFrom(board.gave, true)
+        await readCardsOf([...hold.whole, ...hold.ended, ...gave.whole, ...gave.ended])
         const whole = (row: PieceRow, flagged: boolean) => {
           const unread = flagged ? notRead(row) : null
           return {
@@ -627,11 +635,16 @@ export function createListTasksTool(
           'after needs the next value from the last page for this piece and list',
         ])!
       }
-      const record = host.pieceRecord(me, named, taskRecordSelection(section, position))
+      const record = await host.pieceRecordForRead(
+        me,
+        named,
+        taskRecordSelection(section, position),
+      )
       if (record.is === 'no-piece-by-that-name') {
         return refusalAnswer(refuseTool('no-piece-by-that-name', { piece: named }))
       }
       const task = record.is === 'a-root' ? record.root : record.piece
+      await readCardsOf([...(record.is === 'a-piece' ? [record.piece] : []), ...record.children])
       const childPayload = (row: PieceRow): Readonly<Record<string, unknown>> => ({
         ...ownerFacts(row),
         piece: row.piece,
