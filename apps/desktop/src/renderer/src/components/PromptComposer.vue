@@ -168,7 +168,6 @@ const folderPaths = computed(() =>
 )
 const folderSizes = shallowRef<ReadonlyMap<string, FolderSize>>(new Map())
 const preparingFolders = ref(false)
-let folderMeasurement: Promise<void> | undefined
 watch(
   () => JSON.stringify(folderPaths.value),
   (_paths, _, onCleanup) => {
@@ -179,27 +178,21 @@ watch(
     folderSizes.value = new Map()
     const texts = folderPaths.value
     preparingFolders.value = texts.length > 0
-    folderMeasurement =
-      texts.length === 0
-        ? undefined
-        : client.sessions
-            .resolveMessagePaths({
-              sessionId: null,
-              texts,
-              includeFolderSize: true,
-            })
-            .then((paths) => {
-              if (!current) return
-              const sizes = new Map<string, FolderSize>()
-              for (const entry of paths)
-                if (entry.found && entry.kind === 'folder' && entry.folderSize)
-                  sizes.set(entry.text, entry.folderSize)
-              folderSizes.value = sizes
-            })
-            .catch(() => {})
-            .finally(() => {
-              if (current) preparingFolders.value = false
-            })
+    if (texts.length === 0) return
+    void client.sessions
+      .resolveMessagePaths({ sessionId: null, texts, includeFolderSize: true })
+      .then((paths) => {
+        if (!current) return
+        const sizes = new Map<string, FolderSize>()
+        for (const entry of paths)
+          if (entry.found && entry.kind === 'folder' && entry.folderSize)
+            sizes.set(entry.text, entry.folderSize)
+        folderSizes.value = sizes
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (current) preparingFolders.value = false
+      })
   },
   { immediate: true },
 )
@@ -215,12 +208,15 @@ async function acquire(
 
 const canSendNow = computed(
   () =>
-    !voiceActive.value && canSend(text.value, props.state, blockedWords.value, staged.value.length),
+    !voiceActive.value &&
+    !preparingFolders.value &&
+    canSend(text.value, props.state, blockedWords.value, staged.value.length),
 )
 
 /** Non-null exactly when the button is dark, so a dark button says why. */
 const sendRefusal = computed<string | null>(() => {
   if (voiceActive.value) return 'Finish dictating and review the text before sending'
+  if (preparingFolders.value) return PREPARING_FOLDER
   if (canSendNow.value) return null
   if (blockedWords.value !== null) return blockedWords.value
   if (props.state === 'starting') return 'This conversation is still opening — one at a time'
@@ -351,7 +347,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   // Wait for pending attachments before checking content. An attachment-only send can be valid
   // once the file arrives.
   if (acquiringNow.value && !(await attachedForSend(props.handing))) return
-  while (mounted && preparingFolders.value && folderMeasurement) await folderMeasurement
+  if (preparingFolders.value) return
   // Check again after waiting. A permission card, close or interrupt can land in the gap.
   // Leave the words and chips in the box if the send cannot go through.
   if (
