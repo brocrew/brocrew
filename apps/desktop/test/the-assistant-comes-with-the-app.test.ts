@@ -254,7 +254,7 @@ it('leaves no agent behind when its text cannot be read or kept', async () => {
     () => {
       throw new Error('It cannot be read.')
     },
-    () => 'x'.repeat(16_001),
+    () => 'x'.repeat(20_001),
   ]
   let text: () => string = failing[0]!
   const { host } = aHost({ text: () => text() })
@@ -307,7 +307,7 @@ it('takes newer rules of the app, and leaves those a person wrote', async () => 
   expect(rulesOf(agent)).toBe(text)
 
   const { conversation } = host.assistantStands()
-  text = 'x'.repeat(16_001)
+  text = 'x'.repeat(20_001)
   expect(await host.assistantAsTheWindowOpens()).toEqual({ on: true, conversation })
   expect(rulesOf(agent), 'too long to be kept').not.toBe(text)
 })
