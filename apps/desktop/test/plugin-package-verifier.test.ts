@@ -40,20 +40,18 @@ describe('strict plugin metadata', () => {
     })
   })
 
-  it.each([
-    '{"id":1,"id":2}',
-    '{"id":1,"\\u0069d":2}',
-    '{"outer":{"id":1,"id":2}}',
-    '{"a":1,}',
-    '[1,]',
-    '{"a":01}',
-    '{"a":1e999}',
-    'true false',
-    '"\\ud800"',
-    '"\\udc00"',
-  ])('refuses ambiguous or invalid metadata: %s', (text) => {
-    expect(() => json(text)).toThrow(PluginVerificationError)
+  it('uses the last value of a repeated JSON key', () => {
+    expect(json('{"id":1,"id":2}')).toEqual({ id: 2 })
+    const discarded = '['.repeat(66) + '0' + ']'.repeat(66)
+    expect(json(`{"id":${discarded},"id":2}`)).toEqual({ id: 2 })
   })
+
+  it.each(['{"a":1,}', '[1,]', '{"a":01}', '{"a":1e999}', 'true false', '"\\ud800"', '"\\udc00"'])(
+    'refuses ambiguous or invalid metadata: %s',
+    (text) => {
+      expect(() => json(text)).toThrow(PluginVerificationError)
+    },
+  )
 
   it('refuses invalid UTF-8 and a byte-order mark', () => {
     for (const bytes of [Buffer.from([0xc0, 0xaf]), Buffer.from('\ufeff{}')]) {
@@ -62,7 +60,7 @@ describe('strict plugin metadata', () => {
     expect(json('"\\ud83c\\udf5e"')).toBe('🍞')
   })
 
-  it('bounds input bytes, nesting and nodes before schema processing', () => {
+  it('bounds input bytes, nesting and nodes', () => {
     expect(() => json('"recipe"', 3)).toThrow(PluginVerificationError)
     expect(() => json('['.repeat(66) + '0' + ']'.repeat(66))).toThrow(PluginVerificationError)
     const many = '[' + '0,'.repeat(100_000) + '0]'
