@@ -23,6 +23,7 @@ import SubAgentEntry from './SubAgentEntry.vue'
 import WorkflowEntry from './WorkflowEntry.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import RunInput from './RunInput.vue'
+import { useOpenStep } from '../composables/useOpenSteps'
 
 /**
  * One tool call as a foldable row, also drawn opened in a ToolRun's panel and in answer views.
@@ -116,6 +117,15 @@ const background = computed(() =>
 )
 
 const status = computed(() => toolOutcome(props.item))
+
+const openStep = useOpenStep()
+/** Said in place of "running…" and "still running", where one of them is not so. */
+const held = computed(() => {
+  const open = props.item.background
+    ? background.value === 'running'
+    : props.item.result === null && !props.item.unfinished
+  return open ? openStep(props.item.callId) : null
+})
 
 const backgroundWord = computed(() =>
   background.value === null ? null : BACKGROUND_WORD[background.value],
@@ -237,7 +247,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
         <code v-else>{{ item.summary }}</code>
       </span>
       <span class="tool-meta">
-        <span class="status-dot" :class="status"></span>
+        <span class="status-dot" :class="held ? undefined : status"></span>
         <span v-if="amiss" class="took amiss" data-cy="tool-amiss">{{ amiss }}</span>
         <!-- ⛔ The detached row's own word, FIRST, because it is the fact the row was missing (248).
              It sits beside `took` rather than instead of it: once the work ends, how long it really
@@ -248,7 +258,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
           class="took background"
           :title="backgroundNote"
           data-cy="tool-background"
-          >{{ backgroundWord }}</span
+          >{{ held ?? backgroundWord }}</span
         >
         <span v-if="took" class="took" data-cy="tool-took">{{ took }}</span>
         <!-- Says what we know and stops there (074). "did not finish" is a fact — the result never
@@ -265,7 +275,9 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
         >
           did not finish
         </span>
-        <span v-else-if="!backgroundWord && !item.result" class="took">running…</span>
+        <span v-else-if="!backgroundWord && !item.result" class="took" data-cy="tool-open">{{
+          held ?? 'running…'
+        }}</span>
         <svg class="icon bb-chevron" :class="{ open: !folded }"><use href="#i-chevron" /></svg>
       </span>
     </button>

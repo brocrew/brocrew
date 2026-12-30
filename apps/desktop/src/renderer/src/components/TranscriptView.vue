@@ -676,7 +676,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
 
     <!-- A turn at work says so where its reply will appear. Only the constant word is announced,
          once; the tool's name beside it changes without a word read aloud each time. -->
-    <!-- The model thinking in silence: one line whose count moves, gone when the silence ends. -->
+    <!-- Nothing since the model's reasoning: one line whose count moves, gone when something comes. -->
     <p v-if="props.stillThinking" class="working" data-cy="transcript-still-thinking">
       <span class="working-dot" aria-hidden="true"></span>
       <span role="status">{{ props.stillThinking }}</span>

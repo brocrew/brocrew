@@ -178,7 +178,7 @@ export interface TranscriptViewProps {
   paths?: PathsHere | null
   /** Whether a turn is running, whatever started it: the quiet line at the end says so. */
   turnRunning?: boolean
-  /** "Still thinking (N min)." while the model thinks in silence; the line at the end says it. */
+  /** "No activity for N min." while nothing follows the reasoning; the end line says it. */
   stillThinking?: string | null
   /** Whether the running turn can be stopped, so a held stop word can stop it in one press. */
   canStopTurn?: boolean

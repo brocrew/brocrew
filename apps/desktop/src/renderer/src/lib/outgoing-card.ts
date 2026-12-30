@@ -1,4 +1,3 @@
-import { MAYBE_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
 import { refusalForAPerson, type RefusalTold } from '../../../shared/refusals'
@@ -89,9 +88,8 @@ export const MESSAGE_KIND_WORD: Readonly<Record<AgentMessageKind, string>> = {
 
 /**
  * A refusal answers ok, and so does a call that never reached the app: both read `not-done`.
- * `not-known` is a call whose answer was lost on the way, `given` one whose recorded give shows it
- * arrived all the same. `answered` is an answer no other state names, and `failed` a call that
- * errored.
+ * `not-known` is a call whose answer was lost on the way, `given` a held give whose brief has gone
+ * out. `answered` is an answer no other state names, and `failed` a call that errored.
  */
 export type OutgoingState =
   | 'sending'
@@ -332,8 +330,7 @@ function stateOf(
   if (words.tool === 'give_work' && item.result?.ok === true) {
     const given = givenSaid(item.result.summary)
     if (given !== null) return given.delivery
-    if (words.given !== null)
-      return item.result.summary.startsWith(MAYBE_CARRIED_OUT) ? 'given' : 'answered'
+    if (words.given !== null) return 'answered'
   }
   if (words.tool === 'take_on_work' && item.result === null && item.unfinished !== true)
     return 'taking-on'

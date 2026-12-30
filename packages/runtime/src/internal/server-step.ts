@@ -51,8 +51,13 @@ const CAUSES: readonly (readonly [RegExp, string])[] = [
     /No space left on device|ENOSPC/,
     "The server's disk is full. Free some space, then check again.",
   ],
+  // Curl's 18 and 92 are an answer that broke off; the others may come before one or during it.
   [
-    /curl: \((5|6|7|28|35|56)\)|\b(EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH)\b/,
+    /curl: \((18|28|56|92)\)|\b(ECONNRESET|ETIMEDOUT)\b/,
+    "The download on the server didn't finish. Check again.",
+  ],
+  [
+    /curl: \((5|6|7|35)\)|\b(EAI_AGAIN|ENOTFOUND|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH)\b/,
     "The server couldn't download what it needs. Check its internet connection.",
   ],
   [

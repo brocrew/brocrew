@@ -2,13 +2,13 @@ import { onScopeDispose, ref, watch, type Ref } from 'vue'
 
 const MINUTE_MS = 60_000
 
-/** "Still thinking (N min).": whole minutes of silence after the model's reasoning, at least one. */
+/** "No activity for N min.": whole minutes of silence after the model's reasoning, at least one. */
 export function stillThinkingSays(thinkingForMs: number): string {
-  return `Still thinking (${String(Math.max(1, Math.floor(thinkingForMs / MINUTE_MS)))} min).`
+  return `No activity for ${String(Math.max(1, Math.floor(thinkingForMs / MINUTE_MS)))} min.`
 }
 
 /**
- * The line while the model thinks in silence, or `null`. Counted from `since`, the moment the
+ * The line while nothing follows the model's reasoning, or `null`. Counted from `since`, the moment the
  * silence began, and moved when each whole minute since then is reached; nothing ticks while
  * `since` is `null`.
  */

@@ -99,8 +99,6 @@ const hasWord = computed(() => !!s.value.word?.trim())
 const beforeAge = computed(() => hasPrefix.value || hasWord.value)
 /** A row with no saved title yet says neither on this line, so it keeps its age. */
 const brief = computed(() => props.brief && props.row.canonical === true)
-/** A state longer than "disconnected" can be a whole sentence, such as what a wait is on. */
-const longState = computed(() => (s.value.word?.length ?? 0) > 14)
 const shortenProfileFirst = computed(
   () => (s.value.profile?.length ?? 0) > (s.value.word?.length ?? 0),
 )
@@ -195,7 +193,7 @@ const tailParts = computed(() =>
         <small
           :id="`${props.idPrefix}-state-${props.row.id}`"
           class="rail-brobot-standing"
-          :class="{ 'names-a-server': s.server, 'says-much': longState }"
+          :class="{ 'names-a-server': s.server }"
           :data-standing="s.standing"
           :data-needing="s.needing ?? undefined"
           :data-place="s.place ?? undefined"
@@ -457,9 +455,8 @@ const tailParts = computed(() =>
   min-width: 0;
   margin-top: 0;
 }
-/* With a server's name, what stands after the state gives way first, and an agent's name never. A
-   short state is then whole and the server's name gives way to it; a long one gives way itself, and
-   the server's name keeps up to half the line. */
+/* With a server's name, an agent's name never gives way, and the server's name is whole up to half
+   the line: what stands after the state gives way first, then the state. */
 .rail-copy > small.names-a-server {
   display: flex;
   white-space: pre;
@@ -471,17 +468,22 @@ const tailParts = computed(() =>
   text-overflow: ellipsis;
 }
 .names-a-server > .standing-part[data-part='provider'] {
-  flex-shrink: 1;
-}
-.names-a-server > .standing-part:is([data-part='profile'], [data-part='word']) {
-  flex: none;
-}
-.names-a-server.says-much > .standing-part[data-part='provider'] {
   max-width: 50%;
   flex: none;
 }
-.names-a-server.says-much > .standing-part[data-part='word'] {
+.names-a-server > .standing-part[data-part='profile'] {
+  flex: none;
+}
+.names-a-server > .standing-part[data-part='word'] {
   flex: 0 1 auto;
+}
+/* What a person has to act on stays readable: there the server's name gives way to the state. */
+.names-a-server[data-standing='waiting'] > .standing-part[data-part='provider'] {
+  flex: 0 1 auto;
+}
+.names-a-server[data-standing='waiting'] > .standing-part[data-part='word'] {
+  min-width: 10ch;
+  flex: 0 1000 auto;
 }
 .row-mark {
   display: inline-flex;

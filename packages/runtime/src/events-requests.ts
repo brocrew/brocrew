@@ -61,6 +61,8 @@ export type PermissionAsks = (typeof PERMISSION_ASKS)[number]
 export const permissionRequestSchema = z.object({
   type: z.literal('permission_request'),
   id: z.string(),
+  /** The call that waits on this answer, where it is not {@link id} and the provider says it. */
+  toolCallId: z.string().optional(),
   kind: z.enum(['command', 'file']),
   asks: z.enum(PERMISSION_ASKS).optional(),
   /**

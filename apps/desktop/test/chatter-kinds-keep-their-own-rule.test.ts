@@ -223,7 +223,7 @@ const ROWS: [string, string | null, string, number][] = [
     NEW,
   ],
   ['usage-3', 't3', chatter('account/rateLimits/updated', { params: { usedPercent: 76 } }), NEW],
-  ['stall-1', 't3', warning('Still thinking (2 min).', { stall: true, thinking: true }), NEW],
+  ['stall-1', 't3', warning('No activity for 2 min.', { stall: true, thinking: true }), NEW],
   [
     'close-2',
     't3',

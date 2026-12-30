@@ -129,7 +129,9 @@ export function usePaneAgentState(
   )
   // What it was doing as the link to its server was lost isn't known to go on.
   const activity = computed(() =>
-    agentState.value?.is === 'disconnected' ? null : activityLine(facetInput.value),
+    agentState.value?.is === 'disconnected' || props.record.meta?.liveness.state === 'disconnected'
+      ? null
+      : activityLine(facetInput.value),
   )
 
   const lastReport = computed<number | null>(() => lastReportAt(props.record))

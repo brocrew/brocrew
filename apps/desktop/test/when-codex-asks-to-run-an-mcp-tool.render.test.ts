@@ -96,7 +96,11 @@ describe('§0 · what main’s host sends — the premise every section below st
       alwaysFile: join(captured.asks.home, 'brobot-kept-tool-approvals.json'),
       alwaysFor: 'this-agent',
     })
-    expect(sent).toEqual(composedToolCard(codexAsks(), sent.id, captured.asks.home))
+    // The host also names the call that waits.
+    expect(sent).toEqual({
+      ...composedToolCard(codexAsks(), sent.id, captured.asks.home),
+      toolCallId: 'call_1',
+    })
     // ⚑ The cards Codex offered no `session`, and one whose parameters could not all be listed.
     // ⚑ 736 · R95 — offered only `always`, the offer carries *Always allow* and no conversation grant.
     expect(captured.asksOnce.card.scope.availableDecisions).toEqual([
@@ -105,9 +109,10 @@ describe('§0 · what main’s host sends — the premise every section below st
       'deny',
       'cancel',
     ])
-    expect(captured.asksOnce.card).toEqual(
-      composedToolCard(codexAsks(PARAMS, ['always']), 'number:60', captured.asksOnce.home),
-    )
+    expect(captured.asksOnce.card).toEqual({
+      ...composedToolCard(codexAsks(PARAMS, ['always']), 'number:60', captured.asksOnce.home),
+      toolCallId: 'call_1',
+    })
     expect(captured.asksTooMuch.card.mcpToolCall?.listsTheWholeCall).toBeUndefined()
     expect(captured.asksTooMuch.card.mcpToolCall?.parameters).toEqual([
       { name: 'repo', value: 'demo-org/notes-app' },
