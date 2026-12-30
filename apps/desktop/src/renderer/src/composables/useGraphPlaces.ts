@@ -8,7 +8,15 @@ export interface GraphPlace {
   readonly zoom: number
 }
 
-const PLACES: InjectionKey<Map<string, GraphPlace>> = Symbol('graph places')
+/** How a graph stood in a room of this size; a smaller room can show less of it. */
+export interface GraphStand {
+  readonly size: { readonly width: number; readonly height: number }
+  /** The whole tree was in view. */
+  readonly whole: boolean
+  readonly place: GraphPlace
+}
+
+const PLACES: InjectionKey<Map<string, GraphStand>> = Symbol('graph places')
 
 /**
  * How the person left each graph, by its conversation, for as long as the window is open. A surface
@@ -18,6 +26,6 @@ export function provideGraphPlaces(): void {
   provide(PLACES, new Map())
 }
 
-export function useGraphPlaces(): Map<string, GraphPlace> | null {
+export function useGraphPlaces(): Map<string, GraphStand> | null {
   return inject(PLACES, null)
 }
