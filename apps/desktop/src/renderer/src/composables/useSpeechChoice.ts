@@ -83,7 +83,7 @@ export function whoReads({ chosen, plugins, decided }: SpeakingState) {
   const own = {
     id: null,
     name: thisComputer(),
-    note: `${/mac/i.test(platformHere()) ? 'Your Mac’s' : 'Windows’'} own voice, for Read aloud only. Agents can’t speak.`,
+    note: `${/mac/i.test(platformHere()) ? 'Your Mac’s' : 'Windows’'} own voice, for Read aloud only. Agents can’t speak. In every workspace, the assistant too.`,
   }
   const known = plugins ?? (chosen ? [chosen] : [])
   return {
