@@ -1,4 +1,5 @@
 import { test } from 'vitest'
+import { rehearsalStateKept } from '../lib/update-rehearsal-state.mjs'
 import assert from 'node:assert/strict'
 import {
   mkdtempSync,
@@ -23,6 +24,30 @@ import {
 
 const source = 'a'.repeat(40),
   tree = 'b'.repeat(40)
+test('the upgrade accepts a first speaking inventory and keeps existing inventories exact', () => {
+  const name = 'speaking.json'
+  const bytes = (value) => Buffer.from(JSON.stringify(value))
+  const empty = bytes({ before: [], met: [] })
+  const plugin = { id: 'example', name: 'Example', note: '' }
+  const withPlugin = bytes({ before: ['example'], met: ['example'], inUse: plugin })
+  assert.equal(rehearsalStateKept(name, undefined, empty), true)
+  assert.equal(rehearsalStateKept(name, undefined, withPlugin), true)
+  for (const invalid of [
+    Buffer.from('{bad json'),
+    bytes({ before: [], met: [], selected: null }),
+    bytes({ before: [], met: [1] }),
+    bytes({ before: [], met: [], inUse: null }),
+    bytes({ before: [], met: [], inUse: { ...plugin, extra: true } }),
+    bytes({ before: ['x'.repeat(65536)], met: [] }),
+  ]) {
+    assert.equal(rehearsalStateKept(name, undefined, invalid), false)
+  }
+  assert.equal(rehearsalStateKept(name, withPlugin, withPlugin), true)
+  assert.equal(rehearsalStateKept(name, withPlugin, empty), false)
+  assert.equal(rehearsalStateKept(name, withPlugin, undefined), false)
+  assert.equal(rehearsalStateKept('assistant.json', undefined, empty), false)
+})
+
 test('the upgrade keeps every prior computer setting and accepts valid new window placement', () => {
   const before = { updates: { checkAutomatically: false }, attention: { signals: false } }
   const place = { x: 10, y: 20, width: 1200, height: 840 }
