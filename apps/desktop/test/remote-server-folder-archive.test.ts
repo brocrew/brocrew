@@ -129,25 +129,28 @@ describe('a folder in transit', () => {
     else expect(await readFile(join(copy.path, 'name', 'second'), 'utf8')).toBe('two')
   })
 
-  it.skipIf(process.platform !== 'linux')('keeps paths that fit in the published folder', async () => {
-    const id = 'abcdef0123456789abcdef0123456789'
-    const name = 'Project'
-    const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
-    const prefix = join(root, 'files', `copy-${id}`, name)
-    // Leave room for the file name at the receiver's actual path limit.
-    const directories = Array.from({ length: 18 }, () => 'a'.repeat(210)).join('/')
-    const tail = 'b'.repeat(4090 - Buffer.byteLength(join(prefix, directories, 'kept')) - 1)
-    const deep = `${directories}/${tail}`
-    await writeFile(join(source, 'kept'), 'whole')
-    await create({ cwd: source, file: archive, prefix: deep }, ['kept'])
+  it.skipIf(process.platform !== 'linux')(
+    'keeps paths that fit in the published folder',
+    async () => {
+      const id = 'abcdef0123456789abcdef0123456789'
+      const name = 'Project'
+      const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
+      const prefix = join(root, 'files', `copy-${id}`, name)
+      // Leave room for the file name at the receiver's actual path limit.
+      const directories = Array.from({ length: 18 }, () => 'a'.repeat(210)).join('/')
+      const tail = 'b'.repeat(4090 - Buffer.byteLength(join(prefix, directories, 'kept')) - 1)
+      const deep = `${directories}/${tail}`
+      await writeFile(join(source, 'kept'), 'whole')
+      await create({ cwd: source, file: archive, prefix: deep }, ['kept'])
 
-    const { path, omitted } = (await request({ op: 'unpack', id, name })) as Awaited<
-      ReturnType<typeof unpackFolder>
-    >
-    expect(omitted.count).toBe(0)
-    expect(await readFile(join(path, deep, 'kept'), 'utf8')).toBe('whole')
-    await request({ op: 'release', id, direction: 'upload' })
-  })
+      const { path, omitted } = (await request({ op: 'unpack', id, name })) as Awaited<
+        ReturnType<typeof unpackFolder>
+      >
+      expect(omitted.count).toBe(0)
+      expect(await readFile(join(path, deep, 'kept'), 'utf8')).toBe('whole')
+      await request({ op: 'release', id, direction: 'upload' })
+    },
+  )
 
   it('works out Windows link types from copied names, including chains', () => {
     const entries = new Map<string, CopiedEntry>([
@@ -181,7 +184,7 @@ describe('a folder in transit', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    'clears a persisted interrupted upload before copying again',
+    'clears interrupted archives and unpublished trees before copying again',
     async () => {
       const server = new AFakeServer()
       const id = '0123456789abcdef0123456789abcdef'
@@ -191,6 +194,9 @@ describe('a folder in transit', () => {
         .update(JSON.stringify([target.host, target.connection]))
         .digest('hex')
       const abandoned = join(folderTransfers, scope, `upload-${id}`)
+      const downloadId = 'fedcba9876543210fedcba9876543210'
+      const halfExtracted = join(into, `work-${downloadId}`)
+      const reserved = join(into, `copy-${downloadId}`)
       const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
       const link = vi
         .spyOn(ssh, 'runSsh')
@@ -204,6 +210,10 @@ describe('a folder in transit', () => {
         await mkdir(abandoned, { recursive: true })
         await writeFile(join(abandoned, 'folder.tar'), 'interrupted local bytes')
         await writeFile(archive, 'interrupted remote bytes')
+        await mkdir(join(folderTransfers, scope, `download-${downloadId}`))
+        await mkdir(halfExtracted)
+        await mkdir(reserved)
+        await writeFile(join(halfExtracted, 'incomplete'), 'some bytes')
         await writeFile(join(source, 'notes'), 'whole copy')
 
         const afterRestart = serverFiles(target, {
@@ -215,6 +225,8 @@ describe('a folder in transit', () => {
         expect(await readFile(join(copy.path, 'notes'), 'utf8')).toBe('whole copy')
         await expect(stat(archive)).rejects.toMatchObject({ code: 'ENOENT' })
         await expect(stat(abandoned)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(stat(halfExtracted)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(stat(reserved)).rejects.toMatchObject({ code: 'ENOENT' })
         expect(await readdir(join(folderTransfers, scope))).toEqual([])
       } finally {
         link.mockRestore()

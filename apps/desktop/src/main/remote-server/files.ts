@@ -12,7 +12,12 @@ import { asALine, CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
 import { folderCopyFailed } from '../../shared/folder-copy-words'
 import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
-import { clearUnpackedFolder, packFolder, unpackFolder, type OmittedEntries } from '../../node/folder-archive'
+import {
+  clearUnpackedFolder,
+  packFolder,
+  unpackFolder,
+  type OmittedEntries,
+} from '../../node/folder-archive'
 
 type TransferDirection = 'upload' | 'download'
 
@@ -286,23 +291,27 @@ export function serverFiles(
     folderStep<FolderSize>({ op: 'size', source: folderPath(source) })
 
   async function bringFolder(source: string, into: string): Promise<FolderCopy> {
-    return withFolderStage('download', async (id, staging) => {
-      const staged = await folderStep<{
-        archive: string
-        name: string
-        omitted: OmittedEntries
-      }>({ op: 'pack', source: folderPath(source), id })
-      const archive = join(staging, 'folder.tar')
-      const result = await runSftp(
-        host,
-        [`get ${archiveLine(staged.archive)} ${archiveLine(archive)}`],
-        seams,
-        options.signal,
-      )
-      if (result.code !== 0) throw new Error(whyNot(result))
-      const copy = await unpackFolder(archive, into, staged.name, id)
-      return { path: copy.path, omitted: together(staged.omitted, copy.omitted) }
-    }, into)
+    return withFolderStage(
+      'download',
+      async (id, staging) => {
+        const staged = await folderStep<{
+          archive: string
+          name: string
+          omitted: OmittedEntries
+        }>({ op: 'pack', source: folderPath(source), id })
+        const archive = join(staging, 'folder.tar')
+        const result = await runSftp(
+          host,
+          [`get ${archiveLine(staged.archive)} ${archiveLine(archive)}`],
+          seams,
+          options.signal,
+        )
+        if (result.code !== 0) throw new Error(whyNot(result))
+        const copy = await unpackFolder(archive, into, staged.name, id)
+        return { path: copy.path, omitted: together(staged.omitted, copy.omitted) }
+      },
+      into,
+    )
   }
 
   /**

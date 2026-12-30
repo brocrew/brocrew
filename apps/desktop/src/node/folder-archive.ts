@@ -1,5 +1,16 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs'
-import { chmod, lstat, mkdir, opendir, rename, rm, rmdir, symlink, link, unlink } from 'node:fs/promises'
+import {
+  chmod,
+  lstat,
+  mkdir,
+  opendir,
+  rename,
+  rm,
+  rmdir,
+  symlink,
+  link,
+  unlink,
+} from 'node:fs/promises'
 import { isAbsolute, join, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
 import type { FolderSize } from '../shared/runtime-ipc-parts/resources'
