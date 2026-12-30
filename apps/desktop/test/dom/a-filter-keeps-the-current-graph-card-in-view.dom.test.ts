@@ -77,6 +77,29 @@ describe('another time filter on the Graph', () => {
     expect(after.width).toBeCloseTo(before.width, 0)
   })
 
+  it('keeps the current card where it stood away from the middle, with older cards coming in above it', async () => {
+    const { m, view, inView } = await draw(family(upTo(40, 100), 'day'), 'sess_kid120')
+    m.host
+      .querySelector('.vue-flow__pane')!
+      .dispatchEvent(new WheelEvent('wheel', { deltaY: 200, bubbles: true, cancelable: true }))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(inView('sess_kid120')).toBe(true)
+    const before = box(m, 'sess_kid120')
+    view.value = family([...upTo(40, 100), 1000, 1001], 'week')
+    await settled()
+    expect(Math.abs(box(m, 'sess_kid120').top - before.top)).toBeLessThan(2)
+  })
+
+  it('goes on holding the card a person looks at after a filter that shows the same cards', async () => {
+    const { m, view } = await draw(family(upTo(40, 100), 'day'), 'sess_kid120')
+    view.value = family(upTo(40, 100), 'week')
+    await settled()
+    const before = box(m, 'sess_kid120')
+    view.value = family([...upTo(40, 100), 1000], 'week')
+    await settled()
+    expect(Math.abs(box(m, 'sess_kid120').top - before.top)).toBeLessThan(2)
+  })
+
   it('brings the current card back when it was out of view', async () => {
     const { m, view, inView } = await draw(family(upTo(40), 'day'), 'sess_kid20')
     m.host

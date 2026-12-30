@@ -1,0 +1,36 @@
+import { onBeforeUnmount, shallowRef, watch, type Ref } from 'vue'
+
+/** The message box on screen that takes typing, for the window's first Tab stop to go to. */
+export const messageBoxOnScreen = shallowRef<HTMLTextAreaElement | null>(null)
+
+/** Says which box that is, as one comes on screen, stops taking typing or goes. */
+export function useMessageBoxOnScreen(
+  box: Ref<HTMLTextAreaElement | null>,
+  takesTyping: () => boolean,
+): void {
+  let seen = false
+  let watching: IntersectionObserver | null = null
+  function drop(el: HTMLTextAreaElement | null): void {
+    if (messageBoxOnScreen.value === el) messageBoxOnScreen.value = null
+  }
+  function say(): void {
+    const el = box.value
+    if (el && seen && takesTyping()) messageBoxOnScreen.value = el
+    else drop(el)
+  }
+  watch(box, (el, was) => {
+    watching?.disconnect()
+    drop(was ?? null)
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    watching = new IntersectionObserver((entries) => {
+      seen = entries.at(-1)!.isIntersecting
+      say()
+    })
+    watching.observe(el)
+  })
+  watch(takesTyping, say)
+  onBeforeUnmount(() => {
+    watching?.disconnect()
+    drop(box.value)
+  })
+}

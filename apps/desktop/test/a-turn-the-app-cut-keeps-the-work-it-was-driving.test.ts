@@ -10,6 +10,7 @@ import {
   installCutFixture,
   CUT,
   SOON,
+  TOO_LATE,
   GAP,
   waitFor,
   settle,
@@ -271,6 +272,74 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(piecesAt(service)[1]).toEqual(['Two', 'waiting'])
     })
 
+    it('work cut off three times in a row says so, and its giver hears that a message lets it go on', async () => {
+      const { lead, worker } = await aGivenPieceIsCut('quit')
+      const because = () => now.store.piecesOwnedBy(worker)[0]?.stalledBecause
+      for (const minutes of [0, 5]) {
+        starts(SOON + minutes * 60_000, { turnsStayOpen: true })
+        await waitFor(() => continuations(worker).length === (minutes === 0 ? 1 : 2), 'going on')
+        await settle()
+        expect(because()).toBeNull()
+        await now.host.closeAll()
+      }
+      starts(SOON + 10 * 60_000, { turnsStayOpen: true })
+      await waitFor(() => because() !== null, 'the work to stand still')
+      expect(because()).toBe('cut_off_in_a_row')
+      await now.host.startAndSend(lead, 'how is it going?', window)
+      await waitFor(
+        () =>
+          JSON.stringify(ledger(lead)).includes(
+            'it was cut off several times in a row, and a message lets it go on.',
+          ),
+        'its giver to hear it',
+      )
+      await now.host.startAndSend(worker, 'go on', window)
+      await waitFor(() => because() === null, 'the work to go on')
+    })
+
+    it('⛔ a third cut whose person writes while the launch still finishes is not said to wait', async () => {
+      const a = await aTurnRunsIn()
+      for (const minutes of [0, 5]) {
+        starts(SOON + minutes * 60_000, { turnsStayOpen: true })
+        await waitFor(() => continuations(a).length === (minutes === 0 ? 1 : 2), 'going on')
+        await settle()
+      }
+      const up = aGate()
+      const slow = { beforeTheProviderIsUp: { promise: up.promise, end: up.open } }
+      const life = starts(SOON + 10 * 60_000, slow, true, false)
+      const sent = life.host.startAndSend(a, 'go on', window)
+      await waitFor(() => askedFor(life, a) === 1, 'its program to be starting')
+      // The window's first list lets the rest of the launch run.
+      void life.host.listConversations()
+      await waitFor(() => stateOf(a) !== 'pending', 'the launch to judge the cut')
+      await settle()
+      up.open()
+      await sent
+      await waitFor(() => lastSaid(a).includes('go on'), 'the words')
+      await settle()
+      expect(stateOf(a)).toEqual({ ended: 'continued-twice' })
+      expect(JSON.stringify(ledger(a))).not.toContain('Cut off several times in a row')
+    })
+
+    /** The words its newest turn began with, as its provider got them. */
+    const lastSaid = (id: string): string => {
+      const turn = ledger(id)
+        .filter((event) => event.type === 'user_turn')
+        .at(-1)
+      return (turn as { sent?: string } | undefined)?.sent ?? ''
+    }
+
+    it('⛔ an agent whose cut task was taken back is not told to go on with it by its next message', async () => {
+      const { lead, worker } = await aGivenPieceIsCut('quit')
+      starts(TOO_LATE)
+      await waitFor(() => typeof stateOf(worker) === 'object', 'the cut to end')
+      const piece = now.store.piecesOwnedBy(worker)[0]!.label
+      expect((await callOn(lead, 'withdraw_task', { piece }))['outcome']).toBe('ok')
+      await now.host.startAndSend(worker, 'paint it blue', window)
+      await waitFor(() => lastSaid(worker).includes('paint it blue'), 'the message')
+      expect(lastSaid(worker)).not.toContain('during your turn')
+    })
+
     it('⛔ a service whose piece had ended before the crash goes on with nothing, stalls nothing, and hands the next over', async () => {
       const { service, one } = await aServicesPieceIsCut()
       const answered = await callOn(service, 'reply_to_parent', {
@@ -287,6 +356,8 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(restarted(service)).toBe(0)
       await waitFor(() => handedOverAt(service) === 2, 'the next piece to be handed over')
       expect(piecesAt(service)[0]).toEqual(['One', 'answered'])
+      await waitFor(() => lastSaid(service) !== '', 'its words')
+      expect(lastSaid(service)).not.toContain('during your turn')
     })
 
     it('⛔ a service’s continuation whose piece is taken back while its account is asked is dropped, and never attached to the next', async () => {

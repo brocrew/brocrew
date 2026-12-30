@@ -3,6 +3,7 @@ import ConversationRow from './ConversationRow.vue'
 import PieceMark from './PieceMark.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { computed } from 'vue'
+import { accessibleName } from '../lib/agent-state'
 import type { GraphNode } from '../lib/forest-graph'
 import { OPEN_THE_CONVERSATION } from '../lib/taking-over'
 import { showFilesOn, type FilesOnWork } from '../lib/files-kept'
@@ -35,6 +36,21 @@ const emit = defineEmits<{
   /** A file count, pressed: show the files on that work. */
   files: [on: FilesOnWork]
 }>()
+
+/**
+ * What a screen reader is told for the card's press: which conversation, then whose and how it
+ * stands. A group's press opens several, so it keeps the words it draws.
+ */
+const spoken = computed(() => {
+  const { row, members } = props.node
+  if (members || row.title === undefined) return undefined
+  // Every mark its picture draws, and the card's own word where the picture doesn't say it.
+  const picture = accessibleName({ ...row.facets, nameBeside: true })
+  const word =
+    row.says !== null && picture.toLowerCase().includes(row.says.toLowerCase()) ? null : row.says
+  const facts = [row.title, row.name, picture, word, row.server, row.conversationRow?.whereSays]
+  return [...new Set(facts.filter(Boolean))].join(', ')
+})
 
 const rootFiles = computed(() =>
   props.countsFiles ? props.node.row.conversationRow?.rootFiles : undefined,
@@ -78,6 +94,7 @@ const shown = computed(() =>
       type="button"
       class="head"
       data-cy="forest-open"
+      :aria-label="spoken"
       :title="props.node.members ? 'Show conversations' : OPEN_THE_CONVERSATION"
       :aria-expanded="props.node.members ? props.opened : undefined"
     >

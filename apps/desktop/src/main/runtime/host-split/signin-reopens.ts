@@ -5,6 +5,7 @@ import {
   aRefusedLoginStoppedText,
   aTurnARefusedLoginCutText,
   thePickThatComesFirst,
+  type WhatAFailedTurnWasFor,
 } from '../session-disclosures'
 import { isRunnableHeldMessage, type IntoItsLedger, type WhereHeldWordsWait } from './deliveries'
 import { providerAuthPolicies } from '../../providers/index'
@@ -25,7 +26,8 @@ import { TurnInProgress, type SessionRef } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
 import type { FactsAQueueCarries } from '../message-records'
 import type { MailboxKind, ReopenedEvent } from '../../../shared/conversation-events'
-import type { ResumedSession } from '../../../shared/runtime-ipc'
+import { theMessagesOf, type ResumedSession } from '../../../shared/runtime-ipc'
+import { thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import type { QueuedMessage } from '../queued-message'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionStore } from '../../db/session-store'
@@ -60,6 +62,10 @@ interface SignInReopensHost {
   ): void
   withProviderLaunch<T>(what: string, run: () => T | Promise<T>): Promise<T>
   whatACarryOnWouldAnswer(life: HostedSession, onlyAGive?: boolean): RefusedInputReference | null
+  theServicesPieceToGoOnWith(
+    conversation: string,
+    piecesItNamed: readonly string[],
+  ): string | false | null
   startForWhatItHeld(session: HostedSession): Promise<void>
   somethingIsOnItsWayTo(session: HostedSession): boolean
   resumeSession(
@@ -95,11 +101,20 @@ interface SignInReopensHost {
 }
 
 type SignInReopensDeps = Pick<RuntimeHostDeps, 'door'> & {
-  readonly store: Pick<SessionStore, 'findLive' | 'reconciliationDrivenByTurn' | 'theNewestTurn'>
+  readonly store: Pick<
+    SessionStore,
+    'findLive' | 'newestOfType' | 'reconciliationDrivenByTurn' | 'theNewestTurn'
+  >
 }
 
 /** Reopening a conversation on a renewed sign-in: the reopen itself, the words it carries, and what it waits for. */
 export class SignInReopens {
+  /** What a changed sign-in cut, by conversation, with the row that opened that turn. */
+  private readonly cutTurns = new Map<
+    string,
+    { readonly opened: number; readonly wasFor: WhatAFailedTurnWasFor }
+  >()
+
   constructor(
     private readonly readDeps: () => SignInReopensDeps,
     private readonly host: SignInReopensHost,
@@ -110,8 +125,32 @@ export class SignInReopens {
     return this.readDeps()
   }
 
+  /**
+   * What whatever starts the next turn says first, where a changed sign-in cut the last one: null
+   * once a turn has gone in since, and where that turn's task has ended or a service is on another.
+   */
+  howItsTurnWasCut(session: HostedSession): string | null {
+    const cut = this.cutTurns.get(session.id)
+    if (cut === undefined) return null
+    const opened = this.deps.store.newestOfType?.(session.id, 'user_turn')?.event
+    const named = opened?.type === 'user_turn' ? thePiecesTheTurnNames(theMessagesOf(opened)) : []
+    if (
+      this.host.whatACarryOnWouldAnswer(session)?.opened === cut.opened &&
+      this.host.theServicesPieceToGoOnWith(session.id, named) !== false
+    )
+      return aTurnARefusedLoginCutText(cut.wasFor, this.host.now(), session.provider)
+    this.cutTurns.delete(session.id)
+    return null
+  }
+
   async doReopenOnARenewedSignIn(session: HostedSession): Promise<void> {
     if (session.diedOnAStaleSignIn !== true) return
+    // Before the renewal, since words can start the conversation while that still runs.
+    const cutFor = session.whatItsFailedTurnWasFor
+    if (session.renewItsRejectedLogin === true && cutFor?.words === true) {
+      const cut = this.host.whatACarryOnWouldAnswer(session)
+      if (cut !== null) this.cutTurns.set(session.id, { opened: cut.opened, wasFor: cutFor })
+    }
     if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return
     let recovery: WorkRecoveryEvent | null = null
     try {

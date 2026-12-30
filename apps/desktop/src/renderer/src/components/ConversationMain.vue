@@ -54,7 +54,10 @@ const tab = computed({
 })
 const library = useFilesLibrary()
 const forest = computed(() => (typeof props.forest === 'function' ? props.forest() : props.forest))
-const graphView = computed(() => conversationForest(forest.value, props.conversation))
+/** Behind the attachments the graph keeps what it was last given, and isn't redrawn. */
+const graphView = computed<ForestView | null>((was) =>
+  was && attachments.value ? was : conversationForest(forest.value, props.conversation),
+)
 /** A different tree gets a fresh viewport; a stand-in keeps its predecessor's tree key. */
 const graphTree = computed<string | undefined>((previous) => {
   const root =

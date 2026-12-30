@@ -266,6 +266,7 @@ describe('the rail names each conversation it draws, with what the row itself dr
       expect(says.get(id), `${id}: what the rail says`).toEqual({
         facets: facetsOfState(state),
         word: agentStateWords(state),
+        title: m.q(`open-session-${id}`).getAttribute('aria-label'),
       })
     }
     expect(says.get('sess_sched')?.word).toBe(`scheduled · ${clockTime(DUE)}`)

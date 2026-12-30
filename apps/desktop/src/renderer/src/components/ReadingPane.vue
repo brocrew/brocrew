@@ -153,7 +153,7 @@ const when = computed(() => fullTime(props.entry.updatedAt))
         >
       </div>
       <span class="when">{{ when }}</span>
-      <ConversationStarButton :target="props.entry" />
+      <ConversationStarButton :target="props.entry" :name="title" />
     </header>
 
     <!-- The claim this whole component exists to make, on its face and not in a tooltip. -->

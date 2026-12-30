@@ -5,6 +5,7 @@ import type {
   ReconciliationOutcome,
   ReconciliationReceipt,
   ReconciliationStep,
+  WorkReconciliationEvent,
   WorkRecoveryEvent,
 } from './reconciliation-contracts'
 
@@ -16,6 +17,18 @@ function receiptText(value: unknown): value is string {
 
 function receiptNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+/**
+ * A build before `cut_off_in_a_row` refuses a receipt with a cause it does not know, and with it
+ * the work's whole incident. Such a receipt keeps the nearest cause those builds know.
+ */
+export function receiptAsKept<T extends Pick<WorkReconciliationEvent, 'cause' | 'inARow'>>(
+  event: T,
+): T {
+  return event.cause === 'cut_off_in_a_row'
+    ? { ...event, cause: 'app_restarted', inARow: true }
+    : event
 }
 
 export function reconciliationReceipt(said: unknown, at: number): ReconciliationReceipt | null {
@@ -61,7 +74,9 @@ export function reconciliationReceipt(said: unknown, at: number): Reconciliation
     at,
     ...(r.waitKey === undefined ? {} : { waitKey: r.waitKey as string }),
     ...(r.due === true ? { due: true as const } : {}),
-    ...(r.cause === undefined ? {} : { cause: r.cause as TaskStallCause }),
+    ...(r.cause === undefined
+      ? {}
+      : { cause: r.inARow === true ? 'cut_off_in_a_row' : (r.cause as TaskStallCause) }),
     ...(r.other === undefined ? {} : { other: r.other as string }),
     ...(r.target === undefined ? {} : { target: r.target as string }),
     ...(r.messageId === undefined ? {} : { messageId: r.messageId as string }),

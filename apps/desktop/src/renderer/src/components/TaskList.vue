@@ -140,7 +140,13 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
           <span class="tnum" :title="one.piece.reading.heading">{{
             one.piece.reading.heading
           }}</span>
-          <AgentState v-if="one.facets" size="dot" v-bind="one.facets" :label="one.toName" />
+          <AgentState
+            v-if="one.facets"
+            size="dot"
+            v-bind="one.facets"
+            :label="one.toName"
+            name-beside
+          />
           <span class="tto" data-cy="cast-work-to" :title="one.toName">{{ one.toName }}</span>
           <!-- ⚠️ **An icon with the word on its `title` and its label** — a status told by shape
              alone is a status for people who can separate shapes, and this app has a word for

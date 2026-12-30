@@ -48,6 +48,7 @@ export { MISSING_ON_RESTORE } from './AttachmentChips.vue'
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useMessageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
 import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } from '../lib/drafts'
 import ErrorDetails from './ErrorDetails.vue'
 import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
@@ -416,6 +417,7 @@ watch(
 const shownNotices = computed(() => (noticesOpen.value ? notices.value : notices.value.slice(0, 1)))
 
 const box = ref<HTMLTextAreaElement | null>(null)
+useMessageBoxOnScreen(box, () => canType.value)
 
 function onEnter(event: KeyboardEvent): void {
   if (isSendShortcut(event)) {

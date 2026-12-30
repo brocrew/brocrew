@@ -76,6 +76,8 @@ export type { SessionFacetInput, ActivityLine } from './agent-state-parts/sessio
 
 export interface AccessibleNameInput extends AgentFacets {
   label?: string
+  /** The name stands beside the picture, so the picture says only the state. */
+  nameBeside?: boolean
   /** Counted by the caller; this module keeps no clock. */
   silentSeconds?: number
 }
@@ -113,7 +115,8 @@ export function accessibleName(input: AccessibleNameInput): string {
   const standing = standingOf(input)
   if (standing === 'stalled' || standing === 'answered') parts.push(standingWord(input))
   if (input.needing) parts.push(NEEDING_WORD[input.needing])
-  return `${input.label ?? 'agent'} — ${parts.join(', ')}`
+  const state = parts.join(', ')
+  return input.nameBeside ? state : `${input.label ?? 'agent'} — ${state}`
 }
 
 /** Activity artwork may refine an active state, but cannot choose a different state family. */
