@@ -135,7 +135,10 @@ beforeEach(() => {
     revealPath: (path) => {
       revealed.push(path)
     },
-    openPath: async (path) => { opened.push(path); return '' },
+    openPath: async (path) => {
+      opened.push(path)
+      return ''
+    },
     resourcesRoot: () => join(userData, 'resources'),
     receivedFoldersRoot: () => join(userData, 'received-folders'),
     filesOnServer: (_connection, cwd) => {

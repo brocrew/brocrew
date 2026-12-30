@@ -12,7 +12,12 @@ import {
   REMOVED_BACKSLASH,
 } from './markdown'
 import type { FolderSize } from '../../../shared/runtime-ipc-parts/resources'
-import { COPYING_FOLDER, folderAmount, OPEN_FOLDER_COPY, PREPARING_FOLDER } from '../../../shared/folder-copy-words'
+import {
+  COPYING_FOLDER,
+  folderAmount,
+  OPEN_FOLDER_COPY,
+  PREPARING_FOLDER,
+} from '../../../shared/folder-copy-words'
 import type { FoundMessagePath } from './message-paths'
 
 /**
@@ -298,11 +303,7 @@ function pathMarkup(
     return pathAndCopy(found.kind, escaped(display), escaped(found.absolute), label) + '</span>'
   if (found.onServer && found.kind === 'folder' && opens) {
     const status = words.folderCopy?.(found.text)
-    const line = status?.copying
-      ? COPYING_FOLDER
-      : status?.preparing
-        ? PREPARING_FOLDER
-        : undefined
+    const line = status?.copying ? COPYING_FOLDER : status?.preparing ? PREPARING_FOLDER : undefined
     const amount = status?.size
       ? `<span class="message-folder-size" data-cy="folder-copy-size">${escaped(folderAmount(status.size))}</span>`
       : ''
@@ -313,7 +314,9 @@ function pathMarkup(
       `${PATH_ATTRIBUTE}="${escaped(found.text)}" data-opens="true" ` +
       `title="${OPEN_FOLDER_COPY}" aria-label="${OPEN_FOLDER_COPY}"${line ? ' disabled aria-disabled="true"' : ''}>` +
       `${OPEN_FOLDER_COPY}</button>` +
-      (line ? `<span class="message-folder-size" role="status" data-cy="folder-copy-progress">${line}</span>` : '') +
+      (line
+        ? `<span class="message-folder-size" role="status" data-cy="folder-copy-progress">${line}</span>`
+        : '') +
       '</span>'
     )
   }

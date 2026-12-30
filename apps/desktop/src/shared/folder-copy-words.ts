@@ -11,7 +11,8 @@ export function folderAmount({ files, bytes }: FolderSize): string {
 
 export function folderCopyFailed(why?: string): string {
   if (why === 'Update BroCrew on this server to copy folders.') return why
-  if (why && /no space left|disk full|ENOSPC/i.test(why)) return 'Disk full. Free space and try again.'
+  if (why && /no space left|disk full|ENOSPC/i.test(why))
+    return 'Disk full. Free space and try again.'
   if (why && /connection (?:lost|closed|reset)|broken pipe|timed out/i.test(why))
     return 'Connection lost. Try again.'
   return 'Folder didn’t copy. Try again.'

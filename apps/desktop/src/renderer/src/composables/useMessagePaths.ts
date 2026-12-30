@@ -125,14 +125,25 @@ export function useMessagePaths(
         answers.set(key, keptIfSame(answers.get(key), answerFor(text, said[index])))
         asking.delete(key)
         const found = said[index]
-        if (here.open === null || !found?.found || !found.onServer || found.kind !== 'folder' || folders.has(key))
+        if (
+          here.open === null ||
+          !found?.found ||
+          !found.onServer ||
+          found.kind !== 'folder' ||
+          folders.has(key)
+        )
           return
         folders.set(key, { preparing: true })
         void here.resolve({ sessionId: session, texts: [text], includeFolderSize: true }).then(
           ([measured]) => {
-            folders.set(key, measured?.found && measured.folderSize ? { size: measured.folderSize } : {})
+            folders.set(
+              key,
+              measured?.found && measured.folderSize ? { size: measured.folderSize } : {},
+            )
           },
-          () => { folders.set(key, {}) },
+          () => {
+            folders.set(key, {})
+          },
         )
       })
     }
@@ -188,7 +199,9 @@ export function useMessagePaths(
           const shown = await here.reveal({ sessionId: session, text })
           return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
         } catch {
-          return folder ? folderCopyFailed() : pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
+          return folder
+            ? folderCopyFailed()
+            : pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
         } finally {
           if (folder && opening) folders.set(key, state ?? {})
         }

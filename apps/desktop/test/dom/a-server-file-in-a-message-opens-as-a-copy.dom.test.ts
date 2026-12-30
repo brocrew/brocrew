@@ -2,7 +2,11 @@ import { afterEach, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import { useClientMessagePaths } from '../../src/renderer/src/composables/useMessagePaths'
-import type { MessagePath, MessagePathAsk, OpenMessagePathResult } from '../../src/shared/runtime-ipc'
+import type {
+  MessagePath,
+  MessagePathAsk,
+  OpenMessagePathResult,
+} from '../../src/shared/runtime-ipc'
 import { mount, record, unmountAll } from './harness'
 import { said, settle } from './message-path-world'
 
@@ -26,7 +30,10 @@ async function shown(
     configurable: true,
     value: {
       runtime: {
-        resolveMessagePaths: async ({ texts, includeFolderSize }: MessagePathAsk): Promise<MessagePath[]> => {
+        resolveMessagePaths: async ({
+          texts,
+          includeFolderSize,
+        }: MessagePathAsk): Promise<MessagePath[]> => {
           asks += 1
           if (!reachable.value) throw new Error('The server did not answer.')
           return texts.map((text) => ({
@@ -102,7 +109,9 @@ it('stays plain while the server is away, and gets its buttons once it is back',
 
 it('shows the folder size before Open a copy and keeps the action available after an interruption', async () => {
   let finish!: (result: OpenMessagePathResult) => void
-  const pending = new Promise<OpenMessagePathResult>((resolve) => { finish = resolve })
+  const pending = new Promise<OpenMessagePathResult>((resolve) => {
+    finish = resolve
+  })
   const { start } = await shown(pending, 'folder')
   const view = start()
   await settle()

@@ -204,7 +204,9 @@ async function open(handed: Entry): Promise<void> {
       :key="`note:${entry.path}`"
       class="message-path-failure"
       data-cy="folder-copy-note"
-    >{{ entry.copyNote }}</p>
+    >
+      {{ entry.copyNote }}
+    </p>
     <PathFailure :why="failure" data-cy="attachment-failure" />
   </div>
 </template>
