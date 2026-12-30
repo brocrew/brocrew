@@ -34,11 +34,18 @@ test('the upgrade keeps every prior computer setting and accepts valid new windo
     changedFieldCount: 1,
     changedFields: [{ path: '/windows', change: 'added' }],
   })
+  for (const filled of ['maximized', 'fullscreen'])
+    computerSettingsKept(
+      bytes(before),
+      bytes({ ...before, windows: { '/fictional/Default': { ...place, filled } } }),
+    )
   for (const after of [
     { ...before, updates: { checkAutomatically: true }, windows: { '/fictional/Default': place } },
     { updates: before.updates, windows: { '/fictional/Default': place } },
     { ...before, windows: { '/fictional/Default': { ...place, width: 0 } } },
     { ...before, windows: { '/fictional/Default': { ...place, extra: 1 } } },
+    { ...before, windows: { '/fictional/Default': { ...place, filled: 'half' } } },
+    { ...before, windows: { '/fictional/Default': null } },
     { ...before, windows: {} },
     { ...before, other: true, windows: { '/fictional/Default': place } },
   ])
