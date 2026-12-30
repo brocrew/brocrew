@@ -178,7 +178,8 @@ describe('670 §6 · the plan go-ahead tells its two cases apart', () => {
     const turn = eventsOf().find(
       (event) => event.type === 'user_turn' && event.text === GO_AHEAD_MESSAGE,
     )
-    // The go-ahead's row carries its authorship and the footer snapshot. Strip footer text below.
+    // The go-ahead's row carries its authorship. Strip footer text below. What the agent already
+    // knows hasn't changed since the notice before it, so the row doesn't repeat that.
     expect(
       turn?.type === 'user_turn'
         ? { ...turn, sent: withoutWhatThisAppAdds(turn.sent ?? '') }
@@ -188,12 +189,6 @@ describe('670 §6 · the plan go-ahead tells its two cases apart', () => {
       text: GO_AHEAD_MESSAGE,
       attribution: 'app_authored',
       sent: GO_AHEAD_MESSAGE,
-      promptUpdates: {
-        'memory:claude:': 'seen',
-        'memory:codex:': 'seen',
-        'memory:opencode:': 'seen',
-        'memory-nudge': 'checked',
-      },
     })
     await answerEveryCard(sessionId)
     await waitFor(() => handle.status() === 'idle', 'the go-ahead’s turn to end')

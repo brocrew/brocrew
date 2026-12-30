@@ -47,7 +47,10 @@ export type PromptUpdateBaseline = Readonly<
  * providers do not report our input back. Deliberately not a `RuntimeEvent`.
  */
 export interface UserTurnEvent {
-  /** The profile changes this accepted input accounted for. */
+  /**
+   * The profile facts the agent knows since this accepted input. Absent when none changed with it:
+   * an earlier turn since the last compaction or reset, or the start, says them.
+   */
   promptUpdates?: PromptUpdateBaseline
   originalOpening?: AskLedgerReference
   askHandoffAttempt?: AskLedgerReference
