@@ -284,6 +284,7 @@ describe('the Tasks tab', () => {
     more.focus()
     await userEvent.keyboard('{Enter}')
     await expect.poll(() => more.textContent?.trim()).toBe('Show less')
+    expect(more.getAttribute('aria-label')).toMatch(/^Show less: .*W1\.4/)
     expect(long.scrollHeight).toBeLessThanOrEqual(long.clientHeight + 1)
     expect(long.clientHeight).toBeGreaterThan(4 * line)
     expect(long.innerText).toContain('A separate check must pass.')

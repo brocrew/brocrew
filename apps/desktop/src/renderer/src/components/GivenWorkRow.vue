@@ -61,6 +61,7 @@ function pressed(event: MouseEvent): void {
       >
         <MarkdownWords
           lead="Done when:"
+          :clamped="!conditionOpen"
           :text="props.row.definitionOfDone"
           :session-id="props.conversation"
         />
@@ -149,14 +150,6 @@ button.heading {
 }
 .words.open {
   display: block;
-}
-/* The browser counts lines of text only, not a table's rows or a block that scrolls. Until it is
-   opened, both run on as text. */
-.words:not(.open) :deep(.md-chat :is(pre, table, thead, tbody, tr, th, td)) {
-  display: inline;
-  border: 0;
-  padding-block: 0;
-  white-space: normal;
 }
 .more {
   padding: 0;
