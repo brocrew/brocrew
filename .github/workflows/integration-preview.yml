@@ -24,7 +24,7 @@ jobs:
           path: ${{ runner.temp }}/previous-join
       - name: Apply the agreed deltas
         id: join
-        run: python3 join/landed_window_bundles.py
+        run: python3 join/landed_reminders.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
