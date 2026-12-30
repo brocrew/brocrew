@@ -11,6 +11,9 @@ export function platformHere(): string {
 
 const onAMac = (platform: string): boolean => /mac/i.test(platform)
 
+/** This computer as one of several to choose from. */
+export const thisComputer = (): string => (onAMac(platformHere()) ? 'This Mac' : 'This PC')
+
 /** A shortcut inside a sentence: `⌘K`, or `Ctrl+K` where there is no ⌘ key. */
 export function chordSaid(platform: string, key: string): string {
   return onAMac(platform) ? `⌘${key}` : `Ctrl+${key}`

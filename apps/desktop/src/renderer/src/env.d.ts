@@ -35,6 +35,8 @@ import type { RecoveryBridge } from '../../shared/recovery'
 import type { ThemesBridge } from '../../shared/theme-library'
 import type { StorageBridge } from '../../shared/storage'
 import type { VoiceBridge } from '../../shared/voice'
+import type { DictationClient } from '../../shared/dictation'
+import type { SpeakingClient } from '../../shared/speaking'
 
 declare module '*.vue' {
   import type { DefineComponent } from 'vue'
@@ -51,6 +53,8 @@ declare global {
       providerSetup: ProviderSetupBridge
       storage: StorageBridge
       voice: VoiceBridge
+      dictation: DictationClient
+      speaking: SpeakingClient
       plugins: PluginsClient
       /** The page's own freeze report, for the stall log beside main's stalls. */
       recordPagePerformance: (report: PagePerformanceReport) => Promise<PageReportAnswer>

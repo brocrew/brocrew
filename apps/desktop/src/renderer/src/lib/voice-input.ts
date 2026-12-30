@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowReactive, watch, type Ref } from 'vue'
 import {
   VOICE_ERRORS,
   appendDictation,
@@ -8,8 +8,14 @@ import {
   type VoicePhase,
 } from '../../../shared/voice'
 
+/** The ways to speak in this window whose microphone is open, or about to open. */
+const open = shallowReactive(new Set<object>())
+/** Whether this window hears the person now: what it plays itself would be in the recording. */
+export const microphoneIsOpen = computed(() => open.size > 0)
+
 export function useVoiceInput(options: {
-  bridge: VoiceBridge
+  /** The way to dictate now; a recording that has begun stays with the one it began with. */
+  bridge: () => VoiceBridge
   draft: Ref<string>
   identity: () => object
   allowed: () => boolean
@@ -21,21 +27,32 @@ export function useVoiceInput(options: {
   const settingsPane = computed(() => (isVoiceSettingsPane(failure.value) ? failure.value : null))
   const version = ref(0)
   const active = computed(() => phase.value !== 'idle' && phase.value !== 'error')
-  let current: { id: string; identity: object; release: () => void } | undefined
+  let current:
+    { id: string; identity: object; bridge: VoiceBridge; release: () => void } | undefined
+  watch(
+    () => phase.value === 'permission' || phase.value === 'listening',
+    (hears) => (hears ? open.add(phase) : open.delete(phase)),
+    { flush: 'sync' },
+  )
   const cancel = (): void => {
     const request = current
     current = undefined
     phase.value = 'idle'
     request?.release()
-    if (request) void options.bridge.cancel(request.id).catch(() => undefined)
+    if (request) void request.bridge.cancel(request.id).catch(() => undefined)
   }
   const start = async (): Promise<void> => {
-    const bridge = options.bridge
+    const bridge = options.bridge()
     if (!bridge.supported || active.value || !options.allowed()) return
     version.value += 1
     failure.value = null
     phase.value = 'permission'
-    const request = { id: crypto.randomUUID(), identity: options.identity(), release: () => {} }
+    const request = {
+      id: crypto.randomUUID(),
+      identity: options.identity(),
+      bridge,
+      release: () => {},
+    }
     current = request
     request.release = bridge.onState((state) => {
       if (current !== request || state.id !== request.id) return
@@ -67,7 +84,7 @@ export function useVoiceInput(options: {
   function stop(): void {
     if (!current || phase.value !== 'listening') return
     phase.value = 'transcribing'
-    void options.bridge.stop(current.id).catch(() => cancel())
+    void current.bridge.stop(current.id).catch(() => cancel())
   }
   function dismiss(): void {
     failure.value = null
@@ -75,7 +92,11 @@ export function useVoiceInput(options: {
   }
   function openSettings(): void {
     const pane = settingsPane.value
-    if (pane) void options.bridge.openSettings(pane).catch(() => undefined)
+    if (pane)
+      void options
+        .bridge()
+        .openSettings(pane)
+        .catch(() => undefined)
   }
   watch(
     [options.identity, options.allowed],

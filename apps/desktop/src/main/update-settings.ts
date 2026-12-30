@@ -3,6 +3,7 @@ import { providerSchema } from '@brobot2/shared'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import type { SpeechPlugin } from '../shared/speech-choice'
 import type { LeftOnServersKept, PauseKept } from './runtime/host-dependencies'
 
 /**
@@ -77,6 +78,19 @@ export function readAttentionPreference(file: string): boolean {
 
 export function writeAttentionPreference(file: string, signals: boolean): void {
   writeSettingsObject(file, { ...settingsToKeep(file), attention: { signals } })
+}
+
+/** The plugin that turns speech into text on this computer; none is this computer's own way. */
+export function writeDictationChoice(file: string, plugin: SpeechPlugin | null): void {
+  const settings = settingsToKeep(file)
+  if (plugin) settings.dictation = plugin
+  else delete settings.dictation
+  writeSettingsObject(file, settings)
+}
+
+/** Who speaks on this computer, as a person chose; null is this computer's own voice. */
+export function writeSpeakingChoice(file: string, speaking: SpeechPlugin | null): void {
+  writeSettingsObject(file, { ...settingsToKeep(file), speaking })
 }
 
 /** The person's pause, kept in this data folder so each workspace keeps its own. */

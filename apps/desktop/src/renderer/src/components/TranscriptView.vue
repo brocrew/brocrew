@@ -98,6 +98,16 @@ const rows = computed<readonly TranscriptRow[]>(() => transcriptRows(shown.value
 /** From the transcript, not component state, which a re-render or reopen would reset. */
 const answeredAssistantIds = computed(() => repliedAfter(shown.value))
 
+/** The last answer that is finished; the arrow beside Read aloud stands there. */
+const newestAnswer = computed(() => {
+  for (let index = shown.value.length - 1; index >= 0; index--) {
+    const item = shown.value[index]!
+    if (item.kind === 'assistant' && item.endsTurn && !item.streaming && item.text.trim() !== '')
+      return item.id
+  }
+  return null
+})
+
 const queueById = computed(
   () => new Map((props.queuedDisclosures ?? []).map((one) => [one.id, one])),
 )
@@ -526,6 +536,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :paths="props.paths"
           :can-answer="props.canSendAnswers"
           :replied="answeredAssistantIds.has(row.item.id)"
+          :newest="row.item.id === newestAnswer"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @answer="(text) => (onAnswer(row.item.id), $emit('sendAnswer', text))"
         />
