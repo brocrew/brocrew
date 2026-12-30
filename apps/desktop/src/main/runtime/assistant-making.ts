@@ -159,7 +159,7 @@ export class AssistantMaking {
    * ready. A saved key is paid by use, so it comes last.
    */
   private async whatItRunsOn(): Promise<RunsOn | null> {
-    const { connections } = this.host.deps().door
+    const { connections, keys } = this.host.deps().door
     for (const provider of OFFERED_PROVIDERS) {
       const byName = providerDescriptor(provider).assistantModelByName
       const connectionId = compatibilityConnectionId(provider, 'sign-in')
@@ -169,14 +169,13 @@ export class AssistantMaking {
     const usual = this.host.usualProvider()
     let notKnown: RunsOn | null = null
     let aKey: RunsOn | null = null
-    for await (const { auth, defaultConnectionId, ready, ...choices } of this.whereItCouldRun(
-      usual,
-    )) {
-      const pair = choices.defaultModelToSend ?? choices.list.startsOn
-      if (ready === false || defaultConnectionId === undefined || pair === null) continue
-      const runsOn = { provider: choices.list.provider, connectionId: defaultConnectionId, ...pair }
-      if (auth.state === 'usable' && auth.login === 'api-key') aKey ??= runsOn
-      else if (ready || runsOn.provider === usual) return runsOn
+    for await (const choices of this.whereItCouldRun(usual)) {
+      const { defaultConnectionId: connectionId, list, ready } = choices
+      const pair = choices.defaultModelToSend ?? list.startsOn
+      if (ready === false || connectionId === undefined || pair === null) continue
+      const runsOn = { provider: list.provider, connectionId, ...pair }
+      if (keys.saved(list.provider, connectionId).set) aKey ??= runsOn
+      else if (ready || list.provider === usual) return runsOn
       else notKnown ??= runsOn
     }
     return notKnown ?? aKey
