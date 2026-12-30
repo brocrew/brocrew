@@ -1,0 +1,35 @@
+name: Assistant composer checks
+on:
+  push:
+    branches: ['tmp/assistant-composer-after-bundles']
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Use the exact product parent
+        run: |
+          git switch --detach HEAD^
+          test "$(git rev-parse HEAD)" = 24d804b19fa70812e7fffb8692b158ff1de13320
+          test "$(git rev-parse HEAD^{tree})" = 2b9ce950cf58b0c3b8b51daad3e1f3545c92153d
+          git log -1 --format='Product commit %H, tree %T'
+      - uses: ./.github/actions/setup-desktop
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Composer, launch, drafts and Stop
+        run: >-
+          pnpm exec vitest run --project dom
+          the-assistant-hears the-low-message-box words-the-assistant-left-unsent
+          a-working-conversation-always-offers-stop stop-and-send-says-it-asks
+          launch-send-acceptance a-website-opens-in-the-panel the-transcript-keeps-its-place
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run format:check
