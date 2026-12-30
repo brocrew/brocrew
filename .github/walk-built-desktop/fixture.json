@@ -1,0 +1,12 @@
+[
+  {
+    "when": "Plan a small garden and show me the result",
+    "says": "The garden plan is ready. See [the garden field guide](http://127.0.0.1:9472/field-guide).",
+    "calls": [
+      ["Bash", {"command": "printf '<!doctype html><title>Garden plan</title><h1>Garden plan</h1><form><label>Seedlings <input></label></form>' > garden-plan.html && printf '# Seed list\\n\\nBeans and peas.\\n' > seed-list.md"}],
+      ["mcp__brobot__show_to_person", {"target":"garden-plan.html","title":"Garden plan"}],
+      ["mcp__brobot__show_to_person", {"target":"seed-list.md","title":"Seed list"}],
+      ["mcp__brobot__ask_question", {"who_answers":"a-person","question":"How many seedlings shall we order?","options":["Four","Six"]}]
+    ]
+  }
+]

@@ -1,0 +1,67 @@
+name: Walk the built desktop app
+on:
+  push:
+    branches: [scratch/walk-built-desktop]
+permissions:
+  contents: read
+jobs:
+  walk:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      BROCREW_RELEASE_BUILD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select the source commit
+        run: |
+          set -euo pipefail
+          kit="$RUNNER_TEMP/release-walk"
+          mkdir -p "$kit/out"
+          cp -R .github/walk-built-desktop/. "$kit/"
+          git log -1 --format='%H %T %P' HEAD^ > "$kit/out/source.txt"
+          git switch --detach HEAD^
+      - uses: ./.github/actions/setup-desktop
+      - name: Build the app
+        run: |
+          pnpm --filter @brobot2/desktop package:mac-beta --dir --publish never
+          app=$(find apps/desktop/dist -type d -name BroCrew.app -print -quit)
+          test -n "$app"
+          echo "WALK_APP=$GITHUB_WORKSPACE/$app/Contents/MacOS/BroCrew" >> "$GITHUB_ENV"
+      - name: Walk the built app with made-up content
+        working-directory: ${{ runner.temp }}/release-walk
+        run: |
+          set -euo pipefail
+          npm install --no-audit --no-fund --no-save playwright-core@1.56.1
+          mkdir -m 700 certs
+          printf '[req]\ndistinguished_name=d\n[d]\n' > certs/req.cnf
+          openssl req -config certs/req.cnf -x509 -newkey rsa:2048 -nodes -keyout certs/ca.key -out certs/ca.pem -days 2 -subj "/CN=walk CA" -addext basicConstraints=critical,CA:TRUE 2>/dev/null
+          openssl req -config certs/req.cnf -newkey rsa:2048 -nodes -keyout certs/leaf.key -out certs/leaf.csr -subj "/CN=api.anthropic.com" 2>/dev/null
+          printf 'subjectAltName=DNS:api.anthropic.com,DNS:platform.claude.com,DNS:api.openai.com,DNS:chatgpt.com,DNS:auth.openai.com,DNS:brocrew.app\nextendedKeyUsage=serverAuth\n' > certs/alt.cnf
+          openssl x509 -req -in certs/leaf.csr -CA certs/ca.pem -CAkey certs/ca.key -CAcreateserial -out certs/leaf.pem -days 2 -extfile certs/alt.cnf 2>/dev/null
+          for host in api.anthropic.com platform.claude.com api.openai.com chatgpt.com auth.openai.com; do
+            echo "127.0.0.1 $host" | sudo tee -a /etc/hosts >/dev/null
+          done
+          SCRIPT=fixture.json node standin.mjs 8765 out/standin.log certs > out/standin.out 2>&1 &
+          model_pid=$!
+          trap 'kill "$model_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl --noproxy '*' --silent --output /dev/null http://127.0.0.1:8765/v1/models; then break; fi
+            sleep 1
+          done
+          WALK_HOME="$RUNNER_TEMP/walk-home" node scenes.mjs
+      - name: Seal the private evidence
+        if: always()
+        working-directory: ${{ runner.temp }}/release-walk
+        run: |
+          tar -czf evidence.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -in evidence.tgz -outform DER -out evidence.tgz.cms evidence-recipient.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sealed-window-walk
+          path: ${{ runner.temp }}/release-walk/evidence.tgz.cms
+          if-no-files-found: error
+          retention-days: 3
