@@ -49,6 +49,7 @@ import SessionHeader from './SessionHeader.vue'
 import SessionShelf from './SessionShelf.vue'
 import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
+import WebsiteInPanel from './WebsiteInPanel.vue'
 import { onAServer } from '@brobot2/shared'
 import { FILE_PANEL, useClientMessagePaths, type FilePanel } from '../composables/useMessagePaths'
 import { useProviderConnections } from '../composables/useProviderConnections'
@@ -74,7 +75,7 @@ const emit = defineEmits<ConversationPaneEmits>()
 const away = () => props.record.meta?.liveness.state === 'disconnected'
 const { paneBody, size, whole, remember } = useDrawerFit(away)
 const preview = usePanelPreview(props, paneBody)
-const { active: previewing, picture, showing, library } = preview
+const { active: previewing, picture, website, showing, library } = preview
 // Moving the caret out from under the panel leaves the person's saved choice alone.
 const hiddenForTyping = ref(false)
 watch(
@@ -346,6 +347,7 @@ const filePanel = computed<FilePanel | null>(() =>
   preview.available.value
     ? {
         open: (id) => void openResource(id),
+        website: preview.openWebsite,
         pressed: preview.pressed,
         inSight: () => modalDepth.value === 0,
       }
@@ -885,6 +887,12 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             fill-container
             :path="picture.path"
             :prompt="picture.prompt"
+            @close="preview.close()"
+          />
+          <WebsiteInPanel
+            v-else-if="website"
+            :key="website.press"
+            :address="website.address"
             @close="preview.close()"
           />
           <CanonicalDocumentViewer
