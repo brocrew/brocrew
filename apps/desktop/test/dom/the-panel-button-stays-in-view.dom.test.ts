@@ -34,14 +34,20 @@ async function windowOf(width: number) {
   return { m, button }
 }
 
-// A panel of its first width stands beside the header, one pulled wide lies below it.
-const PANELS = [
-  ['beside the header', 'false', '394'],
-  ['below the header', 'true', '560'],
+// Beside a panel of its first width the header needs 300 pixels in view; else the panel lies below it.
+const WINDOWS = [
+  [480, '394', 'true'],
+  [640, '394', 'true'],
+  [720, '394', 'true'],
+  [799, '394', 'false'],
+  [480, '560', 'true'],
+  [640, '560', 'true'],
+  [720, '560', 'true'],
+  [799, '560', 'true'],
 ] as const
-it.each([480, 640, 720, 799].flatMap((width) => PANELS.map((panel) => [width, ...panel] as const)))(
-  'in a window %i pixels wide, with the panel %s, its button is in view and works',
-  async (width, _where, below, panelWidth) => {
+it.each(WINDOWS)(
+  'in a window %i pixels wide, with a panel of %s, its button is in view and works',
+  async (width, panelWidth, below) => {
     localStorage.setItem('brobot2.drawerWidth', panelWidth)
     const { m, button } = await windowOf(width)
     expect(m.q('session-drawer').closest<HTMLElement>('.pane-body')!.dataset.belowHeader).toBe(
@@ -68,4 +74,33 @@ it('in a window as wide as the app the header keeps its own edge', async () => {
   const { button } = await windowOf(800)
   const header = button().closest<HTMLElement>('.session-header')!
   expect(getComputedStyle(header).paddingRight).toBe(getComputedStyle(header).paddingLeft)
+})
+
+it.each(WINDOWS)(
+  'in a window %i pixels wide, a panel of %s is in view as a whole, with its edge to pull',
+  async (width, panelWidth) => {
+    localStorage.setItem('brobot2.drawerWidth', panelWidth)
+    const { m } = await windowOf(width)
+    const panel = m.q('session-drawer').getBoundingClientRect()
+    const pane = m.q('conversation-pane').getBoundingClientRect()
+    expect(panel.right).toBeCloseTo(width)
+    expect(panel.left).toBeGreaterThanOrEqual(pane.left)
+    expect(panel.width).toBe(Math.min(Number(panelWidth), Math.floor(width - pane.left)))
+    const edge = m.q('drawer-divider').getBoundingClientRect()
+    expect(edge.left + edge.width / 2).toBeCloseTo(panel.left)
+  },
+)
+
+it('follows the window below the width of the app, and takes its own width again', async () => {
+  localStorage.setItem('brobot2.drawerWidth', '560')
+  const { m } = await windowOf(790)
+  const panel = () => m.q('session-drawer').getBoundingClientRect()
+  expect(panel().width).toBe(560)
+  await page.viewport(500, 700)
+  await expect.poll(() => panel().right).toBeCloseTo(500)
+  const pane = m.q('conversation-pane').getBoundingClientRect()
+  await expect.poll(() => panel().width).toBe(Math.floor(500 - pane.left))
+  await page.viewport(790, 700)
+  await expect.poll(() => panel().width).toBe(560)
+  expect(panel().right).toBeCloseTo(790)
 })

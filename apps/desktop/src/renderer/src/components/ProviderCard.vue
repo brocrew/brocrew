@@ -690,6 +690,7 @@ defineExpose({ beginSetup })
                 </div>
                 <SignInPanel
                   v-else
+                  shared
                   :display-name="name"
                   :state="signInAuth"
                   :sign-in="signIn"

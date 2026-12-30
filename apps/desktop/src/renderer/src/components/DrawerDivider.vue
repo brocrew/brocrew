@@ -64,7 +64,7 @@ function keydown(event: KeyboardEvent): void {
   position: absolute;
   z-index: 7;
   top: 0;
-  right: var(--drawer-width);
+  right: calc(var(--drawer-width) + var(--panel-right, 0px));
   bottom: 0;
   display: grid;
   width: 12px;
