@@ -7,7 +7,12 @@ import { callerAgent, type CallerAgent } from '../../shared/conversation-message
 import { progressReporter, type ProgressExtra } from '../../shared/progress.js'
 import { numberArgError, stringArgError } from '../../shared/scalar-arguments.js'
 import { stringProperty } from '../../shared/schema-property.js'
-import { dispatchTool, toolServerCore, type ToolDefinition } from '../../shared/tool-dispatch.js'
+import {
+  dispatchTool,
+  fileFieldsMeta,
+  toolServerCore,
+  type ToolDefinition,
+} from '../../shared/tool-dispatch.js'
 import { SpeechError } from './elevenlabs.js'
 import { SPEED, type speechService } from './speech.js'
 import type { voiceStore } from './state.js'
@@ -102,6 +107,7 @@ export function createToolServer(
         description:
           'Turn a voice message, sound file or video on this computer into text with ElevenLabs, in whatever language is spoken. Give the file’s full path, for example the one WhatsApp’s get_media answers with as "saved". The whole recording goes to ElevenLabs.',
         inputSchema: schema('file', 'The full path of the recording.'),
+        ...fileFieldsMeta(['file']),
       },
       run: async (_agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) => {
         const path = args.file as string
