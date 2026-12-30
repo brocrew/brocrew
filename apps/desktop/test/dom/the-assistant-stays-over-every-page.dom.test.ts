@@ -279,6 +279,18 @@ function askedByTheAssistant() {
   return { queueMessage, asks, write: (words: string) => asks({ kind: 'write', words }) }
 }
 const wentIn = (m: Mounted) => m.all('assistant-went').map((line) => line.textContent!.trim())
+/** Its window with its button at `place`, once eight long messages went at the person's word. */
+async function afterEightMessages(place: string) {
+  localStorage.setItem('brobot2.assistantPlace', place)
+  const { write } = askedByTheAssistant()
+  const made = await screen()
+  await openIt(made.m)
+  await ask(made.m, 'Tell everybody')
+  made.tells({ type: 'user_turn', text: 'Tell everybody' })
+  await settle()
+  for (let at = 0; at < 8; at++) await write('word '.repeat(60))
+  return made
+}
 
 it('shows the exact words it passed on, until the person speaks again', async () => {
   const { queueMessage, write } = askedByTheAssistant()
@@ -313,14 +325,7 @@ it('shows the exact words it passed on, until the person speaks again', async ()
 it.each(['1 1', '1 0.5'])(
   'keeps the answer and the message box in sight however many messages went, from %s',
   async (place) => {
-    localStorage.setItem('brobot2.assistantPlace', place)
-    const { write } = askedByTheAssistant()
-    const { m, tells } = await screen()
-    await openIt(m)
-    await ask(m, 'Tell everybody')
-    tells({ type: 'user_turn', text: 'Tell everybody' })
-    await settle()
-    for (let at = 0; at < 8; at++) await write('word '.repeat(60))
+    const { m, tells } = await afterEightMessages(place)
     tells(
       { type: 'assistant_message', text: 'I told everybody. '.repeat(8) },
       { type: 'status', state: 'idle' },
@@ -344,14 +349,7 @@ it.each(['1 1', '1 0.5'])(
 it.each(['1 1', '1 0.5'])(
   'makes room for an approval that opens after several messages, from %s',
   async (place) => {
-    localStorage.setItem('brobot2.assistantPlace', place)
-    const { write } = askedByTheAssistant()
-    const { m, tells } = await screen()
-    await openIt(m)
-    await ask(m, 'Tell everybody')
-    tells({ type: 'user_turn', text: 'Tell everybody' })
-    await settle()
-    for (let at = 0; at < 8; at++) await write('word '.repeat(60))
+    const { m, tells } = await afterEightMessages(place)
     tells({ type: 'assistant_message', text: 'I told everybody.' })
     await expect.poll(() => wentIn(m).length).toBe(8)
     tells(permission('req_desk'), { type: 'status', state: 'waiting_permission' })
