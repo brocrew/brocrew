@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { disclosureFixture, settingsPeer } from './plugin-disclosure-fixtures'
 import { cleanupLifecycleFixtures } from './plugin-lifecycle-fixtures'
+import { MutationPreparation } from '../src/main/plugins/lifecycle/mutation-preparation'
 import * as committed from '../src/main/plugins/state/observe-committed'
 import type { PluginMutationReview, PluginReviewTransfer } from '../src/shared/plugin-settings'
 
@@ -117,10 +118,9 @@ it('an old terminal answer cannot cancel its same-card replacement', async () =>
 it('an update review reads the installed release once, after the owner prepares', async () => {
   const { f, c } = await setup()
   const read = vi.spyOn(committed, 'observeInstalledPackage')
+  const prepare = vi.spyOn(MutationPreparation.prototype, 'prepared')
   const shown = await c.reviewMutation!('update', 'chrome')
   expect(read).toHaveBeenCalledOnce()
-  expect(read.mock.invocationCallOrder[0]).toBeGreaterThan(
-    f.ownerDownload.mock.invocationCallOrder.at(-1)!,
-  )
+  expect(read.mock.invocationCallOrder[0]).toBeGreaterThan(prepare.mock.invocationCallOrder.at(-1)!)
   expect(shown.installed).toMatchObject({ version: f.first.release.version })
 })

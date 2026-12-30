@@ -11,36 +11,33 @@ afterEach(async () => {
   await cleanupLifecycleFixtures()
 })
 
-it.each([
-  ['preview', 'integrity'],
-  ['preview', 'verification'],
-  ['owner', 'integrity'],
-  ['owner', 'verification'],
-] as const)('reports %s %s rejection without a false confirmation error', async (where, kind) => {
-  const f = await disclosureFixture({ installed: true })
-  closers.push(f.close)
-  const client = await f.connect(),
-    download = where === 'preview' ? f.download : f.ownerDownload,
-    before = f.f.state.inspect()
-  if (kind === 'integrity') download.mockRejectedValueOnce(new PluginDownloadError('integrity'))
-  else download.mockResolvedValueOnce(Buffer.from('fictional invalid package bytes'))
-  const answer = await settingsPeer(client).call({
-    kind: 'prepare',
-    action: 'update',
-    id: 'chrome',
-  })
-  expect(answer).toMatchObject({
-    ok: false,
-    mutationFailure: 'package-invalid',
-    detail: "Couldn't verify this plugin package. Download it again or contact its publisher.",
-  })
-  if (answer.ok || !('mutationFailure' in answer) || !answer.mutationFailure)
-    throw new Error('missing public package failure')
-  expect(pluginMutationFailureNotice(answer.mutationFailure)).toBe(
-    "Couldn't verify this plugin package. Download it again or contact its publisher.",
-  )
-  expect(f.f.state.inspect()).toEqual(before)
-})
+it.each(['integrity', 'verification'] as const)(
+  'reports %s rejection without a false confirmation error',
+  async (kind) => {
+    const f = await disclosureFixture({ installed: true })
+    closers.push(f.close)
+    const client = await f.connect(),
+      before = f.f.state.inspect()
+    if (kind === 'integrity') f.download.mockRejectedValueOnce(new PluginDownloadError('integrity'))
+    else f.download.mockResolvedValueOnce(Buffer.from('fictional invalid package bytes'))
+    const answer = await settingsPeer(client).call({
+      kind: 'prepare',
+      action: 'update',
+      id: 'chrome',
+    })
+    expect(answer).toMatchObject({
+      ok: false,
+      mutationFailure: 'package-invalid',
+      detail: "Couldn't verify this plugin package. Download it again or contact its publisher.",
+    })
+    if (answer.ok || !('mutationFailure' in answer) || !answer.mutationFailure)
+      throw new Error('missing public package failure')
+    expect(pluginMutationFailureNotice(answer.mutationFailure)).toBe(
+      "Couldn't verify this plugin package. Download it again or contact its publisher.",
+    )
+    expect(f.f.state.inspect()).toEqual(before)
+  },
+)
 
 it('keeps real invalidation ahead of a simultaneous package verification rejection', async () => {
   const f = await disclosureFixture({ installed: true })

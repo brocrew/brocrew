@@ -127,3 +127,34 @@ it('reads replies and calls wrapped by an older peer', async () => {
   const client = pair(async (input) => input, true)
   expect(await client.call({ kind: 'fictional' })).toEqual({ kind: 'fictional' })
 })
+
+it('carries a settings page with hundreds of groups', async () => {
+  const page = {
+    groups: Array.from({ length: 1_024 }, (_, i) => ({
+      jid: `1203630000000${String(i).padStart(5, '0')}@g.us`,
+      name: `Fictional group ${i}`,
+      canWrite: false,
+      watching: [],
+    })),
+  }
+  const client = pair(async (input) => (input === 'page' ? page : 'answered'))
+  expect(await client.call('page')).toEqual(page)
+  expect(await client.call('next')).toBe('answered')
+})
+
+it.each([
+  ['an answer', 'answer', async () => 'x'.repeat(2 * 1024 * 1024)],
+  ['an error', 'error', async () => Promise.reject(new Error('x'.repeat(2 * 1024 * 1024)))],
+  ['a question', 'x'.repeat(2 * 1024 * 1024), async () => 'never asked'],
+])('%s too large to send fails alone, and the others go on', async (_what, question, large) => {
+  let finish!: (value: unknown) => void
+  const client = pair(async (input) => {
+    if (input === 'waiting') return new Promise((resolve) => (finish = resolve))
+    return input === 'next' ? 'answered' : large()
+  })
+  const waiting = client.call('waiting')
+  await expect(client.call(question)).rejects.toMatchObject({ code: 'unavailable' })
+  finish('still answered')
+  expect(await waiting).toBe('still answered')
+  expect(await client.call('next')).toBe('answered')
+})
