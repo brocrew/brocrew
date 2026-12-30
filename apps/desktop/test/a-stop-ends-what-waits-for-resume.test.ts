@@ -12,6 +12,7 @@ describe('a carry-on kept for Resume', () => {
     await pause.act('pause', THE_APP_ITSELF)
     expect(
       pause.keepsForResume(
+        'one',
         () => said.push('ended'),
         () => said.push('started'),
       ),
@@ -24,28 +25,21 @@ describe('a carry-on kept for Resume', () => {
     expect(await keptAfter('resume')).toEqual(['started'])
   })
 
-  it.each(['stopTurns', 'endProcesses'] as const)(
-    'is ended by %s, and Resume starts nothing',
-    async (stop) => {
-      expect(await keptAfter(stop, 'resume')).toEqual(['ended'])
-    },
-  )
-
-  it.each(['stopTurns', 'endProcesses'] as const)(
-    '%s also ends one whose turn was refused before it and is kept after Resume',
-    async (stop) => {
-      let at = 1_000
-      const pause = aPauseOverAStandIn({ now: () => at })
-      await pause.act('pause', THE_APP_ITSELF)
-      at = 2_000
-      await pause.act(stop, THE_APP_ITSELF)
-      await pause.act('resume', THE_APP_ITSELF)
-      expect(pause.stoppedAfter(1_500)).toBe(true)
-      expect(pause.stoppedAfter(2_001)).toBe(false)
-    },
-  )
-
-  it('is not ended by a stop that came before its turn was refused', () => {
-    expect(aPauseOverAStandIn().stoppedAfter(0)).toBe(false)
+  it('is let go of by a stop, and the others go on at Resume', async () => {
+    const pause = aPauseOverAStandIn()
+    const said: string[] = []
+    await pause.act('pause', THE_APP_ITSELF)
+    for (const one of ['one', 'another']) {
+      pause.keepsForResume(
+        one,
+        () => said.push(`${one} ended`),
+        () => said.push(`${one} started`),
+      )
+    }
+    pause.letsGoOfItsTurn('one')
+    pause.letsGoOfItsTurn('one')
+    expect([...pause.keepATurn()]).toEqual(['another'])
+    await pause.act('resume', THE_APP_ITSELF)
+    expect(said).toEqual(['one ended', 'another started'])
   })
 })

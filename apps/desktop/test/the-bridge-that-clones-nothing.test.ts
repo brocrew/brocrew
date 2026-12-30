@@ -14,6 +14,7 @@ import type { RuntimeBridge, RuntimeCommandKind } from '../src/shared/runtime-ip
 import { storageBridge } from '../src/preload/storage'
 import { STORAGE_CHANNELS, type CacheClearState } from '../src/shared/storage'
 import { emptyStateReads } from './lib/listing-of'
+import { REFUSED, CARRIED } from './lib/reactive-wire-payloads'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const source = (relative: string): string => readFileSync(join(HERE, '..', relative), 'utf8')
@@ -31,39 +32,11 @@ describe('§1 · the clone can fail, and it says where (361 §2)', () => {
     expect(carried.attachments[0]).not.toBe(payload.attachments[0])
   })
 
-  /**
-   * Shapes a renderer produces. CARRIED pairs each with a plain twin, so the test measures the
-   * payload rather than the thrower.
-   */
-  const REFUSED = [
-    ['a reactive object', () => reactive({ provider: 'codex', profileId: 'work' })],
-    ['a `ref` holding an object, read through `.value`', () => ref({ provider: 'codex' }).value],
-    ['a `ref` holding an array, read through `.value`', () => ref(['worker']).value],
-    ['a member of a `reactive(new Map())`', () => reactive(new Map([['k', { a: 1 }]])).get('k')],
-    ['a proxy nested one level down', () => ({ target: reactive({ of: 'cwd' }) })],
-    ['a proxy inside an array', () => ({ attachments: [reactive({ path: '/a' })] })],
-    ['a function', () => ({ onDone: (): void => {} })],
-  ] as const
-
   it.each(REFUSED)('🔴 refuses %s', (_what, build) => {
     expect(() => asTheWireWouldCarry('revealPath', build())).toThrow(
       /would not survive ipcRenderer\.invoke/,
     )
   })
-
-  /**
-   * Plain twins of REFUSED, in the same order. Without them, a wire that refused everything would
-   * pass.
-   */
-  const CARRIED = [
-    ['a plain object', () => ({ provider: 'codex', profileId: 'work' })],
-    ['a copy of what a `ref` holds', () => ({ ...ref({ provider: 'codex' }).value })],
-    ['a copy of an array a `ref` holds', () => [...ref(['worker']).value]],
-    ['a copy of a map member', () => ({ ...reactive(new Map([['k', { a: 1 }]])).get('k') })],
-    ['a plain value one level down', () => ({ target: { of: 'cwd' } })],
-    ['plain members of an array', () => ({ attachments: [{ path: '/a' }] })],
-    ['no function at all', () => ({ onDone: 'done' })],
-  ] as const
 
   it.each(CARRIED)('⚑ carries %s', (_what, build) => {
     expect(() => asTheWireWouldCarry('revealPath', build())).not.toThrow()
@@ -378,7 +351,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   removeProviderConnection: { how: 'plain-by-construction' },
   profiles: { how: 'nothing' },
   checkProviderAuth: { how: 'plain-by-construction' },
-  reprovisionProviderHomes: { how: 'plain-by-construction' },
   reprovisionProviderAuth: { how: 'plain-by-construction' },
   signInProvider: { how: 'plain-by-construction' },
   createAgent: { how: 'plain-by-construction' },
@@ -419,6 +391,9 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   providerVersions: { how: 'nothing' },
   providerSetup: { how: 'nothing' },
   providerUsage: { how: 'nothing' },
+  keptOnThePreviousAccount: { how: 'nothing' },
+  // One string, which the preload writes into the literal.
+  moveToTheCurrentAccount: { how: 'plain-by-construction' },
   providerResources: { how: 'nothing' },
   // ⚑ The kept rules: the list carries no payload; a removal, three strings the preload writes.
   keptRules: { how: 'nothing' },

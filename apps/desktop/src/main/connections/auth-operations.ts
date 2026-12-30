@@ -1,4 +1,4 @@
-import type { AuthState, ReprovisionOutcome } from '@brobot2/runtime'
+import type { AuthState, ReprovisionOutcome, SessionAccount } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 
@@ -10,6 +10,12 @@ export interface ProviderAuthOps {
     signal: AbortSignal | undefined,
     connection: ProviderConnection,
   ): Promise<AuthState>
+  /** Fingerprints of the account the program is signed in to, where the provider can be asked. */
+  whoseLogin?(
+    provider: Provider,
+    signal: AbortSignal,
+    connection: ProviderConnection,
+  ): Promise<SessionAccount | null> | undefined
   /**
    * Claim key for the sign-in a sign-in or re-copy changes. Synchronous and creates nothing,
    * so the claim is taken before either gesture awaits. Separate from the OAuth port claim;
@@ -29,7 +35,6 @@ export interface ProviderAuthOps {
   reprovision(
     provider: Provider,
     profileId: string,
-    stillWanted: (() => boolean) | undefined,
     connection: ProviderConnection,
   ): ReprovisionOutcome | Promise<ReprovisionOutcome>
   /**

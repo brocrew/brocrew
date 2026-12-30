@@ -531,6 +531,8 @@ function fakeBridge() {
     keptRules: async () => ({ claude: [], codex: [], opencode: [] }),
     removeKeptRule: async () => ({ removed: false, why: 'this test bridge keeps no rules' }),
     providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
+    keptOnThePreviousAccount: async () => [],
+    moveToTheCurrentAccount: async () => 0,
     providerResources: async () => ({
       claude: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
       codex: { running: 0, at: 0, rssBytes: 0, cpuPercent: 0 },
@@ -648,13 +650,6 @@ function fakeBridge() {
       state: 'usable' as const,
       login: 'account' as const,
       expiresAt: null,
-    }),
-    reprovisionProviderHomes: async () => ({
-      replaced: 0,
-      pending: 0,
-      skipped: 0,
-      failed: 0,
-      profiles: [],
     }),
     reprovisionProviderAuth: async () => 'unchanged' as const,
     signInProvider: async () => ({

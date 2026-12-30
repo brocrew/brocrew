@@ -100,6 +100,10 @@ export function claudeAuth(paths: ProviderHomePaths, seams: ClaudeAuthSeams): Ho
       if (connection.authMethod === 'api-key') return NOT_A_SIGN_IN
       return probeClaudeLogin(seams, signal)
     },
+    async whoseLogin(signal, connection) {
+      if (connection.authMethod === 'api-key') return null
+      return (await seams.whoseLogin?.(signal)) ?? null
+    },
     credentialHome: (profileId) => paths.homeOf(profileId),
     async check(_profileId, _signal, connection) {
       if (connection.authMethod === 'api-key') return NOT_A_SIGN_IN

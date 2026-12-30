@@ -127,13 +127,6 @@ export function theCard(
   const runtime = {
     providerConnections: async () => providerConnectionFixtures(),
     onProvidersChanged: () => () => {},
-    reprovisionProviderHomes: vi.fn(async () => ({
-      replaced: 0,
-      pending: 0,
-      skipped: 0,
-      failed: 0,
-      profiles: [],
-    })),
     checkProviderAuth: vi.fn(checkProviderAuth),
     apiKeyStatus: vi.fn(apiKeyStatus),
     setApiKey: vi.fn(setApiKey),

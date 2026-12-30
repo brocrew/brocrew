@@ -440,6 +440,12 @@ export class LedgerWrites {
     kept?.(down ? 'its-ledger' : 'nowhere', held.id)
   }
 
+  /** Written as it is pressed, also while its program starts: after a quit, the record alone says so. */
+  writeAtOnce(sessionId: string, row: IntoItsLedger): void {
+    if (this.host.slots().get(sessionId)?.session === null) this.appendIntoItsLedger(sessionId, row)
+    else this.writeIntoItsLedger(sessionId, row)
+  }
+
   appendIntoItsLedger(sessionId: string, row: IntoItsLedger): boolean {
     return this.writeWhileNothingRunsIt(sessionId, row)
   }

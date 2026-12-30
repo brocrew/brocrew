@@ -57,20 +57,19 @@ async function fixture(
   })
   let afterFailure = false
   let moved = false
-  let renewedHere = false
   const checkSignIn = vi.fn(async () => moved)
   const order: string[] = []
   const renew = vi.fn<LoginRenewalOperations['renew']>(async () => {
     order.push('renew')
     if (!afterFailure) return 'not-needed'
-    moved = renewedHere = true
+    moved = true
     return 'renewed'
   })
   // The Claude login this machine holds; a renewal writes a new one.
   let login = 'fictional-login-before-renewal'
   const renewRejected = vi.fn<NonNullable<LoginRenewalOperations['renewRejected']>>(async () => {
     order.push('renewRejected')
-    moved = renewedHere = true
+    moved = true
     login = 'fictional-login-after-renewal'
     return 'renewed'
   })
@@ -133,7 +132,7 @@ async function fixture(
         closed.add(handle)
       }
     })
-    Object.assign(handle, { checkSignIn, signInRenewedHere: async () => renewedHere })
+    Object.assign(handle, { checkSignIn })
     const index = handles.length
     const send = handle.send.bind(handle)
     vi.spyOn(handle, 'send').mockImplementation(async (text, ...rest) => {
@@ -361,10 +360,10 @@ it('through the local link, a turn refused for an expired login is renewed and i
   await f.fail(id)
   const events = () => world.store.events(id).map(({ event }) => event)
   const afterReopen = () => events().slice(events().findIndex((event) => event.type === 'reopened'))
-  // The cut turn's work is taken up again on the reopened conversation, as on the direct path.
+  // It runs again, and its cut turn waits for the person.
   await vi.waitFor(() =>
     expect(
-      afterReopen().some((event) => event.type === 'work_recovery' && event.phase === 'sent'),
+      afterReopen().some((event) => event.type === 'work_recovery' && event.phase === 'declined'),
     ).toBe(true),
   )
 

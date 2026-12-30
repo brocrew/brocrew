@@ -18,6 +18,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
 import { aPersonsOwn } from './whose-words'
+import { lastWordsToReachIt } from './reconciliation-notices'
 import { aStartAPersonMayStop, onItsWayOut, type SessionSlot } from './session-slot'
 import { admitInterrupt } from '../interrupt-rails'
 import { settledWithin } from './host-waits'
@@ -62,8 +63,8 @@ interface StopAsksHost {
   isAskedOfItsServer(sessionId: string): boolean
   whatItsLedgerHoldsForItsStart: PieceEndings['whatItsLedgerHoldsForItsStart']
   takeBackInItsRecord: PieceEndings['takeBackInItsRecord']
+  writeAtOnce(sessionId: string, row: UserCommandEvent): void
   writeIntoItsLedger(sessionId: string, row: WorkInterruptedEvent | UserCommandEvent): void
-  appendIntoItsLedger(sessionId: string, row: UserCommandEvent): boolean
   interruptWaitMs(): number
   cardReads(): CardReads
   isCurrentLife(session: HostedSession): boolean
@@ -338,13 +339,22 @@ export class StopAsks {
   }
 
   /**
-   * Whether a person now stops this one alone while a stop of every agent is still pending: only a
-   * stop of it alone holds back what waits there after a quit.
+   * Whether joining the pending stop also needs to record a new individual Stop. An agent’s stop,
+   * Stop and send and a workspace stop leave words for Resume. An earlier individual Stop also
+   * leaves words that came after it. The provider still gets only one interrupt.
    */
   private stopsItAloneNow(sessionId: string, by: Caller): boolean {
     if (whoDidIt(by).who !== 'a-person' || everyAgentIn(by).everyAgent) return false
-    const pending = this.deps.store.newestOfType?.(sessionId, 'work_interrupted')?.event
-    return pending?.type === 'work_interrupted' && pending.everyAgent === true
+    const { store } = this.deps
+    const pending = store.newestOfType?.(sessionId, 'work_interrupted')
+    if (pending?.event.type !== 'work_interrupted') return false
+    const individual = store.lastAskToStop(sessionId, undefined, 'of-it-alone')
+    return (
+      individual?.by !== 'a-person' ||
+      individual.ordinal !== pending.ordinal ||
+      lastWordsToReachIt(store, sessionId) > pending.ordinal ||
+      store.messagesWaitingIn(sessionId).some(({ ordinal }) => ordinal > pending.ordinal)
+    )
   }
 
   private onlyItsServerMayRunIt(sessionId: string): boolean {
@@ -710,8 +720,10 @@ export class StopAsks {
   private noteClosedWhereNothingRuns(sessionId: string, by: Caller): void {
     if (this.onlyItsServerMayRunIt(sessionId)) return
     if (this.deps.store.recordedOne(sessionId) === null) return
-    const row: UserCommandEvent = { type: 'user_command', command: 'closed', ...everyAgentIn(by) }
-    if (this.host.slots().has(sessionId)) this.host.appendIntoItsLedger(sessionId, row)
-    else this.host.writeIntoItsLedger(sessionId, row)
+    this.host.writeAtOnce(sessionId, {
+      type: 'user_command',
+      command: 'closed',
+      ...everyAgentIn(by),
+    })
   }
 }

@@ -27,6 +27,7 @@ scene('mac-usage-card-at-limit', async (stage) => {
           tightest: null,
           agents: [],
           working: [],
+          onThePreviousAccount: new Set(),
           words: 'Claude',
         },
       ],

@@ -160,11 +160,10 @@ it('a giver is told of its holder’s refused login once the holder reopens on t
     world.signInMovedFor = 'worker'
     await (world.handleOf('worker') as FakeSessionHandle).runTurnRefusedOnItsLogin()
     await waitFor(() => world.handles.length > lives, 'the reopen on the renewed sign-in')
-    await waitFor(
-      () =>
-        world.ledger(holder).some((one) => one.type === 'work_recovery' && one.phase === 'sent'),
-      'the recovery to be sent',
-    )
+    const phases = () =>
+      world.ledger(holder).flatMap((one) => (one.type === 'work_recovery' ? [one.phase] : []))
+    await waitFor(() => phases().length === 2, 'the reopening to be decided')
+    expect(phases()).toEqual(['pending', 'declined'])
 
     await giverIsToldOf(world, giver, holder, given.piece, 'login_refused')
   } finally {
