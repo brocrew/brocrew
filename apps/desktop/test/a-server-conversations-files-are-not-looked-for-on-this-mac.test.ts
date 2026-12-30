@@ -152,7 +152,8 @@ beforeEach(() => {
         namedEntries: async (texts) =>
           texts.map((text) => {
             const path = `${cwd}/${text}`
-            if (text === 'a copied folder') return { path, kind: 'folder' }
+            if (text === 'a copied folder' || text === 'example.pkg')
+              return { path, kind: 'folder' }
             return path in files() ? { path, kind: 'file' } : null
           }),
         sizeOfFolder: async () => ({ files: 3, bytes: 42 }),
@@ -244,6 +245,17 @@ it('keeps a completed server folder in Files with its skipped-entry notice', asy
   expect(JSON.parse(event.payload)).toMatchObject({
     about: 'Skipped 1 entry while copying: "a socket".',
   })
+})
+
+it('reveals a copied package directory without opening it as a program', async () => {
+  const { id } = await aServerConversation()
+  expect(await host.openMessagePath({ sessionId: id, text: 'example.pkg' })).toEqual({
+    ok: true,
+    did: 'shown',
+  })
+  expect(opened).toEqual([])
+  expect(revealed).toHaveLength(1)
+  expect(basename(revealed[0]!)).toBe('example.pkg')
 })
 
 it('finds a file its messages name on the server, and keeps a copy of it when pressed', async () => {

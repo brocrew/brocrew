@@ -265,11 +265,8 @@ export class PersonDocuments {
   async showCopiedFolder(conversation: string, path: string, words?: string): Promise<void> {
     const shown = { path: path.endsWith(sep) ? path : path + sep, server: null }
     this.recordShown(conversation, shown, null, basename(path), { about: words })
-    // Finder treats a .app directory as a program. Reveal that folder without starting it.
-    if (
-      PROGRAM.test(basename(path)) ||
-      (await this.over.open(shown.path).catch(errorMessage)) !== ''
-    )
+    // Use the same rule as reveal(): the OS can treat a directory with a suffix as a program.
+    if (extname(path) !== '' || (await this.over.open(shown.path).catch(errorMessage)) !== '')
       this.over.reveal(path)
   }
 
