@@ -1,0 +1,42 @@
+name: Walk first speaking inventory on Mac
+on:
+  push:
+    branches: [scratch-speaking-inventory-mac]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52828766147
+          name: brobot-macos
+          path: ${{ runner.temp }}/candidate-image
+      - name: Mount public and ad hoc images and compare workspace state
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d "$RUNNER_TEMP/speaking-mounts.XXXXXX")"
+          old="$root/older"
+          new="$root/newer"
+          mkdir "$old" "$new"
+          detach() {
+            hdiutil detach "$new" >/dev/null 2>&1 || true
+            hdiutil detach "$old" >/dev/null 2>&1 || true
+          }
+          trap detach EXIT
+          curl -fsSL --retry 3 -o "$root/public.dmg" https://github.com/brocrew/brocrew/releases/download/v0.2.82/BroCrew-0.2.82-arm64.dmg
+          hdiutil attach "$root/public.dmg" -readonly -nobrowse -mountpoint "$old" >/dev/null
+          hdiutil attach "$RUNNER_TEMP/candidate-image/BroCrew-0.2.107-arm64-b1d2866.dmg" -readonly -nobrowse -mountpoint "$new" >/dev/null
+          node scripts/walk-speaking-inventory.mjs "$old/BroCrew.app" "$new/BroCrew.app"
