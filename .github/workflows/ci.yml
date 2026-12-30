@@ -15,6 +15,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: '0 4 * * *'
   # By hand, on any branch that carries this file: `gh workflow run CI --ref <branch>`.
   workflow_dispatch:
 
@@ -29,7 +31,44 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  source:
+    name: Linux CI source
+    if: github.event_name == 'push' || github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      reused: ${{ steps.match.outputs.reused }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Find the full green run for this tree
+        id: match
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { testedLinuxRun } = await import(`${process.env.GITHUB_WORKSPACE}/.github/tested-linux-tree.mjs`)
+            const run = await testedLinuxRun(github, context, 'ci.yml')
+            if (!run) {
+              await core.summary.addRaw('Linux CI will run in full on this commit.').write()
+              return
+            }
+            const { owner, repo } = context.repo
+            const source = `${process.env.GITHUB_SERVER_URL}/${owner}/${repo}/actions/runs/${run.id}`
+            await core.summary
+              .addRaw(`Already passed Linux CI on this tree in [run ${run.id}](${source}).`)
+              .write()
+            core.notice(`Already passed Linux CI on this tree: ${source}`)
+            core.setOutput('reused', 'true')
+
   plugins:
+    needs: source
+    if: ${{ !cancelled() && needs.source.outputs.reused != 'true' }}
     name: plugins
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -41,8 +80,10 @@ jobs:
       GOFLAGS: -mod=readonly
       CGO_ENABLED: '0'
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout for PR ${{ github.event.pull_request.number || 0 }} (${{ github.sha }})
+        uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install pinned pnpm
@@ -67,6 +108,8 @@ jobs:
         run: node scripts/check-plugins.mjs
 
   check:
+    needs: source
+    if: ${{ !cancelled() && needs.source.outputs.reused != 'true' }}
     name: ${{ matrix.check }}
     runs-on: ubuntu-latest
     env:
@@ -80,8 +123,10 @@ jobs:
         # every package that differs by platform is in the notices' hand-written sections.
         check: [engine:check, notices:check, typecheck, lint, format:check, db:check]
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout for PR ${{ github.event.pull_request.number || 0 }} (${{ github.sha }})
+        uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Install pnpm
@@ -100,6 +145,8 @@ jobs:
         run: pnpm run ${{ matrix.check }}
 
   test:
+    needs: source
+    if: ${{ !cancelled() && needs.source.outputs.reused != 'true' }}
     name: test ${{ matrix.shard }}/${{ strategy.job-total }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -110,8 +157,10 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - &test-checkout
+        name: Checkout for PR ${{ github.event.pull_request.number || 0 }} (${{ github.sha }})
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - &test-pnpm
@@ -143,6 +192,8 @@ jobs:
   # next file failed to load. `scripts/test-dom-in-groups.mjs` runs the project as sixteen `--shard`
   # invocations in turn; each browser exits with its group. Measured: about 4 GB at most.
   dom:
+    needs: source
+    if: ${{ !cancelled() && needs.source.outputs.reused != 'true' }}
     name: dom (in groups) ${{ matrix.part }}/4
     env:
       PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
