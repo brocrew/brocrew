@@ -112,9 +112,4 @@ export interface SessionHeaderProps {
    * the whole instant on hover. `null` draws nothing.
    */
   lastReportAt?: number | null
-  /**
-   * Whether the small plate is drawn beside the standing. The pane passes `false` while the
-   * right panel sits beside the conversation showing its card, whose large plate says who it is.
-   */
-  plate?: boolean
 }

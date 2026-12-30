@@ -13,6 +13,7 @@ import { workReading } from '../lib/work-report'
 import type { CastTask } from '../lib/working-together'
 import CardEmpty from './CardEmpty.vue'
 import LoadingCards from './LoadingCards.vue'
+import ConversationTaskCounts from './ConversationTaskCounts.vue'
 import TaskList from './TaskList.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
@@ -135,14 +136,10 @@ const status = computed(() => props.page?.current?.statusLine ?? null)
         >
       </button>
     </details>
-    <p
+    <ConversationTaskCounts
       v-if="page.counts && otherTotal !== null && otherTotal + current.length > 0"
-      class="task-note"
-      data-cy="card-task-counts"
-    >
-      {{ page.counts.active }} active · {{ page.counts.open }} open ·
-      {{ page.counts.closed }} closed
-    </p>
+      :counts="page.counts"
+    />
     <p v-if="gaps" class="bb-note-box" data-cy="cast-taken-short">
       <strong>{{ ROWS_UNREAD_LEAD }}</strong> {{ gaps }}
     </p>

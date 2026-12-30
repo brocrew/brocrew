@@ -41,7 +41,6 @@ function show(
     reading: data.reading,
     identities: data.identities,
     canOpen,
-    telemetry: data.telemetry,
     onOpenConversation: opened,
     ...extra,
   }

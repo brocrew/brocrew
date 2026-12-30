@@ -1,3 +1,4 @@
+import { DRAWER_W_MIN, DRAWER_W_MAX } from '../../src/renderer/src/lib/drawer'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { drawerProps, META } from '../../test/dom/harness'
@@ -282,8 +283,7 @@ export function rightPanelStage(over: Record<string, unknown> = {}): Component {
           'data-chat-theme': 'light',
           class: 'conversation-pane',
           // ⚑ The drawer's real width, whatever the picture's: 360–560 px, as the window docks it.
-          style:
-            'display:flex;width:clamp(var(--drawer-w-min),100%,var(--drawer-w-max));height:100%;background:var(--chat-bg)',
+          style: `display:flex;width:clamp(${DRAWER_W_MIN}px,100%,${DRAWER_W_MAX}px);height:100%;background:var(--chat-bg)`,
         },
         [
           h(

@@ -16,7 +16,7 @@ import { useMinuteClock } from '../composables/useMinuteClock'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useDrawnNearView } from '../composables/useDrawnNearView'
 import { useConversationIdentities } from '../composables/useConversationIdentities'
-import type { AgentPanelSubAgent } from '../lib/agent-panel'
+import { agentFigures, type AgentPanelSubAgent } from '../lib/agent-panel'
 import { standingOf, type AgentFacets } from '../lib/agent-state'
 import {
   inTheirPlace,
@@ -32,7 +32,6 @@ import RunFigures from './RunFigures.vue'
 import CardEmpty from './CardEmpty.vue'
 import CardSection from './CardSection.vue'
 import LoadingCards from './LoadingCards.vue'
-import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 /**
  * The conversations this one started or gave work to, one card per conversation, and the
@@ -48,8 +47,7 @@ const props = defineProps<{
   identities: readonly AgentIdentity[] | null
   /** ⚑ `false` where no caller can act on a press, so none is drawn. */
   canOpen: boolean
-  /** Each card's model, effort, context and memory, by conversation; absent draws none. */
-  telemetry?: ReadonlyMap<string, AgentPanelSubAgent>
+  assigned?: ReadonlyMap<string, string>
   /** What each provider can do, so a card's context figure can offer Compact now. */
   capabilities?: ProviderCapabilityMap | null
 }>()
@@ -96,6 +94,16 @@ const allAgents = computed(() =>
         return worker ? { ...card, name: workerName(worker, props.identities) } : card
       })
     : [],
+)
+
+const telemetry = computed(() =>
+  agentFigures(allAgents.value, {
+    cast: props.reading,
+    now: minute.value,
+    railSays: cast.railSays.value,
+    processMemory: cast.processMemory.value,
+    memoryUnmeasured: cast.memoryUnmeasured.value,
+  }),
 )
 
 const latestFirst = usePersistentToggle('brobot2.subAgents.latestFirst', false)
@@ -183,7 +191,10 @@ function taskLine(
 function underLine(card: CastCard): { text: string; hint: string; titled: boolean } | null {
   const identity = listedCard(card)?.called ?? ownTitles.value.get(card.conversation)
   const own = identity && !identity.profileFallback ? identity.title.trim() : ''
-  const work = taskLine(card)?.title ?? ''
+  const task = taskLine(card)
+  const work = task?.title ?? ''
+  const listed = task && props.assigned?.get(task.key)
+  if (listed && listed === (own || work)) return null
   if (!own) return work ? { text: work, hint: work, titled: false } : null
   const hint = work && work !== own ? `${own}\n${work}` : own
   return { text: own, hint, titled: true }
@@ -218,7 +229,7 @@ function pickerOf(card: CastCard) {
   const listed = listedCard(card)
   if (!canPick.value || !listed) return null
   const provider = listed.provider as Provider
-  const facts = props.telemetry?.get(card.conversation)
+  const facts = telemetry.value.get(card.conversation)
   return {
     providers: [provider],
     profileId: listed.identity,
@@ -296,7 +307,7 @@ function asTheRailSays(
 }
 
 /** A card's run facts; the window only draws a card's figures once it has them. */
-const facts = (card: CastCard): AgentPanelSubAgent => props.telemetry!.get(card.conversation)!
+const facts = (card: CastCard): AgentPanelSubAgent => telemetry.value.get(card.conversation)!
 
 /** A card's model, effort and memory figures, with its picker where the run can be changed. */
 function runOf(card: CastCard) {
@@ -387,7 +398,7 @@ function chipWord(card: CastCard): string | undefined {
       >
         <template #title><span title="Started here">Started here</span></template>
         <!-- ⚑ **how many are at work** — v3's totals on the heading. -->
-        <template v-if="telemetry && allAgents.length && totals.known" #action>
+        <template v-if="allAgents.length && totals.known" #action>
           <span class="team-totals" data-cy="cast-sub-agents-totals">
             <span class="team-total is-active"
               ><span class="chip-dot" aria-hidden="true"></span
@@ -426,7 +437,7 @@ function chipWord(card: CastCard): string | undefined {
             v-if="canOpen && idleRange !== 'false' && idleAgents.size"
             class="quiet"
             data-cy="cast-idle-shown"
-            >{{ shownIdleCount }} shown</span
+            >{{ shownIdleCount }} idle shown</span
           >
           <span v-if="hiddenIdleCount" class="quiet" data-cy="cast-idle-hidden"
             >{{ hiddenIdleCount }} idle hidden</span
@@ -491,9 +502,11 @@ function chipWord(card: CastCard): string | undefined {
                         : []),
                     ],
                     status: {
-                      profile: asTheRailSays(card.conversation, card.facets).server
-                        ? null
-                        : card.identity,
+                      profile:
+                        card.identity === card.name ||
+                        asTheRailSays(card.conversation, card.facets).server
+                          ? null
+                          : card.identity,
                       server: asTheRailSays(card.conversation, card.facets).server,
                       word: chipWord(card) || null,
                       detail: asTheRailSays(card.conversation, card.facets).detail ?? undefined,
@@ -558,7 +571,7 @@ function chipWord(card: CastCard): string | undefined {
                 <MarkdownWords :text="saysLine(card)!.text" :session-id="card.conversation" />
               </div>
               <span
-                v-if="telemetry?.get(card.conversation)"
+                v-if="telemetry.get(card.conversation)"
                 class="chip-telemetry"
                 :data-cy="`cast-tile-telemetry-${card.conversation}`"
               >
@@ -620,19 +633,6 @@ function chipWord(card: CastCard): string | undefined {
           data-cy="cast-children-empty"
         />
       </CardSection>
-      <!-- Keep the panel focused on its own agent and Sub-agents strip. The main panel's Graph tab shows child plates, state words and their delegated work. -->
-      <!-- 🔴 **678 · F-R18a — the walk behind the work given out counted rows it could not read**,
-           and nothing drew them (`631` took the per-list hooks with the cards). ⚑ The one sentence
-           (`rows-unread.ts`), outside the list's `v-if`, so a list that lost every row still says so.
-           ⚠️ **The heading stays for this line alone**: it says *a piece of work may be missing
-           here*, and with no flat list left, *here* needs its name (`678`). -->
-      <p v-if="view.gaveOutShort" class="tgroup" data-cy="cast-tasks-heading">Assigned by it</p>
-      <p v-if="view.gaveOutShort" class="bb-note-box" data-cy="cast-given-short">
-        <strong>{{ ROWS_UNREAD_LEAD }}</strong>
-        {{ view.gaveOutShort }}
-      </p>
-      <!-- `SessionPanel` supplies the work given to this conversation separately from the child strip. -->
-
       <!-- Keep children in the strip and task navigation in work rows rather than repeat full child cards here. Retain `cast-children-empty`, `-doubt` and `-short`: they disclose whether an empty or shortened read can be trusted. -->
       <p v-if="view.childList.doubt" class="bb-note-box" data-cy="cast-children-doubt">
         <strong>The list of spawned conversations may not be current</strong>
@@ -662,23 +662,10 @@ function chipWord(card: CastCard): string | undefined {
 </template>
 
 <style scoped>
-/* ⚑ The register this band already used for a group label, kept so the two headings read as
-   siblings of everything else rather than as a new kind of thing. */
-.tgroup {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--type-caption);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-/*
- * Use no top padding so children sit directly below the parent after the redundant heading is removed.
- */
 .cast {
   display: flex;
   flex-direction: column;
-  padding: 0 var(--space-6) var(--space-6);
+
   gap: var(--space-4);
 }
 

@@ -5,7 +5,6 @@ import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick } from 'vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import FilesLibraryPreview from '../../src/renderer/src/components/FilesLibraryPreview.vue'
 import {
   createFilesLibrary,
   provideFilesLibrary,
@@ -188,7 +187,6 @@ describe('the viewer says what a file is', () => {
         return () =>
           h('div', { style: 'display:flex;flex:1;min-height:0' }, [
             h(ConversationPane, paneProps({ onReadResource: async () => RESULT })),
-            h(FilesLibraryPreview, { library, workspace: 'fictional', read: async () => RESULT }),
           ])
       },
     })

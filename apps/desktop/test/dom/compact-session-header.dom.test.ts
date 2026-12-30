@@ -1,5 +1,6 @@
-import { afterEach, expect, it } from 'vitest'
-import { nextTick } from 'vue'
+import { afterEach, expect, it, vi } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import SessionHeader from '../../src/renderer/src/components/SessionHeader.vue'
 import { META, mount, unmountAll } from './harness'
 
@@ -186,5 +187,127 @@ it('Back and the line below the name take the bar’s own colours where the page
   } finally {
     if (theme === undefined) delete page.dataset.theme
     else page.dataset.theme = theme
+  }
+})
+
+it('trims the desktop header from 800 px while keeping its provider and focused action', async () => {
+  await page.viewport(860, 840)
+  try {
+    const shown = mount(
+      SessionHeader,
+      { session: META, status: 'idle', facets: { doing: 'idle' }, onToggleDrawer: () => {} },
+      { width: 700, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    const header = shown.q('session-header')
+    const provider = shown.q('provider-chip')
+    const action = shown.q('toggle-session-panel')
+    expect(getComputedStyle(header).padding).toBe('8px 20px')
+    action.focus()
+
+    await page.viewport(799, 840)
+    expect(getComputedStyle(header).paddingTop).toBe('20px')
+    expect(document.activeElement).toBe(action)
+    expect(shown.q('provider-chip')).toBe(provider)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+it.each([
+  [860, 560],
+  [1320, 1020],
+])('keeps rename and Check again pressable at a window width of %i px', async (width, room) => {
+  await page.viewport(width, 840)
+  try {
+    const onCheckStatus = vi.fn()
+    const liveness = ref<typeof META.liveness>({ state: 'live', since: 0 })
+    const Fixture = defineComponent({
+      setup: () => () =>
+        h(SessionHeader, {
+          session: { ...META, liveness: liveness.value },
+          status: 'idle',
+          facets: { doing: 'idle', disconnected: liveness.value.state === 'disconnected' },
+          fallbackTitle: 'Bakery opening hours, delivery collection and the weekend menu',
+          rename: vi.fn(),
+          onCheckStatus,
+        }),
+    })
+    const shown = mount(Fixture, {}, { width: room, height: 250 })
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+    const header = shown.q('session-header')
+    const height = () => header.getBoundingClientRect().height
+    const connectedHeight = height()
+
+    liveness.value = { state: 'disconnected', since: 0 }
+    await nextTick()
+    expect(height()).toBe(connectedHeight)
+
+    const rename = shown.q('conversation-title-rename')
+    const retry = page.getByRole('button', { name: 'Check again', exact: true })
+    const name = rename.getBoundingClientRect()
+    const button = retry.element().getBoundingClientRect()
+    expect(name.bottom).toBeLessThanOrEqual(button.top)
+    expect(rename.contains(document.elementFromPoint(name.left + 8, name.bottom - 2))).toBe(true)
+    await retry.click()
+    expect(onCheckStatus).toHaveBeenCalledOnce()
+
+    liveness.value = { state: 'disconnected', since: 0, checking: true }
+    await nextTick()
+    expect(height()).toBe(connectedHeight)
+    await expect.element(retry).not.toBeInTheDocument()
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+it('keeps a short desktop name and its edit pencil beside long conversation details', async () => {
+  await page.viewport(860, 840)
+  try {
+    const title = ref('New bakery notes')
+    const Fixture = defineComponent({
+      setup: () => () =>
+        h(SessionHeader, {
+          session: META,
+          status: 'idle',
+          facets: { doing: 'idle' },
+          identity: {
+            conversation: META.sessionId,
+            address: 'W1.123.456.789.101.112',
+            title: title.value,
+            author: { kind: 'person' },
+          },
+          rename: vi.fn(),
+        }),
+    })
+    const shown = mount(Fixture, {}, { width: 620, height: 250 })
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+
+    const edit = shown.q('conversation-title-rename')
+    const words = edit.querySelector<HTMLElement>('.title-words')!
+    const pencil = edit.querySelector<HTMLElement>('.title-edit-mark')!
+    expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth)
+
+    title.value = 'Bakery opening hours and the weekend menu for the Market Street shop'
+    await nextTick()
+    expect(words.scrollWidth).toBeGreaterThan(words.clientWidth)
+    expect(pencil.getBoundingClientRect().right).toBeLessThanOrEqual(
+      edit.getBoundingClientRect().right,
+    )
+    expect(pencil.getBoundingClientRect().width).toBeGreaterThan(0)
+    await page.getByRole('button', { name: `Rename ${title.value}` }).click()
+    expect(document.activeElement).toBe(shown.q('conversation-title-input'))
+    await userEvent.keyboard('{Escape}')
+
+    await page.viewport(1600, 840)
+    shown.host.style.width = '1200px'
+    const wideTitle = shown
+      .q('conversation-title-rename')
+      .querySelector<HTMLElement>('.title-words')!
+    expect(wideTitle.scrollWidth).toBeLessThanOrEqual(wideTitle.clientWidth)
+  } finally {
+    await page.viewport(1200, 808)
   }
 })

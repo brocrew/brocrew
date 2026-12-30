@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import FilesLibraryPreview from '../../src/renderer/src/components/FilesLibraryPreview.vue'
 import {
   createFilesLibrary,
   provideFilesLibrary,
@@ -57,19 +56,6 @@ async function pane(read?: LibraryApi, narrow = false) {
               }),
             }),
           ),
-          h(FilesLibraryPreview, {
-            library,
-            workspace: 'fictional',
-            read: async (resourceId: string) => ({
-              ok: true as const,
-              resourceId,
-              form: 'markdown' as const,
-              name: 'fictional.md',
-              path: '/fictional/kept/fictional.md',
-              bytes: 1,
-              text: '# Fictional document',
-            }),
-          }),
         ])
     },
   })
@@ -171,6 +157,9 @@ it('opens a library representative directly without recovering it from old tree/
   const id = item.dataset.document
   item.click()
   await vi.waitFor(() => expect(m.all('canonical-document-viewer')).toHaveLength(1))
+  expect(m.q('panel-preview').contains(m.q('canonical-document-viewer'))).toBe(true)
+  expect(m.all('overlay-host')).toHaveLength(0)
+  expect(m.q('files-provenance')).toBeTruthy()
   expect(m.q('canonical-document-id').textContent).toBe(id)
   expect(m.q('canonical-document-title').textContent).toBe(library.opened.value!.file.title)
   shown.value = record([], 'promo')

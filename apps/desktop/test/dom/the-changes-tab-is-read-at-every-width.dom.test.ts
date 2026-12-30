@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
-import { CHANGES_OFF_THE_SCALE, CHANGES_TEXT } from '../lib/drawer-tab-roles'
+import { CHANGES_TEXT } from '../lib/drawer-tab-roles'
 import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
 import { DRAWER_W_MAX } from '../lib/drawer-widths'
 import { ROLE_SIZE, type TextRole } from '../../src/renderer/src/lib/text-roles'
@@ -219,9 +219,6 @@ const textBearing = (root: HTMLElement): HTMLElement[] =>
 const rolesOf = (el: Element): TextRole[] =>
   CHANGES_TEXT.filter((entry) => el.matches(entry.selector)).map((entry) => entry.role)
 
-const offScale = (el: Element): boolean =>
-  CHANGES_OFF_THE_SCALE.some((entry) => el.matches(entry.selector))
-
 /* ------------------------------------------------------------------ the mounts */
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
@@ -265,6 +262,7 @@ async function changesAt(
     { width, height: 1000 },
   )
   await nextTick()
+  m.q('files-changes').querySelector<HTMLButtonElement>('.head > button')!.click()
   await nextTick()
   return m
 }
@@ -291,21 +289,14 @@ describe('541 §1 · the roster answers for every text on this tab, and for noth
     // handful. `525` counted 75 here with its own fourteen files.
     expect(drawn.length, '525 counted 75 here; this drew almost nothing').toBeGreaterThan(60)
 
-    const uncovered = drawn.filter((el) => rolesOf(el).length === 0 && !offScale(el))
+    const uncovered = drawn.filter((el) => rolesOf(el).length === 0)
     expect(uncovered.map(name), 'these are on the tab and in no role').toEqual([])
-    for (const el of drawn.filter((el) => !offScale(el))) {
+    for (const el of drawn) {
       expect(rolesOf(el), `${name(el)} is in more than one role`).toHaveLength(1)
     }
 
-    // ⛔ …and the exemption is honoured rather than skipped: it is on the tab, it is counted, and
-    // it is strictly LOUDER than reading text. An off-scale size that drifted BELOW the reading
-    // size would be the defect wearing an exemption.
-    for (const entry of CHANGES_OFF_THE_SCALE) {
-      const found = [...panel.querySelectorAll<HTMLElement>(entry.selector)].filter(visible)
-      expect(found.length, `${entry.selector} is listed off the scale and drew nothing`).toBe(1)
-      expect(drawn, 'the off-scale element is not even in the walk').toContain(found[0])
-      expect(px(found[0]!)).toBeGreaterThan(tokenPx(ROLE_SIZE[entry.largerThan], found[0]!))
-    }
+    expect(m.q('files-changes').querySelector('.count')?.textContent).toBe('(14)')
+    expect(m.all('changes-files')).toHaveLength(0)
   })
 
   /**
@@ -428,9 +419,7 @@ describe('541 §2 · each element reads at its role’s token', () => {
     planted.style.fontSize = '8px'
     panel.append(planted)
     try {
-      const caught = textBearing(panel).filter(
-        (el) => px(el) < floor && rolesOf(el).length === 0 && !offScale(el),
-      )
+      const caught = textBearing(panel).filter((el) => px(el) < floor && rolesOf(el).length === 0)
       expect(caught).toHaveLength(1)
       expect(caught[0]).toBe(planted)
     } finally {
@@ -574,7 +563,7 @@ describe('541 §4 · what the tab reads when there is nothing in it', () => {
 
     // ⛔ …and every text on the empty tab is in the roster too, or the completeness walk only ever
     // answered for a populated one.
-    const uncovered = textBearing(panel).filter((el) => rolesOf(el).length === 0 && !offScale(el))
+    const uncovered = textBearing(panel).filter((el) => rolesOf(el).length === 0)
     expect(uncovered.map(name), 'these are on the empty tab and in no role').toEqual([])
   })
 
