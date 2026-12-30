@@ -23,6 +23,7 @@ jobs:
           name: integration-join-receipt
           path: ${{ runner.temp }}/previous-join
       - name: Apply the agreed deltas
+        id: join
         run: python3 join/landed_window_bundles.py
       - uses: actions/upload-artifact@v4
         if: always()
@@ -31,11 +32,12 @@ jobs:
           path: ${{ runner.temp }}/join-evidence/
           retention-days: 7
       - uses: ./.github/actions/setup-desktop
+        if: steps.join.outputs.product_changed == 'true'
       - name: Check types and affected files
-        if: success()
+        if: steps.join.outputs.product_changed == 'true'
         run: bash "$RUNNER_TEMP/join-evidence/check.sh" types
       - name: Check affected desktop and window behavior
-        if: '!cancelled()'
+        if: ${{ !cancelled() && steps.join.outputs.product_changed == 'true' }}
         run: bash "$RUNNER_TEMP/join-evidence/check.sh" tests
       - uses: actions/upload-artifact@v4
         if: always()

@@ -11,6 +11,7 @@ EXPECTED = {
     "memory": {COMPOSER, USAGE},
     "backup_words": {STORAGE, STORAGE_TEST},
     "phone": {PATHS, PHONE},
+    "landed-website": {PATHS},
 }
 MARKERS = re.compile(r"^<<<<<<< [^\n]+\n(.*?)^=======\n(.*?)^>>>>>>> [^\n]+(?:\n|$)", re.M | re.S)
 
@@ -31,11 +32,19 @@ def resolve(path, blob):
             assert "storage-prune-backups" in left and "expect(size?.textContent).toBe('3.0 GiB')" in right
             return right
         if path == PATHS:
-            assert "markWebLinksIn(marked, words)" in left and "words.plainLinks" in right
-            return (
+            phone_links = (
                 "  const web = words.plainLinks ? marked : markWebLinksIn(marked, words)\n"
                 "  return withAmpersandsBack(shownAs(markLocalLinksIn(web, links, known, words)))\n"
             )
+            if left == phone_links:
+                assert right == (
+                    "  return withAmpersandsBack(\n"
+                    "    shownAs(markLocalLinksIn(markWebLinksIn(marked, words), links, known, words)),\n"
+                    "  )\n"
+                )
+            else:
+                assert "markWebLinksIn(marked, words)" in left and "words.plainLinks" in right
+            return phone_links
         if path == PHONE:
             assert "restoreDrafts" in left and "sendPastTheBox" in right
             return "import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'\n"

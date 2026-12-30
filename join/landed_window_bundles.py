@@ -66,6 +66,8 @@ def main():
     assert git("rev-parse", "FETCH_HEAD")[0] == PREVIOUS
 
     head = resolve_window_bundle(PREVIOUS)
+    if head == PREVIOUS:
+        raise RuntimeError("The landed window bundle did not join")
     for label, source, previous in (
         ("landed-website", WEBSITE, LANDED_THREE),
         ("landed-plugin-bundle", PLUGIN_BUNDLE, WEBSITE),
@@ -73,14 +75,17 @@ def main():
         paths_for(label, previous, source)
         joined = join(label, head, source, previous)
         if joined is None:
-            log(f"DEFER {label}: receiving sources overlap in the checked preview")
-        else:
-            head = joined
+            raise RuntimeError(f"Unresolved receiving conflict in {label}")
+        head = joined
     paths_for("against-last-trial", PREVIOUS, head)
     git("update-ref", "refs/heads/integration-preview-result", head)
     git("bundle", "create", str(OUT / "preview.bundle"), "refs/heads/integration-preview-result", f"^{base}")
     (OUT / "head.txt").write_text(head + "\n")
-    log(f"FINAL {head} {git('rev-parse', head + '^{tree}')[0]}")
+    tree = git("rev-parse", head + "^{tree}")[0]
+    product_changed = tree != git("rev-parse", PREVIOUS + "^{tree}")[0]
+    with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print(f"product_changed={str(product_changed).lower()}", file=output)
+    log(f"FINAL {head} {tree}")
     git("checkout", "--detach", head)
 
 
