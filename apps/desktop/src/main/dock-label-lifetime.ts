@@ -29,6 +29,7 @@ export function createDockLabelLifetime(hidden: () => boolean) {
   function startTheDockLabel(): void {
     const userData = app.getPath('userData')
     const dock = app.dock
+    const pictures = app.isPackaged ? process.resourcesPath : join(__dirname, '../../build')
     const defaultFolder = defaultDataFolder(app.getPath('appData'))
     const startingColour = startingColourFromList({
       here: userData,
@@ -45,9 +46,8 @@ export function createDockLabelLifetime(hidden: () => boolean) {
         folder: userData,
         workspaceName: () => carefulWorkspaceName(userData, samePath(userData, defaultFolder)),
         startingColour,
-        iconPath: app.isPackaged
-          ? join(process.resourcesPath, 'icon-1024.png')
-          : join(__dirname, '../../build/icon-1024.png'),
+        iconPath: join(pictures, 'icon-1024.png'),
+        lettersPath: join(pictures, 'dock-letters.png'),
         images: nativeImage,
         ...(dock && !hidden()
           ? {

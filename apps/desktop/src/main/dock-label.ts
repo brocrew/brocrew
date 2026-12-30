@@ -132,246 +132,6 @@ function changedDockLabel(saved: Saved, change: DockLabelChange): Saved {
   return next
 }
 
-/** A point on a glyph's grid: x from 0 to its width, y from 0 (cap top) to 6 (baseline). */
-type Point = readonly [number, number]
-
-/** Points along an ellipse from `from` to `to` degrees; 0 is right and 90 is down. */
-function arc(cx: number, cy: number, rx: number, ry: number, from: number, to: number): Point[] {
-  const steps = Math.max(4, Math.ceil(Math.abs(to - from) / 10))
-  return Array.from({ length: steps + 1 }, (_, i) => {
-    const a = ((from + ((to - from) * i) / steps) * Math.PI) / 180
-    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)] as const
-  })
-}
-
-interface Glyph {
-  readonly width: number
-  readonly strokes: readonly (readonly Point[])[]
-}
-
-const g = (width: number, ...strokes: Point[][]): Glyph => ({ width, strokes })
-
-/** Capital letters and digits drawn as even strokes with round ends. */
-const GLYPHS: Readonly<Record<string, Glyph>> = {
-  A: g(
-    4,
-    [
-      [0, 6],
-      [2, 0],
-      [4, 6],
-    ],
-    [
-      [0.7, 4],
-      [3.3, 4],
-    ],
-  ),
-  B: g(
-    3.9,
-    [[0, 3], [0, 0], [2.3, 0], ...arc(2.3, 1.5, 1.4, 1.5, -90, 90), [0, 3]],
-    [[0, 3], [2.4, 3], ...arc(2.4, 4.5, 1.5, 1.5, -90, 90), [0, 6], [0, 3]],
-  ),
-  C: g(4, arc(2.1, 3, 2.1, 3, -40, -320)),
-  D: g(4, [[0, 0], [0, 6], [1.6, 6], ...arc(1.6, 3, 2.4, 3, 90, -90), [0, 0]]),
-  E: g(
-    3.6,
-    [
-      [3.6, 0],
-      [0, 0],
-      [0, 6],
-      [3.6, 6],
-    ],
-    [
-      [0, 3],
-      [3, 3],
-    ],
-  ),
-  F: g(
-    3.6,
-    [
-      [3.6, 0],
-      [0, 0],
-      [0, 6],
-    ],
-    [
-      [0, 3],
-      [3, 3],
-    ],
-  ),
-  G: g(4.2, [...arc(2.1, 3, 2.1, 3, -40, -360), [2.4, 3]]),
-  H: g(
-    4,
-    [
-      [0, 0],
-      [0, 6],
-    ],
-    [
-      [4, 0],
-      [4, 6],
-    ],
-    [
-      [0, 3],
-      [4, 3],
-    ],
-  ),
-  I: g(0, [
-    [0, 0],
-    [0, 6],
-  ]),
-  J: g(3, [[3, 0], [3, 4.5], ...arc(1.5, 4.5, 1.5, 1.5, 0, 180)]),
-  K: g(
-    3.9,
-    [
-      [0, 0],
-      [0, 6],
-    ],
-    [
-      [3.9, 0],
-      [0, 3.8],
-    ],
-    [
-      [1.3, 2.7],
-      [3.9, 6],
-    ],
-  ),
-  L: g(3.4, [
-    [0, 0],
-    [0, 6],
-    [3.4, 6],
-  ]),
-  M: g(5, [
-    [0, 6],
-    [0, 0],
-    [2.5, 4.2],
-    [5, 0],
-    [5, 6],
-  ]),
-  N: g(4, [
-    [0, 6],
-    [0, 0],
-    [4, 6],
-    [4, 0],
-  ]),
-  O: g(4.4, arc(2.2, 3, 2.2, 3, 0, 360)),
-  P: g(3.8, [[0, 6], [0, 0], [2.2, 0], ...arc(2.2, 1.6, 1.6, 1.6, -90, 90), [0, 3.2]]),
-  Q: g(4.4, arc(2.2, 3, 2.2, 3, 0, 360), [
-    [2.7, 4.3],
-    [4.4, 6.2],
-  ]),
-  R: g(
-    3.9,
-    [[0, 6], [0, 0], [2.2, 0], ...arc(2.2, 1.6, 1.6, 1.6, -90, 90), [0, 3.2]],
-    [
-      [2, 3.2],
-      [3.9, 6],
-    ],
-  ),
-  S: g(4, [...arc(2, 1.5, 1.85, 1.5, -25, -270), ...arc(2, 4.5, 2, 1.5, -90, 155)]),
-  T: g(
-    4,
-    [
-      [0, 0],
-      [4, 0],
-    ],
-    [
-      [2, 0],
-      [2, 6],
-    ],
-  ),
-  U: g(4, [[0, 0], [0, 4], ...arc(2, 4, 2, 2, 180, 0), [4, 0]]),
-  V: g(4.2, [
-    [0, 0],
-    [2.1, 6],
-    [4.2, 0],
-  ]),
-  W: g(5.6, [
-    [0, 0],
-    [1.4, 6],
-    [2.8, 1.4],
-    [4.2, 6],
-    [5.6, 0],
-  ]),
-  X: g(
-    4,
-    [
-      [0, 0],
-      [4, 6],
-    ],
-    [
-      [4, 0],
-      [0, 6],
-    ],
-  ),
-  Y: g(
-    4.2,
-    [
-      [0, 0],
-      [2.1, 3.2],
-      [4.2, 0],
-    ],
-    [
-      [2.1, 3.2],
-      [2.1, 6],
-    ],
-  ),
-  Z: g(4, [
-    [0, 0],
-    [4, 0],
-    [0, 6],
-    [4, 6],
-  ]),
-  '0': g(3.8, arc(1.9, 3, 1.9, 3, 0, 360)),
-  '1': g(1.5, [
-    [0, 1.3],
-    [1.5, 0],
-    [1.5, 6],
-  ]),
-  '2': g(3.9, [...arc(1.95, 1.8, 1.85, 1.8, 200, 395), [0, 6], [3.9, 6]]),
-  '3': g(3.9, [...arc(1.9, 1.5, 1.8, 1.5, 205, 450), ...arc(1.9, 4.5, 2, 1.5, -90, 155)]),
-  '4': g(4, [
-    [3, 6],
-    [3, 0],
-    [0, 4.2],
-    [4, 4.2],
-  ]),
-  '5': g(3.9, [[3.6, 0], [0.4, 0], [0.2, 2.8], ...arc(1.9, 4.15, 2, 1.85, -140, 150)]),
-  '6': g(3.9, arc(1.95, 4.15, 1.95, 1.85, 0, 360), [
-    [0, 4.15],
-    [0.4, 1.8],
-    [1.4, 0.35],
-    [3, 0],
-  ]),
-  '7': g(3.9, [
-    [0, 0],
-    [3.9, 0],
-    [1.3, 6],
-  ]),
-  '8': g(3.9, arc(1.95, 1.5, 1.7, 1.5, 0, 360), arc(1.95, 4.5, 1.95, 1.5, 0, 360)),
-  '9': g(3.9, arc(1.95, 1.85, 1.95, 1.85, 0, 360), [
-    [3.9, 1.85],
-    [3.5, 4.2],
-    [2.5, 5.65],
-    [0.9, 6],
-  ]),
-}
-
-/** A straight stroke, in icon pixels. */
-interface Segment {
-  readonly ax: number
-  readonly ay: number
-  readonly bx: number
-  readonly by: number
-}
-
-/** Text laid out in icon pixels: its strokes, their half width, and where they reach. */
-export interface DockLabelText {
-  readonly segments: readonly Segment[]
-  readonly half: number
-  readonly left: number
-  readonly right: number
-  readonly top: number
-  readonly bottom: number
-}
-
 /**
  * Half the 1024 px icon's tile geometry (824 px tile, 185 px radius). 512 px is the largest a
  * Retina Dock shows.
@@ -384,155 +144,99 @@ const TILE_RADIUS = 92.5
 /** The band: the bottom 30% of the tile, its corners the tile's own. */
 export const DOCK_LABEL_BAND_TOP = TILE_AT + TILE_SIZE - Math.round(TILE_SIZE * 0.3)
 /** The widest the text may be: clear of the tile's rounded corners beside it. */
-const TEXT_ROOM = 300
-/** Largest cap height in icon pixels; STROKE and SPACING are in grid units. */
-const CAP_HEIGHT = 56
-const STROKE = 1.1
-const SPACING = 1.15
+const TEXT_ROOM = 320
+const SPACING = 4
 
-/** `name` laid out in the band, as large as fits. */
-export function layOutDockLabel(name: string): DockLabelText {
-  const glyphs = [...name].map((c) => GLYPHS[c]).filter((glyph): glyph is Glyph => !!glyph)
-  const units =
-    glyphs.reduce((sum, glyph) => sum + glyph.width, 0) +
-    SPACING * Math.max(0, glyphs.length - 1) +
-    STROKE
-  const unit = Math.min(CAP_HEIGHT / 6, TEXT_ROOM / Math.max(units, 1))
-  const width = units * unit
-  const bandHeight = TILE_AT + TILE_SIZE - DOCK_LABEL_BAND_TOP
-  // A little above the band's middle: its bottom corners are rounded.
-  const top = DOCK_LABEL_BAND_TOP + (bandHeight - 6 * unit) / 2 - 3
-  let x = (DOCK_ICON_SIZE - width) / 2 + (STROKE * unit) / 2
-  const segments: Segment[] = []
-  for (const glyph of glyphs) {
-    for (const stroke of glyph.strokes) {
-      for (let i = 1; i < stroke.length; i++) {
-        const [ax, ay] = stroke[i - 1]!
-        const [bx, by] = stroke[i]!
-        segments.push({
-          ax: x + ax * unit,
-          ay: top + ay * unit,
-          bx: x + bx * unit,
-          by: top + by * unit,
-        })
-      }
-      if (stroke.length === 1) {
-        const [ax, ay] = stroke[0]!
-        segments.push({
-          ax: x + ax * unit,
-          ay: top + ay * unit,
-          bx: x + ax * unit,
-          by: top + ay * unit,
-        })
-      }
-    }
-    x += (glyph.width + SPACING) * unit
-  }
-  const half = (STROKE * unit) / 2
-  const xs = segments.flatMap((s) => [s.ax, s.bx])
-  const ys = segments.flatMap((s) => [s.ay, s.by])
-  return {
-    segments,
-    half,
-    left: Math.min(...xs) - half,
-    right: Math.max(...xs) + half,
-    top: Math.min(...ys) - half,
-    bottom: Math.max(...ys) + half,
-  }
-}
+/**
+ * `dock-letters.png`: these letters side by side on a clear ground, one to a cell, in the app's
+ * own font (Inter, bold) with capitals 66 px high.
+ */
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+const CELL_WIDTH = 96
+const LETTERS_WIDTH = LETTERS.length * CELL_WIDTH
+const LETTERS_HEIGHT = 88
+const CAP_TOP = 10
+const CAP_HEIGHT = 66
 
-/** Distance from a point to a segment. */
-function toSegment(px: number, py: number, s: Segment): number {
-  const dx = s.bx - s.ax
-  const dy = s.by - s.ay
-  const length = dx * dx + dy * dy
-  const t =
-    length === 0 ? 0 : Math.max(0, Math.min(1, ((px - s.ax) * dx + (py - s.ay) * dy) / length))
-  return Math.hypot(px - (s.ax + t * dx), py - (s.ay + t * dy))
-}
-
-/** How much of a pixel lies inside a shape whose signed distance from its edge is `d`. */
-const coverage = (d: number): number => (d <= -0.5 ? 1 : d >= 0.5 ? 0 : 0.5 - d)
-
-/** Signed distance from the tile's rounded edge: negative inside. */
-function tileDistance(x: number, y: number): number {
+/** How much of a pixel lies inside the tile's rounded edge. */
+function insideTile(x: number, y: number): number {
   const half = TILE_SIZE / 2
   const qx = Math.abs(x - (TILE_AT + half)) - (half - TILE_RADIUS)
   const qy = Math.abs(y - (TILE_AT + half)) - (half - TILE_RADIUS)
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - TILE_RADIUS
+  const beyond =
+    Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - TILE_RADIUS
+  return Math.min(1, Math.max(0, 0.5 - beyond))
 }
 
-/** `top` (straight colour) painted over a premultiplied pixel with coverage `k`, in place. */
-function blend(pixels: Float32Array, at: number, top: Rgba, k: number): void {
-  const a = top.a * k
-  if (a <= 0) return
-  const keep = 1 - a
-  pixels[at] = (top.r / 255) * a + pixels[at]! * keep
-  pixels[at + 1] = (top.g / 255) * a + pixels[at + 1]! * keep
-  pixels[at + 2] = (top.b / 255) * a + pixels[at + 2]! * keep
-  pixels[at + 3] = a + pixels[at + 3]! * keep
-}
-
-interface DockLabelPainter {
-  rows(from: number, to: number): void
-  /** The painted icon as premultiplied 8-bit pixels, red first (`0`) or third (`2`). */
-  finish(red?: 0 | 2): Buffer
+/** The app's icon at 512 px and the letters, as bitmaps with red at `red`. */
+interface DockLabelPictures {
+  readonly icon: Buffer
+  readonly letters: Buffer
+  readonly red: 0 | 2
 }
 
 /**
- * `icon` is 512 px premultiplied RGBA. Only rows from the band down change, so the corner
- * where the Dock draws its badge stays exact.
+ * A copy of `icon` with the band and `name` over it, the name as large as fits. Bitmaps are 32-bit
+ * premultiplied, with red at `red`. Nothing above the band changes, so the corner where the Dock
+ * draws its badge stays exact.
  */
-function dockLabelPainter(
-  icon: Uint8Array,
+function paintDockLabel(
+  { icon, letters, red }: DockLabelPictures,
   name: string,
   colour: DockLabelColour,
-): DockLabelPainter {
-  const size = DOCK_ICON_SIZE
-  const pixels = new Float32Array(icon.length)
-  for (let i = 0; i < icon.length; i++) pixels[i] = icon[i]! / 255
+): Buffer {
+  const out = Buffer.from(icon)
+  const blend = (x: number, y: number, top: Rgba, k: number): void => {
+    const at = (y * DOCK_ICON_SIZE + x) * 4
+    out[at + red] = Math.round(top.r * k + out[at + red]! * (1 - k))
+    out[at + 1] = Math.round(top.g * k + out[at + 1]! * (1 - k))
+    out[at + 2 - red] = Math.round(top.b * k + out[at + 2 - red]! * (1 - k))
+    out[at + 3] = Math.round(255 * k + out[at + 3]! * (1 - k))
+  }
   const band = dockLabelBand(colour)
+  const bottom = TILE_AT + TILE_SIZE
+  for (let y = DOCK_LABEL_BAND_TOP; y < bottom; y++)
+    for (let x = TILE_AT; x < TILE_AT + TILE_SIZE; x++)
+      blend(x, y, band, insideTile(x + 0.5, y + 0.5))
+
+  const alpha = (x: number, y: number): number => letters[(y * LETTERS_WIDTH + x) * 4 + 3]! / 255
+  const inked = (x: number): boolean => {
+    for (let y = 0; y < LETTERS_HEIGHT; y++) if (alpha(x, y) > 0) return true
+    return false
+  }
+  const shapes = [...name].map((letter) => {
+    let left = LETTERS.indexOf(letter) * CELL_WIDTH
+    let right = left + CELL_WIDTH
+    while (left < right && !inked(left)) left++
+    while (right > left && !inked(right - 1)) right--
+    return { left, width: right - left }
+  })
+  const width = shapes.reduce((sum, shape) => sum + shape.width + SPACING, -SPACING)
+  const scale = Math.min(1, TEXT_ROOM / width)
+  // A little above the band's middle: its bottom corners are rounded.
+  const top = (DOCK_LABEL_BAND_TOP + bottom - CAP_HEIGHT * scale) / 2 - 3 - CAP_TOP * scale
   const ink = dockLabelInk(band)
-  const text = layOutDockLabel(name)
-  const rows = (from: number, to: number): void => {
-    for (let y = Math.max(DOCK_LABEL_BAND_TOP - 1, from); y < Math.min(size, to); y++) {
-      const py = y + 0.5
-      const inBand = Math.min(1, Math.max(0, py - DOCK_LABEL_BAND_TOP + 0.5))
-      if (inBand <= 0) continue
-      const textRow = py >= text.top - 1 && py <= text.bottom + 1
-      for (let x = 0; x < size; x++) {
-        const px = x + 0.5
-        const inside = coverage(tileDistance(px, py))
-        if (inside <= 0) continue
-        const at = (y * size + x) * 4
-        blend(pixels, at, band, inside * inBand)
-        if (!textRow || px < text.left - 1 || px > text.right + 1) continue
-        let nearest = Infinity
-        for (const segment of text.segments) {
-          const d = toSegment(px, py, segment)
-          if (d < nearest) nearest = d
-        }
-        const k = coverage(nearest - text.half)
-        if (k > 0) blend(pixels, at, ink, k * inside)
+  let start = (DOCK_ICON_SIZE - width * scale) / 2
+  for (const shape of shapes) {
+    const end = start + shape.width * scale
+    for (let y = Math.ceil(top); y < top + (LETTERS_HEIGHT - 1) * scale - 1; y++)
+      for (let x = Math.floor(start); x < end; x++) {
+        // The letter's ink here, between its four nearest pixels.
+        const u = shape.left + (x + 0.5 - start) / scale - 0.5
+        const v = (y + 0.5 - top) / scale - 0.5
+        const [cx, cy] = [Math.floor(u), Math.floor(v)]
+        const [dx, dy] = [u - cx, v - cy]
+        const upper = alpha(cx, cy) * (1 - dx) + alpha(cx + 1, cy) * dx
+        const lower = alpha(cx, cy + 1) * (1 - dx) + alpha(cx + 1, cy + 1) * dx
+        blend(x, y, ink, upper * (1 - dy) + lower * dy)
       }
-    }
+    start = end + SPACING * scale
   }
-  const byte = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255)
-  const finish = (red: 0 | 2 = 0): Buffer => {
-    const out = Buffer.alloc(pixels.length)
-    for (let i = 0; i < pixels.length; i += 4) {
-      out[i + red] = byte(pixels[i]!)
-      out[i + 1] = byte(pixels[i + 1]!)
-      out[i + 2 - red] = byte(pixels[i + 2]!)
-      out[i + 3] = byte(pixels[i + 3]!)
-    }
-    return out
-  }
-  return { rows, finish }
+  return out
 }
 
-/** Rows painted between turns of the main process's event loop: about a millisecond's work. */
-const ROWS_PER_SLICE = 8
+/** How long a paint waits: at launch the real name and colour usually answer sooner. */
+const SETTLE_MS = 25
 
 /** The parts of `nativeImage` the label uses. */
 export interface DockLabelImages {
@@ -560,6 +264,8 @@ export interface DockLabelOptions {
   readonly startingColour?: () => Promise<DockLabelColour>
   /** The app's own icon at 1024 px (`icon-1024.png`). */
   readonly iconPath: string
+  /** The label's letters (`dock-letters.png`). */
+  readonly lettersPath: string
   readonly images: DockLabelImages
   /**
    * The Dock: how an image is shown in it and how the app's own icon comes back. Absent for a
@@ -569,8 +275,6 @@ export interface DockLabelOptions {
     readonly show: (image: NativeImage) => void
     readonly restore: () => void
   }
-  /** Waits one turn of the event loop; tests may hold it. */
-  readonly turn?: () => Promise<void>
 }
 
 export interface DockLabelHost {
@@ -581,7 +285,7 @@ export interface DockLabelHost {
    * at a time, in order. Rejects when the settings can't be saved, leaving the label as it was.
    */
   set(change: DockLabelChange): Promise<DockLabel>
-  /** Stops: a paint under way shows nothing. */
+  /** Stops: a paint that waits shows nothing. */
   stop(): void
   /** Settles once the latest paint has shown, been given up, or failed. */
   idle(): Promise<void>
@@ -589,18 +293,16 @@ export interface DockLabelHost {
 
 /**
  * Shows the workspace's label in the Dock now and after every change; turning it off gives the
- * app's own icon back. Painting yields to the event loop between slices of rows, and a newer
- * change or stopping makes an older paint show nothing. A failure leaves the icon as it is.
+ * app's own icon back. A paint shows the label as it is when its wait ends. A failure leaves the
+ * icon as it is.
  */
 export function startDockLabel(options: DockLabelOptions): DockLabelHost {
-  const turn = options.turn ?? (() => new Promise<void>((resolve) => setImmediate(resolve)))
   let saved: Saved = {}
   let starting: DockLabelColour | undefined
-  let latest = 0
   let stopped = false
   let shown: string | null = null
   let work: Promise<void> = Promise.resolve()
-  let base: { icon: Uint8Array; red: 0 | 2 } | null | undefined
+  let pictures: DockLabelPictures | null | undefined
 
   const startingNow = async (): Promise<DockLabelColour | undefined> => {
     try {
@@ -639,35 +341,26 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
   })()
   const labelNow = (): DockLabel => dockLabelOf(saved, workspaceName, starting)
 
-  const iconPixels = (): { icon: Uint8Array; red: 0 | 2 } | null => {
-    if (base !== undefined) return base
-    base = null
+  const readPictures = (): DockLabelPictures | null => {
     const source = options.images.createFromPath(options.iconPath)
-    if (source.isEmpty()) return null
-    const image =
-      source.getSize().width === DOCK_ICON_SIZE
-        ? source
-        : source.resize({ width: DOCK_ICON_SIZE, height: DOCK_ICON_SIZE, quality: 'best' })
+    const sheet = options.images.createFromPath(options.lettersPath)
     const red = bitmapRedIndex(options.images)
-    const bitmap = image.toBitmap({ scaleFactor: 1 })
-    if (red === null || bitmap.length !== DOCK_ICON_SIZE * DOCK_ICON_SIZE * 4) return null
-    const icon = new Uint8Array(bitmap.length)
-    for (let i = 0; i < bitmap.length; i += 4) {
-      icon[i] = bitmap[i + red]!
-      icon[i + 1] = bitmap[i + 1]!
-      icon[i + 2] = bitmap[i + 2 - red]!
-      icon[i + 3] = bitmap[i + 3]!
-    }
-    base = { icon, red }
-    return base
+    if (source.isEmpty() || sheet.isEmpty() || red === null) return null
+    const icon = source
+      .resize({ width: DOCK_ICON_SIZE, height: DOCK_ICON_SIZE, quality: 'best' })
+      .toBitmap({ scaleFactor: 1 })
+    const letters = sheet.toBitmap({ scaleFactor: 1 })
+    if (icon.length !== DOCK_ICON_SIZE * DOCK_ICON_SIZE * 4) return null
+    if (letters.length !== LETTERS_WIDTH * LETTERS_HEIGHT * 4) return null
+    return { icon, letters, red }
   }
 
-  const paint = async (mine: number): Promise<void> => {
-    const alive = (): boolean => !stopped && mine === latest
+  const paint = async (): Promise<void> => {
     const dock = options.dock
     if (!dock) return
     await loaded
-    if (!alive()) return
+    await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
+    if (stopped) return
     const label = labelNow()
     const key = label.on ? `${label.name}:${label.colour}` : 'off'
     if (key === shown) return
@@ -676,18 +369,11 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
       shown = key
       return
     }
-    const pixels = iconPixels()
-    if (!pixels) return
-    const painter = dockLabelPainter(pixels.icon, label.name, label.colour)
-    for (let row = DOCK_LABEL_BAND_TOP - 1; row < DOCK_ICON_SIZE; row += ROWS_PER_SLICE) {
-      await turn()
-      if (!alive()) return
-      painter.rows(row, row + ROWS_PER_SLICE)
-    }
-    await turn()
-    if (!alive()) return
+    if (pictures === undefined) pictures = readPictures()
+    if (!pictures) return
+    const painted = paintDockLabel(pictures, label.name, label.colour)
     // 512 pixels at twice the scale: the 256-point icon a Retina Dock shows at its largest.
-    const image = options.images.createFromBitmap(painter.finish(pixels.red), {
+    const image = options.images.createFromBitmap(painted, {
       width: DOCK_ICON_SIZE,
       height: DOCK_ICON_SIZE,
       scaleFactor: 2,
@@ -699,8 +385,7 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
 
   const schedule = (): void => {
     if (stopped) return
-    const mine = ++latest
-    work = paint(mine).catch((error: unknown) => {
+    work = paint().catch((error: unknown) => {
       console.warn('BroCrew could not put its label on the Dock icon:', error)
     })
   }
@@ -731,7 +416,6 @@ export function startDockLabel(options: DockLabelOptions): DockLabelHost {
     },
     stop: () => {
       stopped = true
-      latest++
     },
     // A read that answers while a paint is under way starts a newer one, which is waited for too.
     idle: async () => {

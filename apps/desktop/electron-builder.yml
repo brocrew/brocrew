@@ -140,9 +140,11 @@ mac:
     - from: node_modules/@openai/codex-darwin-arm64/vendor
       to: codex-vendor
     # The logo as a picture the app can read (`nativeImage` can't read the .icns): the Dock label
-    # (`main/dock-label.ts`) paints its band over it.
+    # (`main/dock-label.ts`) paints its band over it, with the name in the letters beside it.
     - from: build/icon-1024.png
       to: icon-1024.png
+    - from: build/dock-letters.png
+      to: dock-letters.png
     # ⛔ Electron's own license and Chromium's notices: electron-builder DELETES both from a macOS
     # build (they sit beside `Electron.app`, not in it — `electronMac.js`), while a Windows build
     # keeps them in its install folder (`LICENSE` renamed `LICENSE.electron.txt`). So the Mac copies

@@ -1,7 +1,7 @@
-import { inflateSync } from 'node:zlib'
 import { describe, expect, it, vi } from 'vitest'
 import { AttentionSignals, ATTENTION_SIGNAL_INTERVAL_MS } from '../src/main/attention-signals'
 import { attentionOverlay, attentionOverlayLabel } from '../src/main/attention-overlay'
+import { plainPng } from './helpers/plain-png'
 
 function native(platform = 'darwin') {
   const effects = {
@@ -209,14 +209,9 @@ it('main consumes replays and focused/rate-limited arrivals, with no delayed sum
 
 function decode(png: Buffer | null): Buffer {
   if (png === null) throw new Error('An overlay was expected.')
-  expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10])
-  expect(png.readUInt32BE(16)).toBe(16)
-  expect(png.readUInt32BE(20)).toBe(16)
-  const length = png.readUInt32BE(33)
-  expect(png.subarray(37, 41).toString()).toBe('IDAT')
-  const pixels = inflateSync(png.subarray(41, 41 + length))
-  expect(pixels.length).toBe(16 * 65)
-  return pixels
+  const { width, height, rows } = plainPng(png)
+  expect([width, height, rows.length]).toEqual([16, 16, 16 * 65])
+  return rows
 }
 
 it('Windows overlays are cleared at zero, show 1, and use 9+ above nine', () => {

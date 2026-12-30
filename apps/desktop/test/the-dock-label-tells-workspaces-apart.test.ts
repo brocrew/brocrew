@@ -16,14 +16,13 @@ import { join } from 'node:path'
 import { writeWorkspaceFile } from '../src/main/themes/state'
 import { nameWorkspace } from '../src/main/workspaces'
 import type { NativeImage } from 'electron'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   DOCK_ICON_SIZE,
   DOCK_LABEL_BAND_TOP,
   DOCK_LABEL_FILE,
   DOCK_LABEL_FILE_BYTES,
   dockLabelOf,
-  layOutDockLabel,
   readDockLabelFile,
   startDockLabel,
   carefulWorkspaceName,
@@ -47,6 +46,7 @@ import {
   type DockLabelWorkspace,
 } from '../src/shared/dock-label'
 import { contrastRatio, over } from '../src/shared/themes/colour'
+import { plainPng } from './helpers/plain-png'
 
 /**
  * Pipes (`mkfifo`) and symbolic links a test can make: not on Windows, as the other pipe tests in
@@ -73,6 +73,21 @@ afterEach(() => {
 /** A stand-in for the app's own icon: 512 px of a steady grey-blue, fully opaque. */
 const ICON_RGBA = [40, 70, 110, 255] as const
 
+/** The label's real letters, in a file written without row filters. */
+const LETTERS = (() => {
+  const { width, height, rows } = plainPng(
+    readFileSync(join(import.meta.dirname, '../build/dock-letters.png')),
+  )
+  const row = width * 4
+  const bitmap = Buffer.alloc(row * height)
+  for (let y = 0; y < height; y++) {
+    const from = y * (row + 1)
+    expect(rows[from]).toBe(0)
+    rows.copy(bitmap, y * row, from + 1, from + 1 + row)
+  }
+  return { width, height, bitmap }
+})()
+
 /**
  * A `nativeImage` stand-in. Bitmaps come back as blue-green-red-alpha, as on a Mac (the one-pixel
  * red probe reads so); the icon decodes to {@link ICON_RGBA}; every image made is kept.
@@ -96,7 +111,9 @@ function fakeImages() {
     createFromPath: (path) =>
       path.endsWith('icon-1024.png')
         ? image(1024, 1024, Buffer.from([b, g, r, a]))
-        : image(0, 0, Buffer.alloc(0)),
+        : path.endsWith('dock-letters.png')
+          ? image(LETTERS.width, LETTERS.height, LETTERS.bitmap)
+          : image(0, 0, Buffer.alloc(0)),
     createFromBuffer: () => image(1, 1, Buffer.from([0, 0, 255, 255])),
     createFromBitmap: (bitmap, { width, height, scaleFactor }) => {
       made.push({ bitmap, scaleFactor })
@@ -136,13 +153,18 @@ function pixelOf(bitmap: Buffer, x: number, y: number): number[] {
 const hex = (value: string): number[] =>
   [1, 3, 5].map((i) => Number.parseInt(value.slice(i, i + 2), 16))
 
-function started(workspaceName = 'Atlas', withDock = true) {
+function started(
+  workspaceName: string | (() => Promise<string>) = 'Atlas',
+  withDock = true,
+  lettersPath = '/fictional/dock-letters.png',
+) {
   const { images, made } = fakeImages()
   const dock = fakeDock()
   const host = startDockLabel({
     folder,
     workspaceName,
     iconPath: '/fictional/icon-1024.png',
+    lettersPath,
     images,
     ...(withDock ? { dock: { show: dock.show, restore: dock.restore } } : {}),
   })
@@ -217,6 +239,7 @@ it('resets the Dock label to the workspace’s current name after a rename', asy
     folder,
     workspaceName: () => carefulWorkspaceName(folder, false),
     iconPath: '/fictional/icon-1024.png',
+    lettersPath: '/fictional/dock-letters.png',
     images,
     dock: { show: dock.show, restore: dock.restore },
   }
@@ -225,12 +248,14 @@ it('resets the Dock label to the workspace’s current name after a rename', asy
     // The workspace's name is read after the label opens: wait for it before renaming.
     await expect.poll(async () => (await host.read()).defaults.name).toBe('ATLAS')
     await host.idle()
+    const before = made.length
     nameWorkspace(folder, 'Cedar')
     expect(await carefulWorkspaceName(folder, false)).toBe('Cedar')
     const reset = await host.set({ name: null })
     await host.idle()
-    expect(dock.calls).toEqual(['show', 'show'])
-    expect(made[0]?.bitmap.equals(made[1]!.bitmap)).toBe(false)
+    expect(made).toHaveLength(before + 1)
+    expect(dock.calls).toHaveLength(before + 1)
+    expect(made[before - 1]!.bitmap.equals(made[before]!.bitmap)).toBe(false)
     expect(reset.name).toBe('CEDAR')
   } finally {
     host.stop()
@@ -249,22 +274,6 @@ describe('names and colours', () => {
     expect(dockLabelName('verylongname')).toHaveLength(DOCK_LABEL_MAX)
     expect(dockLabelName('my-ws 2!')).toBe('MYWS2')
     expect(dockLabelName('DEFAULT')).toBe('DEFAUL')
-  })
-
-  it('the widest name fits inside the band, clear of the tile’s rounded corners', () => {
-    for (const name of ['WWWWWW', 'MMMMMM', 'PRJC12', 'ATLAS', 'I', '0']) {
-      const text = layOutDockLabel(name)
-      expect(text.left, name).toBeGreaterThanOrEqual(DOCK_ICON_SIZE / 2 - 150 - 0.01)
-      expect(text.right, name).toBeLessThanOrEqual(DOCK_ICON_SIZE / 2 + 150 + 0.01)
-      expect(text.top, name).toBeGreaterThan(DOCK_LABEL_BAND_TOP)
-      expect(text.bottom, name).toBeLessThan(DOCK_ICON_SIZE - 50)
-    }
-  })
-
-  it('every letter and digit has a shape', () => {
-    for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') {
-      expect(layOutDockLabel(c).segments.length, c).toBeGreaterThan(0)
-    }
   })
 
   it('every swatch, light ones too, gives text at least 4.5 to 1 against its band', () => {
@@ -300,8 +309,8 @@ describe('names and colours', () => {
 })
 
 describe('painting the band', () => {
-  async function paint(colour: DockLabelColour): Promise<Buffer> {
-    await writeDockLabelFile(folder, { name: 'ATLAS', colour })
+  async function paint(colour: DockLabelColour, name = 'ATLAS'): Promise<Buffer> {
+    await writeDockLabelFile(folder, { name, colour })
     const { host, made } = started()
     try {
       await host.idle()
@@ -320,6 +329,42 @@ describe('painting the band', () => {
     let inked = 0
     for (let x = 150; x < 360; x++) if (pixelOf(bitmap, x, 400)[0] === 255) inked++
     expect(inked).toBeGreaterThan(10)
+  })
+
+  /** Where the name's ink reaches: white on blue. */
+  async function inkOf(name: string) {
+    const bitmap = await paint('blue', name)
+    const at: [number, number][] = []
+    for (let y = DOCK_LABEL_BAND_TOP; y < DOCK_ICON_SIZE - 50; y++)
+      for (let x = 0; x < DOCK_ICON_SIZE; x++) if (pixelOf(bitmap, x, y)[0]! > 120) at.push([x, y])
+    const [xs, ys] = [at.map(([x]) => x), at.map(([, y]) => y)]
+    return {
+      picture: at.join(' '),
+      left: Math.min(...xs),
+      right: Math.max(...xs),
+      top: Math.min(...ys),
+      bottom: Math.max(...ys),
+    }
+  }
+
+  it('the widest name fits inside the band, clear of the tile’s rounded corners', async () => {
+    for (const name of ['WWWWWW', 'MMMMMM', 'QQQQQQ', 'PRJC12', 'ATLAS', 'I', '0']) {
+      const ink = await inkOf(name)
+      expect(ink.left, name).toBeGreaterThanOrEqual(DOCK_ICON_SIZE / 2 - 160)
+      expect(ink.right, name).toBeLessThan(DOCK_ICON_SIZE / 2 + 160)
+      expect(ink.top, name).toBeGreaterThan(DOCK_LABEL_BAND_TOP + 10)
+      expect(ink.bottom, name).toBeLessThan(DOCK_ICON_SIZE - 60)
+    }
+  })
+
+  it('every letter and digit has a shape of its own', async () => {
+    const seen = new Set<string>()
+    for (const c of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789') {
+      const ink = await inkOf(c)
+      expect(ink.bottom - ink.top, c).toBeGreaterThan(50)
+      seen.add(ink.picture)
+    }
+    expect(seen.size).toBe(36)
   })
 
   it('leaves everything above the band, the top-right corner where the badge sits too, as it was', async () => {
@@ -411,35 +456,32 @@ describe('the Dock follows the setting', () => {
     expect(dock.badge).toBe('3')
   })
 
-  it('a newer change wins: an older paint still under way never reaches the Dock', async () => {
-    const { images, made } = fakeImages()
-    const dock = fakeDock()
-    const waiting: (() => void)[] = []
-    const host = startDockLabel({
-      folder,
-      workspaceName: 'Atlas',
-      iconPath: '/fictional/icon-1024.png',
-      images,
-      dock: { show: dock.show, restore: dock.restore },
-      turn: () => new Promise<void>((resolve) => waiting.push(resolve)),
-    })
-    // The launch's paint is held at its first turn; then the colour changes.
-    // The saved settings are read from disk first, so the first turn comes a little later.
-    for (let i = 0; i < 1000 && waiting.length === 0; i++)
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    expect(waiting).toHaveLength(1)
-    await host.set({ colour: 'pink' })
-    let done = false
-    void host.idle().then(() => (done = true))
-    // Every held turn is let go, one at a time, until the newer paint has finished.
-    for (let i = 0; i < 5000 && !done; i++) {
-      while (waiting.length > 0) waiting.shift()!()
-      await new Promise((resolve) => setTimeout(resolve, 1))
+  it('a name that answers within the wait is the only one shown: the folder’s never flashes', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      const answers: ((name: string) => void)[] = []
+      const { host, calls, made } = started(() => new Promise((resolve) => answers.push(resolve)))
+      // The settings are read first; the name comes a little later.
+      await host.read()
+      await vi.advanceTimersByTimeAsync(10)
+      answers[0]!('Cedar')
+      await vi.advanceTimersByTimeAsync(1000)
+      await host.idle()
+      expect(calls).toEqual(['show'])
+      const direct = started('Cedar')
+      await direct.host.read()
+      await vi.advanceTimersByTimeAsync(1000)
+      await direct.host.idle()
+      expect(made[0]!.bitmap.equals(direct.made[0]!.bitmap)).toBe(true)
+    } finally {
+      vi.useRealTimers()
     }
-    expect(done).toBe(true)
+  })
+
+  it('without the picture of the letters, the plain icon stays', async () => {
+    const { host, calls } = started('Atlas', true, '/fictional/not-there.png')
     await host.idle()
-    expect(dock.calls).toEqual(['show'])
-    expect(pixelOf(made[0]!.bitmap, 70, 400)).toEqual([...hex('#be185d'), 255])
+    expect(calls).toEqual([])
   })
 
   it('a Dock that refuses the icon keeps the one it had, and the next change tries again', async () => {
@@ -450,6 +492,7 @@ describe('the Dock follows the setting', () => {
       folder,
       workspaceName: 'Atlas',
       iconPath: '/fictional/icon-1024.png',
+      lettersPath: '/fictional/dock-letters.png',
       images,
       dock: {
         show: () => {
@@ -746,6 +789,7 @@ describe('starting colours never repeat across workspaces', () => {
       folder,
       workspaceName: 'Cedar',
       iconPath: '/fictional/icon-1024.png',
+      lettersPath: '/fictional/dock-letters.png',
       images: fakeImages().images,
       startingColour: async () => 'violet',
     })
@@ -755,6 +799,7 @@ describe('starting colours never repeat across workspaces', () => {
       folder,
       workspaceName: 'Cedar',
       iconPath: '/fictional/icon-1024.png',
+      lettersPath: '/fictional/dock-letters.png',
       images: fakeImages().images,
       startingColour: async () => {
         throw new Error('the list can’t be read')
@@ -773,6 +818,7 @@ describe('starting colours never repeat across workspaces', () => {
       folder,
       workspaceName: 'Cedar',
       iconPath: '/fictional/icon-1024.png',
+      lettersPath: '/fictional/dock-letters.png',
       images: fakeImages().images,
       startingColour: () => answers.shift()!,
     })
@@ -827,6 +873,7 @@ describe('the workspace list is read carefully for the starting colours', () => 
         folder: here,
         workspaceName: 'brobot-cedar',
         iconPath: '/fictional/icon-1024.png',
+        lettersPath: '/fictional/dock-letters.png',
         images: fakeImages().images,
         startingColour: colour,
       })
@@ -882,6 +929,7 @@ describe('the workspace’s name never holds up the label', () => {
       folder,
       workspaceName: never,
       iconPath: '/fictional/icon-1024.png',
+      lettersPath: '/fictional/dock-letters.png',
       images: fakeImages().images,
       dock: { show: dock.show, restore: dock.restore },
     })
@@ -896,6 +944,7 @@ describe('the workspace’s name never holds up the label', () => {
       folder,
       workspaceName: never,
       iconPath: '/fictional/icon-1024.png',
+      lettersPath: '/fictional/dock-letters.png',
       images: fakeImages().images,
     })
     const read = await within(host.read())
@@ -913,6 +962,7 @@ describe('the workspace’s name never holds up the label', () => {
       folder: here,
       workspaceName: () => new Promise<string>((done) => (answer = done)),
       iconPath: '/fictional/icon-1024.png',
+      lettersPath: '/fictional/dock-letters.png',
       images: fakeImages().images,
     })
     expect(await within(host.read())).toMatchObject({ name: 'ATLAS' })
