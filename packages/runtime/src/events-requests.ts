@@ -54,6 +54,7 @@ const PERMISSION_ASKS = [
   'write-a-file',
   'change-files',
   'read-a-web-page',
+  'hand-over-files',
 ] as const
 export type PermissionAsks = (typeof PERMISSION_ASKS)[number]
 

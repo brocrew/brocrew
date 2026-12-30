@@ -1,21 +1,36 @@
 import type { WaitingCountReading } from '../../shared/attention-signals'
 
 export interface CountedWaiting extends WaitingCountReading {
+  /** How many of them a person is asked: one that comes as other work moves on is still new. */
+  readonly asked: number
   readonly unread: number
 }
+
+/**
+ * A count holds the window's reader for a while. It starts this long after the move, so what the
+ * person's own act still reads, as an answer does, comes before it.
+ */
+const AFTER_A_MOVE_MS = 150
 
 /**
  * 731 · **How much waits on the person, kept in the main process** — one number with one owner, read
  * by the Dock and by every window, with or without a window open.
  *
  * ⚑ The host composes it ({@link RuntimeHost.waitingOnAPerson}) from what it already holds; this class
- * only says *when*: a move of the person's queue marks it, and one read per turn of the loop tells
- * the composition root if the number changed. ⛔ It never reads on a clock, and it keeps no
- * second copy: the number is what the last read said.
+ * only says *when*: a move of the person's queue marks it, and one read tells the composition root
+ * if the number changed. Reads the window worker serves start `apartMs` apart, so many agents at
+ * work don't keep it busy; what a person is asked, and their answer, is counted at once. The last
+ * move is always counted. ⛔ It keeps no second copy: the number is what the last read said.
  */
 export class WaitingCount {
   private last: CountedWaiting | null = null
   private armed: ReturnType<typeof setImmediate> | null = null
+  /** The next read, waiting until it is due. */
+  private later: ReturnType<typeof setTimeout> | null = null
+  private laterAt = 0
+  private readFrom = Number.NEGATIVE_INFINITY
+  /** Something moved that may not wait for its turn. */
+  private atOnce = false
   private closed = false
   /** A read served by the window worker is in flight; a move meanwhile reads once more after it. */
   private reading = false
@@ -28,16 +43,44 @@ export class WaitingCount {
   constructor(
     private readonly read: () => CountedWaiting | Promise<CountedWaiting>,
     private readonly moved: (reading: CountedWaiting) => void,
+    private readonly apartMs: () => number = () => 0,
   ) {}
 
-  /** The person's queue (or what it is read from) moved: read once the loop has finished. */
-  mayHaveMoved(): void {
+  /**
+   * The person's queue (or what it is read from) moved: read a moment later once the next read is
+   * due, or without waiting for that when `atOnce`.
+   */
+  mayHaveMoved(atOnce = false): void {
     this.retried = false
-    if (this.closed || !this.started || this.armed !== null) return
-    this.armed = setImmediate(() => {
-      this.armed = null
+    if (this.closed || !this.started) return
+    if (atOnce) this.atOnce = true
+    this.readWhenDue()
+  }
+
+  private readWhenDue(): void {
+    if (this.armed !== null) return
+    const apart = this.apartMs()
+    if (apart === 0) {
+      this.armed = setImmediate(() => {
+        this.armed = null
+        this.tell()
+      })
+      return
+    }
+    const now = performance.now()
+    const due = Math.max(now + AFTER_A_MOVE_MS, this.atOnce ? 0 : this.readFrom + apart)
+    if (this.later !== null && this.laterAt <= due) return
+    this.forgetTheLaterRead()
+    this.laterAt = due
+    this.later = setTimeout(() => {
+      this.later = null
       this.tell()
-    })
+    }, due - now)
+  }
+
+  private forgetTheLaterRead(): void {
+    if (this.later !== null) clearTimeout(this.later)
+    this.later = null
   }
 
   /** The number now, read once, and told if it, or the rows it could not read, are not as last told. */
@@ -48,6 +91,8 @@ export class WaitingCount {
       this.readAgain = true
       return this.last?.count ?? null
     }
+    this.atOnce = false
+    this.readFrom = performance.now()
     let read: CountedWaiting | Promise<CountedWaiting>
     try {
       read = this.read()
@@ -57,7 +102,7 @@ export class WaitingCount {
     }
     if (!('then' in read)) return this.settle(read)
     // Card 359 · served by the window worker: the number is told when the read settles, and the
-    // last one stands meanwhile. A failed read keeps it and tries once more, never in a loop.
+    // last one stands meanwhile. A failed read keeps it and tries once more in its turn, not in a loop.
     this.reading = true
     read
       .then(
@@ -75,7 +120,7 @@ export class WaitingCount {
         this.reading = false
         if (!this.readAgain || this.closed) return
         this.readAgain = false
-        this.tell()
+        this.readWhenDue()
       })
     return this.last?.count ?? null
   }
@@ -85,6 +130,7 @@ export class WaitingCount {
     if (
       last === null ||
       reading.count !== last.count ||
+      reading.asked !== last.asked ||
       reading.unread !== last.unread ||
       Object.keys(reading.byConversation).length !== Object.keys(last.byConversation).length ||
       Object.entries(reading.byConversation).some(
@@ -101,6 +147,7 @@ export class WaitingCount {
     this.closed = true
     if (this.armed !== null) clearImmediate(this.armed)
     this.armed = null
+    this.forgetTheLaterRead()
   }
 }
 

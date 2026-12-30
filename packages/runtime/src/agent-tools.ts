@@ -1,4 +1,5 @@
 import { z, type ZodRawShape } from 'zod'
+import { isRecord } from './wire-values'
 
 /**
  * Provider-neutral toolset. Both providers take it from the same loopback HTTP MCP endpoint.
@@ -23,6 +24,21 @@ export interface AgentToolDefinition {
   readonly handlerOwnsMissingInput?: boolean
   /** Must not throw; see AgentToolAnswer. */
   readonly call: (args: Record<string, unknown>) => Promise<AgentToolAnswer>
+}
+
+/** The argument fields a BroCrew tool names files in. */
+export const TOOL_PATH_LISTS = ['resources', 'resource_paths', 'inputs'] as const
+export const TOOL_PATH_FIELDS = ['result_document'] as const
+
+/** The files a call to a BroCrew tool names, as it names them. */
+export function filesNamedIn(args: Readonly<Record<string, unknown>>): string[] {
+  const assets = Array.isArray(args['assets']) ? (args['assets'] as unknown[]) : []
+  const named = [
+    ...assets.map((asset) => (isRecord(asset) ? asset['path'] : undefined)),
+    ...TOOL_PATH_LISTS.flatMap((field) => args[field]),
+    ...TOOL_PATH_FIELDS.map((field) => args[field]),
+  ]
+  return [...new Set(named.filter((one) => typeof one === 'string'))]
 }
 
 /** A call to one of a toolset's tools, as its endpoint on the app's machine is about to run it. */
@@ -57,7 +73,8 @@ export interface AgentToolset {
   readonly atHost?: (check?: HostedToolCheck) => Promise<string>
   /**
    * No call to one of these asks a person first, on either provider and in either mode: each
-   * tool's own rails are its whole gate. Every other tool keeps its provider's own asking.
+   * tool's own rails are its whole gate. A file it hands over is the exception: Claude asks for it
+   * where reading it would ask. Every other tool keeps its provider's own asking.
    */
   readonly tools: readonly AgentToolDefinition[]
 }

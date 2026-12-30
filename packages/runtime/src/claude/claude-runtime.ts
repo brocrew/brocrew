@@ -28,7 +28,6 @@ import {
   type BuiltInSkillsContext,
   type AgentRuntime,
   type ApprovalMode,
-  isAutoApprove,
   type ModelChoice,
   ownFolderBeside,
   phasesOf,
@@ -61,7 +60,6 @@ import {
   type KeptLaunchSettings,
   type KeptRuleLists,
 } from './persisted-rules'
-import { readingRules } from './reading-rules'
 import { SCHEDULING_TOOLS } from './scheduling-calls'
 import { CLAUDE_DEFAULT_BY_NAME } from './default-by-name'
 import {
@@ -71,9 +69,10 @@ import {
 } from './claude-session-handle'
 import type { ToolPermissionOptions } from './permission-offers'
 import { errorMessage } from '../wire-values'
-import { USER_INPUT_TOOLS, WHY_THIS_GUARD_ASKS } from './claude-requests'
 import { claudeEffort, flagSettingsFor, permissionModeFor } from './claude-session-settings'
 import { ownNoticeHooks } from './own-notices'
+import { promptGuardHooks } from './prompt-guard'
+import { readingRules } from './reading-rules'
 
 export { ClaudeSessionHandle, type ClaudeQuery }
 
@@ -120,26 +119,6 @@ export function claudeLaunchSettings(
     },
     { key: 'approval', value: approval },
   ]
-}
-
-function askFor(why: keyof typeof WHY_THIS_GUARD_ASKS) {
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'ask',
-      permissionDecisionReason: WHY_THIS_GUARD_ASKS[why],
-    },
-  } as const
-}
-
-function allowFor(reason: string) {
-  return {
-    hookSpecificOutput: {
-      hookEventName: 'PreToolUse',
-      permissionDecision: 'allow',
-      permissionDecisionReason: reason,
-    },
-  } as const
 }
 
 function confinementFor(cwd: string, context: ProviderRuntimeContext): SessionConfinement {
@@ -202,36 +181,6 @@ function schedulingReceiptHooks(
         hooks: [
           async (input) => {
             if (input.hook_event_name === 'PostToolUse') answered(input)
-            return { continue: true }
-          },
-        ],
-      },
-    ],
-  }
-}
-
-function promptGuardHooks(
-  effectiveMode: () => ApprovalMode,
-
-  railsGateThis: (toolName: string) => boolean,
-): { PreToolUse: NonNullable<NonNullable<Options['hooks']>['PreToolUse']> } {
-  return {
-    PreToolUse: [
-      {
-        hooks: [
-          async (input) => {
-            if (input.hook_event_name !== 'PreToolUse') return { continue: true }
-
-            if (USER_INPUT_TOOLS.has(input.tool_name)) {
-              return askFor('questions')
-            }
-
-            if (railsGateThis(input.tool_name)) {
-              return allowFor('BroCrew gates its own tools with rails, not with a card')
-            }
-
-            if (isAutoApprove({ approvalMode: effectiveMode() })) return { continue: true }
-
             return { continue: true }
           },
         ],
@@ -885,8 +834,8 @@ export class ClaudeRuntime implements AgentRuntime {
 
     const guardHooks = promptGuardHooks(
       () => handle.approval.effective,
-
       (toolName) => handle.isThisAppsTool(toolName),
+      (input) => handle.filesToAskFor(input),
     )
     const receiptHooks = schedulingReceiptHooks(
       (input) => handle.noteSchedulingCall(input),

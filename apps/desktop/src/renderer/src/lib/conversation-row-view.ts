@@ -49,14 +49,20 @@ type TitledRow = Pick<RailSectionRow, 'label' | 'named'> & {
   readonly section?: RailSectionKey
 }
 
+/** A conversation by its address and its title: "W1 · Bakery website". */
+export function addressedTitle(
+  row: Pick<TitledRow, 'label' | 'named'>,
+  identity: ConversationIdentity | null | undefined,
+): string {
+  const title = identity?.profileFallback ? null : (identity?.title ?? row.named?.title)
+  return [identity?.address ?? row.label, title?.trim()].filter(Boolean).join(' · ')
+}
+
 export function conversationRowTitle(
   row: TitledRow,
   identity: ConversationIdentity | null | undefined,
 ): string {
-  if (row.brobot) {
-    const title = identity?.profileFallback ? null : (identity?.title ?? row.named?.title)
-    return [identity?.address ?? row.label, title?.trim()].filter(Boolean).join(' · ')
-  }
+  if (row.brobot) return addressedTitle(row, identity)
   // A row of the BroBot section the listing has not named yet: its fallback title is the profile's
   // name, which the listed row does not draw, so this one says its address as the listed row does.
   if (identity?.profileFallback && row.section === 'brobot') return identity.address
