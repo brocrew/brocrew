@@ -60,4 +60,5 @@ export interface ServerConversationHost {
   wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
   tellAboutWorkItGaveOut: StallNotices['tellAboutWorkItGaveOut']
   endWhatItsServerEnded: StartupAfterRestart['endWhatItsServerEnded']
+  wakeForWhatItsServerLeft: StartupAfterRestart['wakeForWhatItsServerLeft']
 }

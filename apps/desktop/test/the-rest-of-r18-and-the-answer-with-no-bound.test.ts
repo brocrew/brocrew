@@ -17,6 +17,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { exchangePreviewLines } from '../src/shared/last-exchange'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 /**
  * # 676 — the rest of R18, and the answer with no bound
@@ -680,6 +681,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
       queue(later, 90_000, 'msg_before')
       plantTorn(later, 'message_unqueued', 90_001)
       queue(later, 90_002, 'msg_after')
+      clock += MORE_THAN_A_WEEK
       buildHost()
       const endings = (sessionId: string): number =>
         ledger(sessionId).filter((event) => event.type === 'message_unqueued').length

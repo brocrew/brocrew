@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { FakeRuntime } from '@brobot2/runtime/testing'
+import { createSessionStore } from '../src/main/db/session-store'
+import * as log from '../src/main/logging/log'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { pauseKeptIn } from '../src/main/update-settings'
 import { installSessionRelease } from '../src/main/window-navigation'
 import { aServiceWorld, callAs } from './helpers/a-service-world'
 import { THE_APP_ITSELF, type RuntimeHost } from './helpers/test-host'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 const WAITED = 'Water the beds'
 const A_NIGHT = 12 * 60 * 60_000
@@ -14,9 +17,15 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 300))
 
 type World = ReturnType<typeof aServiceWorld>
 const worlds: World[] = []
+/** Lets the turns still held in an app that crashed go, once its test is over. */
+const turnsOfACrash: (() => void)[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
-  for (const world of worlds.splice(0)) await world.cleanUp()
+  for (const world of worlds.splice(0)) {
+    const closing = world.cleanUp()
+    for (const letGo of turnsOfACrash.splice(0)) letGo()
+    await closing
+  }
 })
 
 /** The app with a gardener at work in as many conversations as asked, each turn held running. */
@@ -42,12 +51,25 @@ async function atWork(provider: Provider = 'claude', conversations = 1) {
     ids.push(id)
   }
   /** Closes the app and opens it again six days later. */
-  const closedAndOpened = async (startGapMs = 30, away = SIX_DAYS): Promise<RuntimeHost> => {
-    const closing = host.closeAll()
+  const closedAndOpened = async (
+    startGapMs = 30,
+    away = SIX_DAYS,
+    open = host,
+  ): Promise<RuntimeHost> => {
+    const closing = open.closeAll()
     letGo()
     await closing
     world.turnsWait = null
     world.clock += away
+    return world.aHost({ startGapMs, pause })
+  }
+  /** The app ends without a quit, its turns never finish, and it is opened again. */
+  const crashedAndOpened = (startGapMs = 30, away = SIX_DAYS): RuntimeHost => {
+    turnsOfACrash.push(letGo)
+    world.turnsWait = null
+    world.clock += away
+    const store = createSessionStore(world.db, () => world.clock++, undefined, theFirstFreeName)
+    Object.assign(world, { store })
     return world.aHost({ startGapMs, pause })
   }
   const waiting = (id: string) => world.store.messagesWaitingIn(id).map(({ text }) => text)
@@ -60,6 +82,7 @@ async function atWork(provider: Provider = 'claude', conversations = 1) {
     works,
     letGo: () => letGo(),
     closedAndOpened,
+    crashedAndOpened,
     waiting,
     times,
   }
@@ -274,5 +297,221 @@ describe('a message that waited when the app was closed', () => {
     await expect.poll(times).toBe(3)
     expect(starts).toHaveLength(3)
     for (const at of [1, 2]) expect(starts[at]! - starts[at - 1]!).toBeGreaterThan(100)
+  })
+})
+
+describe('a message that waited when the app crashed', () => {
+  const timesSent = (world: World, words: string) =>
+    world.sent.filter((one) => one.words.includes(words)).length
+  const POTS = 'And the pots'
+
+  it.each(['claude', 'codex'] as const)('goes by itself, once and in order, on %s', async (on) => {
+    const { world, host, id, crashedAndOpened, waiting } = await atWork(on)
+    await host.queueMessage(id, WAITED, world.window)
+    await host.queueMessage(id, POTS, world.window)
+    crashedAndOpened()
+    await expect.poll(() => waiting(id)).toEqual([])
+    await settle()
+    expect([WAITED, POTS].map((words) => timesSent(world, words))).toEqual([1, 1])
+    const sent = world.sent.map(({ words }) => words).join()
+    expect(sent.indexOf(WAITED)).toBeLessThan(sent.indexOf(POTS))
+  })
+
+  it('goes once each: another agent’s message, its answer and its reply', async () => {
+    const { world, host, id, crashedAndOpened, waiting } = await atWork()
+    world.anAgent('neighbour', 'normal')
+    const neighbour = await world.aPersonOpens(host, 'neighbour')
+    const does = async (who: string, ...call: [Parameters<typeof callAs>[2], object]) => {
+      const { structured, text } = await callAs(host, who, call[0], { ...call[1] })
+      expect(structured, text).toMatchObject({ outcome: 'ok' })
+      return structured
+    }
+    const { question } = await does(id, 'ask_question', {
+      who_answers: 'an-agent',
+      agent: neighbour,
+      question: 'Which beds are dry?',
+    })
+    const given = await world.gives(host, id, 'neighbour')
+    if (!given.ok) throw new Error(JSON.stringify(given))
+    await does(neighbour, 'message_agent', { agent: id, text: 'The hose is mended' })
+    await does(neighbour, 'answer_question', {
+      question,
+      asked_by: id,
+      answers: [{ part: 'answer', answer: ['The rose beds'] }],
+    })
+    await does(given.owner, 'reply_to_parent', {
+      piece: given.label,
+      outcome: 'done',
+      summary: 'The room is booked for ten people',
+    })
+    expect(waiting(id)).toHaveLength(3)
+    const before = world.ledger(neighbour).length
+    crashedAndOpened()
+    await expect.poll(() => waiting(id)).toEqual([])
+    await settle()
+    for (const words of [
+      'The hose is mended',
+      'The rose beds',
+      'The room is booked for ten people',
+    ])
+      expect(timesSent(world, words), words).toBe(1)
+    const news = world.ledger(neighbour).slice(before)
+    expect(news.filter(({ type }) => type === 'reply_undelivered')).toEqual([])
+  })
+
+  it('gives a further task once, and its giver hears what it hears after a quit', async () => {
+    const MOW = 'Mow the lawn'
+    const heard: unknown[] = []
+    for (const end of ['crashedAndOpened', 'closedAndOpened'] as const) {
+      const work = await atWork()
+      const { world, host, id, waiting } = work
+      world.anAgent('neighbour', 'normal')
+      const neighbour = await world.aPersonOpens(host, 'neighbour')
+      const given = await world.gives(host, neighbour, 'gardener', { to: id, brief: MOW })
+      if (!given.ok) throw new Error(JSON.stringify(given))
+      expect(waiting(id)).toHaveLength(1)
+      await work[end]()
+      await expect.poll(() => timesSent(world, MOW)).toBe(1)
+      await settle()
+      expect(timesSent(world, MOW), end).toBe(1)
+      heard.push(
+        world
+          .ledger(neighbour)
+          .flatMap((event) =>
+            (event.type === 'user_turn' || event.type === 'message_queued') && event.appNotice
+              ? [event.appNotice]
+              : [],
+          ),
+      )
+    }
+    expect(heard[0]).toEqual(heard[1])
+  })
+
+  describe.each([
+    ['Pause', 'pause'],
+    ['Stop now', 'stopTurns'],
+    ['Emergency stop', 'endProcesses'],
+  ] as const)('while everything was paused by %s', (_name, act) => {
+    it.each([
+      ['a crash', ['crash']],
+      ['two crashes', ['crash', 'crash']],
+      ['a crash, then a quit', ['crash', 'quit']],
+      ['a quit, then a crash', ['quit', 'crash']],
+    ])('goes at Resume, once and in order, after %s', async (_ends, ends) => {
+      const { world, host, id, closedAndOpened, crashedAndOpened, waiting } = await atWork()
+      await host.queueMessage(id, WAITED, world.window)
+      void host.pause(act, world.window)
+      await settle()
+      await host.startAndSend(id, POTS, world.window)
+      let opened = host
+      for (const end of ends) {
+        opened =
+          end === 'crash'
+            ? crashedAndOpened(30, 16 * A_NIGHT)
+            : await closedAndOpened(30, 16 * A_NIGHT, opened)
+        await settle()
+        expect(waiting(id)).toEqual([WAITED, POTS])
+        expect([WAITED, POTS].map((words) => timesSent(world, words))).toEqual([0, 0])
+      }
+      await opened.pause('resume', world.window)
+      await expect.poll(() => waiting(id)).toEqual([])
+      await settle()
+      expect([WAITED, POTS].map((words) => timesSent(world, words))).toEqual([1, 1])
+      const sent = world.sent.map(({ words }) => words).join()
+      expect(sent.indexOf(WAITED)).toBeLessThan(sent.indexOf(POTS))
+    })
+  })
+
+  it('goes once from each conversation when a second crash comes as they go out', async () => {
+    const { world, host, ids, crashedAndOpened, waiting, times } = await atWork('claude', 3)
+    for (const id of ids) await host.queueMessage(id, WAITED, world.window)
+    crashedAndOpened(5_000)
+    await expect.poll(times).toBe(1)
+    await settle()
+    crashedAndOpened(30, A_NIGHT)
+    await expect.poll(times).toBe(3)
+    await settle()
+    expect(times()).toBe(3)
+    expect(ids.flatMap(waiting)).toEqual([])
+  })
+
+  it('stays away when it was cancelled before', async () => {
+    const { world, host, id, crashedAndOpened, times } = await atWork()
+    await host.queueMessage(id, WAITED, world.window)
+    const { messageId } = world.store.messagesWaitingIn(id)[0]!
+    await host.cancelQueuedMessage(id, messageId, world.window)
+    crashedAndOpened()
+    await settle()
+    expect(times()).toBe(0)
+  })
+
+  it('waits where a person stopped it, until somebody writes there', async () => {
+    const { world, host, id, crashedAndOpened, waiting, times } = await atWork()
+    await host.queueMessage(id, WAITED, world.window)
+    host.noteUserCommand(id, 'interrupted', world.window)
+    void host.interrupt(id, world.window)
+    await settle()
+    const opened = crashedAndOpened()
+    await settle()
+    expect(times()).toBe(0)
+    expect(waiting(id)).toEqual([WAITED])
+    await opened.startAndSend(id, POTS, world.window)
+    await expect.poll(times).toBe(1)
+  })
+
+  it('is recorded as not sent when the crash was more than a week ago, and the log counts it', async () => {
+    const logged = vi.spyOn(log, 'logInfo')
+    const { world, host, id, crashedAndOpened, waiting, times } = await atWork()
+    await host.queueMessage(id, WAITED, world.window)
+    crashedAndOpened(30, 16 * A_NIGHT)
+    await settle()
+    expect(times()).toBe(0)
+    expect(waiting(id)).toEqual([])
+    expect(logged).toHaveBeenCalledWith(
+      'startup',
+      'messages: settled 1 left waiting to be sent by a previous run',
+    )
+  })
+
+  it('leaves what an earlier quit left where it is', async () => {
+    const { world, host, ids, letGo, waiting, times } = await atWork('claude', 2)
+    const [old, recent] = [ids[0]!, ids[1]!]
+    await host.queueMessage(old, WAITED, world.window)
+    const closing = host.closeAll()
+    letGo()
+    await closing
+    world.turnsWait = null
+    world.clock += 16 * A_NIGHT
+    const opened = world.aHost({ startGapMs: 30 })
+    world.turnsWait = new Promise((resolve) => turnsOfACrash.push(resolve))
+    await opened.startAndSend(recent, 'Look at the pond', world.window)
+    await opened.queueMessage(recent, POTS, world.window)
+    world.turnsWait = null
+    world.clock += A_NIGHT
+    const store = createSessionStore(world.db, () => world.clock++, undefined, theFirstFreeName)
+    world.aHost({ startGapMs: 30, store })
+    await expect.poll(() => timesSent(world, POTS)).toBe(1)
+    await settle()
+    expect(times()).toBe(0)
+    expect(waiting(old)).toEqual([WAITED])
+  })
+
+  it('leaves what the person was asked as it is where nothing waited', async () => {
+    const { world, host, ids, crashedAndOpened, times } = await atWork('claude', 2)
+    for (const id of ids) {
+      const { structured, text } = await callAs(host, id, 'ask_question', {
+        who_answers: 'a-person',
+        question: 'Which beds first?',
+      })
+      expect(structured, text).toMatchObject({ outcome: 'ok' })
+    }
+    await host.queueMessage(ids[0]!, WAITED, world.window)
+    crashedAndOpened()
+    await expect.poll(times).toBe(1)
+    const [withWords, without] = ids.map((id) =>
+      world.store.routedRequestsOf(id).map(({ state }) => state),
+    )
+    expect(withWords).toHaveLength(1)
+    expect(withWords).toEqual(without)
   })
 })

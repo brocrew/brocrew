@@ -1380,6 +1380,8 @@ export class RuntimeHost implements LiveHost {
     const runningNow = (): Set<string> =>
       new Set([...elsewhere, ...remoteStillOpen, ...workRunningElsewhere(this)])
     const openNow = (): Set<string> => new Set([...stillOpen, ...runningNow()])
+    this.startupAfterRestart.readWhatACrashLeft(runningNow())
+    const stillGoes = this.startupAfterRestart
     const repairTime = (): number => (deps.deferStartupUntilFirstList ? launchedAt : this.now())
     const woken = new Set<string>()
     const readSchedulesAndCuts = (): void => {
@@ -1431,7 +1433,13 @@ export class RuntimeHost implements LiveHost {
     const repair = (): void => {
       orphans += this.deps.store.clearOrphanBuilds(runningNow())
       stranded += this.deps.store.settleOrphanRuns(repairTime(), runningNow())
-      waiting += this.deps.store.settleStrandedMessages(repairTime(), openNow(), messagesSkipped)
+      waiting += this.deps.store.settleStrandedMessages(
+        repairTime(),
+        openNow(),
+        messagesSkipped,
+        undefined,
+        stillGoes,
+      )
       asked += this.deps.store.settleStrandedRequests(repairTime(), openNow(), askedSkipped)
       readSchedulesAndCuts()
       repairWork()
@@ -1486,6 +1494,7 @@ export class RuntimeHost implements LiveHost {
           open,
           messagesSkipped,
           owners,
+          stillGoes,
         )
         let message = messages.next()
         while (!message.done) {
@@ -1836,7 +1845,7 @@ export class RuntimeHost implements LiveHost {
       } else if (
         !this.launches.closed &&
         !workRunningElsewhere(this).has(conversation) &&
-        this.deps.store.whatTheQuitClosed().includes(conversation) &&
+        this.startupAfterRestart.closedByAQuitOrACrash(conversation) &&
         this.startupAfterRestart.hasABriefToWakeFor(conversation)
       ) {
         if (this.everythingPaused.paused) this.resumeStarts(conversation)
@@ -7402,6 +7411,7 @@ export class RuntimeHost implements LiveHost {
     tellAboutWorkItGaveOut: (session) => this.stallNotices.tellAboutWorkItGaveOut(session),
     endWhatItsServerEnded: (...args): Promise<void> =>
       this.startupAfterRestart.endWhatItsServerEnded(...args),
+    wakeForWhatItsServerLeft: (id) => this.startupAfterRestart.wakeForWhatItsServerLeft(id),
     slot: (id) => this.slots.get(id),
     slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,

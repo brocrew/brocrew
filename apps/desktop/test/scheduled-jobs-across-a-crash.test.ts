@@ -915,9 +915,13 @@ describe('scheduled jobs across a crash', () => {
       expect(evidenceReads.mock.calls.filter(([id]) => id === a)).toHaveLength(4)
 
       // Its minute passes with the conversation stopped: a job that was cancelled is owed nothing.
+      // The one start is for the person's own word, which waited as the app died.
+      const said = saidWords(a).length
       starts(AFTER_DUE)
+      await waitFor(() => now.store.messagesWaitingIn(a).length === 0, 'the word to go in')
       await settle()
-      expect(askedFor(now, a)).toBe(0)
+      expect(askedFor(now, a)).toBe(1)
+      expect(saidWords(a)).toHaveLength(said)
       expect(wakeUpOf(a)).toBeUndefined()
       expect(heldWords(a)).toHaveLength(told)
       expect(listedNow(a)).toEqual([])
