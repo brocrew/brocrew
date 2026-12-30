@@ -8,6 +8,8 @@ export interface ProviderDescriptor {
   readonly id: string
   readonly displayName: string
   readonly defaultModelByName: { readonly model: string; readonly effort: string } | null
+  /** What the assistant that comes with the app runs on; null where none was tried. */
+  readonly assistantModelByName: { readonly model: string; readonly effort: string } | null
   readonly debugOnly: boolean
   /** Not offered in a released build. What another build saved with it stays, and still opens. */
   readonly notPublicYet?: true

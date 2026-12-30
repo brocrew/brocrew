@@ -104,7 +104,7 @@ async function ask(m: Mounted, words: string): Promise<void> {
 
 it('shows no button before the person has chosen an assistant, and starts nothing', async () => {
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
-  await expect.poll(() => runtime.assistantConversation.mock.calls.length).toBe(1)
+  await expect.poll(() => runtime.assistant.mock.calls.length).toBe(1)
   await settle()
   expect(m.all('assistant-button')).toHaveLength(0)
   expect(runtime.resume).not.toHaveBeenCalled()
@@ -276,7 +276,7 @@ it('shows nothing old when its program cannot start with the window', async () =
 it('goes when its conversation is deleted', async () => {
   const { m } = await screen()
   runtime.look.mockClear()
-  runtime.assistantConversation.mockResolvedValue(null)
+  runtime.assistant.mockResolvedValue({ on: true, conversation: null })
   sessions.forget(DESK, 'archived-or-deleted')
   await expect.poll(() => m.all('assistant-button').length).toBe(0)
   expect(runtime.look).not.toHaveBeenCalled()
@@ -529,12 +529,12 @@ it.each(['a sheet', 'the workspaces', 'a menu'])(
 it('is chosen and given back in the conversation’s own menu', async () => {
   const { m } = await screen()
   await userEvent.click(m.q('conversation-more'))
-  expect(m.q('make-assistant').textContent).toContain('Use as my assistant')
-  await userEvent.click(m.q('make-assistant'))
-  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: HERE })
-  await expect.poll(() => m.q('make-assistant').textContent).toContain('Stop using')
+  expect(m.q('switch-off-assistant').textContent).toContain('Use as my assistant')
+  await userEvent.click(m.q('switch-off-assistant'))
+  expect(runtime.switchAssistant).toHaveBeenLastCalledWith({ on: false })
+  await expect.poll(() => m.q('switch-off-assistant').textContent).toContain('Stop using')
   await userEvent.click(m.q('conversation-more'))
-  await userEvent.click(m.q('make-assistant'))
-  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: null })
+  await userEvent.click(m.q('switch-off-assistant'))
+  expect(runtime.switchAssistant).toHaveBeenLastCalledWith({ on: false })
   await expect.poll(() => m.all('assistant-button').length).toBe(0)
 })
