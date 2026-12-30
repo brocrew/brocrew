@@ -1,33 +1,26 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readFile, stat, writeFile } from 'node:fs/promises'
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import type { ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import {
   dictationNote,
   dictationPlugins,
   transcribe,
+  transcribeWith,
 } from '../src/main/plugins/lifecycle/dictation'
-import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
-import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
-import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { parsePluginManifest, type PluginManifest } from '../src/main/plugins/package-schema'
+import { deferred, fixture } from './plugin-lifecycle-fixtures'
 import {
-  cleanupLifecycleFixtures,
-  deferred,
-  fixture,
-  projection,
-} from './plugin-lifecycle-fixtures'
-import { packageFixture } from './plugin-package-fixtures'
+  cleanupSpeechPlugins,
+  connectedPlugin,
+  json,
+  pluginServer,
+  type PluginAnswer,
+} from './speech-plugin-fixtures'
 
 const ID = 'fictional-speech'
 const NOTE = 'Recordings go to a fictional service, which forgets them.'
-const closers: Array<() => Promise<unknown>> = []
-afterEach(async () => {
-  for (const close of closers.splice(0).reverse()) await close()
-  await cleanupLifecycleFixtures()
-})
+afterEach(cleanupSpeechPlugins)
 
 /** The fixture's package as a plugin that turns speech into text. */
 function speaking(manifest: PluginManifest, change: Record<string, unknown> = {}): PluginManifest {
@@ -46,37 +39,6 @@ function speaking(manifest: PluginManifest, change: Record<string, unknown> = {}
       }),
     ),
   )
-}
-
-/** A plugin's own server on this computer, which answers a recording with `answer`. */
-async function pluginServer(answer: (request: IncomingMessage, response: ServerResponse) => void) {
-  const asked: { url?: string; authorization?: string; file: string }[] = []
-  const server = createServer((request, response) => {
-    let body = ''
-    request.on('data', (part) => (body += String(part)))
-    request.on('end', () => {
-      asked.push({
-        url: request.url,
-        authorization: request.headers.authorization,
-        file: (JSON.parse(body) as { file: string }).file,
-      })
-      answer(request, response)
-    })
-  })
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  closers.push(
-    () =>
-      new Promise((resolve) => {
-        server.closeAllConnections()
-        server.close(resolve)
-      }),
-  )
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
-  return { asked, admin: () => ({ url, headers: { Authorization: 'Bearer fictional' } }) }
-}
-const json = (response: ServerResponse, status: number, body: unknown) => {
-  response.writeHead(status, { 'Content-Type': 'application/json' })
-  response.end(JSON.stringify(body))
 }
 
 describe('what a plugin that turns speech into text brings', () => {
@@ -144,17 +106,25 @@ describe('what a plugin that turns speech into text brings', () => {
 
 it('gives up by itself on a plugin that does not answer', async () => {
   const f = await fixture()
-  const plugin = await pluginServer(() => {})
-  await expect(
-    transcribe(
-      Promise.resolve(plugin),
-      join(f.root, 'one.webm'),
-      new AbortController().signal,
-      'fictional',
-      50,
-    ),
-  ).rejects.toThrow()
-  expect(plugin.asked).toHaveLength(1)
+  // The time is up once the plugin has the recording, however slow this computer is.
+  const time = new AbortController()
+  const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(time.signal)
+  try {
+    const plugin = await pluginServer(() => time.abort())
+    await expect(
+      transcribe(
+        Promise.resolve(plugin),
+        join(f.root, 'one.webm'),
+        new AbortController().signal,
+        'fictional',
+        50,
+      ),
+    ).rejects.toThrow()
+    expect(limit).toHaveBeenCalledExactlyOnceWith(50)
+    expect(plugin.asked).toHaveLength(1)
+  } finally {
+    limit.mockRestore()
+  }
 })
 
 it('counts the time a plugin takes to start, and a cancel while it does', async () => {
@@ -169,67 +139,27 @@ it('counts the time a plugin takes to start, and a cancel while it does', async 
   await expect(send()).rejects.toThrow()
 })
 
+it('says that a plugin that is not running was given nothing', async () => {
+  const notStarted = Promise.reject(new Error('fictional end'))
+  const { signal } = new AbortController()
+  expect(await transcribe(notStarted, 'fictional.webm', signal, 'fictional')).toEqual({ off: true })
+  const controller = {
+    screen: () => {
+      throw new Error('fictional: not running')
+    },
+  }
+  expect(await transcribeWith(controller, {} as never, ID, 'fictional.webm', signal)).toEqual({
+    off: true,
+  })
+})
+
 describe('a recording over the line to the plugins', () => {
-  async function connected(answer: Parameters<typeof pluginServer>[0]) {
-    const f = await fixture({}, ID)
-    const plugin = await pluginServer(answer)
-    const pkg = packageFixture({ manifest: speaking(f.pkg.manifest) })
-    const start = f.opts.runtime.start.bind(f.opts.runtime)
-    const controller = await PluginLifecycleController.open({
-      ...f.opts,
-      catalogue: { bytes: pkg.bytes },
-      names: { [ID]: 'Fictional Speech' },
-      download: async () => pkg.archive,
-      runtime: {
-        ...f.opts.runtime,
-        start: async (spec) => {
-          const run = await start(spec)
-          return { ...run, ready: async () => ({ ...(await run.ready()), admin: plugin.admin }) }
-        },
-      },
-    })
-    const handle = await controller.attach(projection().sink)
-    const digest = pkg.release.archive.sha256
-    const bytes = pluginSha256(pkg.bytes)
-    const prepared = await controller.prepareMutation(handle, 'install', ID, digest, bytes)
-    await controller.installPrepared(handle, ID, prepared)
-    await controller.detach(handle)
-    const bridge = await servePersonPluginControl({
-      root: f.root,
-      key: 'c'.repeat(64),
-      controller,
-      read: async () => ({}),
-    })
-    closers.push(() => bridge.close())
-    /** One workspace's app, attached to the plugin host all of them share. */
-    const workspace = async () => {
-      const client = await connectPluginSettings({
-        path: bridge.path,
-        personKey: 'c'.repeat(64),
-        root: f.root,
-        target: f.opts.target,
-        catalogue: { bytes: pkg.bytes },
-        projection: projection().sink,
-        propose() {},
-      })
-      closers.push(() => client.close())
-      return client
-    }
-    const client = await workspace()
+  async function connected(answer: PluginAnswer) {
+    const f = await connectedPlugin(ID, speaking, answer)
     const file = join(f.root, 'one.webm')
     await writeFile(file, 'fictional sound')
     const signal = new AbortController()
-    return {
-      plugin,
-      client,
-      workspace,
-      root: f.root,
-      file,
-      signal,
-      send: () => client.transcribe!(ID, file, signal.signal),
-      /** Settings still reaches the plugins over the same line. */
-      lineStands: async () => expect(await client.catalogue()).toMatchObject([{ id: ID }]),
-    }
+    return { ...f, file, signal, send: () => f.client.transcribe!(ID, file, signal.signal) }
   }
 
   it('lists the plugin by its name and brings back a text no message could hold', async () => {
@@ -254,7 +184,7 @@ describe('a recording over the line to the plugins', () => {
     const f = await connected((_, response) => json(response, 400, { error }))
     expect(await f.send()).toEqual({ error })
     error = 'fictional trouble '.repeat(2_000)
-    const cut = (await f.send()).error!
+    const cut = ((await f.send()) as { error: string }).error
     expect(cut).toMatch(/^fictional trouble .*…$/)
     expect(cut.length).toBeLessThanOrEqual(300)
     await f.lineStands()

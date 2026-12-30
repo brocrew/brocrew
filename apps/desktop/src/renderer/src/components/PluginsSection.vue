@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import ProgressBar from './ProgressBar.vue'
+import ListFilters from './ListFilters.vue'
 import LoadingCards from './LoadingCards.vue'
 import SearchBox from './SearchBox.vue'
 import { loadPluginConfiguration } from '../lib/plugin-configuration-load'
 import { useClientApi } from '../client-provider/injection'
+import { usePluginJobs } from '../composables/usePluginJobs'
 import {
   pluginMutationAllowed,
   pluginUnavailableNotice,
@@ -79,9 +81,15 @@ const selected = ref<PluginCard | null>(null),
   section = ref<HTMLElement | null>(null),
   stage = ref<HTMLElement | null>(null),
   configurationState = ref<'loading' | 'ready' | 'error'>('loading')
-const shown = computed(() =>
-  cards.value.filter((card) => card.name.toLowerCase().includes(query.value.trim().toLowerCase())),
-)
+const { job, jobs, ofJob, whoDoesIt } = usePluginJobs(cards)
+const shown = computed(() => {
+  const words = query.value.trim().toLowerCase()
+  return cards.value.filter(
+    (card) =>
+      ofJob(card) &&
+      [card.name, ...(card.kinds ?? [])].some((one) => one.toLowerCase().includes(words)),
+  )
+})
 let screenId: string | null = null
 let configurationAbort: AbortController | undefined
 let alive = true,
@@ -522,6 +530,13 @@ onUnmounted(() => {
     :aria-busy="listState === null"
     data-cy="plugins-section"
   >
+    <ListFilters
+      v-if="jobs.length && !selected"
+      v-model="job"
+      label="What plugins are for"
+      :options="jobs.map((one) => ({ key: one, label: one }))"
+      cy="plugins-job"
+    />
     <SearchBox v-if="!selected">
       <input
         v-model="query"
@@ -603,8 +618,16 @@ onUnmounted(() => {
       </div>
     </div>
     <div v-else class="plugin-cards">
+      <p v-if="whoDoesIt" class="plugin-trust" data-cy="plugins-who-does-it">
+        <template v-if="whoDoesIt.inUse"
+          >In use: <strong>{{ whoDoesIt.inUse }}</strong
+          >.</template
+        >
+        <template v-else>Nothing chosen yet.</template>
+        {{ whoDoesIt.more }}
+      </p>
       <p
-        v-if="cards.length && !shown.length"
+        v-if="query.trim() && cards.length && !shown.length"
         role="status"
         class="plugin-trust"
         data-cy="plugins-no-match"
@@ -619,7 +642,10 @@ onUnmounted(() => {
         data-cy="plugin-card"
       >
         <div class="plugin-card-copy">
-          <h2>{{ card.name }}</h2>
+          <div class="plugin-name">
+            <h2>{{ card.name }}</h2>
+            <span v-if="card.kinds" data-cy="plugin-kinds">{{ card.kinds.join(' · ') }}</span>
+          </div>
           <p v-if="card.description" data-cy="plugin-description">{{ card.description }}</p>
           <span v-if="!updating(card)" class="plugin-state"
             ><span data-cy="plugin-state">{{ card.state }}</span
@@ -850,134 +876,4 @@ onUnmounted(() => {
     </div>
   </section>
 </template>
-<style scoped>
-.plugins-section {
-  color: var(--text);
-  min-width: 0;
-  width: 100%;
-  max-width: 960px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.plugin-trust {
-  margin: 0;
-  max-width: 62ch;
-  line-height: 1.6;
-}
-.plugins-list-message {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.plugin-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.plugin-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel);
-}
-h2 {
-  margin: 0;
-  font-size: var(--type-heading);
-  font-weight: var(--fw-bold);
-}
-.plugin-card-copy {
-  min-width: 0;
-}
-.plugin-state {
-  display: inline-block;
-  margin-top: 10px;
-  font-weight: var(--fw-bold);
-}
-.plugin-card p,
-.plugin-configuration p {
-  margin: 10px 0 0;
-  line-height: 1.5;
-}
-.plugin-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.plugin-review-transfer {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-.plugin-card .plugin-review-transfer p {
-  margin: 0;
-}
-.plugin-review-transfer > progress {
-  max-width: 320px;
-}
-.plugin-confirmation {
-  border-top: var(--border-width) solid var(--line);
-  padding-top: 14px;
-}
-.plugin-confirmation button {
-  margin: 12px 10px 0 0;
-}
-.plugins-section.configuring {
-  flex: 1;
-  min-height: 0;
-  max-width: none;
-}
-.plugin-configuration {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-}
-.plugin-configuration header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.plugin-stage {
-  margin-top: 16px;
-  width: 100%;
-  flex: 1;
-  /* The main process opens no plugin screen shorter than this (settings.ts). */
-  min-height: 150px;
-  box-sizing: border-box;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-  background: var(--panel);
-}
-.plugin-error {
-  margin: 0;
-  color: var(--text);
-  font-weight: var(--fw-bold);
-}
-
-.plugin-configuration-message {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 150px;
-  height: 100%;
-  gap: 16px;
-  padding: 24px;
-  box-sizing: border-box;
-}
-.plugin-configuration-message p {
-  margin: 0;
-}
-</style>
+<style scoped src="./PluginsSection.css"></style>

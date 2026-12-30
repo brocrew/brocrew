@@ -43,7 +43,13 @@ export const QUIT_RELEASE = 'quit-release'
 const SERVICE_FIXES_V1 = 'service-fixes-v1'
 /** After an update the service of the version before runs on for a while, without dictation. */
 export const SERVICE_DICTATION_V1 = 'service-dictation-v1'
-export const REQUIRED_OWNER_FEATURES: readonly string[] = [SERVICE_FIXES_V1, SERVICE_DICTATION_V1]
+/** The same for reading aloud through a plugin. */
+export const SERVICE_READ_ALOUD_V1 = 'service-read-aloud-v1'
+export const REQUIRED_OWNER_FEATURES: readonly string[] = [
+  SERVICE_FIXES_V1,
+  SERVICE_DICTATION_V1,
+  SERVICE_READ_ALOUD_V1,
+]
 export const OWNER_WIRE: WireVersion = {
   major: 2,
   minMinor: 0,
@@ -59,6 +65,7 @@ export const OWNER_WIRE: WireVersion = {
     QUIT_RELEASE,
     SERVICE_FIXES_V1,
     SERVICE_DICTATION_V1,
+    SERVICE_READ_ALOUD_V1,
     ...PLUGIN_FRAMEWORK_FEATURES,
   ],
 }

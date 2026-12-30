@@ -19,6 +19,7 @@ import type { SavedDrafts } from './saved-drafts'
 import type { ClientScreenApi } from './client-screen-api'
 import type { PhoneAccessClient } from './phone-access-setting'
 import type { ScheduledOccurrence, ScheduledWorkClient } from './scheduled-work-contract'
+import type { SpeakingClient } from './speaking'
 
 export interface ClientDesktopApi {
   chooseBundle(): Promise<string | null>
@@ -36,6 +37,8 @@ export interface ClientDesktopApi {
   }
   /** Only where phone access exists. */
   readonly phoneAccess?: PhoneAccessClient
+  /** Only on the computer the sound comes from. */
+  readonly speaking?: SpeakingClient
   savedDrafts?(): Promise<SavedDrafts | null>
   saveDrafts?(saved: SavedDrafts): Promise<void>
   onLastDraftSave?(listener: () => void): () => void

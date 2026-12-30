@@ -1,26 +1,18 @@
+import type { SpeechChoice } from './speech-choice'
 import { isVoiceId } from './voice'
 
-/** A plugin that turns speech into text, by the name and the sentence it brings itself. */
-export interface DictationPlugin {
-  readonly id: string
-  readonly name: string
-  /** What happens to recordings, in the plugin's words. */
-  readonly note: string
-}
 /** The text of a recording is written beside it, under its name with this at the end. */
 export const DICTATION_TEXT = '.txt'
 
 /** What turns speech into text on this computer. */
-export interface DictationState {
-  /** The plugin a person chose, or null for this computer's own way, where it has one. */
-  readonly chosen: DictationPlugin | null
-  /** The plugins there are to choose from, or null while that is not known. */
-  readonly plugins: readonly DictationPlugin[] | null
-}
-/** `error` is the plugin's own sentence, or null when it gave no answer at all. */
+export type DictationState = SpeechChoice
+/**
+ * `error` is the plugin's own sentence, or null when it gave no answer at all; `off`: because it
+ * was not running, so it was given nothing.
+ */
 export type DictationResult =
   | { readonly ok: true; readonly text: string }
-  | { readonly ok: false; readonly error: string | null }
+  | { readonly ok: false; readonly error: string | null; readonly off?: true }
 
 export interface DictationClient {
   /** What is known now, at once; the plugins are asked beside it, and a change is told. */
@@ -29,8 +21,11 @@ export interface DictationClient {
   onChanged(listener: () => void): () => void
   /** Whether the person allows the microphone; macOS asks them the first time. */
   microphone(): Promise<boolean>
-  /** One WebM file with Opus sound, for the plugin named. */
-  transcribe(id: string, plugin: string, recording: ArrayBuffer): Promise<DictationResult>
+  /**
+   * One WebM file with Opus sound, for the plugin named, or a WAV file for null, this computer's own
+   * way.
+   */
+  transcribe(id: string, plugin: string | null, recording: ArrayBuffer): Promise<DictationResult>
   cancel(id: string): Promise<void>
 }
 export const DICTATION_CHANNELS = {

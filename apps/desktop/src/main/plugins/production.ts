@@ -14,6 +14,7 @@ import { PluginListError } from './catalogue/list-error'
 import type { PluginSettingsController } from './settings'
 import type { PluginInstructionSource, PluginInstructionEntry } from './instructions'
 import { loadRepoPluginList, savedRepoPluginList } from './catalogue/repo-list'
+import { kindsBeforeInstalling } from './plugin-kinds'
 import { devPluginSource, type DevPluginSource } from './catalogue/dev-source'
 import { pluginPersonCapability } from './catalogue/capability'
 import { connectPluginSettings } from './lifecycle/settings-client'
@@ -130,9 +131,18 @@ export function productionPluginController() {
   }
   const descriptionOf = (id: string) =>
     catalogueEntries?.entries.find((one) => one.id === id)?.description
+  let beforeInstalling: ReturnType<typeof kindsBeforeInstalling> | undefined
   const described = (card: PluginCard): PluginCard => {
     const description = descriptionOf(card.id)
-    return description ? { ...card, description } : card
+    const kinds =
+      card.installed === false && catalogueEntries
+        ? beforeInstalling?.of(catalogueEntries, card.id)
+        : card.kinds
+    return {
+      ...card,
+      ...(description ? { description } : {}),
+      ...(kinds?.length ? { kinds } : {}),
+    }
   }
   const unavailable = async () => {
     const evidence = await observeSaved()
@@ -331,6 +341,11 @@ export function productionPluginController() {
         ...(card.toolsCause ? { toolsCause: card.toolsCause } : {}),
         service: card.state === 'Running' ? (names[card.id] ?? card.id) : null,
       }))
+      // Not waited for: the words are there the next time the cards are read.
+      void beforeInstalling?.read(
+        catalogueEntries,
+        cards.filter((card) => card.installed === false).map((card) => card.id),
+      )
       return cards.map(described)
     } catch (error) {
       if (ended || connected !== connection) return fail()
@@ -421,7 +436,11 @@ export function productionPluginController() {
       return unavailable()
     }
   }
+  const changeListeners: (() => void)[] = []
   const facade: PluginSettingsController & PluginInstructionSource = {
+    onPluginsChanged(listener) {
+      changeListeners.push(listener)
+    },
     onReviewInvalidated(listener) {
       reviewListeners.add(listener)
       return () => {
@@ -496,6 +515,7 @@ export function productionPluginController() {
       if (!connection.update || !catalogueEntries?.releases.some((release) => release.id === id))
         return fail()
       await (consent ? connection.update(id, consent) : connection.update(id))
+      changeListeners.forEach((told) => told())
     },
     async install(id, consent) {
       const connection = current()
@@ -504,9 +524,12 @@ export function productionPluginController() {
       } else if (consent) return fail()
       if (!catalogueEntries?.releases.some((release) => release.id === id)) return fail()
       await (consent ? connection.install(id, consent) : connection.install(id))
+      changeListeners.forEach((told) => told())
     },
     async uninstall(id) {
-      return current().uninstall(id)
+      const outcome = await current().uninstall(id)
+      changeListeners.forEach((told) => told())
+      return outcome
     },
     screen(id) {
       return current().screen(id)
@@ -516,8 +539,27 @@ export function productionPluginController() {
       return connection.dictationPlugins ? connection.dictationPlugins() : fail()
     },
     async transcribe(id, file, signal) {
+      let connection: ReturnType<typeof current>
+      try {
+        connection = current()
+      } catch {
+        // Without a line to the plugins, none was given anything.
+        return { off: true }
+      }
+      return connection.transcribe ? connection.transcribe(id, file, signal) : { off: true }
+    },
+    async speakingPlugins() {
       const connection = current()
-      return connection.transcribe ? connection.transcribe(id, file, signal) : fail()
+      return connection.speakingPlugins ? connection.speakingPlugins() : fail()
+    },
+    async speak(...asked) {
+      let connection: ReturnType<typeof current>
+      try {
+        connection = current()
+      } catch {
+        return { off: true }
+      }
+      return connection.speak ? connection.speak(...asked) : { off: true }
     },
   }
   return Object.assign(facade, {
@@ -563,6 +605,8 @@ export function productionPluginController() {
             target: options.target ?? thisMachine(),
             signal: lifetime.signal,
           }
+          if (!source.fixtureSource && !devSource)
+            beforeInstalling ??= kindsBeforeInstalling(lifetime.signal)
           loadCatalogue = async () => {
             const next = await loadRepoPluginList(source)
             catalogueLoadedAt = performance.now()

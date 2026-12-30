@@ -6,6 +6,7 @@ import { keepTheWallsReadAhead } from './provider-walls-ahead'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
 import { WorkspacePluginAttachments } from './plugins/attachments'
+import { withoutToolsOf } from './plugins/instructions'
 import { pluginWorkspaceIdentity } from './plugins/supervisor/client'
 import { productionPluginController } from './plugins/production'
 import { PluginSupervisorAttachment } from './plugins/supervisor/client'
@@ -117,6 +118,7 @@ import { startSettingsLocator } from './providers'
 import { locateOffTheMainThread, settingsLocations } from './settings-locations'
 import { snapshotFor } from './provider-snapshots'
 import { ThemeStore } from './themes/store'
+import type { TextOfRecording } from './dictation/recordings'
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
 import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scratch-cwd'
 import { resourcesRoot } from './resources/resources'
@@ -146,6 +148,9 @@ export interface RuntimeHostWiring {
   ) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
+  textOfRecording?: TextOfRecording
+  /** The plugins that speak while a person has someone else do it. */
+  silentPlugins?: () => readonly string[]
   soleAtThisLaunch: () => boolean
   databaseClosed: () => boolean
   assertStarting?: (database: AppDatabase) => void
@@ -182,6 +187,8 @@ export async function composeRuntimeHost(
     waitingCountMoved,
     migrationsAppliedOrNull,
     themes,
+    textOfRecording,
+    silentPlugins,
     soleAtThisLaunch,
     databaseClosed,
     keepDraftLookups,
@@ -420,12 +427,13 @@ export async function composeRuntimeHost(
   )
   const pastWorkSearchReader = startPastWorkSearch(database.name)
   const runtimeHost = new RuntimeHost({
-    plugins: pluginController,
+    plugins: silentPlugins ? withoutToolsOf(silentPlugins, pluginController) : pluginController,
     pluginAttachments: {
       agent: (occupied, caller) =>
         new WorkspacePluginAttachments(
           pluginSupervisor,
           pluginWorkspaceIdentity(app.getPath('userData')),
+          silentPlugins,
         ).agent(occupied, caller),
     },
     skillImports: (from, to) => sharedSkills.recentImports(from, to),
@@ -458,6 +466,7 @@ export async function composeRuntimeHost(
       () => windowChangeNotices.announce({ what: 'team-graph' }),
     ),
     themes: themes() ?? undefined,
+    textOfRecording,
     mainThreadWork,
     store,
     limitsWriterStamp: limitsWriterSampler(database, () => store.canReadFreshSnapshot?.() === true),

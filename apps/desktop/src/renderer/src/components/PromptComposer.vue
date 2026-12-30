@@ -61,7 +61,9 @@ import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
 import { voiceRecorder } from '../lib/voice-recorder'
-import { useDictationChoice } from '../composables/useDictationChoice'
+import { asSoundFile } from '../lib/sound-file'
+import { VOICE_ERRORS } from '../../../shared/voice'
+import { useDictationChoice } from '../composables/useSpeechChoice'
 import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
 import type { SendBlock } from '../lib/composer-notice'
@@ -175,6 +177,16 @@ async function dictate(): Promise<void> {
   await dictation.read()
   // Meanwhile the person may have left this message box, or it holds another draft.
   if (mounted && props.handing === handing) await voice.start()
+}
+const control = ref<InstanceType<typeof DictationControl> | null>(null)
+/**
+ * The kept recording goes to whoever the person sees chosen as they press. What another BroCrew on
+ * this computer chose meanwhile is asked for only beside it, and counts for the next press.
+ */
+function tryAgain(): void {
+  if (!speechPlugin.value && !composer.voice.supported) return control.value?.openMenu()
+  recording.value.again(speechPlugin.value, asSoundFile)
+  void dictation.read()
 }
 const voiceActive = computed(() => voice.active.value || recording.value.sending)
 const voicePhase = computed(() => (recording.value.sending ? 'transcribing' : voice.phase.value))
@@ -452,7 +464,15 @@ const notices = computed<ComposerNotice[]>(() => [
           words: recording.value.failure,
           answer: true,
           fixes: [
-            { label: 'Try again', press: () => recording.value.again() },
+            ...(recording.value.failure === VOICE_ERRORS.speech
+              ? [
+                  {
+                    label: openSettingsWords,
+                    press: () => void composer.voice.openSettings('speech').catch(() => undefined),
+                  },
+                ]
+              : []),
+            { label: 'Try again', press: tryAgain },
             { label: 'Discard', press: () => recording.value.discard() },
           ],
         },
@@ -657,13 +677,14 @@ defineExpose({
         </button>
         <DictationControl
           v-if="composer.voice.supported || composer.dictation"
+          ref="control"
           :state="dictation.state.value"
           :own="composer.voice.supported"
           :listening="voicePhase === 'listening'"
           :disabled="
             !canType || recording.failure !== null || (voiceActive && voicePhase !== 'listening')
           "
-          :locked="voiceActive || recording.failure !== null"
+          :locked="voiceActive"
           @press="voicePhase === 'listening' ? voice.stop() : dictate()"
           @look="dictation.read()"
           @choose="(plugin) => dictation.choose(plugin)"

@@ -13,9 +13,12 @@ import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
 import { registerDictationIpc } from '../src/main/dictation/ipc'
-import { DictationService } from '../src/main/dictation/service'
-import type { DictationList, Transcribed } from '../src/main/plugins/lifecycle/dictation'
+import { DictationService, type OwnWay } from '../src/main/dictation/service'
+import { SpeechFiles } from '../src/main/speech/on-its-way'
+import type { Transcribed } from '../src/main/plugins/lifecycle/dictation'
+import type { SpeechPlugins } from '../src/main/plugins/lifecycle/speech'
 import { DICTATION_CHANNELS } from '../src/shared/dictation'
+import { VOICE_ERRORS } from '../src/shared/voice'
 
 const homes: string[] = []
 afterEach(() => {
@@ -27,23 +30,30 @@ const sound = new TextEncoder().encode('fictional sound')
 
 function service(
   plugins: {
-    list?: () => Promise<Omit<DictationList, 'installed'> & Partial<DictationList>>
+    list?: () => Promise<Omit<SpeechPlugins, 'installed'> & Partial<SpeechPlugins>>
     transcribe?: (id: string, file: string, signal: AbortSignal) => Promise<Transcribed>
   } = {},
+  own?: OwnWay,
 ) {
   const home = mkdtempSync(join(tmpdir(), 'brocrew-dictation-'))
   homes.push(home)
   const folder = join(home, 'dictation')
   const settings = join(home, 'settings.json')
   const given = plugins.list ?? (async () => ({ complete: true, plugins: [SPEECH] }))
-  const list = vi.fn(async (): Promise<DictationList> => {
+  const list = vi.fn(async (): Promise<SpeechPlugins> => {
     const said = await given()
     return { installed: said.plugins.map(({ id }) => id), ...said }
   })
   const transcribe = vi.fn(plugins.transcribe ?? (async () => ({ error: null })))
   const changed = vi.fn()
   const open = () =>
-    new DictationService(folder, settings, { dictationPlugins: list, transcribe }, changed)
+    new DictationService(
+      new SpeechFiles(folder),
+      settings,
+      { dictationPlugins: list, transcribe },
+      changed,
+      own,
+    )
   return { folder, settings, list, transcribe, changed, open, service: open() }
 }
 const left = (folder: string) => (existsSync(folder) ? readdirSync(folder) : [])
@@ -136,7 +146,7 @@ it('does not count in another workspace of this computer, which has no such plug
   // The same settings for the whole computer, and plugins of its own.
   const list = vi.fn(async () => ({ complete: true, installed: ['fictional-other'], plugins: [] }))
   const other = new DictationService(
-    join(s.folder, '..', 'other'),
+    new SpeechFiles(join(s.folder, '..', 'other')),
     s.settings,
     { dictationPlugins: list, transcribe: s.transcribe },
     vi.fn(),
@@ -187,7 +197,7 @@ it('opens although a recording left behind cannot be deleted', () => {
     expect(
       () =>
         new DictationService(
-          'fictional\0folder',
+          new SpeechFiles('fictional\0folder'),
           s.settings,
           { transcribe: s.transcribe },
           vi.fn(),
@@ -242,6 +252,46 @@ it.each([
   warned.mockRestore()
 })
 
+it('turns a recording into text on this computer when nobody else is named, and asks no plugin', async () => {
+  const own = vi.fn<OwnWay>(async (file) => {
+    expect(file).toMatch(/\.wav$/)
+    writeFileSync(file + '.txt', readFileSync(file, 'utf8').toUpperCase())
+    return { language: 'en_US' }
+  })
+  const s = service({}, own)
+  expect(await s.service.transcribe(ONE, null, sound)).toEqual({
+    ok: true,
+    text: 'FICTIONAL SOUND',
+  })
+  expect(s.transcribe).not.toHaveBeenCalled()
+  expect(left(s.folder)).toEqual([])
+})
+
+it.each([
+  ['dictation', VOICE_ERRORS.dictation],
+  ['empty', VOICE_ERRORS.empty],
+  ['file', VOICE_ERRORS.recognition],
+])('says in words for a person why this computer has no text: %s', async (error, words) => {
+  const s = service({}, async () => ({ error }))
+  expect(await s.service.transcribe(ONE, null, sound)).toEqual({ ok: false, error: words })
+  expect(left(s.folder)).toEqual([])
+})
+
+it('ends this computer’s own way when the person cancels', async () => {
+  const own = vi.fn<OwnWay>(
+    (_file, _language, _asking, signal) =>
+      new Promise((resolve) =>
+        signal.addEventListener('abort', () => resolve({ error: 'protocol' })),
+      ),
+  )
+  const s = service({}, own)
+  const sent = s.service.transcribe(ONE, null, sound)
+  await vi.waitFor(() => expect(own).toHaveBeenCalled())
+  s.service.cancel(ONE)
+  expect(await sent).toMatchObject({ ok: false })
+  expect(left(s.folder)).toEqual([])
+})
+
 it('clears at the start what a crash left behind', () => {
   const s = service()
   const recording = join(s.folder, 'recording-fictional', 'recording.webm')
@@ -274,7 +324,7 @@ function overTheBridge() {
   const bytes = sound.buffer.slice(0) as ArrayBuffer
   const ask = (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args)
   const send = (id: string) => ask(DICTATION_CHANNELS.transcribe, id, SPEECH.id, bytes)
-  return { ...s, handlers, window, stop, ask, send }
+  return { ...s, bytes, handlers, window, stop, ask, send }
 }
 
 it('ends a recording’s way when the person cancels, and only for the app’s own windows', async () => {
@@ -291,6 +341,16 @@ it('ends a recording’s way when the person cancels, and only for the app’s o
   }
   expect(s.changed).toHaveBeenCalled()
   expect(s.handlers.size).toBe(0)
+})
+
+it('takes a recording for this computer’s own way only when the window says so plainly', async () => {
+  const s = overTheBridge()
+  expect(() => s.ask(DICTATION_CHANNELS.transcribe, ONE, undefined, s.bytes)).toThrow()
+  expect(await s.ask(DICTATION_CHANNELS.transcribe, ONE, null, s.bytes)).toEqual({
+    ok: false,
+    error: null,
+  })
+  expect(s.transcribe).not.toHaveBeenCalled()
 })
 
 it.each(['did-navigate', 'render-process-gone', 'destroyed'])(

@@ -955,7 +955,7 @@ describe('347 · the five tools', () => {
       // inventory is exactly this list", which a tool called `assign_work`, `delegate`, `hand_off`
       // or `enqueue_task` would break just as loudly as one called `dispatch`.
       expect(offered).toEqual([...TOOL_NAMES])
-      expect(offered).toHaveLength(38)
+      expect(offered).toHaveLength(39)
     })
 
     it('⚠️ a tool that dispatches work names its recipient', async () => {
@@ -1050,8 +1050,7 @@ describe('347 · the five tools', () => {
         // ⛔ **It does not name an agent and it cannot**: the conversation it reaches is derived
         // from the task edge, and every spelling of an addressee is refused by the same list
         // `reply_to_parent` refuses. ⚑ That is what keeps it off this table's dispatch side — a tool
-        // that hands work to somebody not yet named is the shape this census is about, and naming
-        // the work you already hold is the opposite of it.
+        // that hands work to somebody not yet named is the shape this census is about.
         ask_question: 'a piece it was given',
         // 🔴 **488 · it was `'nothing at all'`, the strongest form of that word on this list**
         // (HO-020's `list_profiles`): it advertised NO argument. ⚑ **F009 · it names an agent, by its
@@ -1098,6 +1097,7 @@ describe('347 · the five tools', () => {
         cancel_schedule: 'a schedule it made',
         show_to_person: 'a file it saved',
         find_shown: 'nothing at all',
+        transcribe_recording: 'nothing at all',
       }
       await personOpens(DEFAULT_PROFILE_ID)
       const offered = starts.at(-1)!.agentTools!
