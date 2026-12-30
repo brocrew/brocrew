@@ -45,11 +45,15 @@ class Starts extends CapturingRuntime {
 function aHost({
   signedIn = ['claude', 'codex'] as readonly Provider[],
   held = signedIn,
+  notChecked = [],
+  keyOn = [],
   text = () => TEXT,
   records = BUILT_IN,
 }: {
   signedIn?: readonly Provider[]
   held?: readonly Provider[]
+  notChecked?: readonly Provider[]
+  keyOn?: readonly Provider[]
   text?: () => string
   records?: readonly ProviderConnection[]
 } = {}) {
@@ -60,12 +64,20 @@ function aHost({
     assistant: assistantKeptIn(world.dir),
     assistantText: text,
     records,
+    apiKeys: {
+      status: (provider: Provider) => {
+        const set = keyOn.includes(provider)
+        return { provider, set, inUse: set, setAt: set ? 1 : null }
+      },
+    },
     providerAuth: {
       credentialHome: (provider: Provider) => join(world.dir, provider),
       check: async (provider: Provider) =>
         signedIn.includes(provider)
           ? { state: 'usable', login: 'account', expiresAt: null }
-          : { state: 'absent', reason: 'Not signed in.' },
+          : notChecked.includes(provider)
+            ? { state: 'unknown', reason: 'The check took too long.' }
+            : { state: 'absent', reason: 'Not signed in.' },
     } as unknown as ProviderAuthOps,
   })
   vi.spyOn(host['deps'].door.connections, 'list').mockImplementation((provider) =>
@@ -183,6 +195,15 @@ it('runs on Claude where its sign-in is here, without waiting for a check of it'
   expect(world.store.connectionOf(conversation)).toBe('claude:sign-in')
   expect(world.store.whatItRunsOn(conversation)).toMatchObject({ model: 'sonnet' })
   expect(checked).not.toHaveBeenCalled()
+})
+
+it.each([
+  ['a sign-in that is ready', { signedIn: ['codex'] }, 'codex:sign-in'],
+  ['a sign-in that has not answered', { notChecked: ['codex'] }, 'codex:sign-in'],
+  ['nothing else, so on the key', {}, 'claude:api-key'],
+] as const)('runs on a key last: %s', async (_what, standing, connection) => {
+  const { host } = aHost({ signedIn: [], keyOn: ['claude'], ...standing })
+  expect(world.store.connectionOf(await started(host))).toBe(connection)
 })
 
 it('leaves no agent behind when its text cannot be read or kept', async () => {
