@@ -211,6 +211,30 @@ it('opens a library representative directly without recovering it from old tree/
   expect(m.all('canonical-document-viewer')).toHaveLength(1)
 })
 
+it('keeps the task name without a dead link after Back to Graph', async () => {
+  const { m, library } = await pane()
+  await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(16))
+  m.q('library-file').click()
+  await vi.waitFor(() => expect(m.all('files-provenance')).toHaveLength(1))
+  m.q('files-provenance').querySelector('summary')!.click()
+  await vi.waitFor(() => expect(m.all('files-placement').length).toBeGreaterThan(0))
+  const placement = m.q('files-placement')
+  const name = placement.querySelector('button')!.textContent!.trim()
+  expect(name).toContain(library.provenance.value!.keeps[0]!.file.label)
+  m.q('main-tab-conversation').click()
+  await nextTick()
+  expect(placement.querySelector('button')).toBeNull()
+  m.q('main-tab-graph').click()
+  await nextTick()
+  expect(placement.querySelector('button')?.textContent?.trim()).toBe(name)
+  m.q('attachments-back').click()
+  await nextTick()
+  expect(m.all('files-library')).toHaveLength(0)
+  expect(m.q('files-placement').textContent).toContain(name)
+  expect(m.q('files-placement').querySelector('button')).toBeNull()
+  expect(m.all('canonical-document-viewer')).toHaveLength(1)
+})
+
 /** A file from Attachments open, and then the shown file's Preview pressed in the conversation. */
 async function overAnAttachedFile(readShown?: () => Promise<ResourceReading>) {
   const { m, library, shown } = await pane(undefined, 1180, 0, readShown)

@@ -10,6 +10,8 @@ import {
   runtime,
   sessions,
 } from './runtime-screen-fixture'
+import { aQuestionInWords, standInForMainsCount, walk } from './a-card-on-the-screen.fixture'
+import { openPanel } from './conversation-panel-screen'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
 
 const { default: RuntimeScreen } =
@@ -168,3 +170,51 @@ it.each(['told-index', 'memory-loaded-open-store', 'memory-note-open-store'])(
     expect(document.activeElement).toBe(door)
   },
 )
+
+it('opens a waiting question’s PDF above Instructions and returns to it on Escape', async () => {
+  const resource = 'res_' + 'a'.repeat(32)
+  const name = 'bakery.pdf'
+  const row = aQuestionInWords('sess_source', 'Is the menu ready?')
+  const asked = { ...row.asked!, files: [{ resource, name }] }
+  runtime.questionsForAPerson.mockResolvedValue({ ...walk(), rows: [{ ...row, asked }] })
+  standInForMainsCount(1)
+  const bytes = new TextEncoder().encode('%PDF-1.4\n%%EOF\n')
+  window.api.runtime.readResource = async ({ resourceId }) => ({
+    ok: true,
+    resourceId,
+    name,
+    path: '/fictional/bakery.pdf',
+    form: 'pdf',
+    bytes: bytes.length,
+    text: null,
+  })
+  window.api.runtime.drawResource = async ({ resourceId }) => ({
+    ok: true,
+    resourceId,
+    name,
+    drawnAs: 'application/pdf',
+    bytes,
+  })
+  const view = await openPanel(RuntimeScreen)
+  await expect.poll(() => view.all('drawer-tab-info').length).toBe(1)
+  view.q('drawer-tab-info').click()
+  await nextTick()
+  view.q('told-index').click()
+  await expect.poll(() => view.all('input-popup').length).toBe(1)
+  const instructions = view.q('overlay-host')
+  const toggle = instructions.querySelector<HTMLButtonElement>('[data-cy="persons-queue-toggle"]')!
+  if (toggle.getAttribute('aria-expanded') === 'false') toggle.click()
+  await nextTick()
+  const file = instructions.querySelector<HTMLButtonElement>('[data-cy="file-row"]')!
+  expect(file.textContent).toContain(name)
+  file.focus()
+  file.click()
+  await expect.poll(() => view.all('kept-file-pdf').length).toBe(1)
+  expect(view.all('panel-preview')).toHaveLength(0)
+  expect(view.all('overlay-host')).toHaveLength(2)
+  expect(view.all('overlay-host')[1]!.contains(view.q('kept-file-pdf'))).toBe(true)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await expect.poll(() => view.all('overlay-host').length).toBe(1)
+  expect(view.q('overlay-host')).toBe(instructions)
+  expect(document.activeElement).toBe(file)
+})
