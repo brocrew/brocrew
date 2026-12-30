@@ -439,6 +439,26 @@ describe('the host and the renderer cannot disagree about what is running (100)'
       theirs.dispose()
     })
 
+    it('asks again about one that starts only after the host was asked, and so holds it', async () => {
+      const surface = new Surface(host)
+      const store = createSessionStore(surface.bridge())
+      const asked = () => surface.commands.filter((kind) => kind === 'attachOpen').length
+      // The last row of its life before, which reaches this window once it has let go of it.
+      const lastRow = { type: 'user_command', command: 'interrupted' } as const
+      surface.sink.send({ sessionId: 'sess_1', ordinal: 0, at: 1, event: lastRow })
+      await vi.waitFor(() => expect(asked()).toBe(1))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+
+      const sessionId = await onTheBridge(surface)
+
+      expect(sessionId).toBe('sess_1')
+      const { running } = host.resumableSessions().find((row) => row.sessionId === sessionId)!
+      expect(running).toBe('in-a-window')
+      await vi.waitFor(() => expect(rendererSays(store)).toEqual([sessionId]))
+      expect(asked()).toBe(2)
+      store.dispose()
+    })
+
     it('🔴 hands back a live session the PROVIDER has not named yet — 172’s second layer', async () => {
       // ⛔ **Measured live, and it is why the renderer fix alone did nothing.** With the store
       // asking, the answer was still `[]`: `attachHeldSession` looked its session up with

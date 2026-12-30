@@ -181,7 +181,9 @@ it.each(['card', 'launcher', 'pane'] as const)(
     const out = selected('Fern', kind === 'card' ? expired : absent)
     const { m } = await caller(kind, out)
     await settle()
-    expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Fern with this agent')
+    expect(m.q('sign-in-heading').textContent).toBe(
+      kind === 'card' ? 'Sign in to use Fern' : 'Sign in to use Fern with this agent',
+    )
     expect(m.q('sign-in-reason').textContent).toBe(
       kind === 'card' ? 'Sign-in expired.' : 'Not signed in.',
     )
@@ -286,10 +288,10 @@ it('the card passes its explicitly supplied descriptor name to its nested panel'
   })
   const m = ancestor(ScreenCard, props, out.api)
   await settle()
-  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Explicit Willow with this agent')
+  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Explicit Willow')
   props.descriptor = { ...props.descriptor, displayName: 'Later Rowan' }
   await settle()
-  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Later Rowan with this agent')
+  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Later Rowan')
 })
 
 it('updates a real card heading when the live provider key changes', async () => {
@@ -297,11 +299,11 @@ it('updates a real card heading when the live provider key changes', async () =>
   signInFact({ provider: 'codex', profileId: DEFAULT_PROFILE_ID }, out.api).auth = expired
   const { m, props } = await caller('card', out)
   await settle()
-  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Fern with this agent')
+  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Fern')
   props.provider = 'codex'
   props.descriptor = out.descriptor('codex')
   await settle()
-  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Birch with this agent')
+  expect(m.q('sign-in-heading').textContent).toBe('Sign in to use Birch')
   expect(m.q('sign-in-reason').textContent).toBe('Sign-in expired.')
   expect(
     m.q('sign-in-panel').querySelector('[data-cy="error-details-text"]')?.textContent,

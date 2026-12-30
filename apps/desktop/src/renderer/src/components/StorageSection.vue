@@ -58,6 +58,13 @@ const toolCaches = ref<StorageDirectory | null>(null)
 const toolCacheRows = computed(
   () => toolCaches.value?.entries.filter((entry) => !entry.isLink) ?? [],
 )
+const toolCachesLoading = ref(false)
+/** True until every size this view shows is there; the tool caches are read last. */
+const measuring = computed(
+  () =>
+    loading.value ||
+    (toolCachesLoading.value && overview.value !== null && location.value === null),
+)
 const foldersLoading = ref(false)
 const revealWord = /win/i.test(platformHere())
   ? 'Show in Explorer'
@@ -257,6 +264,7 @@ async function showFolders(event: Event) {
 }
 /** Read after BroCrew's own figures, so the page never waits for other tools' folders. */
 async function readToolCaches() {
+  toolCachesLoading.value = true
   try {
     const result = await storage.children(TOOL_CACHES)
     if (!live) return
@@ -266,6 +274,8 @@ async function readToolCaches() {
       message.value = storageError(result.error)
   } catch (error) {
     if (live) message.value = readableError(error)
+  } finally {
+    toolCachesLoading.value = false
   }
 }
 function child(base: StorageLocation, name: string): StorageLocation {
@@ -285,20 +295,26 @@ onMounted(() => {
 })
 </script>
 <template>
-  <div class="storage-page" data-cy="storage-page" :aria-busy="loading">
+  <div class="storage-page" data-cy="storage-page" :aria-busy="measuring">
     <header class="storage-head">
       <h2>Storage</h2>
       <p>What BroCrew keeps on this computer.</p>
     </header>
+    <!-- One line in one place, so that nothing below moves when the last sizes come. -->
     <p
-      v-if="overview && hasMeasurement && !location"
+      v-if="measuring"
+      class="storage-foot storage-loading"
+      role="status"
+      data-cy="storage-loading"
+    >
+      <span class="bb-spinner" aria-hidden="true"></span>Measuring storage…
+    </p>
+    <p
+      v-else-if="overview && hasMeasurement && !location"
       class="storage-foot"
       data-cy="storage-measured"
     >
       {{ storageMeasured(overview, Date.now()) }}
-    </p>
-    <p v-if="loading" class="storage-loading" role="status" data-cy="storage-loading">
-      <span class="bb-spinner" aria-hidden="true"></span>Measuring storage…
     </p>
     <p v-if="notice" class="storage-alert" role="status" data-cy="storage-message">
       {{ notice }}
@@ -719,8 +735,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: var(--space-4);
-  color: var(--muted);
-  font-size: var(--type-small);
 }
 .storage-alert {
   margin: 0;

@@ -288,21 +288,25 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
   }
 
   /**
-   * Sessions already asked about, so a stream of events for an unknown session costs
-   * one `attachOpen`, not one per event.
+   * Sessions already asked about, and whether the host has answered, so a stream of events for an
+   * unknown session costs one `attachOpen` for each of its lives, not one per event.
    */
-  const askedAbout = new Set<string>()
+  const askedAbout = new Map<string, 'waiting' | 'answered'>()
 
   /**
    * Sessions can start outside this store, so an event for one this window cannot
    * show asks the host what it runs.
    */
-  function askAboutUnknown(sessionId: string): void {
+  function askAboutUnknown({ sessionId, event }: RuntimeEventMessage): void {
     // A hand-over in flight will adopt it. Not marked asked, so a later event can ask.
     if ((sessions.get(sessionId)?.handover ?? 0) > 0) return
-    if (askedAbout.has(sessionId)) return
-    askedAbout.add(sessionId)
-    void takeBackOpenSessions()
+    // An answer from before this life began could not hand it over, so its start asks again.
+    const asked = askedAbout.get(sessionId)
+    if (asked === 'waiting' || (asked === 'answered' && event.type !== 'launched')) return
+    askedAbout.set(sessionId, 'waiting')
+    void takeBackOpenSessions().finally(() => {
+      if (askedAbout.has(sessionId)) askedAbout.set(sessionId, 'answered')
+    })
   }
 
   /** A call, so TypeScript keeps no narrowed phase across a fold that moves it. */
@@ -329,7 +333,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       void store.look(message.sessionId, 'again')
     } else {
       slot(message.sessionId).earlyEvents.push(message)
-      if (!record?.meta) askAboutUnknown(message.sessionId)
+      if (!record?.meta) askAboutUnknown(message)
     }
   })
 
