@@ -1,17 +1,18 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
+import { nextTick, watch } from 'vue'
 import { useDraftsForPerson } from '../../src/renderer/src/composables/useDraftsForPerson'
 import { createDraftBook, draftSlot } from '../../src/renderer/src/lib/drafts'
 import type { DRAFT_PRESSES } from '../../src/shared/asked-of-window'
 
-/** What the assistant wrote into a message box goes only where nothing of the person's goes along. */
+/** Words stand in a message box until the person has them sent: what stands there then goes, all of it. */
 
 const HERE = draftSlot('market')
-function window(drafts = createDraftBook()) {
+function window(drafts = createDraftBook(), box: HTMLTextAreaElement | null = null) {
   const send = vi.fn(async () => ({ done: true, says: 'Sent to Market.' }))
   const ask = useDraftsForPerson({
     drafts,
     find: async () => ({ sessionId: 'market', name: 'Market' }),
-    boxInUse: () => null,
+    boxInUse: () => box,
     show: async () => null,
     send,
   })
@@ -35,14 +36,29 @@ it('leaves the sending to the person where a file stands there too', async () =>
   expect(drafts.read(HERE)).toBe('read the menu')
 })
 
-it('touches nothing it wrote before BroCrew was started again', async () => {
+it('takes out nothing it wrote before BroCrew was started again, but sends what stands there', async () => {
   const before = window()
   await before.write('read the menu')
   const { drafts, send, press } = window(before.drafts)
-  for (const kind of ['take-out-draft', 'send-draft'] as const)
-    await expect(press(kind), kind).resolves.toMatchObject({ done: false })
+  await expect(press('take-out-draft')).resolves.toMatchObject({ done: false })
   expect(drafts.read(HERE)).toBe('read the menu')
-  expect(send).not.toHaveBeenCalled()
+  await expect(press('send-draft')).resolves.toEqual({ done: true, says: 'Sent to Market.' })
+  expect(send.mock.calls[0]).toContain('read the menu')
+  await expect(press('send-draft'), 'nothing stands there').resolves.toMatchObject({ done: false })
+  expect(send).toHaveBeenCalledOnce()
+})
+
+it('sends what the person wrote there too, and says what went', async () => {
+  const { drafts, send, write, press } = window()
+  drafts.write(HERE, 'come at six')
+  await write('read the menu')
+  const both = 'come at six\n\nread the menu'
+  await expect(press('send-draft')).resolves.toEqual({
+    done: true,
+    says: `Sent to Market. The person had changed it to: “${both}”`,
+  })
+  expect(send.mock.calls[0]).toContain(both)
+  expect(drafts.read(HERE)).toBe('')
 })
 
 it('takes out its own paragraph and no other that only holds its words', async () => {
@@ -64,4 +80,101 @@ it('says only that it was sent where its own words went as they were', async () 
     'make it Friday',
     'desk',
   )
+})
+
+/** The person writes in that box. It shows the draft, as the page's does. */
+function writing() {
+  const drafts = createDraftBook()
+  const box = document.createElement('textarea')
+  document.body.append(box)
+  const stop = watch(
+    () => drafts.read(HERE),
+    (words) => (box.value = words),
+    { flush: 'post' },
+  )
+  onTestFinished(() => {
+    stop()
+    box.remove()
+  })
+  return {
+    ...window(drafts, box),
+    box,
+    async holds(words: string, caret = words.length) {
+      drafts.write(HERE, words)
+      await nextTick()
+      box.setSelectionRange(caret, caret)
+    },
+  }
+}
+
+it('still knows its words after they could not be sent', async () => {
+  const { drafts, send, write, press } = window()
+  await write('read the menu')
+  const refused = { done: false, says: 'Not now.' }
+  send.mockResolvedValueOnce(refused)
+  await expect(press('send-draft')).resolves.toEqual(refused)
+  expect(drafts.read(HERE)).toBe('read the menu')
+  send.mockResolvedValueOnce(refused)
+  await expect(press('send-draft')).resolves.toEqual(refused)
+  await expect(press('take-out-draft')).resolves.toMatchObject({ done: true })
+  expect(drafts.read(HERE)).toBe('')
+})
+
+it('answers also while the person’s own message is on its way from that box', async () => {
+  const { drafts, box, holds, write } = writing()
+  await holds('my own')
+  let taken!: (went: boolean) => void
+  const sent = drafts.send(HERE, () => new Promise((done) => (taken = done)))
+  await expect(write('read the menu')).resolves.toMatchObject({ done: true })
+  taken(true)
+  await sent
+  await nextTick()
+  expect(box.value).toBe('read the menu')
+})
+
+it.each([
+  { caret: 'at the end', at: 0, stands: 'and the prices'.length },
+  { caret: 'in the midst', at: 'the prices'.length, stands: 'and '.length },
+])('keeps the caret $caret of their words when its own above them go', async ({ at, stands }) => {
+  const { box, holds, write, press } = writing()
+  const both = 'read the menu\n\nand the prices'
+  await write('read the menu')
+  await holds(both, both.length - at)
+  await write('read the whole menu, please, from its first page to its last')
+  expect(box.value).toMatch(/^and the prices\n\nread the whole menu/)
+  expect(box.selectionStart).toBe(stands)
+
+  await press('take-out-draft')
+  await write('read the menu')
+  await holds(both, both.length - at)
+  await press('take-out-draft')
+  expect(box.value).toBe('and the prices')
+  expect(box.selectionStart).toBe(stands)
+})
+
+it('sends once a letter that is being put together there is written', async () => {
+  const { drafts, box, send, write, press } = writing()
+  await write('meet at the caf')
+  // Until then the box keeps it to itself.
+  box.dispatchEvent(new CompositionEvent('compositionstart'))
+  box.value = 'meet at the caf´'
+  const pressed = press('send-draft')
+  await nextTick()
+  await nextTick()
+  expect(send).not.toHaveBeenCalled()
+  box.value = 'meet at the café'
+  drafts.write(HERE, box.value)
+  box.dispatchEvent(new CompositionEvent('compositionend'))
+  await expect(pressed).resolves.toMatchObject({ done: true })
+  expect(send.mock.calls[0]).toContain('meet at the café')
+  expect(drafts.read(HERE)).toBe('')
+})
+
+it('waits for nothing where the box only shows its line ends another way', async () => {
+  const { box, write, press } = writing()
+  await write('one\r\ntwo')
+  expect(box.value).toBe('one\ntwo')
+  await expect(write('three\r\nfour')).resolves.toMatchObject({ done: true })
+  await expect(press('take-out-draft')).resolves.toMatchObject({ done: true })
+  expect(box.value).toBe('')
 })

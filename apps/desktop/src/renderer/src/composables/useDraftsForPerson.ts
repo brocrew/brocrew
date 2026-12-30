@@ -1,4 +1,4 @@
-import { nextTick, watch } from 'vue'
+import { nextTick, onScopeDispose, watch } from 'vue'
 import {
   DRAFT_PRESSES,
   NOT_SENT_YET,
@@ -17,23 +17,22 @@ interface Conversation {
 export const isADraft = (asked: AskedOfWindow): asked is Drafted =>
   asked.kind === 'draft' || DRAFT_PRESSES.some((press) => press === asked.kind)
 
-/** Words the assistant put into a message box. */
-interface Written {
-  readonly words: string
-  /** Nothing of the person's stood there as they came, so what stands there since is about them. */
-  readonly alone: boolean
-}
-
 const APART = '\n\n'
 
-/** What the box holds without these words, or null where they don't stand there as they were. */
-function without(text: string, words: string): string | null {
+/** A box without these words, and where a caret stands then; null where they don't stand there so. */
+function without(text: string, words: string) {
   const at = text.lastIndexOf(words)
   if (at === -1) return null
   const [above, below] = [text.slice(0, at), text.slice(at + words.length)]
   if (above !== '' && !above.endsWith(APART)) return null
   if (below !== '' && !below.startsWith(APART)) return null
-  return above === '' ? below.slice(APART.length) : above.slice(0, -APART.length) + below
+  // The blank line that parted them goes too.
+  const from = above === '' ? 0 : at - APART.length
+  const until = at + words.length + (above === '' && below !== '' ? APART.length : 0)
+  return {
+    rest: text.slice(0, from) + text.slice(until),
+    caret: (was: number): number => (was <= from ? was : Math.max(from, was - (until - from))),
+  }
 }
 
 /**
@@ -58,7 +57,8 @@ export function useDraftsForPerson({
   /** Sends these words as the assistant passes on any; answers what became of them. */
   send: (to: Conversation, words: string, by: string) => Promise<WindowDid>
 }): (asked: Drafted) => Promise<WindowDid> {
-  const written = new Map<string, Written>()
+  /** The words the assistant put into a message box. */
+  const written = new Map<string, string>()
   const takenOut = new Map<string, string>()
   // An empty box was sent or cleared, and what comes next is the person's own.
   watch(
@@ -69,21 +69,36 @@ export function useDraftsForPerson({
     { flush: 'sync' },
   )
 
+  /** The box in which a letter is still being put together, as one with its accent is. */
+  let lettersIn: EventTarget | null = null
+  const noteLetters = ({ type, target }: Event): void => {
+    lettersIn = type === 'compositionstart' ? target : null
+  }
+  const LETTERS = ['compositionstart', 'compositionend'] as const
+  for (const type of LETTERS) window.addEventListener(type, noteLetters, true)
+  onScopeDispose(() => {
+    for (const type of LETTERS) window.removeEventListener(type, noteLetters, true)
+  }, true)
+  /** Until its letter is written, a box keeps its own words over any others. */
+  async function letterIsWritten(sessionId: string): Promise<void> {
+    const box = boxInUse(sessionId)
+    if (box !== null && box === lettersIn)
+      await new Promise((done) => box.addEventListener('compositionend', done, { once: true }))
+  }
+
   /** Changes the box around the person's hand: their caret stays where they are writing. */
-  async function change(sessionId: string, to: (now: string) => string): Promise<void> {
-    const slot = draftSlot(sessionId)
-    const next = to(drafts.read(slot))
+  async function change(
+    sessionId: string,
+    text: string,
+    caret: (was: number) => number,
+  ): Promise<void> {
     const box = boxInUse(sessionId)
     const [from, until] = [box?.selectionStart ?? 0, box?.selectionEnd ?? 0]
-    drafts.write(slot, next)
+    const slot = draftSlot(sessionId)
+    drafts.write(slot, text)
     await nextTick()
-    if (box === null || !box.isConnected) return
-    if (box.value === next) return box.setSelectionRange(from, until)
-    // A letter with its accent is still being put together there, and the box takes its own words
-    // over these. They come once it is written.
-    await new Promise((done) => box.addEventListener('compositionend', done, { once: true }))
-    await nextTick()
-    if (box.isConnected) await change(sessionId, to)
+    // It holds something else where the person's own message was on its way and left it.
+    if (drafts.read(slot) === text) box?.setSelectionRange(caret(from), caret(until))
   }
 
   async function put(target: string, words: string): Promise<WindowDid> {
@@ -92,14 +107,17 @@ export function useDraftsForPerson({
     const { sessionId, name } = found
     const why = await show(target, sessionId)
     if (why !== null) return why
+    await letterIsWritten(sessionId)
     const slot = draftSlot(sessionId)
+    const now = drafts.read(slot)
     const before = written.get(slot)
-    await change(sessionId, (now) => {
-      const theirs = (before && without(now, before.words)) ?? now
-      return theirs === '' ? words : theirs + APART + words
-    })
-    const theirs = without(drafts.read(slot), words) ?? ''
-    written.set(slot, { words, alone: theirs.trim() === '' })
+    const { rest, caret } = (before === undefined ? null : without(now, before)) ?? {
+      rest: now,
+      caret: (was: number) => was,
+    }
+    await change(sessionId, rest === '' ? words : rest + APART + words, caret)
+    const theirs = without(drafts.read(slot), words)?.rest ?? ''
+    written.set(slot, words)
     takenOut.delete(slot)
     return did(
       `${NOT_SENT_YET}it stands in the message box of ${name}.${
@@ -114,14 +132,16 @@ export function useDraftsForPerson({
   async function takeOut(target: string): Promise<WindowDid> {
     const found = await find(target)
     if ('done' in found) return found
+    await letterIsWritten(found.sessionId)
     const slot = draftSlot(found.sessionId)
     const mine = written.get(slot)
     if (mine === undefined) return notMine(found.name)
-    if (without(drafts.read(slot), mine.words) === null)
+    const left = without(drafts.read(slot), mine)
+    if (left === null)
       return not(`The person changed it, so it still stands in the message box of ${found.name}.`)
-    await change(found.sessionId, (now) => without(now, mine.words) ?? now)
+    await change(found.sessionId, left.rest, left.caret)
     written.delete(slot)
-    takenOut.set(slot, mine.words)
+    takenOut.set(slot, mine)
     return did(`Taken out of the message box of ${found.name}, not sent.`)
   }
 
@@ -136,20 +156,20 @@ export function useDraftsForPerson({
   async function sendIt(target: string, by: string): Promise<WindowDid> {
     const found = await find(target)
     if ('done' in found) return found
+    await letterIsWritten(found.sessionId)
     const slot = draftSlot(found.sessionId)
     const mine = written.get(slot)
-    if (mine === undefined) return notMine(found.name)
-    const more = drafts.paths.read(slot).length > 0 || drafts.paths.recorded().includes(slot)
-    if (!mine.alone || more) {
+    const words = drafts.read(slot)
+    if (drafts.paths.read(slot).length > 0 || drafts.paths.recorded().includes(slot)) {
       await show(target, found.sessionId)
       return not(
-        `Not sent: ${more ? 'a file or a recording' : 'something the person wrote'} stands there too. They press Send in ${found.name} themselves.`,
+        `Not sent: a file or a recording stands there too. They press Send in ${found.name} themselves.`,
       )
     }
+    if (words.trim() === '') return notMine(found.name)
     if (drafts.awaitingSend(slot))
       return not(`Not sent: another message to ${found.name} is still on its way.`)
     let became = not('It was not sent.')
-    const words = drafts.read(slot)
     await drafts.send(
       slot,
       async () => {
@@ -158,8 +178,10 @@ export function useDraftsForPerson({
       },
       true,
     )
+    // The words stand there again, and the assistant's are still its own.
+    if (!became.done && mine !== undefined) written.set(slot, mine)
     // What it wrote is not what went, and it would tell the person so.
-    return became.done && words !== mine.words
+    return became.done && mine !== undefined && words !== mine
       ? did(`${became.says} The person had changed it to: “${words}”`)
       : became
   }
