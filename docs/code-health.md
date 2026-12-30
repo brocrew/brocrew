@@ -1,6 +1,6 @@
 # Code health
 
-One gate, four checks. Clone findings use native jscpd5.4.2 fingerprint multiplicity against an explicit source reference; the other three checks use committed debt baselines.
+One gate, four checks. Clone findings use native jscpd 5.4.2 fingerprint multiplicity against an explicit source reference; the other three checks use committed debt baselines.
 
 | Check     | Comparison                                                                                                                                                                                                                                                                  |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -11,7 +11,7 @@ One gate, four checks. Clone findings use native jscpd5.4.2 fingerprint multipli
 
 Install the usual workspace/plugin dependencies and npm ci --prefix scripts/code-health. Run `node scripts/code-health/gate.mjs --clone-base <full40hexSHA>`. Use the commit on main that the branch starts from, not an arbitrary current checkout. The exact source objects must be available locally. Missing reference/report/markers, mismatched native counts or failed tools are execution errors, exit2. Valid new findings are exit1; no new findings is exit0.
 
-Clone comparison uses unchanged candidate configuration at both snapshots. Full native JSON and SARIF, exact argv/version/reference/config identities and status receipts are retained under the output directory. Candidate native output directory must be fresh; existing output is not reused or deleted. Clone summaries display native NEW, untouched, existing, import-only and counted NEW separately, with a classification for every native NEW record. A separate full historical base census/resolved count is not exported, so those table columns say n/a. The old committed clone file-pair debt remains byte-identical and no longer decides clone findings. Two counted new records with the same fingerprint still count as2. Additional copies inside an already known pair can fail. Counted NEW has zero tolerance and cannot be offset by unrelated deletions.
+Clone comparison uses unchanged candidate configuration at both snapshots. Full native JSON and SARIF, exact argv/version/reference/config identities and status receipts are retained under the output directory. Candidate native output directory must be fresh; existing output is not reused or deleted. Clone summaries display native NEW, untouched, existing, import-only and counted NEW separately, with a classification for every native NEW record. A separate full historical base census/resolved count is not exported, so those table columns say n/a. Two counted new records with the same fingerprint still count as2. Additional copies inside an already known pair can fail. Counted NEW has zero tolerance and cannot be offset by unrelated deletions.
 
 The gate compares native NEW spans with the zero-context Git diff from the explicit base to the scanned checkout. A pair with no added or modified line in either span is reported as untouched and contributes zero to the gate count, including when jscpd changes partners or regroups records. The existing import-only classification applies to pairs that overlap an edit. Native reporting and fingerprint multiplicity are preserved.
 
@@ -23,7 +23,7 @@ Static import declarations are not duplicated implementation logic. The existing
 
 Dynamic import(), import.meta, require/import-equals, export-from, unsupported formats (including Vue SFC), parse errors and uncertain coordinates remain counted when an endpoint overlaps an edit, with their classification visible. Strings/comments that resemble imports do not qualify. Import-only matches remain visible in the full unmodified native JSON/SARIF and report classifications; for example, 52 native NEW with no untouched pairs and 9 import-only pairs leaves 43 counted NEW. This is a general syntax policy, never a path, record-index or changed-hunk allowlist, and does not waive existing source findings or establish newly copied-code causality.
 
-The other baseline checks retain existing behavior: a missing key is new; giants may shrink but cannot exceed their baselined size. A listed finding can return until its baseline is updated. `node scripts/code-health/gate.mjs --update` skips clones and rewrites only depcruise/knip/size baselines; it leaves clone debt data unchanged. Review those baseline diffs in an ordinary PR. --update cannot admit clone findings. If no-circular gains pathNot/dependencyTypesNot exceptions, apply the same filter to cycle keys.
+The other baseline checks retain existing behavior: a missing key is new; giants may shrink but cannot exceed their baselined size. A listed finding can return until its baseline is updated. `node scripts/code-health/gate.mjs --update` skips clones, which have no baseline, and rewrites only the depcruise/knip/size baselines. Review those baseline diffs in an ordinary PR. --update cannot admit clone findings. If no-circular gains pathNot/dependencyTypesNot exceptions, apply the same filter to cycle keys.
 
 Each size allowance lives in `scripts/code-health/baseline/size/<source-path>.json` as a single line count. For example, the allowance for `src/example.ts` lives in `baseline/size/src/example.ts.json`. A file passes while it is at or below its allowance, so shrinking an oversized file needs no allowance edit; leave the allowance alone when several PRs split the same file, because each edit conflicts with the next. Lower an allowance to the new count only when your PR does not run alongside another split of that file, or in an occasional tidy. Remove the allowance when the source file reaches 1,000 lines or fewer or is deleted.
 
@@ -33,7 +33,7 @@ PR: event.pull_request.base.sha. Push: nonzero event.before. Manual: required fu
 
 Weekly Sunday06:00UTC: capture one run time, subtract604800seconds, anchor MAIN at the scheduled event's exact SHA, then select `git rev-list -1 --before="$cutoff" "$main_anchor"`. Record cutoff, MAIN anchor, selected SHA/tree and ancestry check. No qualifying commit is an explicit missing-reference error; there is no HEAD/parent fallback. Full checkout history supplies ordinary event objects; missing objects still fail. No implicit fetch repair is attempted.
 
-Each hosted run retains report.md, reference.txt and native output under the code-health artifact for90days. The weekly run measures native change over the selected seven-day reference, while the other checks still compare committed debt. Reviewers must keep those units distinct.
+Before the scan, the workflow fails if the built-in skill pack changed without a higher version in its manifest. Each hosted run retains report.md, reference.txt and native output under the code-health artifact for90days. The weekly run measures native change over the selected seven-day reference, while the other checks still compare committed debt. Reviewers must keep those units distinct.
 
 ## Plugin execution boundary
 
@@ -46,19 +46,24 @@ scan in `depcruise.cjs` still includes type dependencies for the other module an
 Both scans use dependency-cruiser's native rules and feed `baseline/depcruise.json`; new
 violations fail the gate.
 
-## Desktop provider branches
+## Provider branches
 
-The desktop provider-branch check runs in the Gate rules step with
+The provider-branch check runs in the Gate rules step with
 `node --test scripts/code-health/gate.test.mjs`. It scans tracked production files under
-`apps/desktop/src` outside `main/providers`. It reads provider IDs from the shared descriptor
-registry and checks direct equality and inequality in either direction, switch cases, and inline
-array membership on provider-named values. Parentheses, TypeScript assertions and line breaks
+`apps/*/src`, `packages/*/src` and `plugins/*/src`, outside each provider's own folders. It reads
+provider IDs from the shared descriptor registry and finds a provider's name compared with a
+variable, whatever that is called: equality and inequality in either direction, switch cases,
+inline array membership and an inline table indexed by it, also through a constant that holds the
+name. It also finds operations on the model suffix `[1m]`. Parentheses, TypeScript assertions and line breaks
 do not hide these forms. Vue script blocks, template interpolations and directive expressions
 are included. The SQL scan covers provider column comparisons, literal IN lists and the
 historical JSON-provider equality. Each exception names an expression, a file and a reason,
 and matches at most once.
 
-This is a syntax check. It does not follow arbitrary aliases or computed provider IDs, resolve
+A second check finds branches on how a connection signs in, outside `main/connections`. Its list,
+`baseline/provider-key-branches.json`, is empty and may only shrink.
+
+This is a syntax check. It does not follow longer chains of aliases or computed provider IDs, resolve
 types or data flow, inspect embedded SQL in JavaScript strings, or parse the full SQL and Vue
 directive grammars. The historical `read-by-codex` file-kind branches have separate
 exceptions. Provider registry declarations, display strings, type declarations and comments
