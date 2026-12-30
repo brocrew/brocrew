@@ -315,6 +315,17 @@ code .message-path-text {
   opacity: 0.45;
 }
 
+.message-folder-size,
+.message-folder-open {
+  margin-inline-start: var(--space-2);
+  white-space: nowrap;
+  font-size: var(--type-caption);
+}
+
+.message-folder-size {
+  color: var(--muted);
+}
+
 .message-path-failure {
   margin: var(--space-2) 0 0;
   color: var(--muted);

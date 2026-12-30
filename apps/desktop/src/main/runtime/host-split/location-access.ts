@@ -63,7 +63,7 @@ export class LocationAccess {
       sessionId: string,
       paths: readonly string[],
     ) => Promise<PreparedSendFiles>,
-    private readonly showFolder?: (sessionId: string, folder: FolderCopy) => void,
+    private readonly showFolder?: (sessionId: string, folder: FolderCopy) => Promise<void>,
   ) {}
 
   /** The files of the server a conversation runs on. */
@@ -107,7 +107,7 @@ export class LocationAccess {
         if (into === undefined || !files.bringFolder || !this.showFolder)
           return { ok: false, reason: 'failed' }
         await mkdir(into, { recursive: true, mode: 0o700 })
-        this.showFolder(sessionId, await files.bringFolder(there, into))
+        await this.showFolder(sessionId, await files.bringFolder(there, into))
         return { ok: true, did: 'shown' }
       }
       const copy = await files.bring(there)

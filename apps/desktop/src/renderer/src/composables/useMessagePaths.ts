@@ -9,12 +9,14 @@ import {
   type MessagePath,
 } from '../../../shared/runtime-ipc'
 import { answerFor, fileManagerWord, pressFailedWords, type PathCalls } from '../lib/message-paths'
+import { folderCopyFailed } from '../../../shared/folder-copy-words'
 import { escaped } from '../lib/named-in-a-reply'
 import {
   LINK_COPY_ATTRIBUTE,
   markPathsIn,
   pathClicked,
   pathsNamedIn,
+  type FolderCopyView,
   type PathWords,
 } from '../lib/the-paths-a-message-names'
 
@@ -96,6 +98,7 @@ export function useMessagePaths(
 ): ComputedRef<PathsHere | null> {
   const answers = shallowReactive(new Map<string, MessagePath>())
   const asking = new Set<string>()
+  const folders = shallowReactive(new Map<string, FolderCopyView>())
   const fileManager = fileManagerHere()
   const keyOf = (session: string | null, text: string): string => `${session ?? ''}\n${text}`
   // A conversation's state is replaced with every word of how it stands. Only a different answer
@@ -108,7 +111,11 @@ export function useMessagePaths(
     if (here === null) return null
     const session = itsId.value
     const away = itsServerIsAway.value
-    const words: PathWords = { canOpen: here.open !== null, fileManager }
+    const words: PathWords = {
+      canOpen: here.open !== null,
+      fileManager,
+      folderCopy: (text) => folders.get(keyOf(session, text)),
+    }
     const known = (text: string): MessagePath | undefined => answers.get(keyOf(session, text))
 
     const settle = (texts: readonly string[], said: readonly MessagePath[]): void => {
@@ -117,6 +124,16 @@ export function useMessagePaths(
         // Still not there says nothing new, and must not have every message that names it searched.
         answers.set(key, keptIfSame(answers.get(key), answerFor(text, said[index])))
         asking.delete(key)
+        const found = said[index]
+        if (here.open === null || !found?.found || !found.onServer || found.kind !== 'folder' || folders.has(key))
+          return
+        folders.set(key, { preparing: true })
+        void here.resolve({ sessionId: session, texts: [text], includeFolderSize: true }).then(
+          ([measured]) => {
+            folders.set(key, measured?.found && measured.folderSize ? { size: measured.folderSize } : {})
+          },
+          () => { folders.set(key, {}) },
+        )
       })
     }
 
@@ -149,6 +166,11 @@ export function useMessagePaths(
         const answer = known(text)
         const kind = answer?.found === true ? answer.kind : kindHint
         const opening = here.open !== null
+        const folder = answer?.found && answer.onServer && answer.kind === 'folder'
+        const key = keyOf(session, text)
+        const state = folders.get(key)
+        if (folder && (state?.preparing || state?.copying)) return null
+        if (folder && opening) folders.set(key, { ...state, copying: true })
         try {
           if (here.open !== null) {
             const did = await here.open({ sessionId: session, text })
@@ -159,12 +181,16 @@ export function useMessagePaths(
                 ? 'Copy saved. Find it in Graph, under Attachments.'
                 : null
             }
-            return did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours)
+            return folder
+              ? folderCopyFailed(did.why)
+              : (did.why ?? pressFailedWords(did.reason, kind, fileManager, 'open', yours))
           }
           const shown = await here.reveal({ sessionId: session, text })
           return shown.ok ? null : pressFailedWords(shown.reason, kind, fileManager, 'show', yours)
         } catch {
-          return pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
+          return folder ? folderCopyFailed() : pressFailedWords('failed', kind, fileManager, opening ? 'open' : 'show')
+        } finally {
+          if (folder && opening) folders.set(key, state ?? {})
         }
       },
     }

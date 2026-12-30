@@ -810,6 +810,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :awaiting-send="props.awaitingSend"
           :blocked="messageBlocks"
           :handing="props.handing"
+          :server-folders="fromPane.onServer && !props.touch"
           :cwd="props.cwd"
           :can-attach="true"
           :quiet-drop="dragIsOverTheConversation"

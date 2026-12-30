@@ -3,6 +3,8 @@ export const MISSING_ON_RESTORE = 'File missing. Remove it to send.'
 </script>
 
 <script setup lang="ts">
+import type { FolderSize } from '../../../shared/runtime-ipc-parts/resources'
+import { folderAmount } from '../../../shared/folder-copy-words'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import { computed, reactive, ref } from 'vue'
@@ -19,6 +21,7 @@ const props = defineProps<{
   paths?: PathsHere | null
   presentation?: 'staged' | 'queued' | 'delivered'
   cwd?: string
+  folderSizes?: ReadonlyMap<string, FolderSize>
   /** Where the picture at a place is read, on a page that shows it and can't open a file. */
   pictureUrl?: (at: number) => string
 }>()
@@ -46,6 +49,7 @@ const entries = computed(() =>
       name,
       outsideCwd: typeof value !== 'string' && value.outsideCwd,
       missing: typeof value !== 'string' && value.missing === true,
+      copyNote: typeof value === 'string' ? undefined : value.copyNote,
       image,
       shown: url === undefined || failedImages.has(url) ? null : url,
     }
@@ -171,6 +175,9 @@ async function open(handed: Entry): Promise<void> {
           :title="MISSING_ON_RESTORE"
           >missing</em
         >
+        <span v-if="folderSizes?.has(handed.path)" class="mark" data-cy="folder-size">{{
+          folderAmount(folderSizes.get(handed.path)!)
+        }}</span>
         <button
           v-if="presentation === 'staged'"
           type="button"
@@ -192,6 +199,12 @@ async function open(handed: Entry): Promise<void> {
         />
       </li>
     </ul>
+    <p
+      v-for="entry in entries.filter((one) => one.copyNote)"
+      :key="`note:${entry.path}`"
+      class="message-path-failure"
+      data-cy="folder-copy-note"
+    >{{ entry.copyNote }}</p>
     <PathFailure :why="failure" data-cy="attachment-failure" />
   </div>
 </template>

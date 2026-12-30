@@ -10,6 +10,7 @@ import { pluginToolNotes } from '../plugins/tool-notes'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
+import { folderCopyFailed } from '../../shared/folder-copy-words'
 import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
 import { packFolder, unpackFolder, type OmittedEntries } from './folder-archive'
 
@@ -234,7 +235,7 @@ export function serverFiles(
       return { path: copy.path, omitted: together(skipped, copy.omitted) }
     } catch (error) {
       if (started) await clearStaging({ id, direction: 'upload' })
-      throw error
+      throw new Error(folderCopyFailed((error as Error).message), { cause: error })
     } finally {
       await rm(staging, { recursive: true, force: true }).catch(() => {})
     }

@@ -48,6 +48,7 @@ let host: RuntimeHost
 /** Every path of this Mac's disk the host was made to look at, by what asked. */
 let asked: string[]
 let revealed: string[]
+let opened: string[]
 let cleaned: string[]
 let serverRemoved: boolean
 /** The files on the server, by their full path there; null while it can't be reached. */
@@ -100,6 +101,7 @@ beforeEach(() => {
   brought = []
   asked = []
   revealed = []
+  opened = []
   cleaned = []
   const base = aDoor(() => userData, [aSignInRecord('codex'), server])
   const door: AgentDoor = {
@@ -133,6 +135,7 @@ beforeEach(() => {
     revealPath: (path) => {
       revealed.push(path)
     },
+    openPath: async (path) => { opened.push(path); return '' },
     resourcesRoot: () => join(userData, 'resources'),
     receivedFoldersRoot: () => join(userData, 'received-folders'),
     filesOnServer: (_connection, cwd) => {
@@ -231,11 +234,12 @@ it('keeps a completed server folder in Files with its skipped-entry notice', asy
   const [copy] = (await host.personDocuments.list()).filter((entry) => entry.title === text)
   expect(copy).toMatchObject({ title: text, form: 'folder', server: null })
   expect(existsSync(join(copy!.path, 'what arrived.txt'))).toBe(true)
+  expect(opened).toEqual([copy!.path])
   const event = db
     .prepare("SELECT payload FROM events WHERE session_id = ? AND type = 'document_shown'")
     .get(id) as { payload: string }
   expect(JSON.parse(event.payload)).toMatchObject({
-    words: 'Skipped 1 entry while copying: "a socket".',
+    about: 'Skipped 1 entry while copying: "a socket".',
   })
 })
 

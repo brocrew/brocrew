@@ -262,9 +262,12 @@ export class PersonDocuments {
   }
 
   /** A completed download belongs to this computer, even if its conversation works elsewhere. */
-  showCopiedFolder(conversation: string, path: string, words?: string): DocumentWasShown {
+  async showCopiedFolder(conversation: string, path: string, words?: string): Promise<void> {
     const shown = { path: path.endsWith(sep) ? path : path + sep, server: null }
-    return this.recordShown(conversation, shown, null, basename(path), { words })
+    this.recordShown(conversation, shown, null, basename(path), { about: words })
+    // Finder treats a .app directory as a program. Reveal that folder without starting it.
+    if (PROGRAM.test(basename(path)) || (await this.over.open(shown.path).catch(errorMessage)) !== '')
+      this.over.reveal(path)
   }
 
   private recordShown(

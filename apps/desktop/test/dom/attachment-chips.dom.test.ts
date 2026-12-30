@@ -144,3 +144,9 @@ it('does not treat folders or SVG documents as thumbnails', () => {
   ])
   expect(view.q('user-attachments').querySelector('img')).toBeNull()
 })
+
+it('shows the completed folder copy’s skipped entries next to the sent folder', () => {
+  const copyNote = 'Skipped 1 entry while copying: "a socket".'
+  const { view } = bubble([{ ...files[2]!, copyNote }])
+  expect(view.q('folder-copy-note').textContent?.trim()).toBe(copyNote)
+})

@@ -55,6 +55,8 @@ import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
 import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
 import { attachedForSend } from '../lib/send-after-attaching'
+import type { FolderSize } from '../../../shared/runtime-ipc-parts/resources'
+import { COPYING_FOLDER, PREPARING_FOLDER } from '../../../shared/folder-copy-words'
 import { useClientApi } from '../client-provider/injection'
 import type { SendBlock } from '../lib/composer-notice'
 import AttachmentChips from './AttachmentChips.vue'
@@ -67,6 +69,7 @@ const props = withDefaults(
     /** Owned by the caller's draft book, keyed by conversation. */
     draft: string
     awaitingSend?: boolean
+    serverFolders?: boolean
     /** When given, clearing the box and chips is left to the caller. */
     submit?: (text: string, intent: SendIntent, attachments: HandedPath[]) => Promise<void>
     /**
@@ -140,7 +143,8 @@ const text = computed({
 })
 /** Open while busy so the next message can be ready. */
 const canType = computed(() => takesAMessage(props.state))
-const composer = useClientApi().composer
+const client = useClientApi()
+const composer = client.composer
 const voice = useVoiceInput({
   bridge: composer.voice,
   draft: text,
@@ -154,6 +158,38 @@ const voiceSettingsPane = voice.settingsPane
 const blockedWords = computed(() => props.blocked[0]?.words ?? null)
 
 const staged = computed<readonly HandedPath[]>(() => props.handing.staged)
+
+const folderPaths = computed(() =>
+  props.serverFolders
+    ? staged.value.filter((entry) => entry.kind === 'directory' && !entry.missing).map(({ path }) => path)
+    : [],
+)
+const folderSizes = shallowRef<ReadonlyMap<string, FolderSize>>(new Map())
+const preparingFolders = ref(false)
+let folderMeasurement: Promise<void> | undefined
+watch(
+  () => JSON.stringify(folderPaths.value),
+  (_paths, _, onCleanup) => {
+    let current = true
+    onCleanup(() => { current = false })
+    folderSizes.value = new Map()
+    const texts = folderPaths.value
+    preparingFolders.value = texts.length > 0
+    folderMeasurement = texts.length === 0 ? undefined : client.sessions.resolveMessagePaths({
+      sessionId: null, texts, includeFolderSize: true,
+    }).then((paths) => {
+      if (!current) return
+      const sizes = new Map<string, FolderSize>()
+      for (const entry of paths)
+        if (entry.found && entry.kind === 'folder' && entry.folderSize)
+          sizes.set(entry.text, entry.folderSize)
+      folderSizes.value = sizes
+    }).catch(() => {}).finally(() => {
+      if (current) preparingFolders.value = false
+    })
+  },
+  { immediate: true },
+)
 
 /** Attachment work in flight (picker, drop or paste); a send waits for it. */
 const acquiringNow = computed(() => props.handing.acquiring)
@@ -302,6 +338,7 @@ async function emitOnce(latch: SendLatch): Promise<void> {
   // Wait for pending attachments before checking content. An attachment-only send can be valid
   // once the file arrives.
   if (acquiringNow.value && !(await attachedForSend(props.handing))) return
+  while (mounted && preparingFolders.value && folderMeasurement) await folderMeasurement
   // Check again after waiting. A permission card, close or interrupt can land in the gap.
   // Leave the words and chips in the box if the send cannot go through.
   if (
@@ -463,7 +500,7 @@ defineExpose({
       @paste="onPaste"
     >
       <!-- Show staged attachment paths above and separate from the text field. Paths appended to the provider prompt are app-supplied context and must be visible without appearing to be text the person typed. -->
-      <AttachmentChips :attachments="staged" presentation="staged" :cwd="cwd" @detach="detach" />
+      <AttachmentChips :attachments="staged" presentation="staged" :cwd="cwd" :folder-sizes="folderSizes" @detach="detach" />
       <!-- ⛔ **The beat a Send now waits for, said out loud**. {@link send} holds the
            message until this draft's attachments have arrived, and a press that appears to do
            nothing for a moment is `106`'s complaint whatever the reason — so the reason is on
@@ -715,13 +752,14 @@ defineExpose({
       <!-- A blocking reason replaces the send hint. The launcher keeps its in-flight feedback,
            and a frozen or ended conversation keeps its more actionable state. -->
       <p
-        v-if="(props.awaitingSend || blockedWords === null) && !onlyKeys && !queueHintInPlaceholder"
+        v-if="preparingFolders || ((props.awaitingSend || blockedWords === null) && !onlyKeys && !queueHintInPlaceholder)"
         class="composer-hint"
         :class="{ frozen: frozenLook }"
-        :role="props.awaitingSend ? 'status' : undefined"
+        :role="props.awaitingSend || preparingFolders ? 'status' : undefined"
         data-cy="composer-hint"
       >
-        <template v-if="props.awaitingSend">Sending…</template>
+        <template v-if="preparingFolders">{{ PREPARING_FOLDER }}</template>
+        <template v-else-if="props.awaitingSend">{{ folderPaths.length ? COPYING_FOLDER : 'Sending…' }}</template>
         <template v-else-if="voiceActive"
           >Finish dictating and review the text before sending.</template
         >
