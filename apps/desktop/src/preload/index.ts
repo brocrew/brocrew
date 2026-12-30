@@ -116,7 +116,6 @@ import {
   type ProgramToTry,
   type ProviderSignInResult,
   type ReprovisionOutcome,
-  type ProviderHomesReprovision,
   type CreateSessionInput,
   type ExportAsked,
   type ExportedSession,
@@ -499,6 +498,9 @@ const runtime: RuntimeBridge = Object.freeze({
     }),
   providerSetup: () => command({ kind: 'providerSetup' }),
   providerUsage: () => command({ kind: 'providerUsage' }),
+  keptOnThePreviousAccount: () => command({ kind: 'keptOnThePreviousAccount' }),
+  moveToTheCurrentAccount: (input: { readonly connectionId: string }) =>
+    command({ kind: 'moveToTheCurrentAccount', connectionId: input.connectionId }),
   providerResources: () => command({ kind: 'providerResources' }),
   removeAgent: (input: { profileId: string }) => command({ kind: 'removeAgent', ...input }),
   archiveConversation: (input: { sessionId: string }) =>
@@ -624,10 +626,6 @@ const runtime: RuntimeBridge = Object.freeze({
 
   checkProviderAuth: (input: CheckProviderAuthInput): Promise<AuthState> =>
     command({ kind: 'checkProviderAuth', ...input }),
-  reprovisionProviderHomes: (input: {
-    provider: Provider
-    statusOnly?: boolean
-  }): Promise<ProviderHomesReprovision> => command({ kind: 'reprovisionProviderHomes', ...input }),
   reprovisionProviderAuth: (input: ProviderProfileInput): Promise<ReprovisionOutcome> =>
     command({ kind: 'reprovisionProviderAuth', ...input }),
   signInProvider: (input: ProviderProfileInput): Promise<ProviderSignInResult> =>

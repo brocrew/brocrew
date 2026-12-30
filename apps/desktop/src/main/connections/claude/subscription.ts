@@ -19,6 +19,7 @@ import {
   type ClaudeLaunch,
   type ClaudeLoginRenewal,
 } from '@brobot2/runtime/claude'
+import type { SessionAccount } from '@brobot2/runtime'
 import type { LoginRenewalOperations, LoginRenewalOutcome } from '@brobot2/runtime/provider-module'
 import type { ConnectionKind } from '../kind'
 
@@ -66,6 +67,8 @@ export interface ClaudeLoginSeams {
 export interface ClaudeSignInSeams extends ClaudeLoginSeams {
   readonly platform?: NodeJS.Platform
   readonly probeLogin?: (signal?: AbortSignal) => Promise<AuthState>
+  /** Fingerprints of the account signed in here now, asked of the program itself. */
+  readonly whoseLogin?: (signal: AbortSignal) => Promise<SessionAccount | null>
 }
 
 export function claudeCommandFor(seams: {

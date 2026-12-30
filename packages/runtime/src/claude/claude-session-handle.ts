@@ -52,7 +52,6 @@ import { StallWatchdog } from '../internal/stall-watchdog'
 import type { KeptRuleLists } from './persisted-rules'
 import { FileEdits } from './file-edits'
 import { filesToAskFor, type ClaudeReadingQuery } from './handed-files'
-import { onlyRenewedHere } from './login-renewal'
 import { ClaudeMemoryStore } from './memory-store'
 import { claudeOriginOf } from './message-origin'
 import { refusesTheModel } from './assistant-error'
@@ -828,8 +827,6 @@ export class ClaudeSessionHandle implements SessionHandle {
   noteLaunchedOnAKey(): void {
     this.launchedOnAKey = true
   }
-
-  signInRenewedHere = () => onlyRenewedHere(this.launchCredential, this.authTokenProviderAsync)
 
   signInTag(): string | null {
     return null

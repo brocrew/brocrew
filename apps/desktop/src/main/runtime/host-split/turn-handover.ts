@@ -108,6 +108,13 @@ export class TurnHandover {
     )
   }
 
+  /** Has the program go on with its cut turn, with no words. */
+  carryOn(session: HostedSession): Promise<void> {
+    return countedUntilTaken(session, session.handle.carryOn!(), (moved) =>
+      this.host.stateMayHaveMoved(moved),
+    )
+  }
+
   sendTheAppsWords(session: HostedSession, text: string): Promise<void> {
     return this.send(session, text, this.host.stampFor(null, []))
   }

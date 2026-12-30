@@ -485,11 +485,6 @@ export async function executeRuntimeCommand(
     case 'connectionKinds':
     case 'connectionViews':
       return executeConnectionCommand(host, command)
-    case 'reprovisionProviderHomes':
-      return (await host.reprovisionProviderHomes(
-        command.provider,
-        command.statusOnly,
-      )) satisfies Answer<'reprovisionProviderHomes'>
     case 'cancelProviderSignIn':
       return (await host.cancelProviderSignIn(
         command.provider,
@@ -565,6 +560,12 @@ export async function executeRuntimeCommand(
       return host.providerSetup() satisfies Answer<'providerSetup'>
     case 'providerUsage':
       return host.providerUsage() satisfies Answer<'providerUsage'>
+    case 'keptOnThePreviousAccount':
+      return host.keptOnThePreviousAccount() satisfies Answer<'keptOnThePreviousAccount'>
+    case 'moveToTheCurrentAccount':
+      return (await host.moveToTheCurrentAccount(
+        command.connectionId,
+      )) satisfies Answer<'moveToTheCurrentAccount'>
     case 'keptRules':
       return host.keptRules(command.connectionId) satisfies Answer<'keptRules'>
     case 'removeKeptRule':

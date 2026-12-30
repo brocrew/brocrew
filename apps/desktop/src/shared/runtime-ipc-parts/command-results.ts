@@ -71,10 +71,10 @@ import type {
   KeptRules,
   ProviderCapabilityMap,
   ProviderConfigInfo,
-  ProviderHomesReprovision,
   ProviderProgramNow,
   ProviderResources,
   ProviderSignInResult,
+  KeptOnThePreviousAccount,
   ProviderUsageReading,
 } from './providers'
 import type {
@@ -342,6 +342,8 @@ export interface RuntimeCommandResults {
   removeKeptRule: KeptRuleRemoved
   providerSetup: Readonly<Record<Provider, ProviderSetup | null>>
   providerUsage: Readonly<Record<Provider, readonly ProviderUsageReading[]>>
+  keptOnThePreviousAccount: readonly KeptOnThePreviousAccount[]
+  moveToTheCurrentAccount: number
   providerResources: Readonly<Record<Provider, ProviderResources>>
   /** The instructions as now stored, read back, or null when there was no row. */
   instructAgent: AgentInstructionsReading | null
@@ -389,7 +391,6 @@ export interface RuntimeCommandResults {
   /** Whether this profile's credential can still run a turn. */
   checkProviderAuth: AuthState
   reprovisionProviderAuth: ReprovisionOutcome
-  reprovisionProviderHomes: ProviderHomesReprovision
   /** How the sign-in ended, INCLUDING what the credential looks like afterwards. */
   signInProvider: ProviderSignInResult
   /** Nothing — cancelling is an acknowledgement, and cancelling nothing is still success. */

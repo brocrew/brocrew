@@ -1,6 +1,7 @@
 import { expect } from 'vitest'
 import { ClaudeQueryDouble } from './scripted-claude-query'
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { RuntimeHost, type RuntimeEventSink } from '../../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
 import type {
@@ -11,9 +12,50 @@ import type {
 import { everythingOverTheWire } from './the-wire'
 import { emptyStateReads } from './listing-of'
 
-export class FakeQuery extends ClaudeQueryDouble {
+class FakeQuery extends ClaudeQueryDouble {
   readonly sent: unknown[] = []
 }
+
+export interface ClaudeLaunch {
+  readonly fq: FakeQuery
+  readonly options: Options
+}
+
+/** Claude's adapter over scripted frames, on the made-up login its test holds. */
+export const scriptedClaude = (
+  launches: ClaudeLaunch[],
+  announced: ReadonlySet<string>,
+  loginAtLaunch: () => string | null,
+  login: () => Promise<string | null>,
+  loginNow?: () => Promise<{ accessToken: string; ended: boolean } | null>,
+): ClaudeRuntime =>
+  new ClaudeRuntime(
+    (params) => {
+      const fq = new FakeQuery()
+      launches.push({ fq, options: params.options })
+      fq.cli.listen(
+        (async function* () {
+          for await (const message of params.prompt) {
+            fq.sent.push(message)
+            yield message
+          }
+        })(),
+      )
+      return fq as never
+    },
+    async (sessionId) => announced.has(sessionId),
+    loginAtLaunch,
+    login,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    [],
+    'profile',
+    loginNow,
+  )
 
 export class Window {
   readonly received: RuntimeEventMessage[] = []

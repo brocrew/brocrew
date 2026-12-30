@@ -1,18 +1,21 @@
 import { RecordingSink } from './lib/host-fixture'
-import { FakeQuery, frame, GOES_ON, refused, REVOKED, Window } from './lib/a-window-over-a-host'
+import {
+  type ClaudeLaunch,
+  frame,
+  GOES_ON,
+  refused,
+  REVOKED,
+  scriptedClaude,
+  Window,
+} from './lib/a-window-over-a-host'
 import { sdkInit } from './lib/scripted-claude-query'
-import { deferredRelease, pollUntil } from './helpers/test-timing'
+import { deferredRelease, pollUntil, settle } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthUnavailableError } from '@brobot2/runtime'
-import {
-  CLAUDE_LOGIN_RENEWED,
-  type ClaudeLoginRenewal,
-  ClaudeRuntime,
-} from '@brobot2/runtime/claude'
-import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import { CLAUDE_LOGIN_RENEWED, type ClaudeLoginRenewal } from '@brobot2/runtime/claude'
 import type { SessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
@@ -41,7 +44,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   let hosts: RuntimeHost[]
   /** ⚑ What the provider has "on disk": every id a `system/init` announced. */
   let announced: Set<string>
-  let launches: { fq: FakeQuery; options: Options }[]
+  let launches: ClaudeLaunch[]
   let machineLogin: string | null
   let readMachineLogin: (() => Promise<string | null>) | undefined
   /** The Keychain's login read once, with whether it has ended: as the desktop wires the runtime. */
@@ -61,31 +64,11 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         authChanges.push(change)
       },
       createRuntime: () =>
-        new ClaudeRuntime(
-          (params) => {
-            const fq = new FakeQuery()
-            launches.push({ fq, options: params.options })
-            fq.cli.listen(
-              (async function* () {
-                for await (const message of params.prompt) {
-                  fq.sent.push(message)
-                  yield message
-                }
-              })(),
-            )
-            return fq as never
-          },
-          async (sessionId) => announced.has(sessionId),
+        scriptedClaude(
+          launches,
+          announced,
           () => machineLogin,
           async () => (readMachineLogin === undefined ? machineLogin : readMachineLogin()),
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          [],
-          'profile',
           loginNow,
         ),
       prepareProviderHome: (which) => {
@@ -187,7 +170,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   })
 
   async function killedMidTurn(
-    renew: () => void,
+    renew: () => void | Promise<void>,
     how: 'revoked' | 'the-stream-ended' = 'revoked',
   ): Promise<{
     host: RuntimeHost
@@ -214,7 +197,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     await host.send(sessionId, 'run the long job', window.sink)
     // ⚑ **Mid-turn**, as measured: a renewal before the send is the turn gate's refusal instead
     // (`assertSignInCurrent`, the sign-in bar) — a different path, and not this card's.
-    renew()
+    await renew()
     if (how === 'the-stream-ended') its?.fq.end()
     else its?.fq.emit(refused())
     await waitFor(
@@ -383,22 +366,6 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     expect(launches[2]!.options.resume).toBe('provider-A')
     expect(launches[2]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-token-renewed-2')
     expect(inputsOf(sessionId, 'fictional later request')).toHaveLength(1)
-  })
-
-  it('a token replaced elsewhere, maybe by another account, reopens and leaves going on to a person', async () => {
-    const runs = rejectedRenewer()
-    const { host, sessionId } = await killedMidTurn(() => {
-      machineLogin = 'fictional-moved-elsewhere'
-    })
-    await waitFor(() => launches.length === 2, 'the resume on the advanced token')
-    launches[1]!.fq.emit(sdkInit('provider-A', join(dir, 'cwd')))
-    await decided(host, sessionId)
-    expect(launches[1]!.fq.sent).toEqual([])
-    expect(launches[1]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-moved-elsewhere')
-    expect(runs()).toBe(0)
-    await host.send(sessionId, 'go on', new RecordingSink('webContents:1'))
-    const said = () => JSON.stringify(launches[1]!.fq.sent)
-    await waitFor(() => said().includes('Your turn was cut off'), 'the word about its cut turn')
   })
 
   it.each(['assistant', 'tool'] as const)(
@@ -651,6 +618,13 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       return { host, window, sessionId }
     }
     const carriedOn = () => JSON.stringify(launches[1]!.fq.sent).includes('Your turn was cut off')
+    const saysAPersonStoppedIt = (sessionId: string) =>
+      expect(eventsOf(sessionId)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
+          expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
+        ]),
+      )
 
     it('goes on at Resume when nobody stopped it', async () => {
       const { host, window } = await pressed('pause')
@@ -671,12 +645,22 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
         await host.pause('resume', window.sink)
         await new Promise((resolve) => setTimeout(resolve, 100))
         expect(carriedOn()).toBe(false)
-        expect(eventsOf(sessionId)).toEqual(
-          expect.arrayContaining([
-            expect.objectContaining({ type: 'work_interrupted', by: 'a-person' }),
-            expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
-          ]),
-        )
+        saysAPersonStoppedIt(sessionId)
+      },
+    )
+
+    it.each(['interrupt', 'close'] as const)(
+      "a person's %s of that conversation alone, before it is started again, ends it too",
+      async (stop) => {
+        const { entered, release } = heldRenewal()
+        const { host, window, sessionId } = await killedMidTurn(() => {})
+        await waitFor(entered, 'the pending renewal')
+        await host[stop](sessionId, window.sink)
+        release()
+        await waitFor(() => launches.length === 2, 'the reopen on the renewed sign-in')
+        await decided(host, sessionId)
+        expect(carriedOn()).toBe(false)
+        saysAPersonStoppedIt(sessionId)
       },
     )
   })
@@ -702,8 +686,11 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     },
   )
 
-  it('🔴 a renewed login: reopened by itself on the new one, taken back by the window, said once', async () => {
-    const { window, record, sessionId } = await killedMidTurn(() => {
+  it('🔴 a login of another account: reopened by itself on it, taken back by the window, said once', async () => {
+    locallyReadyAuth()
+    authOps = { ...authOps!, whoseLogin: async () => ({ email: machineLogin! }) }
+    const { window, record, sessionId } = await killedMidTurn(async () => {
+      await settle()
       machineLogin = 'test-token-renewed-elsewhere'
     })
 
