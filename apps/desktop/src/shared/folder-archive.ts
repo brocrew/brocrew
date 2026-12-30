@@ -1,7 +1,8 @@
-import { lstat, mkdir, mkdtemp, opendir, rm, symlink, link, writeFile } from 'node:fs/promises'
-import { isAbsolute, join, posix, win32 } from 'node:path'
+import { closeSync, mkdirSync, openSync } from 'node:fs'
+import { lstat, mkdir, mkdtemp, opendir, rm, symlink, link, unlink } from 'node:fs/promises'
+import { isAbsolute, join, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
-import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
+import type { FolderSize } from './runtime-ipc-parts/resources'
 
 export interface OmittedEntries {
   readonly count: number
@@ -91,28 +92,9 @@ function failedLink(error: unknown): boolean {
   return code === 'EPERM' || code === 'EACCES' || code === 'ENOSYS' || code === 'EINVAL'
 }
 
-async function aliasesIn(folder: string) {
-  // Ask the destination volume. A macOS volume, for example, can be case-sensitive.
-  const probe = await mkdtemp(join(folder, 'names-'))
-  const exists = (path: string) =>
-    lstat(join(probe, path)).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') throw error
-        return false
-      },
-    )
-  try {
-    await writeFile(join(probe, 'Name-é'), '', { flag: 'wx' })
-    const foldsCase = await exists('name-é')
-    const foldsUnicode = await exists('Name-e\u0301')
-    return (path: string) => {
-      const name = foldsUnicode ? path.normalize('NFC') : path
-      return foldsCase ? name.toLowerCase() : name
-    }
-  } finally {
-    await rm(probe, { recursive: true, force: true })
-  }
+function cannotStoreName(error: unknown): boolean {
+  const code = (error as NodeJS.ErrnoException).code
+  return code === 'EEXIST' || code === 'ENAMETOOLONG' || code === 'EINVAL'
 }
 
 /** Unpack into a private directory and return its name only after the tree is ready. */
@@ -125,9 +107,8 @@ export async function unpackFolder(
   const staging = join(parent, componentFits(name) && !name.includes('/') ? name : 'Folder')
   const skipped = omissions()
   try {
-    const keyOf = await aliasesIn(parent)
     await mkdir(staging)
-    const names = new Map<string, { path: string; directory: boolean }>()
+    const directories = new Set<string>()
     const files = new Set<string>()
     const links: { path: string; target: string; hard: boolean }[] = []
     function accepts(path: string, directory: boolean): boolean {
@@ -139,25 +120,25 @@ export async function unpackFolder(
       )
         return false
       let current = ''
-      const parents: string[] = []
-      for (const part of parts.slice(0, -1)) {
-        current += current ? `/${part}` : part
-        const found = names.get(keyOf(current))
-        if (found && (found.path !== current || !found.directory)) return false
-        parents.push(current)
+      try {
+        for (const part of directory ? parts : parts.slice(0, -1)) {
+          current += current ? `/${part}` : part
+          if (directories.has(current)) continue
+          // Exclusive creation asks the volume about aliases and the full destination path.
+          mkdirSync(join(staging, current), { mode: 0o700 })
+          directories.add(current)
+        }
+        if (!directory) closeSync(openSync(join(staging, path), 'wx', 0o600))
+        return true
+      } catch (error) {
+        if (!cannotStoreName(error)) throw error
+        return false
       }
-      const key = keyOf(path)
-      const found = names.get(key)
-      if (found && (found.path !== path || !found.directory || !directory)) return false
-      for (const one of parents) names.set(keyOf(one), { path: one, directory: true })
-      names.set(key, { path, directory })
-      return true
     }
     await extract({
       cwd: staging,
       file: archive,
       strict: true,
-      keep: true,
       preserveOwner: false,
       filter(raw, found) {
         const path = entryName(raw)
@@ -180,16 +161,16 @@ export async function unpackFolder(
     })
     for (const { path, target, hard } of links) {
       const destination = join(staging, path)
+      await unlink(destination)
       if (hard && !files.has(entryName(target))) {
         skipped.add(path)
         continue
       }
-      await mkdir(join(staging, posix.dirname(path)), { recursive: true })
       try {
         if (hard) await link(join(staging, entryName(target)), destination)
         else await symlink(target, destination)
       } catch (error) {
-        if (!failedLink(error)) throw error
+        if (!failedLink(error) && !cannotStoreName(error)) throw error
         skipped.add(path)
       }
     }

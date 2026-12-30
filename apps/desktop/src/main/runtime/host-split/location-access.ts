@@ -23,7 +23,7 @@ import {
   type MessagePathPlace,
 } from '../../message-paths'
 import { realPathOf } from '../../read-text-file'
-import { folderSize } from '../../remote-server/folder-archive'
+import { folderSize } from '../../../shared/folder-archive'
 import type { FolderCopy } from '../../remote-server/files'
 import type { ServerFiles } from '../../remote-server/named-files'
 import type { PreparedSendFiles } from '../send-overflow'

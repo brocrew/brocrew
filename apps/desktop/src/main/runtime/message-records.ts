@@ -1,10 +1,10 @@
+import type { PreparedHandedFiles } from './host-split/handed-files'
 import type { MessageRecipientState } from '../../shared/tool-outcome'
 import type { Provider } from '@brobot2/shared'
 import type { AgentState } from '../../shared/agent-state-contracts'
 import type { AppNotice } from '../../shared/app-notice'
 import type { QueueOutcome } from '../../shared/runtime-ipc'
 import type { AnsweredQuestion } from '../../shared/human-answer-contracts'
-import type { HandedPath } from '../../shared/attachment-contracts'
 import type { TheQuestionItAsks } from '../../shared/conversation-events'
 import type { WorkReport } from '../../shared/task-contracts'
 import type { GivenFolder } from '../../shared/work-folders'
@@ -84,7 +84,7 @@ export interface OneMessageOfATurn {
   /** Its own words, or the newest brief of a held give. */
   readonly words: string
   /** Its paths as re-checked at the flush. */
-  readonly handed: { readonly paths: HandedPath[] }
+  readonly handed: PreparedHandedFiles
   readonly handing: ThePieceATurnCarries | null
 }
 

@@ -21,6 +21,7 @@ export function agentHostLinkOver(
   pluginHome?: (plugin: string) => string | undefined,
   /** Takes in the answers a connection's agent host still keeps, before it is replaced. */
   takeInAnswers?: (connection: string) => TakingIn,
+  folderTransfers?: string,
 ) {
   const program = () => readFile(agentHostFile).then(agentHostFrom)
   return {
@@ -63,7 +64,9 @@ export function agentHostLinkOver(
     /** What a conversation there does with the files attached to its turns. */
     files: (of: Target) =>
       // Copying a file there names no folder of the conversation's.
-      handedOnTheServer(serverFiles({ host: of.host, connection: of.connection, cwd: '/' })),
+      handedOnTheServer(
+        serverFiles({ host: of.host, connection: of.connection, cwd: '/' }, { folderTransfers }),
+      ),
     models: (of: Target, signal?: AbortSignal) => agentHostModels(of, { signal }),
     notReached: (host: string) => serverNotReached(host),
     look: (of: Target) => lookAtServer(of.host, of.connection, {}),

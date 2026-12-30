@@ -399,6 +399,7 @@ export async function composeRuntimeHost(
       beforeSkillDiscovery: () => sharedDiscovery.library.beforeOffer(),
     },
   })
+  const folderTransfers = join(userData, 'folder-transfers')
   const serverLink = agentHostLinkOver(
     agentHostFile(),
     (plugin) => {
@@ -410,6 +411,7 @@ export async function composeRuntimeHost(
       }
     },
     (connection) => runtimeHost.takeInAnswersFrom(connection),
+    folderTransfers,
   )
   const pastWorkSearchReader = startPastWorkSearch(database.name)
   const runtimeHost = new RuntimeHost({
@@ -508,7 +510,7 @@ export async function composeRuntimeHost(
     },
     filesOnServer: (connectionId, cwd) => {
       const connection = serverOf(connectionId)
-      return connection === undefined ? null : filesOnServer(connection, cwd)
+      return connection === undefined ? null : filesOnServer(connection, cwd, folderTransfers)
     },
     documentsOnServer: (connectionId) => {
       const connection = serverOf(connectionId)

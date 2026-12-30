@@ -1,23 +1,22 @@
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rename, rm, rmdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
 import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
 import { lastLineOf, agentHostFolder } from '@brobot2/shared/remote-server'
 import { pluginToolNotes } from '../plugins/tool-notes'
 import { pathSaid } from '../runtime/tool-families/documents'
-import { CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
+import { asALine, CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
 import { folderCopyFailed } from '../../shared/folder-copy-words'
 import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
-import { packFolder, unpackFolder, type OmittedEntries } from './folder-archive'
+import { packFolder, unpackFolder, type OmittedEntries } from '../../shared/folder-archive'
 
-type TransferToClear = { readonly id: string; readonly direction: 'upload' | 'download' }
+type TransferDirection = 'upload' | 'download'
 
-/** A broken link may prevent cleanup. Retry only our own staging on the next folder operation. */
-const waitingToClear = new Map<string, Set<TransferToClear>>()
+const activeFolderStages = new Set<string>()
 
 /** The server and conversation a file copy is for. `cwd` is the conversation's folder on the server. */
 interface FilesTarget {
@@ -37,10 +36,7 @@ export interface HandedOnTheServer {
   /** Copies each attachment there, under a folder of its own. Says why a copy failed. */
   copy(
     handed: readonly { readonly path: string; readonly kind: 'file' | 'directory' }[],
-  ): Promise<void>
-  /** The server's copy of a file {@link copy} made, newest first named; never a path of this Mac. */
-  pathOf(path: string): string
-  warningOf?(path: string): string | undefined
+  ): Promise<readonly { readonly path: string; readonly warning?: string }[]>
 }
 
 /** A file brought from the server: an ordinary Mac file, until it is let go. */
@@ -114,6 +110,7 @@ export function serverFiles(
   options: {
     ssh?: SshSeams
     signal?: AbortSignal
+    folderTransfers?: string
     /** The folder this Mac's plugin host keeps for a plugin: its `files` and `downloads` are in it. */
     pluginHome?: (plugin: string) => string | undefined
   } = {},
@@ -124,8 +121,8 @@ export function serverFiles(
   async function put(
     localPath: string,
     signal = options.signal,
-    id = randomBytes(6).toString('hex'),
   ): Promise<string> {
+    const id = randomBytes(6).toString('hex')
     const name = basename(localPath)
     try {
       // Each put has a folder of its own, so a copy that dies half-way is never named to anyone.
@@ -185,10 +182,13 @@ export function serverFiles(
     return { path, release }
   }
 
-  async function folderStep<T>(request: object, signal = options.signal): Promise<T> {
+  async function folderStep<T>(
+    request: object,
+    signal: AbortSignal | null | undefined = options.signal,
+  ): Promise<T> {
     const report = await runSsh(host, folderCommand(connection), seams, {
       stdin: Buffer.from(JSON.stringify(request)),
-      signal,
+      signal: signal ?? undefined,
     })
     if (report.code !== 0) {
       const reason = whyNot(report)
@@ -201,43 +201,71 @@ export function serverFiles(
     return JSON.parse(lastLineOf(report.stdout)) as T
   }
 
-  const remoteFolderKey = JSON.stringify([host, connection])
-  async function clearStaging(transfer?: TransferToClear): Promise<void> {
-    if (transfer !== undefined) {
-      let pending = waitingToClear.get(remoteFolderKey)
-      if (!pending) waitingToClear.set(remoteFolderKey, (pending = new Set()))
-      pending.add(transfer)
+  const folderStages = join(
+    options.folderTransfers ?? join(tmpdir(), 'brocrew-folder-transfers'),
+    createHash('sha256').update(JSON.stringify([host, connection])).digest('hex'),
+  )
+
+  async function clearStage(staging: string, id: string, direction: TransferDirection) {
+    // Remove the bytes even if the server is unreachable. Keep the empty directory as the receipt.
+    for (const entry of await readdir(staging))
+      await rm(join(staging, entry), { recursive: true, force: true })
+    await folderStep({ op: 'release', id, direction }, null)
+    await rmdir(staging)
+  }
+
+  async function withFolderStage<T>(
+    direction: TransferDirection,
+    copy: (id: string, staging: string) => Promise<T>,
+  ): Promise<T> {
+    await mkdir(folderStages, { recursive: true, mode: 0o700 })
+    for (const existing of await readdir(folderStages, { withFileTypes: true })) {
+      const match = /^(upload|download)-([a-f0-9]{32})$/u.exec(existing.name)
+      if (!existing.isDirectory() || match === null) continue
+      const staging = join(folderStages, existing.name)
+      if (activeFolderStages.has(staging)) continue
+      await clearStage(staging, match[2]!, match[1] as TransferDirection).catch(() => {})
     }
-    const pending = waitingToClear.get(remoteFolderKey)
-    if (!pending?.size) return
-    const attempted = [...pending]
+
+    const id = randomBytes(16).toString('hex')
+    const staging = join(folderStages, `${direction}-${id}`)
+    activeFolderStages.add(staging)
     try {
-      await folderStep({ op: 'release', transfers: attempted })
-      for (const one of attempted) pending.delete(one)
-      if (pending.size === 0 && waitingToClear.get(remoteFolderKey) === pending)
-        waitingToClear.delete(remoteFolderKey)
-    } catch {
-      // Leave only these stage identifiers for a later copy to clear.
+      // The receipt exists before any bytes are written here or on the server.
+      await mkdir(staging, { mode: 0o700 })
+      try {
+        return await copy(id, staging)
+      } finally {
+        await clearStage(staging, id, direction).catch(() => {})
+      }
+    } finally {
+      activeFolderStages.delete(staging)
     }
   }
 
+  function archiveLine(path: string): string {
+    if (asALine(path) === '') throw new Error('The folder staging path cannot be copied over SFTP.')
+    return quoted(path)
+  }
+
   async function putFolder(source: string): Promise<FolderCopy> {
-    await clearStaging()
-    const id = randomBytes(6).toString('hex')
-    const staging = await mkdtemp(join(tmpdir(), 'brocrew-folder-send-'))
-    let started = false
     try {
-      const local = join(staging, 'folder.tar')
-      const skipped = await packFolder(source, local)
-      started = true
-      const archive = await put(local, undefined, id)
-      const copy = await folderStep<FolderCopy>({ op: 'unpack', archive, name: basename(source) })
-      return { path: copy.path, omitted: together(skipped, copy.omitted) }
+      return await withFolderStage('upload', async (id, staging) => {
+        const local = join(staging, 'folder.tar')
+        const skipped = await packFolder(source, local)
+        const { archive } = await folderStep<{ archive: string }>({ op: 'reserve-upload', id })
+        const result = await runSftp(
+          host,
+          [`put ${archiveLine(local)} ${archiveLine(archive)}`],
+          seams,
+          options.signal,
+        )
+        if (result.code !== 0) throw new Error(whyNot(result))
+        const copy = await folderStep<FolderCopy>({ op: 'unpack', id, name: basename(source) })
+        return { path: copy.path, omitted: together(skipped, copy.omitted) }
+      })
     } catch (error) {
-      if (started) await clearStaging({ id, direction: 'upload' })
       throw new Error(folderCopyFailed((error as Error).message), { cause: error })
-    } finally {
-      await rm(staging, { recursive: true, force: true }).catch(() => {})
     }
   }
 
@@ -247,24 +275,31 @@ export function serverFiles(
     folderStep<FolderSize>({ op: 'size', source: folderPath(source) })
 
   async function bringFolder(source: string, into: string): Promise<FolderCopy> {
-    await clearStaging()
-    const id = randomBytes(6).toString('hex')
-    try {
+    return withFolderStage('download', async (id, staging) => {
       const staged = await folderStep<{
         archive: string
         name: string
         omitted: OmittedEntries
       }>({ op: 'pack', source: folderPath(source), id })
-      const archive = await bring(staged.archive)
+      const archive = join(staging, 'folder.tar')
+      const result = await runSftp(
+        host,
+        [`get ${archiveLine(staged.archive)} ${archiveLine(archive)}`],
+        seams,
+        options.signal,
+      )
+      if (result.code !== 0) throw new Error(whyNot(result))
+      const copy = await unpackFolder(archive, staging, staged.name)
+      const parent = await mkdtemp(join(into, 'brocrew-folder-'))
+      const path = join(parent, basename(copy.path))
       try {
-        const copy = await unpackFolder(archive.path, into, staged.name)
-        return { path: copy.path, omitted: together(staged.omitted, copy.omitted) }
-      } finally {
-        archive.release()
+        await rename(copy.path, path)
+      } catch (error) {
+        await rmdir(parent).catch(() => {})
+        throw error
       }
-    } finally {
-      await clearStaging({ id, direction: 'download' })
-    }
+      return { path, omitted: together(staged.omitted, copy.omitted) }
+    })
   }
 
   /**
@@ -432,26 +467,19 @@ export function skippedFolderEntries({ count, names }: OmittedEntries): string |
 export function handedOnTheServer(
   files: Pick<ReturnType<typeof serverFiles>, 'put' | 'putFolder'>,
 ): HandedOnTheServer {
-  const copies = new Map<string, { path: string; warning?: string }>()
   return {
     async copy(handed) {
-      const prepared = new Map<string, { path: string; warning?: string }>()
+      const copied = []
       for (const one of handed) {
-        if (one.kind === 'directory') {
+        if (one.kind === 'file') {
+          copied.push({ path: await files.put(one.path) })
+        } else {
           const copy = await files.putFolder(one.path)
           const warning = skippedFolderEntries(copy.omitted)
-          prepared.set(one.path, { path: copy.path, ...(warning === undefined ? {} : { warning }) })
-        } else prepared.set(one.path, { path: await files.put(one.path) })
+          copied.push({ path: copy.path, ...(warning === undefined ? {} : { warning }) })
+        }
       }
-      for (const [path, copy] of prepared) copies.set(path, copy)
-    },
-    pathOf(path) {
-      const copy = copies.get(path)
-      if (copy === undefined) throw new Error(`${path} was not copied to the server`)
-      return copy.path
-    },
-    warningOf(path) {
-      return copies.get(path)?.warning
+      return copied
     },
   }
 }

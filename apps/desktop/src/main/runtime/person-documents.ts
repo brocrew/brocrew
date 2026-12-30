@@ -265,9 +265,7 @@ export class PersonDocuments {
   async showCopiedFolder(conversation: string, path: string, words?: string): Promise<void> {
     const shown = { path: path.endsWith(sep) ? path : path + sep, server: null }
     this.recordShown(conversation, shown, null, basename(path), { about: words })
-    // Use the same rule as reveal(): the OS can treat a directory with a suffix as a program.
-    if (extname(path) !== '' || (await this.over.open(shown.path).catch(errorMessage)) !== '')
-      this.over.reveal(path)
+    await this.openFolderOrReveal(path, path)
   }
 
   private recordShown(
@@ -475,10 +473,18 @@ export class PersonDocuments {
     if (row.server !== null) return { ok: false, reason: 'on-a-server' }
     if ((await this.standing([row])).length === 0) return { ok: false, reason: 'gone' }
     const real = isFolder(row) ? await realpath(row.path).catch(() => null) : null
-    const opens = real !== null && extname(real) === ''
-    if (!opens || (await this.over.open(real + sep).catch(errorMessage)) !== '')
-      this.over.reveal(row.path)
+    await this.openFolderOrReveal(row.path, real)
     return { ok: true }
+  }
+
+  private async openFolderOrReveal(path: string, folder: string | null): Promise<void> {
+    if (
+      folder === null ||
+      extname(folder) !== '' ||
+      (await this.over.open(folder.endsWith(sep) ? folder : folder + sep).catch(errorMessage)) !==
+        ''
+    )
+      this.over.reveal(path)
   }
 
   /** Opens a page of this computer in the browser, and nothing else. */

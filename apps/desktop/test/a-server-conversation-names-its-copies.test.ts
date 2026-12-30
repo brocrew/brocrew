@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -63,22 +63,22 @@ let store: SessionStore
 let runtime: RecordingRuntime
 let host: RuntimeHost
 let file: HandedPath
-let copies: Map<string, string>
 let copyFails: string | null
 let copyNames: boolean
 let copied: string[][]
+let folderCopies: number
 
 /** The copier a server conversation carries: names `COPIES/<name>` for what it copied. */
 const onTheServer: HandedOnTheServer = {
   copy: async (handed) => {
     copied.push(handed.map((one) => one.path))
     if (copyFails !== null) throw new Error(copyFails)
-    if (copyNames) for (const one of handed) copies.set(one.path, `${COPIES}/${basename(one.path)}`)
-  },
-  pathOf: (path) => {
-    const copy = copies.get(path)
-    if (copy === undefined) throw new Error(`${path} was not copied to the server`)
-    return copy
+    if (!copyNames) return []
+    return handed.map((one) => {
+      if (one.kind === 'file') return { path: `${COPIES}/${basename(one.path)}` }
+      const number = ++folderCopies
+      return { path: `${COPIES}/copy-${number}/project`, warning: `Skipped entry ${number}.` }
+    })
   },
 }
 
@@ -88,10 +88,10 @@ beforeEach(async () => {
   applyMigrations(db, migrationsFolder)
   store = createSessionStore(db)
   runtime = new RecordingRuntime('codex')
-  copies = new Map()
   copyFails = null
   copyNames = true
   copied = []
+  folderCopies = 0
   const base = aDoor(() => dir)
   const door: AgentDoor = {
     ...base,
@@ -194,6 +194,29 @@ it('copies a file queued behind a busy turn when the message goes', async () => 
   expect(runtime.sent.at(-1)).toContain(JSON.stringify(`${COPIES}/notes.md`))
   expect(runtime.sent.at(-1)).not.toContain(file.path)
   expect(turns(sessionId).at(-1)?.attachments).toEqual([file])
+})
+
+it('frames each held message with its own copy of a shared attachment', async () => {
+  const sessionId = await open()
+  const path = join(dir, 'project')
+  mkdirSync(path)
+  const attachment = await classifyHandedPath(path, FOLDER)
+  if (!('handed' in attachment)) throw new Error(attachment.refusal)
+  await host.send(sessionId, 'keep busy', new AWindow())
+  await host.queueMessage(sessionId, 'first folder', new AWindow(), [attachment.handed])
+  await host.queueMessage(sessionId, 'second folder', new AWindow(), [attachment.handed])
+  await letTheBusyTurnEnd(sessionId)
+
+  const handed = runtime.sent.slice(1).join('\n')
+  const first = handed.indexOf('first folder')
+  const second = handed.indexOf('second folder')
+  expect(first).toBeGreaterThanOrEqual(0)
+  expect(second).toBeGreaterThan(first)
+  expect(handed.slice(first, second)).toContain(`${COPIES}/copy-1/project`)
+  expect(handed.slice(first, second)).toContain('Skipped entry 1.')
+  expect(handed.slice(second)).toContain(`${COPIES}/copy-2/project`)
+  expect(handed.slice(second)).toContain('Skipped entry 2.')
+  expect(handed).not.toContain(path)
 })
 
 it('ends a queued message unsent, with the reason, when its file cannot be copied', async () => {
