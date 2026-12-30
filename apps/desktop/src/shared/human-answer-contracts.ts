@@ -11,10 +11,14 @@ export interface HumanFinalContext {
 
 export interface HumanTurnAnswer extends HumanFinalContext {
   final: { ordinal: number; text: string; at: number | null } | null
+  /** Its turn ended normally and no answer to it is known, so none is on its way. */
+  unanswered?: true
 }
 
 export interface HumanAnswers {
   latest: HumanTurnAnswer | null
+  /** The newest one that has its final answer; `latest` may still wait for its own. */
+  lastFinal?: HumanTurnAnswer | null
   /** The ledger assigns late content to its last turn until another turn opens. */
   active: HumanFinalContext | null
 }
