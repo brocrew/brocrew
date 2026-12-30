@@ -43,7 +43,7 @@ describe('413 · words the person did not say', () => {
       (event): event is Extract<TranscriptEvent, { type: 'user_turn' }> =>
         event.type === 'user_turn',
     )
-  /** ⛔ **`410`'s own instrument**, in its own words — see row 9b of `lifecycle-stage.smoke.ts`. */
+  /** A turn without attribution is read as the person’s own words. */
   const unattributedIn = (sessionId: string): Extract<TranscriptEvent, { type: 'user_turn' }>[] =>
     turnsIn(sessionId).filter((turn) => turn.attribution === undefined)
 
