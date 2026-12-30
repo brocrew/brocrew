@@ -19,7 +19,6 @@ import {
 } from '../node-host-files'
 import { SupervisorStorage } from './storage'
 import { PluginSupervisorError } from './protocol'
-import { stopLegacySupervisor } from './legacy-owner'
 import { LaunchConfig, type PluginLifecyclePlan } from './launch-format'
 import type { SharedDataOwner } from '../shared-data'
 
@@ -42,12 +41,6 @@ export function createPluginSupervisorLauncher(options: {
     let readyPhase: ((error?: unknown) => void) | undefined
     try {
       const root = storage.root
-      const previous = storage.read()
-      if (previous?.wire.major === 1)
-        await stopLegacySupervisor(root, () => {
-          const current = storage.read()
-          return current?.epoch === previous.epoch && current.wire.major === 1
-        })
       phase = 'runtime'
       const runtime = await preparePluginNodeRuntime({
         resourcesRoot: captured.resourcesRoot,
