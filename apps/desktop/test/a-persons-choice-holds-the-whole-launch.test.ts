@@ -267,9 +267,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
 
   /** An identity a person made, with its own provider or none — and NO folder: it has never run. */
   const anAgent = (slug: string, provider: Provider | null = null): void => {
-    expect(
-      store.createAgentIdentity({ slug, displayName: null, provider }, { by: 'a-person' }),
-    ).not.toBeNull()
+    expect(store.createAgentIdentity({ slug, provider }, { by: 'a-person' })).not.toBeNull()
   }
 
   /**

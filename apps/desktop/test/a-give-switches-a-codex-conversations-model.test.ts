@@ -102,10 +102,7 @@ async function aWorker(app: App): Promise<{ pm: string; worker: string; server: 
     },
     new RecordingSink('webContents:1'),
   )
-  app.store.createAgentIdentity(
-    { slug: 'worker', displayName: null, provider: 'codex' },
-    { by: 'a-person' },
-  )
+  app.store.createAgentIdentity({ slug: 'worker', provider: 'codex' }, { by: 'a-person' })
   const given = await callAs(app.host, pm, 'give_work', {
     to: 'new',
     conversation_title: 'first',

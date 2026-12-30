@@ -174,7 +174,7 @@ describe('524 · a server the workspace has', () => {
       const brobot = await personOpens(DEFAULT_PROFILE_ID)
       const made = await host.createAgentFor(
         brobot,
-        { slug: 'archivist', displayName: null, provider: null },
+        { slug: 'archivist', provider: null },
         { ownerId: `agent:${brobot}` },
         // ⚑ **618 · *no rules* said explicitly** — the parameter is required, so no call site can
         // fall through to a default nobody chose (`a-default-no-call-site-reaches`).

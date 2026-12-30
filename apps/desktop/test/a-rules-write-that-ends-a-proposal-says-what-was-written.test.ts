@@ -21,7 +21,7 @@ describe('a rules write that ends a waiting proposal answers what was written', 
     const maker = await opens('fictional-maker')
     const made = await world.host.createAgentFor(
       maker,
-      { slug: 'fictional-worker', displayName: null, provider: null },
+      { slug: 'fictional-worker', provider: null },
       { ownerId: agentCallerId(maker) },
       null,
     )

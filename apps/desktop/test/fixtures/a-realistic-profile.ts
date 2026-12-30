@@ -152,10 +152,8 @@ export function aRealisticProfile(file: string, size: ProfileSize, seed = 1): Re
     const slugs: string[] = []
     for (let n = 0; n < size.identities; n++) {
       const slug = `fictional-role-${String(n + 1)}`
-      store.createAgentIdentity(
-        { slug, displayName: `Fictional ${String(n + 1)}`, provider: 'codex' },
-        { by: 'a-person' },
-      )
+      store.createAgentIdentity({ slug, provider: 'codex' }, { by: 'a-person' })
+      store.setAgentDisplayName(slug, `Fictional ${String(n + 1)}`)
       slugs.push(slug)
     }
     const conversation = (id: string, parent?: string) => {

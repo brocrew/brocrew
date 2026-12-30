@@ -417,9 +417,7 @@ describe('689 · four small things main owes the window', () => {
 
   /** ⚑ An identity a person made, with no folder: it has never run (`682`'s own shape). */
   const anAgentThatHasNeverRun = (slug: string, provider: Provider | null): void => {
-    expect(
-      store.createAgentIdentity({ slug, displayName: null, provider }, { by: 'a-person' }),
-    ).not.toBeNull()
+    expect(store.createAgentIdentity({ slug, provider }, { by: 'a-person' })).not.toBeNull()
   }
 
   /* ═════════════════ §3 · 685 H1 — a failed probe is asked again when a person asks ═══════════════ */

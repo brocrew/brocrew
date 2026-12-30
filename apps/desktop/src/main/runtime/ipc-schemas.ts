@@ -444,7 +444,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('createAgent'),
     slug: agentSlug,
-    displayName: agentDisplayName.nullable(),
     provider: providerSchema.nullable(),
     asAService: z.literal(true).optional(),
     connectionId: z.string().optional(),

@@ -271,10 +271,7 @@ describe('§2 · 🔒 the rail — a write follows NO link, which is the opposit
 
 describe('§3 · 🔴 the record — and it is written at the moment of the act', () => {
   const identity = (slug: string): void => {
-    const made = store.createAgentIdentity(
-      { slug, displayName: null, provider: 'claude' },
-      { by: 'a-person' },
-    )
+    const made = store.createAgentIdentity({ slug, provider: 'claude' }, { by: 'a-person' })
     // ⛔ **Non-vacuity.** Every assertion below rests on the row existing, and a creation that
     // answered `null` would make `writeMemoryAmendment`'s criterion-12 refusal look like the thing
     // under test — which is `34`'s shape: a broken fixture's silence reads as a clean result.

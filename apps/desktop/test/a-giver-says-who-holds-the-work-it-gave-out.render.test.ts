@@ -57,6 +57,7 @@ import {
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { callOn, wholeAnswerOn as fullCall } from './helpers/call-tool'
 import { ADA, ALI, WAITING_ON_ADA, WAITING_ON_ALI } from './helpers/the-holders-a-giver-names'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 // The window names providers as the catalogue supplies them.
 beforeAll(answerTheCatalogue)
@@ -161,7 +162,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     hosts = []
     handles = []
@@ -710,7 +711,7 @@ describe('D-018 · D-036 · a giver waiting on its helpers is counted and stoppe
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     hosts = []
     handles = []

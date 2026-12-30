@@ -382,8 +382,8 @@ const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
         <p data-cy="team-other-home-folders-says">
           {{
             view.homeFoldersWithoutIdentity.length === 1
-              ? 'Folder without an agent. Create an agent with this name.'
-              : 'Folders without an agent. Create agents with these names.'
+              ? 'Folder without an agent. Create an agent with this role.'
+              : 'Folders without an agent. Create agents with these roles.'
           }}
         </p>
         <ul>

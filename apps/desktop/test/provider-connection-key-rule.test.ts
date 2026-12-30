@@ -107,7 +107,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const [first] = await addedKeys(keys, 'Fictional first', 'Fictional second')
     signedOut.add(provider)
     const f = fixture(keys)
-    f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
+    f.store.createAgentIdentity({ slug: 'fern', provider }, { by: 'a-person' })
 
     await host.linkOlderConversations()
     const started = await host.createSession(
@@ -210,7 +210,7 @@ for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: a new conversation can still name sign-in after a first key`, async () => {
     const keys = await ApiKeys.open(dir)
     const f = fixture(keys)
-    f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
+    f.store.createAgentIdentity({ slug: 'fern', provider }, { by: 'a-person' })
     await host.createSession(
       {
         provider,

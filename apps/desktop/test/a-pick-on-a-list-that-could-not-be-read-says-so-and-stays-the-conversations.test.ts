@@ -133,10 +133,7 @@ function theCases(timing: 'immediate' | 'a turn later'): void {
    */
   const aConversationOfTheAgent = async (): Promise<string> => {
     expect(
-      sessions.createAgentIdentity(
-        { slug: 'worker', displayName: null, provider: 'claude' },
-        { by: 'a-person' },
-      ),
+      sessions.createAgentIdentity({ slug: 'worker', provider: 'claude' }, { by: 'a-person' }),
     ).not.toBeNull()
     await run('addHandAddedModel', { provider: 'claude', model: MINE })
     const { sessionId } = await host.createSession(

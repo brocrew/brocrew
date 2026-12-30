@@ -104,7 +104,7 @@ describe('two quick model picks in one conversation', () => {
 
   /** An agent on Claude, and a conversation the person started as it. */
   const theAgentsConversation = async (): Promise<string> => {
-    const agent = { slug: 'worker', displayName: null, provider: 'claude' as const }
+    const agent = { slug: 'worker', provider: 'claude' as const }
     expect(scratch.store.createAgentIdentity(agent, { by: 'a-person' })).not.toBeNull()
     const started = await host.createSession(
       {

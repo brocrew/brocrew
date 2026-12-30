@@ -6,10 +6,10 @@ import { PROVIDER_NAME } from './runtime-ipc'
  * and no run waits on the answer; a person can rename the agent afterwards.
  *
  * It is a name nothing already answers to: no agent on this app's roster holds it, as its slug or
- * its name. BroBot's own list ({@link HUMAN_NAMES}) is given first, in its order, so an install
- * carries on from where it is; once all of it is taken, names are drawn at random from first names
- * Faker lists for many languages (`agent-first-names.json`). Names are compared with accents and
- * case set aside ({@link aNameKey}), so *Zoë* is not given beside *Zoe*. An agent stays on the roster for as
+ * its name. It is drawn at random from every name this app has, from the first agent on: BroBot's
+ * own list ({@link HUMAN_NAMES}) and first names Faker lists for many languages
+ * (`agent-first-names.json`). Names are compared with accents and case set aside
+ * ({@link aNameKey}), so *Zoë* is not given beside *Zoe*. An agent stays on the roster for as
  * long as any conversation is recorded as it, so a name in an agent's history is not given to
  * another agent while that history is kept.
  *
@@ -18,8 +18,8 @@ import { PROVIDER_NAME } from './runtime-ipc'
  */
 
 /**
- * BroBot's own list, given first and in this order. Every agent named from it keeps its name;
- * nothing here renames anybody.
+ * BroBot's own list: part of the names a new agent is drawn from, and the first part of them. Every
+ * agent named from it keeps its name; nothing here renames anybody.
  */
 export const HUMAN_NAMES = [
   'Ada',
@@ -288,38 +288,37 @@ export function aNameThatCanBeGiven(name: string): boolean {
   )
 }
 
-/** One source of names: BroBot's own list, or one Faker locale's. */
-interface NameSource {
-  readonly names: readonly { readonly name: string; readonly key: string }[]
+/** A name as it can be given, and the key it is compared by. */
+interface AName {
+  readonly name: string
+  readonly key: string
 }
 
-let sources: readonly NameSource[] | null = null
+let known: readonly AName[] | null = null
 
-/** Every source, each name as it can be given and only once across all of them. Built on first use. */
-function nameSources(): readonly NameSource[] {
-  if (sources !== null) return sources
-  const seen = new Set<string>()
+/** Every name, each once: BroBot's own list first, then Faker's. Built on first use. */
+function theNames(): readonly AName[] {
+  if (known !== null) return known
   const lists: readonly (readonly string[])[] = [
     HUMAN_NAMES,
     ...Object.values<readonly string[]>(FAKER_FIRST_NAMES.locales),
   ]
-  sources = lists.map((list) => {
-    const names: { name: string; key: string }[] = []
-    for (const raw of list) {
-      const name = raw.normalize('NFC')
-      const key = aNameKey(name)
-      if (seen.has(key) || !aNameThatCanBeGiven(name)) continue
-      seen.add(key)
-      names.push({ name, key })
-    }
-    return { names }
-  })
-  return sources
+  const seen = new Set<string>()
+  const names: AName[] = []
+  for (const raw of lists.flat()) {
+    const name = raw.normalize('NFC')
+    const key = aNameKey(name)
+    if (seen.has(key) || !aNameThatCanBeGiven(name)) continue
+    seen.add(key)
+    names.push({ name, key })
+  }
+  known = names
+  return names
 }
 
 /** Every name this app can give, each once. */
 export function namesThatCanBeGiven(): readonly string[] {
-  return nameSources().flatMap((source) => source.names.map((one) => one.name))
+  return theNames().map((one) => one.name)
 }
 
 /** One of `list`, as `random` chooses. */
@@ -332,10 +331,8 @@ function oneOf<T>(list: readonly T[], random: () => number): T {
  * A name for a new agent that nothing in `taken` answers to. `taken` is every name in use, slugs and
  * names alike; `random` returns a number in [0, 1), as `Math.random` does.
  *
- * The first free name of BroBot's own list, while it has one. Then a Faker locale with a free name
- * is chosen, and a free name in it, so a locale with a long list is not drawn more often than one
- * with a short list. When every name is taken, one is given again with the lowest number that
- * makes it new: *Ada 2*, then *Ada 3*.
+ * Any free name, each as likely as another. When every name is taken, one is given again with the
+ * lowest number that makes it new: *Ada 2*, then *Ada 3*.
  */
 export function aNameForANewAgent(taken: Iterable<string>, random: () => number): string {
   const answersTo = new Set<string>()
@@ -344,14 +341,9 @@ export function aNameForANewAgent(taken: Iterable<string>, random: () => number)
     // A name that is blank or punctuation collides with nothing.
     if (key !== '') answersTo.add(key)
   }
-  const [own, ...faker] = nameSources()
-  const first = own?.names.find((one) => !answersTo.has(one.key))
-  if (first !== undefined) return first.name
-  const free = faker
-    .map((source) => source.names.filter((one) => !answersTo.has(one.key)))
-    .filter((names) => names.length > 0)
-  if (free.length > 0) return oneOf(oneOf(free, random), random).name
-  const again = oneOf(namesThatCanBeGiven(), random)
+  const free = theNames().filter((one) => !answersTo.has(one.key))
+  if (free.length > 0) return oneOf(free, random).name
+  const again = oneOf(theNames(), random).name
   for (let number = 2; ; number += 1) {
     const numbered = `${again} ${number}`
     if (!answersTo.has(aNameKey(numbered))) return numbered

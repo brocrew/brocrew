@@ -31,6 +31,7 @@ import {
   type ToolName,
 } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, DEFAULT_PROFILE_LABEL } from '../src/shared/runtime-ipc'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -102,7 +103,7 @@ describe('347 · the five tools', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 2_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     starts = []
     resumes = []
     sessions = new FakeProviderSessions()
