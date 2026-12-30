@@ -175,6 +175,45 @@ describe('a message that waited when the app was closed', () => {
     await expect.poll(times).toBe(1)
   })
 
+  describe.each([
+    ['Stop now', 'stopTurns'],
+    ['Emergency stop', 'endProcesses'],
+  ] as const)('while %s is still taking effect', (_name, act) => {
+    it.each(['Stop', 'Close'] as const)(
+      'waits where a person also pressed %s, through a quit and Resume',
+      async (press) => {
+        const { world, host, id, letGo, closedAndOpened, waiting, times } = await atWork()
+        await host.queueMessage(id, WAITED, world.window)
+        let takesEffect!: () => void
+        const pending = new Promise<void>((resolve) => (takesEffect = resolve))
+        world.stopsWait = pending
+        const handle = world.handles.at(-1)!.handle
+        const close = handle.close.bind(handle)
+        vi.spyOn(handle, 'close').mockImplementation((...args) =>
+          pending.then(() => close(...args)),
+        )
+
+        const presses: Promise<unknown>[] = [host.pause(act, world.window)]
+        if (press === 'Stop') {
+          host.noteUserCommand(id, 'interrupted', world.window)
+          presses.push(host.interrupt(id, world.window))
+        } else {
+          host.noteUserCommand(id, 'closed', world.window)
+          presses.push(host.close(id, world.window))
+        }
+        takesEffect()
+        letGo()
+        await Promise.all(presses)
+
+        const opened = await closedAndOpened()
+        await opened.pause('resume', world.window)
+        await settle()
+        expect(times()).toBe(0)
+        expect(waiting(id)).toEqual([WAITED])
+      },
+    )
+  })
+
   it.each([
     ['Stop now', 'stopTurns'],
     ['Emergency stop', 'endProcesses'],
