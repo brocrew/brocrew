@@ -262,13 +262,17 @@ export function agentToolsFor(
             createWriteForPersonTool(askWindow, me),
             createPressForPersonTool(askWindow, me),
             createChangeForPersonTool(askWindow),
-            createControlForPersonTool(askWindow, (conversation) => {
-              const link = parseLinkTarget(conversation)
-              const named = link === null ? conversation : 'label' in link ? link.label : link.id
-              return host.whatThePersonCanEnd(
-                host.theConversationAddressed(named, by, me, 'reading'),
-              )
-            }),
+            createControlForPersonTool(
+              askWindow,
+              (conversation) => {
+                const link = parseLinkTarget(conversation)
+                const named = link === null ? conversation : 'label' in link ? link.label : link.id
+                return host.whatThePersonCanEnd(
+                  host.theConversationAddressed(named, by, me, 'reading'),
+                )
+              },
+              me,
+            ),
           ]),
       transcribeRecordingTool(() => host.textOfRecording, {
         said: answer,

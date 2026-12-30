@@ -140,7 +140,7 @@ export function useAskedOfWindow({
     resolveLink,
     rereadLibrary,
   })
-  const control = useControlsForPerson({ resolveLink, ...controls })
+  const control = useControlsForPerson({ resolveLink, agents, ...controls })
   function boxInUse(sessionId: string): HTMLTextAreaElement | null {
     const box = document.activeElement
     return box instanceof HTMLTextAreaElement &&
