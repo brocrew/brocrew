@@ -729,7 +729,7 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       { current_version: -1 },
       { current_version: Number.MAX_SAFE_INTEGER + 1 },
       { why: '   ' },
-      { rules: 'x'.repeat(16001) },
+      { rules: 'x'.repeat(20001) },
     ]) {
       expect(await call(me, 'write_agent_rules', { ...input, ...changed })).toMatchObject({
         outcome: 'refused',
