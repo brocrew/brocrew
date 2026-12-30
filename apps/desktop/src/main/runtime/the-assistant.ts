@@ -148,7 +148,10 @@ export class TheAssistant {
     if (ending !== undefined) held.ended = ending
     if (held.ended === null || this.host.goesOnByItself(conversation)) return
     this.inHand.delete(conversation)
-    for (const by of held.by) this.tellHowItEnded(conversation, held.ended, by)
+    for (const by of held.by)
+      this.tellHowItEnded(conversation, held.ended, by).catch((error: unknown) => {
+        console.warn(`Could not tell the assistant of an answer: ${errorMessage(error)}`)
+      })
   }
 
   /** What a turn cut before this start still had in hand. */
@@ -161,7 +164,7 @@ export class TheAssistant {
     for (const conversation of [...this.inHand.keys()]) this.whatWasPassedOnEnded(conversation)
   }
 
-  private tellHowItEnded(conversation: string, ending: TurnEnd, by: string): void {
+  private async tellHowItEnded(conversation: string, ending: TurnEnd, by: string): Promise<void> {
     const assistant = this.host.now(by)
     if (assistant === null) return
     if (assistant === this.host.now(conversation)) return
@@ -176,9 +179,7 @@ export class TheAssistant {
     }[ending.state]
     const words =
       answer === null ? 'They wrote nothing back.' : `Their last words:\n\n${wordsBlock(answer)}`
-    this.host.tellNow(assistant, `${how}\n\n${words}`).catch((error: unknown) => {
-      console.warn(`Could not tell the assistant of an answer: ${errorMessage(error)}`)
-    })
+    await this.host.tellNow(assistant, `${how}\n\n${words}`)
   }
 
   /** One that is being archived is the assistant no more, also when it comes back. */

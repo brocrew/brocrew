@@ -7700,8 +7700,8 @@ export class RuntimeHost implements LiveHost {
       )
       for (const result of sessionsClosed)
         if (result.status === 'rejected') failures.push(result.reason)
-      this.assistant.theAppCloses()
       confirmed = await terminated
+      this.assistant.theAppCloses()
     } catch (error) {
       failures.push(error)
     } finally {
