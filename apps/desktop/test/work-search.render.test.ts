@@ -4,10 +4,10 @@ import { renderToString } from 'vue/server-renderer'
 import type { ClientSessionApi } from '../src/shared/client-session-api'
 import { CLIENT_PROVIDERS } from '../src/renderer/src/client-provider/injection'
 import { sessionClientView } from './lib/session-client-view'
-import SessionWork from '../src/renderer/src/components/SessionWork.vue'
+import WorkSearch from '../src/renderer/src/components/WorkSearch.vue'
 
 it.each([false, true])(
-  'sets up a window-free injected work view without starting search (present: %s)',
+  'sets up a window-free injected work search without starting search (present: %s)',
   async (present) => {
     expect(typeof window).toBe('undefined')
     const searchWork = vi.fn<ClientSessionApi['searchWork']>()
@@ -17,7 +17,7 @@ it.each([false, true])(
       sessionClientView(
         CLIENT_PROVIDERS,
         sessions,
-        () => () => h(SessionWork, { conversation: 'fern', view: null, identities: null }),
+        () => () => h(WorkSearch, { conversation: 'fern' }),
       ),
     )
     expect(await renderToString(app)).toContain('Search work')

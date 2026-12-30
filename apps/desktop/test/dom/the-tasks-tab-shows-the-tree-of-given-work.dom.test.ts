@@ -17,6 +17,8 @@ interface Made {
   readonly title: string
   readonly holder: string
   ended?: 'done' | 'closed'
+  /** When it is done; null where that was not recorded. */
+  condition?: string | null
 }
 const made = (piece: string, title: string, holder: string, ended?: Made['ended']): Made => ({
   piece,
@@ -36,7 +38,7 @@ const BAKERY = (): Record<string, Made[]> => ({
   'W1.2.1': [made('W1.2.1.1', 'Check the pastry prices', 'mia')],
 })
 
-function answer(work: Record<string, Made[]>, asked: WorkUnderAsked): WorkUnder {
+function answer(work: Record<string, Made[]>, asked: WorkUnderAsked, unread: number): WorkUnder {
   const root = asked.level === 'held-by' && asked.of === 'bakery'
   const level =
     asked.level === 'under'
@@ -56,13 +58,14 @@ function answer(work: Record<string, Made[]>, asked: WorkUnderAsked): WorkUnder 
       givenToProfile: one.holder,
       holder: one.holder,
       givenAt: Date.now() - 600_000,
-      definitionOfDone: 'The page says the right hours.',
+      definitionOfDone:
+        one.condition === undefined ? 'The page says the right hours.' : one.condition,
       under: work[one.piece]?.length ?? 0,
     })),
     next: null,
     open: level.filter((one) => !one.ended).length,
     ended: level.filter((one) => one.ended).length,
-    unread: 0,
+    unread,
     ...(asked.level === 'under'
       ? {}
       : { root: root ? { piece: 'W1', label: 'W1', title: null } : null }),
@@ -74,6 +77,7 @@ async function draw(
   conversation = 'bakery',
   width = 1000,
   title = 'Bakery website',
+  unread = 0,
 ) {
   await page.viewport(width + 60, 900)
   const opened: string[] = []
@@ -83,7 +87,7 @@ async function draw(
   const sessions = {
     workUnder: async (asked: WorkUnderAsked) => {
       if (fails) throw new Error('fictional failure')
-      return answer(work, asked)
+      return answer(work, asked, unread)
     },
   }
   const m = mount(
@@ -125,6 +129,14 @@ describe('the Tasks tab', () => {
     expect(labels(m)).toEqual(['W1.2'])
     expect(m.q('task-tree-ended').textContent?.trim()).toBe('2 closed')
     expect(arrow(m, 'W1.2').getAttribute('aria-expanded')).toBe('false')
+  })
+
+  it('says when work could not be read, and does not call itself empty then', async () => {
+    const { m } = await draw({}, 'ada', 1000, 'Bakery website', 1)
+    expect(m.q('task-tree-unread').textContent).toBe(
+      '1 entry unread; work may be missing or outdated.',
+    )
+    expect(m.all('task-tree-empty')).toHaveLength(0)
   })
 
   it('opens one level for each arrow, and folds it with what was open below', async () => {
@@ -173,6 +185,16 @@ describe('the Tasks tab', () => {
     expect(opened).toEqual(['ada', 'sam'])
     const name = row(m, 'W1.2').querySelector('[data-cy="work-row-open"]')!
     expect(name.getAttribute('aria-label')).toBe('W1.2: open ada’s conversation')
+  })
+
+  it('leaves a link in a title to the link', async () => {
+    const work = { W1: [made('W1.1', 'read [the brief](https://example.com) and report', 'ada')] }
+    const { m, opened } = await draw(work)
+    await expect.poll(() => row(m, 'W1.1').querySelector('.said a, .said button')).not.toBeNull()
+    const link = row(m, 'W1.1').querySelector<HTMLElement>('.said a, .said button')!
+    link.addEventListener('click', (event) => event.preventDefault())
+    link.click()
+    expect(opened).toEqual([])
   })
 
   it('goes through the tree by keys: down, open, up and fold', async () => {
@@ -227,12 +249,71 @@ describe('the Tasks tab', () => {
     expect(labels(m)).toEqual(['W1.2', 'W1.2.1', 'W1.2.2'])
   })
 
-  it('keeps a row to two lines: what it is done by stays in the Work tab', async () => {
+  it('says when a piece is done, on open and closed ones, and nothing where it is not known', async () => {
+    const condition = `${'A long fictional result must be recorded. '.repeat(8)}\nA separate check must pass.`
+    const work = BAKERY()
+    work['W1']!.push(
+      { ...made('W1.4', 'Order the stall', 'jo'), condition },
+      { ...made('W1.5', 'Ask about the power', 'jo'), condition: null },
+    )
+    const { m, settle } = await draw(work, 'bakery', 620)
+    m.q('task-tree-ended').click()
+    await settle()
+    const done = (piece: string) =>
+      row(m, piece).querySelector<HTMLElement>(':scope > .bb-raised-item [data-cy="work-row-done"]')
+    expect(done('W1.2')!.textContent).toMatch(/Done when:\s*The page says the right hours\./)
+    expect(done('W1.3')!.textContent).toMatch(/Done when:\s*The page says the right hours\./)
+    expect(done('W1.5')).toBeNull()
+    expect(m.all('work-row-done-more')).toHaveLength(1)
+  })
+
+  it('cuts a long condition after two lines, with the rest one press away on its row', async () => {
+    const condition = `${'A long fictional result must be recorded. '.repeat(8)}\nA separate check must pass.`
+    const work = BAKERY()
+    work['W1']!.push({ ...made('W1.4', 'Order the stall', 'jo'), condition })
+    const { m, opened } = await draw(work, 'bakery', 620)
+    const long = row(m, 'W1.4').querySelector<HTMLElement>('[data-cy="work-row-done"]')!
+    const card = row(m, 'W1.4').querySelector<HTMLElement>('.bb-raised-item')!
+    const more = m.q('work-row-done-more')
+    const line = parseFloat(getComputedStyle(long).lineHeight)
+    const short = row(m, 'W1.2').querySelector<HTMLElement>('.bb-raised-item')!.offsetHeight
+    expect(long.clientHeight).toBeCloseTo(2 * line, 0)
+    expect(card.offsetHeight - short).toBeCloseTo(line, 0)
+    expect(more.textContent?.trim()).toBe('Show more')
+    more.focus()
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => more.textContent?.trim()).toBe('Show less')
+    expect(long.scrollHeight).toBeLessThanOrEqual(long.clientHeight + 1)
+    expect(long.clientHeight).toBeGreaterThan(4 * line)
+    expect(long.innerText).toContain('A separate check must pass.')
+    await userEvent.keyboard('{Enter}')
+    await expect.poll(() => long.clientHeight).toBeLessThan(2 * line + 1)
+    expect(document.activeElement).toBe(more)
+    expect(opened).toEqual([])
+  })
+
+  it('offers the rest of a condition only while it is cut, as the page gets narrower and wider', async () => {
+    const work = BAKERY()
+    const condition =
+      'The stall, the awning and both long tables are paid, and the power is there by seven.'
+    work['W1']!.push({ ...made('W1.4', 'Order the stall', 'jo'), condition })
+    const { m, opened } = await draw(work, 'bakery', 620)
+    expect(m.all('work-row-done-more')).toHaveLength(0)
+    m.host.style.width = '300px'
+    await expect.poll(() => m.all('work-row-done-more').length).toBe(1)
+    await userEvent.click(m.q('work-row-done-more'))
+    await expect.poll(() => m.q('work-row-done-more').textContent?.trim()).toBe('Show less')
+    await userEvent.click(m.q('work-row-done-more'))
+    expect(opened).toEqual([])
+    m.host.style.width = '620px'
+    await expect.poll(() => m.all('work-row-done-more').length).toBe(0)
+  })
+
+  it('keeps a title to one line, with the whole of it on hover', async () => {
     const work = BAKERY()
     const title = 'Order the stall, the awning and the two long tables, and ask about the power'
     work['W1']!.push(made('W1.4', title, 'jo'))
     const { m } = await draw(work, 'bakery', 620)
-    expect(m.host.querySelector('[data-cy="work-row-done"]')).toBeNull()
     const card = (piece: string) => row(m, piece).querySelector<HTMLElement>('.bb-raised-item')!
     expect(card('W1.4').offsetHeight).toBe(card('W1.2').offsetHeight)
     expect(row(m, 'W1.4').querySelector('.said')!.getAttribute('title')).toBe(title)
@@ -254,6 +335,8 @@ describe('the Tasks tab', () => {
   it('says that there are none yet', async () => {
     const { m } = await draw({}, 'nobody')
     expect(m.q('task-tree-empty').textContent).toContain('No tasks yet')
+    // All work can be searched from here too.
+    expect(m.q('work-search-open').textContent?.trim()).toBe('Search work')
   })
 
   it('stays within its width, 40 levels deep in a narrow window', async () => {

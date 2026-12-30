@@ -399,7 +399,6 @@ const {
   theForestView,
   conversationsHeld,
   titleRevision,
-  work,
   workRevision,
 } = readings
 const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQueueActions({
@@ -680,7 +679,6 @@ onUnmounted(() => {
             :pick-model="pickModelForActive"
             :first-model-picker="firstChoice.picker.value"
             :capabilities="capabilities"
-            :work="work"
             :waiting="theWaitIn(conversationWaits, active.sessionId)"
             :held-work="theWorkIn(conversationWaits, active.sessionId)"
             :listed-state="listedStateOfActive"

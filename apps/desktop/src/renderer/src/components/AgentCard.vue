@@ -182,6 +182,13 @@ function openThePicker(event: MouseEvent, at: 'model' | 'effort'): void {
   const button = event.currentTarget
   if (button instanceof HTMLElement) picker.value?.openedFrom(button, at)
 }
+// Another conversation's panel is read from its top, also after a press on a card far down.
+const body = ref<HTMLElement | null>(null)
+watch(
+  () => props.conversation,
+  () => body.value?.scrollTo({ top: 0 }),
+  { flush: 'post' },
+)
 const taskPage = useConversationTaskPage(
   () => props.fromPane?.taskPageSource,
   () => props.conversation,
@@ -484,7 +491,7 @@ const sections = computed(() => {
     </div>
     <!-- ⚑ **3 · Whatever else is known about it**, and the caller's slot at the end. ⚠️ On the
          scrolling card this is `090` §3's scroller: parts 1–2 above it never scroll away. -->
-    <div class="panel-body" data-cy="panel-body">
+    <div ref="body" class="panel-body" data-cy="panel-body">
       <!-- The conversation's current rules, absent when it has none. -->
       <CurrentRulesSection
         v-if="currentRules || saveRules"
@@ -589,6 +596,7 @@ const sections = computed(() => {
         :read="props.fromPane?.jobsRead !== false"
         @navigate="emit('navigate', $event)"
       />
+      <slot name="agents" />
     </div>
   </div>
 </template>

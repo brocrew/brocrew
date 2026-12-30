@@ -128,7 +128,7 @@ it('counts memory samples over ten minutes of work notices and samples a drawer 
   expect(runtime.processMemory).toHaveBeenCalledTimes(2)
   expect(screen.q('session-process-memory').textContent).toContain('240 MB')
 
-  screen.q('drawer-tab-work').click()
+  screen.q('drawer-tab-open').click()
   await flush()
   expect(runtime.processMemory).toHaveBeenCalledTimes(3)
 

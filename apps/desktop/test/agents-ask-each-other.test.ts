@@ -777,14 +777,14 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
       expect(toldIn(pm.id).some((text) => text.includes('not being worked on'))).toBe(false)
     })
 
-    it('🔴 …and the person reads it the same way: no stalled row in their queue, waiting on the Work tab', async () => {
-      // ⚠️ The test above reads the host's own wait read; the person's queue and the Work tab are
+    it('🔴 …and the person reads it the same way: no stalled row in their queue, waiting on the graph', async () => {
+      // ⚠️ The test above reads the host's own wait read; the person's queue and the graph are
       // the STORE's composition of the same facts, and the two must not disagree about one task.
       const { pm, worker, piece } = await aWorkerThatAskedAPeerAndStopped()
       // ⛔ **THE PREMISE**: the fold alone calls it stalled — only the open question says otherwise.
       expect(store.piecesOwnedBy(worker).find((one) => one.label === piece)?.state).toBe('stalled')
-      const workTab = (await host.workGivenBy(pm.id)).rows.find((one) => one.label === piece)
-      expect(workTab?.state).toBe('waiting-on-an-answer')
+      const drawn = (await host.whoCalledWhom(pm.id)).workGivenOut.rows
+      expect(drawn.find((one) => one.label === piece)?.state).toBe('waiting-on-an-answer')
       expect(host.stalledWorkForAPerson().rows.map((row) => row.label)).not.toContain(piece)
     })
   })

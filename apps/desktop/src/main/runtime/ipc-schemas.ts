@@ -99,7 +99,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     connectionId: z.string().min(1).optional(),
   }),
   z.object({ kind: z.literal('cancelProviderSignIn'), provider: providerSchema, profileId }),
-  z.object({ kind: z.literal('workGivenBy'), sessionId }),
   z.object({ kind: z.literal('whoCalledWhom'), sessionId }),
   z.object({
     kind: z.literal('whatBecameOfHeldMessages'),

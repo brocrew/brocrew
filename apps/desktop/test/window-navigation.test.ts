@@ -261,6 +261,7 @@ function fakeContents(): {
   const listeners = new Map<string, (arg: never) => unknown>()
   let openHandler: ((details: { url: string }) => { action: string }) | null = null
   const contents = {
+    mainFrame: { frames: [] },
     on(event: string, listener: (arg: never) => unknown) {
       // ⚠️ Loud rather than last-wins (094 review). `wired()` installs the guard AND the release on
       // ONE fake, and this map held a single listener per name — so the day the two functions ever
@@ -347,7 +348,8 @@ describe('the guard covers every surface that can put a document in this window'
     // Both directions on purpose. Asserting only the first would pass with a fourth navigation event
     // handled but undocumented; asserting only the second would pass with one listed and forgotten.
     const { registered } = guarded(PACKAGED)
-    expect(registered).toEqual([...GUARDED_NAVIGATION_EVENTS, 'will-attach-webview'])
+    const presses = ['before-mouse-event', 'before-input-event']
+    expect(registered).toEqual([...presses, ...GUARDED_NAVIGATION_EVENTS, 'will-attach-webview'])
   })
 
   it('refuses a hostile URL on EVERY navigation event, not just will-navigate', async () => {

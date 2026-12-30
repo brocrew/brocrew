@@ -287,8 +287,6 @@ export async function executeRuntimeCommand(
       }) satisfies Answer<'recentActivity'>
     case 'digest':
       return host.digest(command.from, command.to) satisfies Answer<'digest'>
-    case 'workGivenBy':
-      return host.workGivenBy(command.sessionId) satisfies Answer<'workGivenBy'>
     case 'whoCalledWhom':
       return host.whoCalledWhom(command.sessionId) satisfies Answer<'whoCalledWhom'>
     case 'whatBecameOfHeldMessages':

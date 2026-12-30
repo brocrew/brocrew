@@ -17,7 +17,6 @@ const kept = [
 ] as const
 const askedOnly = [
   ['reconciliation-folds', { holders: [] }],
-  ['work-given', { sessionId: 'fictional' }],
   ['work-given-edges', { sessionId: 'fictional' }],
   ['work-under', { level: 'under', of: 'fictional', list: 'open', limit: 20 }],
   ['pieces-given', { givers: ['fictional'] }],

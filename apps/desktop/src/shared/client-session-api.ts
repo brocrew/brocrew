@@ -92,7 +92,6 @@ export type ClientSessionApi = Pick<
   | 'whatIsBeingDone'
   | 'whatBecameOfHeldMessages'
   | 'whoCalledWhom'
-  | 'workGivenBy'
   | 'workUnder'
   | 'resolveMessagePaths'
   | 'revealMessagePath'

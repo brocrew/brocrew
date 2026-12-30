@@ -125,8 +125,6 @@ describe('one task, one reading, in every place it is drawn', () => {
       .flatMap((one) => (one.node === 'a-task' ? [one.work] : []))
       .find((one) => one.piece === piece)?.state,
     'the agent’s list_tasks': host.pieceBoard(giver).gave.find((one) => one.piece === piece)?.state,
-    'the person’s Work tab': store.workGivenOutBy(giver).rows.find((one) => one.piece === piece)
-      ?.state,
     'the agent turn block': (
       await (
         host as unknown as {
@@ -149,7 +147,6 @@ describe('one task, one reading, in every place it is drawn', () => {
     'the receiver’s line': state,
     'the Team forest': state,
     'the agent’s list_tasks': state,
-    'the person’s Work tab': state,
     'the agent turn block': workStateWord(state, cause),
   })
 
