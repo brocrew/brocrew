@@ -70,7 +70,6 @@ it.each(cases)(
   'two apps that confirm the same %s at once leave one good package',
   async (action) => {
     const { f, client, kept } = await setup(action)
-    const before = await kept()
     const apps = [client, await f.connect()]
     const reviewed = await Promise.all(apps.map((app) => review(app, action)))
     const pressed = await Promise.allSettled(
@@ -81,7 +80,7 @@ it.each(cases)(
       phase: 'active',
       release: { version: '1.0.2' },
     })
-    expect(await kept()).toEqual([...before, f.next.release.archive.sha256].sort())
+    expect(await kept()).toEqual([f.next.release.archive.sha256])
     await new PluginPackageVault(f.f.root, f.f.opts.target).load(f.next.release)
     expect(f.ownerDownload).not.toHaveBeenCalled()
   },
