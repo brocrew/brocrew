@@ -35,6 +35,7 @@ const isOpen = ref(false)
 const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
 const popup = ref<HTMLElement | null>(null)
+const above = ref<HTMLElement | null>(null)
 const box = ref<InstanceType<typeof PromptComposer> | null>(null)
 function room(): { top: number; gap: number } {
   const style = getComputedStyle(root.value!)
@@ -247,6 +248,21 @@ function typed(event: Event): void {
   spokenOnly = ''
   if (isHearing.value) shutMicrophone()
 }
+// The first card begins at its top: as it comes, as the window opens, and as the one before it
+// goes, unless the person has read on into it already.
+watch(
+  () => (isOpen.value ? cards.value.map(({ id }) => id) : []),
+  async ([first], before) => {
+    if (first === undefined || first === before[0]) return
+    const cardAt = (at: number) =>
+      above.value?.querySelectorAll<HTMLElement>('[data-request-id]')[at]
+    const next = cardAt(before.indexOf(first))
+    if (next && next.offsetTop < above.value!.scrollTop) return
+    await nextTick()
+    const card = cardAt(0)
+    if (card) above.value!.scrollTop = card.offsetTop - 8
+  },
+)
 /** The pressed button goes away with its card, so the keyboard returns to the field. */
 function answered(tell: () => void): void {
   tell()
@@ -317,100 +333,102 @@ const chord = chordSaid(platformHere(), 'J')
       @click.capture="clickIn"
       @input="typed"
     >
-      <button
-        type="button"
-        class="close"
-        aria-label="Close"
-        title="Close (Esc)"
-        data-cy="assistant-close"
-        @click="close($event.detail > 0)"
-      >
-        <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
-      </button>
-      <button
-        v-if="!isNew"
-        type="button"
-        class="close whole"
-        aria-label="Open the conversation"
-        title="Open the conversation"
-        data-cy="assistant-whole"
-        @click="emit('openConversation')"
-      >
-        <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg>
-      </button>
-      <p v-if="needsProvider" class="doing" data-cy="assistant-needs-provider">
-        Set up a provider to use your assistant.
-        <button type="button" class="bb-button" @click="emit('openProviders')">
-          Set up a provider
-        </button>
-      </p>
-      <p v-else-if="isNew && isBare" class="doing" data-cy="assistant-first">
-        Hold the button and speak, or type.
-      </p>
-      <p
-        v-if="heard"
-        class="heard"
-        :class="{ now: look === 'listening' }"
-        data-cy="assistant-heard"
-      >
-        “{{ heard }}{{ look === 'listening' || look === 'cancelling' ? '' : '”' }}
-      </p>
-      <p class="doing" role="status" data-cy="assistant-doing">{{ doing }}</p>
-      <div
-        v-if="shown || went.length > 0"
-        class="answer"
-        data-cy="assistant-answer"
-        @click.capture="pressedInAnswer"
-      >
-        <AssistantMessage
-          v-if="shown"
-          :item="shown"
-          :who="who"
-          :documents="documents"
-          :paths="paths"
-          @open-document="(id) => emit('openDocument', id)"
-        />
-        <p v-for="(one, at) in went" :key="at" class="went" data-cy="assistant-went">
-          To {{ one.to }}: “{{ one.words }}”
-        </p>
-      </div>
-      <p v-if="trouble" class="trouble" role="alert" data-cy="assistant-trouble">
-        {{ trouble }}
+      <div ref="above" class="above">
         <button
-          v-if="assistant.sessionId.value !== null"
           type="button"
-          class="bb-link"
+          class="close"
+          aria-label="Close"
+          title="Close (Esc)"
+          data-cy="assistant-close"
+          @click="close($event.detail > 0)"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
+        </button>
+        <button
+          v-if="!isNew"
+          type="button"
+          class="close whole"
+          aria-label="Open the conversation"
+          title="Open the conversation"
+          data-cy="assistant-whole"
           @click="emit('openConversation')"
         >
-          Open the conversation
+          <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg>
         </button>
-      </p>
-      <template v-for="card in cards" :key="card.id">
-        <PermissionCard
-          v-if="card.kind === 'permission'"
-          :item="card"
-          :draft="requestDraft(record!, card.request.id)"
-          :own-agent="who"
-          :provider="record?.meta?.provider ?? null"
-          :paths="paths"
-          @decide="
-            (id, decision) =>
-              answered(() => {
-                assistant.decided(card, decision)
-                emit('decide', id, decision, card.ordinal)
-              })
-          "
-        />
-        <QuestionCard
-          v-else
-          compact
-          :item="card"
-          :draft="requestDraft(record!, card.request.id)"
-          :own-agent="who"
-          :paths="paths"
-          @respond="(id, response) => answered(() => emit('respond', id, response, card.ordinal))"
-        />
-      </template>
+        <p v-if="needsProvider" class="doing" data-cy="assistant-needs-provider">
+          Set up a provider to use your assistant.
+          <button type="button" class="bb-button" @click="emit('openProviders')">
+            Set up a provider
+          </button>
+        </p>
+        <p v-else-if="isNew && isBare" class="doing" data-cy="assistant-first">
+          Hold the button and speak, or type.
+        </p>
+        <p
+          v-if="heard"
+          class="heard"
+          :class="{ now: look === 'listening' }"
+          data-cy="assistant-heard"
+        >
+          “{{ heard }}{{ look === 'listening' || look === 'cancelling' ? '' : '”' }}
+        </p>
+        <p class="doing" role="status" data-cy="assistant-doing">{{ doing }}</p>
+        <div
+          v-if="shown || went.length > 0"
+          class="answer"
+          data-cy="assistant-answer"
+          @click.capture="pressedInAnswer"
+        >
+          <AssistantMessage
+            v-if="shown"
+            :item="shown"
+            :who="who"
+            :documents="documents"
+            :paths="paths"
+            @open-document="(id) => emit('openDocument', id)"
+          />
+          <p v-for="(one, at) in went" :key="at" class="went" data-cy="assistant-went">
+            To {{ one.to }}: “{{ one.words }}”
+          </p>
+        </div>
+        <p v-if="trouble" class="trouble" role="alert" data-cy="assistant-trouble">
+          {{ trouble }}
+          <button
+            v-if="assistant.sessionId.value !== null"
+            type="button"
+            class="bb-link"
+            @click="emit('openConversation')"
+          >
+            Open the conversation
+          </button>
+        </p>
+        <template v-for="card in cards" :key="card.id">
+          <PermissionCard
+            v-if="card.kind === 'permission'"
+            :item="card"
+            :draft="requestDraft(record!, card.request.id)"
+            :own-agent="who"
+            :provider="record?.meta?.provider ?? null"
+            :paths="paths"
+            @decide="
+              (id, decision) =>
+                answered(() => {
+                  assistant.decided(card, decision)
+                  emit('decide', id, decision, card.ordinal)
+                })
+            "
+          />
+          <QuestionCard
+            v-else
+            compact
+            :item="card"
+            :draft="requestDraft(record!, card.request.id)"
+            :own-agent="who"
+            :paths="paths"
+            @respond="(id, response) => answered(() => emit('respond', id, response, card.ordinal))"
+          />
+        </template>
+      </div>
       <PromptComposer
         ref="box"
         v-model:draft="draft"
@@ -584,6 +602,22 @@ const chord = chordSaid(platformHere(), 'J')
   position-try-order: most-height;
 }
 
+/* It reaches to the window's edges, so that nothing is cut off before them. */
+.above {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  padding: 16px 18px 0;
+  margin: -16px -18px 0;
+  overflow-y: auto;
+}
+
+/* Beside the message box alone there is nothing to scroll, only the button to close it. */
+.popup.bare .above {
+  position: static;
+}
+
 .out-of-it-enter-active,
 .out-of-it-leave-active {
   transition:
@@ -664,14 +698,14 @@ const chord = chordSaid(platformHere(), 'J')
 
 .answer,
 .trouble,
-.popup > :deep([data-request-id]) {
+.above > :deep([data-request-id]) {
   margin-top: 8px;
   margin-bottom: 0;
 }
 
 /* With none of the person's words above it, it begins under the buttons in the corner. */
-.popup:not(:has(> .heard)) > .doing:empty + :is(.answer, .trouble),
-.popup:not(:has(> .heard)) > .doing:empty + :deep([data-request-id]) {
+.above:not(:has(> .heard)) > .doing:empty + :is(.answer, .trouble),
+.above:not(:has(> .heard)) > .doing:empty + :deep([data-request-id]) {
   margin-top: 26px;
 }
 
@@ -698,7 +732,8 @@ const chord = chordSaid(platformHere(), 'J')
 }
 
 .answer:has(~ [data-request-id]),
-.popup > :not(.answer) {
+.above > :not(.answer),
+.popup > :not(.above) {
   flex-shrink: 0;
 }
 
