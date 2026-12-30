@@ -62,6 +62,11 @@ export const permissionRequestSchema = z.object({
   id: z.string(),
   kind: z.enum(['command', 'file']),
   asks: z.enum(PERMISSION_ASKS).optional(),
+  /**
+   * What the call does, in words of the plugin whose tool it is; they complete "BroBot wants to".
+   * The tool's own name stays in {@link action}.
+   */
+  wantsTo: z.string().optional(),
   action: z.string(),
   detail: z.string(),
   /**

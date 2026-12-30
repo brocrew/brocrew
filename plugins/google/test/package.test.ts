@@ -86,10 +86,11 @@ it('lists every tool with a plain schema that refuses unknown arguments', async 
     expect(tool.description!.length, tool.name).toBeLessThan(200)
   }
   // The arguments that name files, as the app reads them to copy a server agent's file over.
-  expect(tools.filter((one) => one._meta).map((one) => [one.name, one._meta])).toEqual([
-    ['gmail_create_draft', { [FILE_FIELDS_META]: ['attachments'] }],
-    ['gmail_update_draft', { [FILE_FIELDS_META]: ['attachments'] }],
-    ['drive_save_file', { [FILE_FIELDS_META]: ['file'] }],
+  const declaring = tools.filter((one) => one._meta?.[FILE_FIELDS_META])
+  expect(declaring.map((one) => [one.name, one._meta![FILE_FIELDS_META]])).toEqual([
+    ['gmail_create_draft', ['attachments']],
+    ['gmail_update_draft', ['attachments']],
+    ['drive_save_file', ['file']],
   ])
 })
 
