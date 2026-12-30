@@ -280,7 +280,7 @@ export function withManagedPluginAttachments(
     let inner: SessionHandle
     try {
       if (ref) inner = await runtime.resume(ref, launch)
-      else if ('cwd' in launch) inner = await runtime.start(launch)
+      else if (launch.cwd !== undefined) inner = await runtime.start({ ...launch, cwd: launch.cwd })
       else throw new Error('Plugin unavailable. Try again.')
     } catch (error) {
       observe({ stage: 'provider-launch', outcome: 'failed', servers: attachment.servers })

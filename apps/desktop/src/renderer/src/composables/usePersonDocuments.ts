@@ -3,6 +3,7 @@ import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { PersonDocument } from '../../../shared/person-documents'
 import type { ListedConversation } from '../lib/conversation-list'
 import { addressedTitle } from '../lib/conversation-row-view'
+import { useFilesAttention } from './useFilesAttention'
 
 /** A conversation files were shown in, by its address and title. */
 export interface ConversationWithFiles {
@@ -22,6 +23,7 @@ export function createPersonDocuments(options: {
   /** Those the window lists, the last active first; an archived one is not among them. */
   listed: () => readonly ListedConversation[] | null
 }) {
+  const attention = useFilesAttention(options.workspace)
   /** Null until the first answer. */
   const documents = shallowRef<readonly PersonDocument[] | null>(null)
   const failed = shallowRef(false)
@@ -65,6 +67,7 @@ export function createPersonDocuments(options: {
     documents,
     failed,
     refresh,
+    attention,
     /** What was shown in one conversation; null until the first answer. */
     shownIn: (conversation: string): readonly PersonDocument[] | null =>
       documents.value?.filter((one) => one.conversations.includes(conversation)) ?? null,

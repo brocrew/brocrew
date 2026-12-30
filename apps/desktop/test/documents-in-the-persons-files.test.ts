@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join, parse, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getTableConfig } from 'drizzle-orm/sqlite-core'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { personDocument } from '../src/main/db/schema'
@@ -56,6 +56,7 @@ let opened: string[]
 let store: ReturnType<typeof createSessionStore>
 /** The conversations there are, each with where it works. */
 let conversations: Map<string, { cwd: string; server: string | null }>
+let conversationNow: Mock<(id: string) => string | null>
 let documents: PersonDocuments
 
 const away = (is: boolean) =>
@@ -99,12 +100,13 @@ HOME="${there}" exec sh -c "$command"
   for (const id of ['site', 'menu', 'bread', 'rolls', 'nowhere'])
     store.create({ id, provider: 'codex', cwd: work, approvalMode: 'ask', profileId: 'default' })
   clock = 1_000
+  conversationNow = vi.fn((id: string) => (conversations.has(id) ? id : null))
   documents = new PersonDocuments({
     store: () => personDocumentsIn(db),
     server: (connection) => servers.get(connection) ?? null,
     worksIn: (conversation) => conversations.get(conversation) ?? { cwd: '', server: null },
     idsOf: (id) => [id],
-    conversationNow: (id) => (conversations.has(id) ? id : null),
+    conversationNow,
     now: () => (clock += 1_000),
     changed: () => (changes += 1),
     tell: (id, event) => {
@@ -187,6 +189,7 @@ describe('documents on this computer', () => {
       opens: 'preview',
       conversations: ['site'],
       shownAt: clock,
+      firstShownAt: clock,
     }
     expect(await documents.list()).toEqual([row])
     expect(await titles('menu')).toEqual([])
@@ -234,6 +237,26 @@ describe('documents on this computer', () => {
     expect(await documents.list()).toMatchObject([{ title: 'Website progress', conversations: [] }])
   })
 
+  it('resolves each showing conversation once per list, including deleted ones', async () => {
+    for (const name of ['progress.md', 'menu.md']) {
+      write(shop, name, `# ${name}\n`)
+      await documents.show('site', name)
+      await documents.show('menu', name)
+    }
+    conversations.delete('site')
+    expect(await documents.list()).toMatchObject([
+      { conversations: ['menu'] },
+      { conversations: ['menu'] },
+    ])
+    expect(conversationNow.mock.calls.flat().sort()).toEqual(['menu', 'site'])
+
+    conversationNow.mockImplementation((id) => (id === 'menu' ? 'reopened-menu' : null))
+    expect(await documents.list()).toMatchObject([
+      { conversations: ['reopened-menu'] },
+      { conversations: ['reopened-menu'] },
+    ])
+  })
+
   it('come last changed first, and open as they are now', async () => {
     write(shop, 'old.md', '# Old\n', 1)
     write(shop, 'new.md', '# New\n', 2)
@@ -254,6 +277,21 @@ describe('documents on this computer', () => {
     })
     expect(await documents.reveal(id)).toEqual({ ok: true })
     expect(shown).toEqual([join(shop, 'old.md')])
+  })
+
+  it('lists the latest show that was new or said what changed, regardless of later saves', async () => {
+    const path = write(shop, 'progress.md', '# Website progress\n')
+    await documents.show('site', path)
+    const first = clock
+    writeFileSync(path, '# Website progress, saved again\n')
+    await documents.show('menu', path)
+    expect(await documents.list()).toMatchObject([{ firstShownAt: first }])
+    expect((await documents.list())[0]).not.toHaveProperty('changedShownAt')
+
+    await documents.show('menu', path, { words: 'Added the menu.' })
+    const changed = clock
+    await documents.show('site', path)
+    expect(await documents.list()).toMatchObject([{ firstShownAt: first, changedShownAt: changed }])
   })
 
   it('draw a picture, and only what is one', async () => {

@@ -19,6 +19,9 @@ export const isStanding = (found: Looked): found is Standing =>
 /** Of a file that is larger than what is asked for, only the start is read: enough for its title. */
 export const START_OF_A_LARGER_FILE = 65_536
 
+/** Keep a large list from submitting all of its native file work in one turn. */
+const LOOKS_AT_ONCE = 16
+
 /** This computer, or one server: where a document's file is looked at and read. */
 export interface DocumentPlace {
   /** What each path names now. A server that can't be reached throws. */
@@ -59,7 +62,18 @@ async function look(path: string): Promise<Looked> {
 }
 
 export const documentsHere: DocumentPlace = {
-  look: (paths) => Promise.all(paths.map(look)),
+  async look(paths) {
+    const found = new Array<Looked>(paths.length)
+    let next = 0
+    async function takeLooks() {
+      while (next < paths.length) {
+        const index = next++
+        found[index] = await look(paths[index]!)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(LOOKS_AT_ONCE, paths.length) }, takeLooks))
+    return found
+  },
   async read(path, most) {
     const found = await look(path)
     if (!isStanding(found)) return found

@@ -5,7 +5,7 @@ import type { CastReading } from './working-together'
 import { homeAttention, type HomeAttention } from './home-attention'
 import type { PersonsQueue } from './persons-queue'
 import { stopKey } from './persons-queue-beside'
-import { isAnApproval } from './persons-queue-rows'
+import { isAnApproval, type PersonsQueueRow } from './persons-queue-rows'
 import type { WaitingList } from './lists-behind'
 
 /**
@@ -205,10 +205,16 @@ export function conversationAndHelpers(
   return new Set([conversation, ...(read?.underItsOpenWork ?? [])])
 }
 
+const answeredHere = (row: PersonsQueueRow): boolean =>
+  row.noAnswerHere === 'no-longer-waiting' ||
+  row.noAnswerHere === 'answer-sent' ||
+  row.question?.sent === true
+
 /**
  * What waits on the person in one conversation, as its panel button counts it: the cards nothing
  * routed, and the questions, approvals and to-dos Waiting on you lists from it. A card another agent
- * is answering is not here.
+ * is answering is not here, and neither is one this window has answered: the list drops it only when
+ * it is next read.
  */
 export function owedInConversation(
   persons: PersonsQueue,
@@ -219,8 +225,12 @@ export function owedInConversation(
     rows.filter((row) => row.sessionId === sessionId).length
   return (
     unrouted +
-    fromIt(persons.view.value?.rows) +
-    fromIt(persons.workWaits.value.todos.rows) +
+    fromIt(persons.view.value?.rows.filter((row) => !answeredHere(row))) +
+    fromIt(
+      persons.todoCards.value
+        .filter((card) => card.listed && !card.pending && !card.taken)
+        .map((card) => card.row),
+    ) +
     fromIt(persons.asks.value?.rows) +
     fromIt(persons.serverRequests.value?.rows)
   )

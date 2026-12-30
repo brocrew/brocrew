@@ -107,6 +107,22 @@ it('warns on the tile of a provider that reported a stop, with no usage reading'
   expect(m.q('provider-tile-claude').textContent).not.toContain('at its limit')
 })
 
+it.each([860, 1320])('wraps a long state inside its list at %i px', async (width) => {
+  const m = await screen(null, false, width)
+  const from = 'BroBot (the owner of W1.1.2 · Get the photo of the shop before Friday)'
+  const list = idle(3)
+  list[1] = { ...list[1]!, state: { is: 'waiting-on-an-answer', from } }
+  const { area, seen } = await drawn(m, list)
+  const edge = area.getBoundingClientRect().right + 0.5
+  const long = seen.find((row) => row.textContent?.includes('before Friday'))!
+  for (const cell of [...area.querySelectorAll('.labels > *'), ...long.children])
+    expect(cell.getBoundingClientRect().right, words(cell)).toBeLessThanOrEqual(edge)
+  const who = long.querySelector<HTMLElement>('.who')!
+  expect(who.scrollWidth).toBeLessThanOrEqual(who.clientWidth)
+  for (let box = area; box !== m.host; box = box.parentElement!)
+    expect(box.scrollWidth, box.className).toBeLessThanOrEqual(box.clientWidth + 1)
+})
+
 it.each([
   [800, 900],
   [1024, 900],

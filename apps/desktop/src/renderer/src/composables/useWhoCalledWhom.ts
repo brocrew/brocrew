@@ -35,7 +35,8 @@ interface CastState {
    * Opens a conversation, on `tab` where one is named and else on the tab already chosen; null where
    * no screen supplies it.
    */
-  readonly goTo: ((conversation: string, tab?: MainTab) => void) | null
+  /** Settles once the conversation is on screen, or could not be opened. */
+  readonly goTo: ((conversation: string, tab?: MainTab) => unknown) | null
   /** Resolves to the host's refusal, or null; null where no screen supplies it. */
   readonly compact: ((conversation: string) => Promise<string | null>) | null
   /** Change one of these conversations' model and effort; the host's refusal, or null. */

@@ -129,6 +129,15 @@ async function showFiles() {
     paneBody.value?.querySelector<HTMLElement>('[data-cy="drawer-tab-changes"]')?.focus()
 }
 
+/** The panel turns once the agent is on screen, so the conversation being left keeps its own tab. */
+async function selectAgent(conversation: string): Promise<void> {
+  const from = props.record.sessionId
+  // The one on screen is selected already: opening it again would drop the history loaded above it.
+  if (conversation !== from) await goToConversation(conversation)
+  // A person who has gone to another conversation meanwhile keeps the panel as it is there.
+  if ([from, conversation].includes(props.record.sessionId)) showPanel(DEFAULT_TAB)
+}
+
 async function showTaskSection(): Promise<void> {
   const conversation = props.record.sessionId
   showPanel(DEFAULT_TAB)
@@ -232,9 +241,10 @@ const leavePlanTitle = LEAVE_PLAN_TITLE
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
-const { keepOut, reach } = useCoveredColumn(
+const { keepOut, reach, uncover } = useCoveredColumn(
   () => main.value?.$el,
   () => panelShown.value && size.value.fit === 'overlay',
+  togglePanel,
 )
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
@@ -385,7 +395,7 @@ useEscapeStopsTheTurn(
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
-  () => preview.close(),
+  () => preview.close() || uncover(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -547,14 +557,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :can-open-document="mayOpenADocument"
         :folder="itsFolder"
         :waiting-count="props.waitingCount"
-        @select="
-          (conversation) => {
-            // ⛔ The one on screen is selected already: asking the door again would re-read a
-            // recorded conversation's page and drop the history loaded above it.
-            if (conversation !== props.record.sessionId) goToConversation(conversation)
-            showPanel(DEFAULT_TAB)
-          }
-        "
+        @select="(conversation) => void selectAgent(conversation)"
       >
         <!-- Key the transcript by conversation so scroll offset and follow state both reset.
              The stick-to-bottom state belongs to the mount and has no setter. -->
@@ -861,6 +864,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
+        @close="uncover"
         @update:tab="showPanel"
         @navigate="focus"
         @compact-now="(intent) => emit('compactNow', intent)"

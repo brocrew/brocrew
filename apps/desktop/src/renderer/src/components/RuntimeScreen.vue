@@ -239,6 +239,7 @@ async function jumpToLatestForActive(): Promise<void> {
 }
 
 const onScreenNow = computed(() => (place.value === null ? activeId.value : null))
+const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
 const {
   appElement,
   archiveKey,
@@ -270,6 +271,7 @@ const {
   view,
   showConversation,
   settingsTab,
+  drawerTab,
   openSettings,
   onScreenNow,
   runtime,
@@ -351,7 +353,6 @@ const firstChoice = useFirstConversationChoice(active, modelLists)
 /** A retired key that nothing reads. */
 forgetPersistentPreference('brobot2.chatLightTheme')
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
-const drawerTab = usePersistentChoice<DrawerTab>('brobot2.drawerTab', DEFAULT_TAB, isDrawerTab)
 
 const {
   drafts,
