@@ -45,6 +45,8 @@ export const AT = 1_700_000_000_000
 
 export const SERVER = 'github'
 export const TOOL = 'create_issue'
+/** The tool as main says it to a person. */
+export const SAID = 'Create issue, with github'
 const PARAMS: Record<string, string> = {
   repo: 'demo-org/notes-app',
   title: 'A resumed conversation is drawn as ended',
@@ -348,7 +350,10 @@ export function wiredItem(
 }
 
 /** ⚑ The captured card without one field — the world before `723`. */
-export function without(card: PermissionRequest, key: 'mcpToolCall'): PermissionRequest {
+export function without(
+  card: PermissionRequest,
+  key: 'mcpToolCall' | 'toolSaid',
+): PermissionRequest {
   const copy: Record<string, unknown> = { ...card }
   delete copy[key]
   return copy as PermissionRequest
@@ -363,7 +368,7 @@ export function without(card: PermissionRequest, key: 'mcpToolCall'): Permission
 export function withNoToolName(sent: PermissionRequest): PermissionRequest {
   const rule = { kind: 'tool', tool: '', server: SERVER } as const
   return {
-    ...sent,
+    ...without(sent, 'toolSaid'),
     action: '',
     mcpToolCall: { ...sent.mcpToolCall!, tool: '' },
     scope: {
@@ -461,10 +466,10 @@ export const decisionFor = (
 
 /** The line under Always allow on Codex's MCP card: the rule and whom it reaches; no file. */
 export const mcpLine = (who = 'this agent') =>
-  `From now on for ${who}: every ${TOOL} call on ${SERVER}.`
+  `From now on for ${who}, every time without asking: ${SAID}.`
 /** ⚑ The `kept grant` row and Home's scope line, verbatim once. */
 export const mcpKept = (file: string): string =>
-  `beyond this conversation, its grant keeps: every ${TOOL} call on ${SERVER} — in ${file}`
+  `beyond this conversation, its grant keeps: ${SAID} (${TOOL} on ${SERVER}) — in ${file}`
 /**
  * ⚑ What the (composed) Claude `rm` card's *Always allow* also installs for this conversation.
  * 🔴 **739 review · re-aimed**: *accept edits* says what was measured, the edits in the folders it

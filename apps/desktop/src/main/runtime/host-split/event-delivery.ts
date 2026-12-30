@@ -15,6 +15,7 @@ import { toWireEvent } from '../event-wire'
 import { promptUpdatesFor } from '../kept-prompt-start'
 import { canBeWrittenLater, RecordWriteFailed } from '../record-write'
 import { receiptStamp } from '../schedule-evidence'
+import { eventInWords } from '../server-tool-words'
 import type { SessionEnding, WhatAFailedTurnWasFor } from '../session-disclosures'
 import { couldNotStart, stoppedUnexpectedly } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -125,7 +126,7 @@ interface EventDeliveryHost {
   whatItsTurnWasFor(session: HostedSession): WhatAFailedTurnWasFor
 }
 
-type EventDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
+type EventDeliveryDeps = Pick<RuntimeHostDeps, 'plugins' | 'store'>
 
 /** Delivery of one provider event to its session: the ledger, the sinks and what the event sets off. */
 export class EventDelivery {
@@ -447,6 +448,7 @@ export class EventDelivery {
     // happen" has to be a single answer (Slice 2 · 001).
     const happened = happenedAt(event)
     const at = happened ?? this.host.now()
+    const said = eventInWords(session.provider, event, this.deps.plugins)
     const wire = toWireEvent(
       session.provider,
       ((event.type === 'error' && (event.billingRefused === true || event.cause !== undefined)) ||
@@ -470,11 +472,11 @@ export class EventDelivery {
                     message: stoppedUnexpectedly(PROVIDER_NAME[session.provider]),
                   },
                 }
-              : event,
+              : said,
     )
     this.host.takeTheLevels(session, event)
     const wasReplying = session.beingDone.current.streaming
-    session.beingDone.observe(event, at)
+    session.beingDone.observe(said, at)
     if (
       session.beingDone.current.streaming !== wasReplying &&
       session.handle.status() !== 'working'

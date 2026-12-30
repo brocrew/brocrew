@@ -30,7 +30,14 @@ import {
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { assertDrawn, clipsOf, describeClip, drawnReady, lineCount } from './drawn'
 import { CODEX_META } from './conversation-records'
-import { mount, visible, type Mounted, permissionButtons, windowCleanup } from './harness'
+import {
+  asAPlainCommand,
+  mount,
+  visible,
+  type Mounted,
+  permissionButtons,
+  windowCleanup,
+} from './harness'
 
 /**
  * When Codex asks to run an MCP tool, drawn in a real engine at the transcript's width: what is
@@ -52,6 +59,8 @@ const MEASURE = 760
 
 const SERVER = 'github'
 const TOOL = 'create_issue'
+/** The tool as main says it to a person. */
+const SAID = 'Create issue, with github'
 const TITLE = 'A resumed conversation is drawn as ended'
 const BODY =
   'When a conversation is resumed after the app quit, the rail draws it as ended.\n\n' +
@@ -110,6 +119,7 @@ function codexToolCard(): PermissionRequest {
     type: 'permission_request',
     id: 'number:60',
     kind: 'command',
+    toolSaid: SAID,
     action: tool,
     ...boundPermissionDetail(codexToolApprovalDetail(claimed)),
     ...(summary === null ? {} : { summary }),
@@ -131,13 +141,6 @@ function codexToolCard(): PermissionRequest {
       approvalMode: 'ask',
     },
   }
-}
-
-/** ⚑ The same request with no `mcpToolCall` — a plain command card, one fact over. */
-function plainCommandCard(): PermissionRequest {
-  const { mcpToolCall: _dropped, ...rest } = codexToolCard()
-  void _dropped
-  return rest
 }
 
 /**
@@ -262,7 +265,7 @@ const everyClip = (el: HTMLElement, m: Mounted): string[] => clipsOf(el, m.host)
 beforeAll(answerTheCatalogue)
 
 /** What the conversation's grant for Codex's one tool says it covers. */
-const THE_GRANT = `In this conversation: every ${TOOL} call on ${SERVER}.`
+const THE_GRANT = `In this conversation, every time without asking: ${SAID}.`
 
 describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the transcript’s measure', () => {
   it('says that a yes covers more only where it does, and then what', async () => {
@@ -282,15 +285,14 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the t
 
   it('who wants what, the tool and every parameter are drawn whole; the long one wraps and is never cut', async () => {
     const m = await aCard(codexToolCard())
-    expect(text(m.q('permission-wants'))).toBe(`The agent wants to use a tool of ${SERVER}`)
-    expect(text(m.q('permission-mcp-tool'))).toBe(TOOL)
+    expect(text(m.q('permission-wants'))).toBe(`The agent wants to use a tool: ${SAID}`)
+    expect(m.all('permission-mcp-tool')).toEqual([])
     expect(m.all('permission-mcp-parameter-name').map(text)).toEqual(['repo', 'title'])
     expect(m.all('permission-mcp-parameter-value').map(text)).toEqual(['demo-org/notes-app', TITLE])
     const body = m.q('permission-detail')
     expect(text(body)).toBe(wordsForACard(BODY))
     for (const fact of [
       m.q('permission-wants'),
-      m.q('permission-mcp-tool'),
       ...m.all('permission-mcp-parameter-value'),
       body,
     ]) {
@@ -313,6 +315,8 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the t
     m.q('permission-details').querySelector('summary')!.click()
     await nextTick()
     expect(visible(whole)).toBe(true)
+    expect(text(m.q('permission-own-tool'))).toBe(TOOL)
+    expect(visible(m.q('permission-own-tool'))).toBe(true)
     expect(whole.textContent).toBe(asItIsSent(`${TOOL} ${JSON.stringify(PARAMS)}`, TOOL))
   })
 
@@ -352,7 +356,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs, at the t
   })
 
   it('⚑ THE CONTROL — the same request without `mcpToolCall` is a plain command card: *Approve*, and the tool’s wholesale grant in its own words', async () => {
-    const m = await aCard(plainCommandCard())
+    const m = await aCard(asAPlainCommand(codexToolCard()))
     expect(m.all('permission-mcp-call')).toEqual([])
     expect(wordOf(m.q('permission-allow'))).toBe('Approve')
     // ⚑ 736 · R97 — the same elicitation request, so its Cancel is still the request's alone.
@@ -435,7 +439,7 @@ describe('§4 · Home — the same requests, in the same words', () => {
   })
 
   it('a plain command row has the same answers, the widest apart from them', async () => {
-    const m = await home(homeRow(plainCommandCard()))
+    const m = await home(homeRow(asAPlainCommand(codexToolCard())))
     expect(
       permissionButtons(m.q('attention-request-sess_home')).map((button) =>
         text(button.querySelector<HTMLElement>('strong')!),
