@@ -270,6 +270,7 @@ const conversations = useRuntimeConversations({
   persons,
   desktop,
   launchChoices,
+  modelLists,
   firstChoice,
   refreshProfiles,
   say,

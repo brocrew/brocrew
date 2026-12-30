@@ -8,7 +8,12 @@ export function followLaunchChanges(
 ): () => void {
   return client.onProvidersChanged((message) => {
     if (message.what === 'usage') return
-    lists.forget(DEFAULT_PROFILE_ID, { retainAnswered: true, provider: message.provider })
-    void lists.reread(message.provider)
+    if (message.what === 'models') return void lists.reread(message.provider)
+    lists.forget(DEFAULT_PROFILE_ID, {
+      retainAnswered: true,
+      provider: message.provider,
+      changed: message.what === 'login' ? 'sign-ins' : 'connections',
+    })
+    void lists.reread(message.provider, { leavingServers: true })
   })
 }

@@ -18,7 +18,7 @@ export function modelListsForClient(api: ModelListClient, signInOf: SignInFacts)
   let lists = shared.get(api)
   if (!lists) {
     const kinds = connectionKindsOf(api)
-    lists = createModelLists(() => api, kinds.isBuiltIn, signInOf)
+    lists = createModelLists(() => api, kinds.isBuiltIn, signInOf, kinds.signsIn)
     shared.set(api, lists)
   }
   return lists
