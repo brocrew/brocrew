@@ -26,6 +26,7 @@ import {
   writeKeptAccounts,
   providerAccountsFile,
 } from '../../src/main/providers/claude/account-record'
+import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { usageKeptIn } from '../../src/main/provider-usage-file'
 import { turnsTheAppCutIn, type CutState } from '../../src/main/turns-the-app-cut-file'
 import { theFirstFreeName } from '../lib/the-first-free-name'
@@ -119,6 +120,12 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
             ...(stops.organization === undefined ? {} : { organization: stops.organization }),
           }
   }
+  const { signIn } = stops
+  if (signIn !== undefined) {
+    const startedOn = signIn.login
+    const moved = async (): Promise<boolean> => signIn.login !== startedOn
+    Object.assign(handle, { checkSignIn: moved, signInRenewedHere: moved })
+  }
   const gate = stops.signInGate
   if (gate !== undefined) {
     ;(handle as unknown as { checkSignIn: () => Promise<boolean> }).checkSignIn = async () => {
@@ -160,6 +167,17 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
   }
   return handle
 }
+
+const renewalOf = (signIn: NonNullable<Stops['signIn']>): LoginRenewalOperations => ({
+  launchLabel: 'a fictional renewal',
+  renew: async () => 'not-needed',
+  renewRejected: async () => {
+    const refused = signIn.login
+    await signIn.renews()
+    return signIn.login === refused ? 'not-renewed' : 'renewed'
+  },
+  prepare: async (prepare) => ({ home: await prepare(), loginRenewed: false }),
+})
 
 class ProviderOfALife extends FakeRuntime {
   constructor(
@@ -246,6 +264,7 @@ export const starts = (
           writeKeptAccounts(providerAccountsFile(folder), kept)
         },
       },
+      ...(stops.signIn === undefined ? {} : { loginRenewal: () => renewalOf(stops.signIn!) }),
       accountWaitMs: ACCOUNT_WAIT,
       startGapMs: GAP,
       aProgramStartsAgainAfterMs: stops.programWaitMs ?? PROGRAM_WAIT,
@@ -385,6 +404,18 @@ export const itsTurnMeetsTheLimit = (
   })
   return resetsAt
 }
+/** Its provider refuses the login it runs on, in the middle of a turn, and its program ends. */
+export const itsSignInIsRefused = (id: string): void => {
+  const fake = itsHandle(id) as unknown as {
+    push(event: unknown): void
+    machine: { fatalAfterReportedError(said: { loginRefused: boolean }): void }
+    queue: { close(): void }
+  }
+  fake.push({ type: 'error', message: 'token expired', fatal: true, cause: 'auth_stale' })
+  fake.machine.fatalAfterReportedError({ loginRefused: true })
+  fake.queue.close()
+}
+
 export const opensOne = async (stops: Stops = {}): Promise<string> => {
   const { sessionId } = await now.host.createSession(
     {

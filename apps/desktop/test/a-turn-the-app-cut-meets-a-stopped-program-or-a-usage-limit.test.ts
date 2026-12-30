@@ -33,6 +33,7 @@ import {
   aTurnRunsIn,
   itsHandle,
   itsProgramStops,
+  itsSignInIsRefused,
   itsTurnMeetsTheLimit,
 } from './helpers/a-cut-turn-fixture'
 
@@ -144,14 +145,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
 
     it('⛔ a login its provider refused is not a stopped program', async () => {
       const a = await aTurnRunsIn()
-      const fake = itsHandle(a) as unknown as {
-        push(event: unknown): void
-        machine: { fatalAfterReportedError(said: { loginRefused: boolean }): void }
-        queue: { close(): void }
-      }
-      fake.push({ type: 'error', message: 'token expired', fatal: true, cause: 'auth_stale' })
-      fake.machine.fatalAfterReportedError({ loginRefused: true })
-      fake.queue.close()
+      itsSignInIsRefused(a)
       await waitFor(() => !running(now, a), 'the conversation to end')
       await new Promise((resolve) => setTimeout(resolve, PROGRAM_WAIT + 200))
       await settle()
