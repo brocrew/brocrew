@@ -1,4 +1,5 @@
 import { theParentAnswersWhichDatabase } from './helpers/the-parent-answers-which-database'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { beforeEach, describe, expect, it } from 'vitest'

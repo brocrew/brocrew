@@ -3,7 +3,7 @@ import type { LedgerWalk } from './question-contracts'
 /** Maximum span of a requested activity window. */
 export const MAX_ACTIVITY_SPAN_MS = 31 * 24 * 3_600_000
 
-export type ActivityRead = Omit<LedgerWalk<never>, 'rows'>
+type ActivityRead = Omit<LedgerWalk<never>, 'rows'>
 
 export const RECENT_ACTIVITY_LINES = 200
 
