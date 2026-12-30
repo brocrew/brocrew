@@ -11,6 +11,7 @@ import type { AgentIdentities } from '../../src/shared/runtime-ipc'
 import type { ForestNode } from '../../src/shared/the-whole-forest'
 import { mount, windowCleanup, type Mounted } from './harness'
 import { conv, task as pieceNode, viewOf as foldedView } from './forest-fixture'
+import { drawnReady } from './drawn'
 
 /**
  * # 🔴 668 · *Who called whom*, drawn as generations — on a real screen
@@ -163,13 +164,13 @@ describe('668 · who called whom, as generations', () => {
     it('⛔ a family taller than the page is panned INSIDE the graph — the page never scrolls', async () => {
       const tall = [
         conv('sess_root', null),
-        ...Array.from({ length: 20 }, (_, i) => conv(`sess_kid${i}`, 'sess_root')),
+        ...Array.from({ length: 24 }, (_, i) => conv(`sess_kid${i}`, 'sess_root')),
       ]
       const m = await drawForest(viewOf(tall), 700)
       const section = m.q('team-forest')
       const drawing = m.q('forest-rows').getBoundingClientRect()
       // ⚑ the premise: at a zoom a card can be read at, this family really is taller than the box
-      const kids = Array.from({ length: 20 }, (_, i) => box(m, `sess_kid${i}`))
+      const kids = Array.from({ length: 24 }, (_, i) => box(m, `sess_kid${i}`))
       expect(
         Math.max(...kids.map((kid) => kid.bottom)) - Math.min(...kids.map((kid) => kid.top)),
       ).toBeGreaterThan(drawing.height)
@@ -197,6 +198,29 @@ describe('668 · who called whom, as generations', () => {
         expect(card.top, id).toBeGreaterThanOrEqual(inner.top)
         expect(card.bottom, id).toBeLessThanOrEqual(inner.bottom)
       }
+    })
+
+    it('is wide enough for the line about an absent giver, and for a title beside a long label', async () => {
+      const m = await drawForest(
+        foldedView([
+          conv('sess_root', null),
+          pieceNode(
+            'sess_root',
+            'work_long',
+            'W8.2468.135.7913.204',
+            'Every attachment in the letter opens on a phone',
+            'sess_gone',
+          ),
+        ]),
+      )
+      await drawnReady()
+      const line = m.q('forest-giver-not-drawn')
+      expect(line.offsetHeight, 'the line takes one row').toBeLessThan(
+        2 * parseFloat(getComputedStyle(line).fontSize),
+      )
+      expect(m.q('forest-task-said').clientWidth).toBeGreaterThan(110)
+      // A card that counts no files leaves no empty row between its head and its work.
+      expect(m.host.querySelector('.card .state')).toBeNull()
     })
   })
 

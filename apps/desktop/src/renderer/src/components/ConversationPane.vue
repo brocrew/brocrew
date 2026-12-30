@@ -533,7 +533,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :forest-counts="props.forestCounts"
         @forest-window="emit('forestWindow', $event)"
         @refresh-forest="emit('refreshForest')"
-        :files="treeFiles"
         :can-open-document="mayOpenADocument"
         :folder="itsFolder"
         :waiting-count="props.waitingCount"

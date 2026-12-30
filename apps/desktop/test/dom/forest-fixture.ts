@@ -2,6 +2,7 @@ import { nextTick } from 'vue'
 export {
   conv,
   task,
+  withFiles,
   workerConversation,
   ownTask,
   forestOf,

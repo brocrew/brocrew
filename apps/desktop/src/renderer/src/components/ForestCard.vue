@@ -5,7 +5,7 @@ import MarkdownWords from './MarkdownWords.vue'
 import { computed } from 'vue'
 import type { GraphNode } from '../lib/forest-graph'
 import { OPEN_THE_CONVERSATION } from '../lib/taking-over'
-import { showFilesOn, type RootFiles } from '../lib/files-kept'
+import { showFilesOn, type FilesOnWork } from '../lib/files-kept'
 
 /**
  * # ⚑ One conversation's card in the forest — `668`'s card, on its own since the forest is drawn by
@@ -25,28 +25,20 @@ const props = defineProps<{
   here?: boolean
   /** ⚑ Its earlier pieces are opened out. */
   opened?: boolean
-  /**
-   * ⚑ **UI-002 · how many files each piece holds, by piece id** — the Graph tab's; a task line with
-   * files shows the count, and a press on it opens the Files tab there. ⛔ Absent on the Team page.
-   */
-  fileCounts?: ReadonlyMap<string, number>
-  /**
-   * ⚑ **UI-002 · the files on this conversation's own root**, counted on its card — a root is never a
-   * task line. ⛔ Absent on every card but the conversation on screen's, and on the Team page.
-   */
-  rootFiles?: RootFiles | null
+  /** Whether it counts the files on its root and its task lines: in the Graph tab, not on Team. */
+  countsFiles?: boolean
 }>()
 
 const emit = defineEmits<{
   /** ⚑ Open out, or fold back, its earlier pieces. */
   toggle: []
-  /** ⚑ **UI-002 · a task line's file count, pressed** — show that piece's files. */
-  files: [piece: string]
+  /** A file count, pressed: show the files on that work. */
+  files: [on: FilesOnWork]
 }>()
 
-/** ⚑ A task line's file count — `0` where it holds none, or where no counts were handed in. */
-const countOf = (piece: string | undefined): number =>
-  piece === undefined ? 0 : (props.fileCounts?.get(piece) ?? 0)
+const rootFiles = computed(() =>
+  props.countsFiles ? props.node.row.conversationRow?.rootFiles : undefined,
+)
 
 /** ⚑ How many task lines a card shows before *N more*. */
 const TASKS_SHOWN = 3
@@ -116,19 +108,17 @@ const shown = computed(() =>
     <!-- ⚠️ **The standing in WORDS** — the one place the forest says its holder's
        wait, since a plate never draws one (`645`); the task lines below it carry no
        dot since `668`, and `a-dot-says-one-thing.render.test.ts` §3 pins both. -->
-    <span class="state">
-      <!-- ⚑ **UI-002 · the files on its own root, counted** — a press opens the Files tab there. -->
+    <span v-if="rootFiles" class="state">
       <button
-        v-if="props.rootFiles"
         type="button"
         class="files"
         data-cy="forest-root-files"
-        :data-piece="props.rootFiles.piece"
-        :title="showFilesOn(props.rootFiles.count, props.rootFiles.label)"
-        :aria-label="showFilesOn(props.rootFiles.count, props.rootFiles.label)"
-        @click.stop="emit('files', props.rootFiles.piece)"
+        :data-piece="rootFiles.piece"
+        :title="showFilesOn(rootFiles.count, rootFiles.label)"
+        :aria-label="showFilesOn(rootFiles.count, rootFiles.label)"
+        @click.stop="emit('files', { id: rootFiles.piece, label: rootFiles.label, title: null })"
       >
-        <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>{{ props.rootFiles.count }}
+        <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>{{ rootFiles.count }}
       </button>
     </span>
     <span v-if="props.node.row.conversationRow?.context" class="absent" data-cy="forest-context">
@@ -179,22 +169,25 @@ const shown = computed(() =>
             :text="task.taskRow?.said ?? ''"
             :session-id="task.conversation"
           />
-          <!-- ⚑ **UI-002 · its files, counted** (`07` §2 item 3) — a press opens the Files tab at
-               this piece. ⛔ The line itself stays words: only the count is a press. -->
+          <!-- The line itself stays words: only the count is a press. -->
           <button
-            v-if="countOf(task.taskRow?.piece) > 0"
+            v-if="props.countsFiles && task.taskRow?.files"
             type="button"
             class="files"
             data-cy="forest-task-files"
-            :data-piece="task.taskRow?.piece"
-            :title="showFilesOn(countOf(task.taskRow?.piece), task.taskRow?.reading.heading ?? '')"
-            :aria-label="
-              showFilesOn(countOf(task.taskRow?.piece), task.taskRow?.reading.heading ?? '')
+            :data-piece="task.taskRow.piece"
+            :title="showFilesOn(task.taskRow.files, task.taskRow.reading.heading)"
+            :aria-label="showFilesOn(task.taskRow.files, task.taskRow.reading.heading)"
+            @click.stop="
+              emit('files', {
+                id: task.taskRow.piece,
+                label: task.taskRow.reading.heading,
+                title: task.taskRow.said,
+              })
             "
-            @click.stop="emit('files', task.taskRow!.piece)"
           >
             <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg
-            >{{ countOf(task.taskRow?.piece) }}
+            >{{ task.taskRow.files }}
           </button>
         </div>
         <span v-if="task.taskRow?.giverNotDrawn" class="absent" data-cy="forest-giver-not-drawn"

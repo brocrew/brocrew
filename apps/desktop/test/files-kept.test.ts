@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { nextTick, reactive, ref, watch } from 'vue'
 import {
   addedBySays,
-  distinctFiles,
   filesReadFor,
   fileTitleSays,
-  filesPerPiece,
-  rootFilesOf,
   showFilesOn,
   type FilesRead,
 } from '../src/renderer/src/lib/files-kept'
@@ -35,32 +32,7 @@ const file = (resourceId: string, piece: string, keptAt: number): KeptFile => ({
   pieceTitle: null,
 })
 
-describe('the files kept, counted and attributed', () => {
-  /** ⚑ One row as the door answers it: its piece, its bytes, who kept it and when. */
-  const at = (
-    resourceId: string,
-    label: string,
-    bytes: string,
-    who: string | null,
-    keptAt: number,
-    role: 'made' | 'input' = 'made',
-  ): KeptFile => ({
-    ...file(resourceId, `work_${label}`, keptAt),
-    label,
-    role,
-    sha256: bytes.repeat(64),
-    addedBy: who === null ? null : { conversation: `sess_${who}`, name: who, identity: who },
-  })
-
-  it('🔴 counted by distinct bytes', () => {
-    const files = [
-      at('r1', 'W1', 'a', 'bro', 2),
-      at('r2', 'W1.3', 'a', 'bro', 1),
-      at('r3', 'W1.3.1', 'b', 'bro', 3, 'input'),
-    ]
-    expect(distinctFiles(files)).toBe(2)
-  })
-
+describe('the files kept, attributed', () => {
   it('⚑ a person is *You*', () => {
     expect(addedBySays({ addedBy: null })).toBe('You')
     expect(addedBySays({ addedBy: { conversation: 'sess_a', name: 'Ada', identity: 'ada' } })).toBe(
@@ -69,34 +41,7 @@ describe('the files kept, counted and attributed', () => {
   })
 })
 
-describe('each piece’s file count, for the Graph tab', () => {
-  it('🔴 the files on the conversation’s own root — a label with no dot, counted by bytes; none, none', () => {
-    const root = { ...file('r', 'work_r', 1), label: 'W7' }
-    const again = { ...file('r2', 'work_r', 2), label: 'W7' }
-    const under = { ...file('u', 'work_u', 3), label: 'W7.1' }
-    expect(rootFilesOf('sess_1', [root, again, under])).toEqual({
-      conversation: 'sess_1',
-      piece: 'work_r',
-      label: 'W7',
-      count: 1,
-    })
-    expect(rootFilesOf('sess_1', [under])).toBeNull()
-  })
-
-  it('🔴 distinct bytes per piece — a second copy on one piece counts once', () => {
-    const counts = filesPerPiece([
-      file('a', 'work_1', 1),
-      { ...file('b', 'work_1', 2), sha256: 'c'.repeat(64) },
-      file('a2', 'work_1', 3),
-      file('d', 'work_2', 4),
-    ])
-    expect([...counts]).toEqual([
-      ['work_1', 2],
-      ['work_2', 1],
-    ])
-    expect(filesPerPiece([]).size).toBe(0)
-  })
-
+describe('a file count in the Graph', () => {
   it('⚑ the count’s press says what it opens, one file or several', () => {
     expect(showFilesOn(1, 'W1.3')).toBe('Show the file kept on W1.3')
     expect(showFilesOn(3, 'W1.3')).toBe('Show the 3 files kept on W1.3')

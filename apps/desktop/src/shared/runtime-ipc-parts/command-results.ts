@@ -46,6 +46,7 @@ import type {
 import type { SkillsReply } from '../skills-window'
 import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
 import type { ForestNodesPage, ForestReading } from '../the-whole-forest'
+import type { WorkUnder } from '../work-under'
 import type { WhatIsBeingDone } from '../what-is-being-done'
 import type { WhatTheModelGot, WhatThisAgentWasGiven } from '../what-this-agent-was-given'
 import type { HeldMessageFate } from '../held-messages'
@@ -219,6 +220,7 @@ export interface RuntimeCommandResults {
   whatEachConversationIsWaitingOn: WhatEachConversationIsWaitingOn
   forestReading: ForestReading
   forestNodes: ForestNodesPage
+  workUnder: WorkUnder
   processMemory: ProcessMemory
   /** One page of the library: our sessions and the user's own, merged. */
   listLibrary: LibraryPage
