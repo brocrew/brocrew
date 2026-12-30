@@ -650,8 +650,13 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     })
 
     /** Its turn was refused and it is started again; whose the login is stays unanswered. */
-    async function asking(): Promise<string> {
+    async function asking(words?: string): Promise<string> {
       const one = await working()
+      if (words !== undefined) {
+        await host.pause('pause', person)
+        await host.queueMessage(one.id, words, person)
+        expect(store.messagesWaitingIn(one.id).map(({ text }) => text)).toEqual([words])
+      }
       login = 'second login'
       answering = new Promise<void>((resolve) => (answer = resolve))
       await refuse(one)
@@ -793,6 +798,44 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       if (stopped) await host.interrupt(id, person)
       await crashes()
       expect(await listed()).toEqual(stopped ? [] : waiting(id, 'recovery-failed'))
+      answer()
+    })
+
+    it.each([
+      ['goes once', false],
+      ['stays where a person stopped it', true],
+    ])('after a crash during Pause, what waits behind the cut turn %s', async (_what, stopped) => {
+      const id = await asking(WAITED)
+      const waits = () => store.messagesWaitingIn(id).map(({ text }) => text)
+      expect(waits()).toEqual([WAITED])
+      expect(failures(id)).toContainEqual(expect.objectContaining({ loginRefused: true }))
+      if (stopped) {
+        host.noteUserCommand(id, 'interrupted', person)
+        await host.interrupt(id, person)
+      }
+      const before = launches.length
+      await crashes()
+      expect(launches).toHaveLength(before)
+      expect(waits()).toEqual([WAITED])
+      await host.pause('resume', person)
+      if (stopped) {
+        await settle()
+        expect(launches).toHaveLength(before)
+        expect(waits()).toEqual([WAITED])
+      } else {
+        await until(() => launches.length > before, 'the start for what waited')
+        const { fq } = launches.at(-1)!
+        fq.emit(sdkInit('provider-1', join(scratch.dir, 'work')))
+        await until(() => JSON.stringify(fq.sent).includes(WAITED), 'what waited')
+        await settle()
+        expect(fq.sent).toHaveLength(1)
+        expect(launches).toHaveLength(before + 1)
+        expect(waits()).toEqual([])
+      }
+      expect(await listed()).toEqual([])
+      const turns = eventsOf(id).filter(({ type }) => type === 'user_turn')
+      expect(turns).toHaveLength(stopped ? 1 : 2)
+      expect(JSON.stringify(turns)).not.toContain('a-turn-continued-after-sign-in')
       answer()
     })
 
