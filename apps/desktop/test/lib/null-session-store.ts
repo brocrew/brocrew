@@ -267,7 +267,6 @@ export const NULL_SESSION_STORE: SessionStore = {
   workThisOneWasGiven: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   piecesGivenBy: () => [],
   workReportedTo: () => new Set<string>(),
-  legacyOrdinaryStallWasReported: () => false,
   routedRequestsOf: () => [],
   questionsRoutedTo: () => [],
   questionsRaisedIn: () => new Map(),

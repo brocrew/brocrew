@@ -223,13 +223,6 @@ export class WindowIncidentReads {
             const row = history(owner)
             return row === undefined ? store.whenAPersonLastWrote(owner) : valueOf(row.lastPerson)
           }
-        if (key === 'legacyOrdinaryStallWasReported')
-          return (owner: string, piece: string, giver: string) => {
-            const row = history(owner)
-            return row === undefined
-              ? store.legacyOrdinaryStallWasReported(owner, piece, giver)
-              : valueOf(row.legacy.find(([id, by]) => id === piece && by === giver)?.[2])
-          }
         if (key === 'workReportedTo')
           return (giver: string) =>
             current() === undefined

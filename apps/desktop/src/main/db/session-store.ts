@@ -196,7 +196,6 @@ export function createSessionStore(
   const workGiven = createWorkGivenPart({
     ...turnReads,
     ...workStatements,
-    ...agentIdentities,
     ...pieceFolds,
     db,
     committed,
