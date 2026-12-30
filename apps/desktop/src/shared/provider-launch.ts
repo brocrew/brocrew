@@ -37,6 +37,10 @@ export interface ProviderLaunchChoices {
   readonly defaultModelToSend: ModelAndEffort | null
 }
 
+/** It runs on a server that could not be reached. */
+export const serverNotReached = (auth: AuthState): boolean =>
+  auth.state === 'unknown' && auth.server !== undefined
+
 /** Whether a provider can start, from its sign-in answer and whether its list answered. */
 export function launchStanding(
   auth: AuthState,
@@ -45,7 +49,7 @@ export function launchStanding(
 ): Pick<ProviderLaunchChoices, 'ready' | 'reason'> {
   const setupRequired = notAsked?.reason === 'refused' && notAsked.setupRequired === true
   // A server that could not be reached cannot start, whatever list it gave before.
-  const unreached = auth.state === 'unknown' && auth.server !== undefined
+  const unreached = serverNotReached(auth)
   const ready =
     program?.standing === 'missing' ||
     auth.state === 'absent' ||
