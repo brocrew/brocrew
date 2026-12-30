@@ -19,6 +19,11 @@ export function useFocusThatStays(root: () => HTMLElement | null, rows: string):
     row = on.closest(rows)
     at = el && row ? shown(el).indexOf(row as HTMLElement) : -1
   }
+  // An answered row can first lose its controls, then go away in a second update.
+  // Follow the keyboard onto the intermediate result even without another key press.
+  function moved(event: Event): void {
+    if (on !== null) keyed(event)
+  }
   function pressed(): void {
     on = null
   }
@@ -26,19 +31,23 @@ export function useFocusThatStays(root: () => HTMLElement | null, rows: string):
   function onTaken(): void {
     const el = root()
     if (!el || on === null || row === null || on.isConnected) return
-    on = null
     const now = document.activeElement
-    if (now !== null && now !== document.body) return
+    if (now !== null && now !== document.body) {
+      on = null
+      return
+    }
     const left = shown(el)
     const stands = row.isConnected ? (row as HTMLElement) : left[Math.min(at, left.length - 1)]
     const stop = stands ?? el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
     stop?.focus({ preventScroll: true })
+    if (document.activeElement !== stop) on = null
   }
 
   onMounted(() => {
     const el = root()
     if (!el) return
     el.addEventListener('keydown', keyed, true)
+    el.addEventListener('focusin', moved, true)
     el.addEventListener('pointerdown', pressed, true)
     taken = new MutationObserver(onTaken)
     taken.observe(el, { childList: true, subtree: true })
@@ -46,6 +55,7 @@ export function useFocusThatStays(root: () => HTMLElement | null, rows: string):
   onBeforeUnmount(() => {
     taken?.disconnect()
     root()?.removeEventListener('keydown', keyed, true)
+    root()?.removeEventListener('focusin', moved, true)
     root()?.removeEventListener('pointerdown', pressed, true)
   })
 }

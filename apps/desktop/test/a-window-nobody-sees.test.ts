@@ -21,6 +21,7 @@ import {
 } from '../../../scripts/lib/hidden-launch.mjs'
 
 const APP_WINDOW = readFileSync(join(__dirname, '../src/main/app-window.ts'), 'utf8')
+const PLACED_WINDOW = readFileSync(join(__dirname, '../src/main/placed-window.ts'), 'utf8')
 
 class FakeWindow implements HideableWindow {
   title = 'unset'
@@ -78,20 +79,21 @@ describe('695 §1 · main/index.ts — every door a hidden launch could show its
   it('the window: kept out of sight when hidden, and shown on ready only when it is a person’s', () => {
     const create = bodyAfter('function createWindow(): void', APP_WINDOW)
     expect(create).toContain('if (hidden()) keepOutOfSight(window)')
-    const ready = bodyAfter("window.on('ready-to-show', () =>", APP_WINDOW)
-    expect(ready.trim()).toBe('if (!hidden()) window.show()')
+    const ready = bodyAfter("window.on('ready-to-show', () =>", PLACED_WINDOW)
+    expect(ready.trim()).toBe('if (!hidden) place.show(window)')
     expect(create).toMatch(/(^|\s)show:\s*false/)
     expect(create).toMatch(/(^|\s)title:\s*'BroCrew'/)
   })
 
   it('shows the ordinary window at ready without starting recovery-copy work', async () => {
     let shown = false
-    const source = `function ready() {${bodyAfter("window.on('ready-to-show', () =>", APP_WINDOW)}}
+    const source = `function ready() {${bodyAfter("window.on('ready-to-show', () =>", PLACED_WINDOW)}}
 ready()`
     const { code } = await transformWithEsbuild(source, 'window-copy-order.ts', { loader: 'ts' })
     const returned = runInNewContext(code, {
-      hidden: () => false,
-      window: {
+      hidden: false,
+      window: {},
+      place: {
         show: () => {
           shown = true
         },

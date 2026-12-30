@@ -184,10 +184,13 @@
 .composer.frozen {
   border-color: var(--composer-frozen-border);
   background: var(--composer-frozen-bg);
+}
+
+.composer.frozen:not(:focus-within) {
   opacity: 0.75;
 }
 
-/* While a question waits, nothing can be written here: one line, so the question gets the room. */
+/* While a question waits, an empty box is one line, so the question gets the room. */
 .composer.frozen:has(textarea:placeholder-shown) {
   min-height: 0;
   padding: var(--space-2) var(--space-6);
@@ -197,10 +200,6 @@
 
 .composer.frozen textarea:placeholder-shown {
   min-height: 0;
-}
-
-.composer.frozen textarea {
-  cursor: not-allowed;
 }
 
 .composer.busy textarea {

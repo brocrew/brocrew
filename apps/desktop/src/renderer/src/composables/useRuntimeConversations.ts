@@ -167,14 +167,16 @@ export function useRuntimeConversations({
     })
   }
 
-  /**
-   * The caret was in the new-conversation screen's box, and that screen is gone: it carries on into
-   * the box of the conversation it started, if that is on screen and focus was left on nothing.
-   */
-  function caretOnInto(sessionId: string): void {
+  /** Both launchers can open a covered conversation. Leave a focus chosen meanwhile alone. */
+  async function caretOnInto(sessionId: string, door: LaunchDoor): Promise<void> {
+    const here = () => place.value === null && activeId.value === sessionId
+    if (!here()) return
+    if (pane.value?.uncover()) await nextTick()
+    else if (door === 'sheet') return
+
     const focused = document.activeElement
     const nowhere = focused === null || focused === document.body || !focused.isConnected
-    if (nowhere && place.value === null && activeId.value === sessionId) pane.value?.focusComposer()
+    if (nowhere && here()) pane.value?.focusComposer()
   }
 
   async function start(
@@ -195,8 +197,8 @@ export function useRuntimeConversations({
         told.opened?.(sessionId)
         showConversation(sessionId, from)
         told.navigated?.()
+        void nextTick(() => caretOnInto(sessionId, door))
         if (door === 'front-door') {
-          void nextTick(() => caretOnInto(sessionId))
           // What was picked since is for the next conversation.
           if (launchChoices.value === chosen)
             launchChoices.value = { ...chosen, model: '', reasoningEffort: '' }

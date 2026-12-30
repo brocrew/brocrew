@@ -205,6 +205,16 @@ describe('a list whose answered row goes or changes', () => {
     await expect.poll(() => document.activeElement).toBe(at('[data-card="a"]'))
   })
 
+  it('follows an answered card from its buttons to its row and then to the tab', async () => {
+    const { at, rows, approved } = list('a')
+    await press(at('[data-done="a"]'))
+    await expect.poll(() => document.activeElement).toBe(at('[data-card="a"]'))
+    rows.value = []
+    await expect.poll(() => document.activeElement).toBe(at('[role="tab"]'))
+    await userEvent.keyboard('{Enter}')
+    expect(approved()).toEqual([])
+  })
+
   it('leaves it on the card now there when one goes while the keys are on it', async () => {
     const { at, rows, approved } = list('a', 'b')
     at('[data-row="a"]').focus()

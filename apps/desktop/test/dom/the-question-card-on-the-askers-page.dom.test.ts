@@ -1,5 +1,8 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
+import { reactive } from 'vue'
+import { userEvent } from 'vitest/browser'
+import { applyEvent } from '../lib/core-transcript'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 
 import { mount, paneProps, record, unmountAll, visible } from './harness'
@@ -89,6 +92,23 @@ describe('the question an agent sent, on its own page', () => {
     for (const one of options) expect(one.tagName).toBe('BUTTON')
     // ⛔ **The card IS the call** — no tool row beside it for the same act.
     expect(m.all('tool-entry')).toHaveLength(0)
+  })
+
+  it('keeps the question under the keyboard when another window answers it', async () => {
+    const session = reactive(record([inventory, ...ASKED]))
+    const m = mount(ConversationPane, paneProps({ record: session }))
+    m.q('question-option').focus()
+    await userEvent.keyboard('{Tab}')
+    expect(document.activeElement).toBe(m.all('question-option')[1])
+    applyEvent(session.transcript, {
+      type: 'user_decision',
+      requestId: 'req_a',
+      outcome: 'answered',
+      by: { who: 'a-person' },
+    } as TranscriptEvent)
+    await expect.poll(() => m.all('exchange-toggle').length).toBe(1)
+    expect(document.activeElement).toBe(m.q('exchange-toggle'))
+    expect(m.q('exchange-toggle').getAttribute('aria-description')).toContain('answered')
   })
 
   it('⛔ THE CONTROL — a session never told its tools’ names draws the tool row, and no card', async () => {

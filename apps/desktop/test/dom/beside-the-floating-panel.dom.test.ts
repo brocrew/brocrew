@@ -18,6 +18,7 @@ afterEach(async () => {
 async function paneAt(width: number, state: 'idle' | 'working') {
   await page.viewport(width, 808)
   const stop = vi.fn()
+  const send = vi.fn()
   const open = ref(true)
   const draft = ref('')
   const props = paneProps({
@@ -43,6 +44,7 @@ async function paneAt(width: number, state: 'idle' | 'working') {
         'onUpdate:draft': (text: string) => (draft.value = text),
         onToggleDrawer: () => (open.value = !open.value),
         onInterrupt: stop,
+        onSend: send,
       } as never),
   })
   const m = mount(Pane, {}, { width, height: 700 })
@@ -53,7 +55,7 @@ async function paneAt(width: number, state: 'idle' | 'working') {
     await expect.poll(() => m.all('panel-preview').length).toBe(1)
     await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
   }
-  return { m, stop, openAFile }
+  return { m, stop, send, openAFile }
 }
 
 const panels = (m: Mounted) => m.all('session-drawer').length
@@ -98,6 +100,55 @@ describe('a press beside the floating panel', () => {
     await expect.poll(() => panels(m)).toBe(0)
     expect(box.value).toBe('Rye, sliced')
     expect(document.activeElement).toBe(box)
+  })
+})
+
+describe('a panel that covers a draft on resize', () => {
+  async function narrow(from = 'prompt-input') {
+    const pane = await paneAt(1200, 'idle')
+    const { m } = pane
+    const box = m.q('prompt-input') as HTMLTextAreaElement
+    box.focus()
+    await userEvent.keyboard('Rye')
+    expect(m.q('send-prompt')).not.toHaveProperty('disabled', true)
+    m.q(from).focus()
+    expect(document.activeElement).toBe(m.q(from))
+    m.host.style.width = '800px'
+    await expect.poll(() => m.q('session-drawer').dataset.fit).toBe('overlay')
+    return { ...pane, box }
+  }
+
+  it.each([false, true])('skips the covered controls on Tab, shift %s', async (shift) => {
+    const { m, box } = await narrow()
+    expect(document.activeElement).toBe(box)
+    await userEvent.tab({ shift })
+    const target = shift
+      ? m.q('toggle-session-panel')
+      : m.q('drawer-tabs').querySelector('[aria-selected="true"]')
+    expect(document.activeElement).toBe(target)
+    for (const control of ['attach-path', 'send-prompt']) {
+      m.q(control).focus()
+      expect(document.activeElement).toBe(target)
+    }
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => panels(m)).toBe(0)
+    expect(box.value).toBe('Rye')
+    box.focus()
+    expect(document.activeElement).toBe(box)
+  })
+
+  it('never sends the draft from behind the panel', async () => {
+    const { send, box } = await narrow()
+    await userEvent.keyboard('{Control>}{Enter}{/Control}')
+    expect(send).not.toHaveBeenCalled()
+    expect(box.value).toBe('Rye')
+  })
+
+  it('moves off a button the panel now covers', async () => {
+    const { m, send } = await narrow('send-prompt')
+    expect(m.q('drawer-tabs').contains(document.activeElement)).toBe(true)
+    await userEvent.keyboard('{Enter}')
+    expect(send).not.toHaveBeenCalled()
   })
 })
 

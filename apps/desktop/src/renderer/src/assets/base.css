@@ -159,6 +159,8 @@ textarea:focus,
 button:focus-visible,
 a:focus-visible,
 summary:focus-visible,
+h1:focus-visible,
+h2:focus-visible,
 [tabindex]:not([tabindex='-1']):focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
   outline-offset: var(--focus-ring-offset);

@@ -182,6 +182,8 @@ it('uses the conversation permission card for the same request in both queues', 
   expect(cards).toHaveLength(3)
   for (const card of cards) {
     expect(card.dataset.requestId).toBe('req_test')
+    expect(card.getAttribute('aria-label')).toContain('Approval')
+    expect(card.getAttribute('aria-label')).toContain('Needs your answer')
     expect(card.querySelector('[data-cy="permission-detail"]')?.textContent).toContain(COMMAND)
   }
   const routed = queues.q(`persons-queue-row-${pending.key}`)
@@ -208,6 +210,8 @@ it('uses the conversation question card for the same provider question in both q
   expect(cards).toHaveLength(3)
   for (const card of cards) {
     expect(card.dataset.requestId).toBe('q')
+    expect(card.getAttribute('aria-label')).toContain('Question')
+    expect(card.getAttribute('aria-label')).toContain('Needs your answer')
     expect(card.hasAttribute('data-question-card')).toBe(true)
     expect(card.textContent).toContain('Which draft?')
   }
@@ -243,6 +247,32 @@ describe('§1 · who asked, what, and since when', () => {
     // The answers come after all three.
     const answers = m.q(`persons-queue-actions-${BROBOT}`).getBoundingClientRect()
     expect(answers.top).toBeGreaterThanOrEqual(b.bottom)
+  })
+
+  it('leaves the keyboard on the next approval, then the tab, without pressing either', async () => {
+    const rows = [
+      fromTheRecord('sess_brobot', card('req_test', COMMAND, ALL_FOUR)),
+      fromTheRecord('sess_orbit', card('req_o', 'git diff --stat', ALL_FOUR)),
+    ]
+    const decisions = [
+      decision('sess_brobot', 'req_test', 240_000),
+      decision('sess_orbit', 'req_o', 40_000),
+    ]
+    const pending = (from: number) =>
+      supply(decisions.slice(from), new Map(rows.slice(from).map((row) => [row.key, row])))
+    pending(0)
+    const m = await thePage()
+    const deny = request(m, BROBOT).querySelector<HTMLElement>('[data-permission-decision="deny"]')!
+    deny.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(settled).toHaveLength(1)
+    pending(1)
+    const next = request(m, 'sess_orbit:req_o').closest('.one-card')
+    await expect.poll(() => document.activeElement).toBe(next)
+    await userEvent.keyboard('{Enter}')
+    expect(settled).toHaveLength(1)
+    pending(2)
+    await expect.poll(() => document.activeElement).toBe(m.q('waiting-pill-approvals'))
   })
 
   it('keeps the global oldest-first order across conversations, with no grouping', async () => {
