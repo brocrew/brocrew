@@ -287,8 +287,9 @@ export class ServerConversationRecovery {
   }
 
   refreshRetry(): void {
-    const more = this.retryIds().length > 0 || this.leftByDeletes.any()
-    if (!this.closed && !this.host.quitting() && more) {
+    // Asked first: a start that fails once the app has closed finds the database closed too.
+    const open = !this.closed && !this.host.quitting()
+    if (open && (this.retryIds().length > 0 || this.leftByDeletes.any())) {
       this.retryTimer ??= setInterval(() => {
         void this.retryDisconnected()
       }, 30_000)
