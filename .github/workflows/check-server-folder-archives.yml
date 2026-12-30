@@ -1,0 +1,53 @@
+name: Check the folder copy window
+on:
+  push:
+    branches: [scratch/check-folder-copy-preparation]
+permissions:
+  contents: read
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+jobs:
+  focused:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 16
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --config.package-import-method=copy
+      - name: Check focused tests
+        run: |
+          git show -s --format='%H %T %P' HEAD^
+          pnpm exec vitest run --project desktop apps/desktop/test/remote-server-folder-archive.test.ts apps/desktop/test/remote-server-files.test.ts apps/desktop/test/remote-server-handed.test.ts apps/desktop/test/a-server-conversation-names-its-copies.test.ts apps/desktop/test/a-server-conversations-files-are-not-looked-for-on-this-mac.test.ts apps/desktop/test/remote-server-named-files.test.ts
+      - name: Check the folder copy controls
+        run: |
+          pnpm -C apps/desktop exec playwright install chromium
+          pnpm exec vitest run --project dom apps/desktop/test/dom/a-server-file-in-a-message-opens-as-a-copy.dom.test.ts apps/desktop/test/dom/attachment-chips.dom.test.ts apps/desktop/test/dom/client-composer.dom.test.ts
+      - name: Check the types and server bundle
+        if: success() || failure()
+        run: |
+          pnpm -C apps/desktop exec node --max-old-space-size=4608 node_modules/typescript/bin/tsc --noEmit -p tsconfig.node.json
+          node scripts/build-agent-host.mjs
+          pnpm -C apps/desktop exec vue-tsc --noEmit -p tsconfig.web.json
+      - name: Check formatting and lint
+        if: success() || failure()
+        run: |
+          git diff --name-only 655cfb4d HEAD^ -- '*.ts' '*.json' '*.vue' '*.css' > "$RUNNER_TEMP/touched"
+          xargs pnpm exec eslint < <(grep -E '\.(ts|vue)$' "$RUNNER_TEMP/touched")
+          xargs pnpm exec prettier --write < "$RUNNER_TEMP/touched"
+          git diff --exit-code
+      - name: Save formatting changes
+        if: failure()
+        run: git diff --binary > "$RUNNER_TEMP/format.patch"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: format-patch
+          path: ${{ runner.temp }}/format.patch
+          retention-days: 3
