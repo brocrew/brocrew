@@ -276,7 +276,9 @@ it('the Backups action says what it does before removing two of three copies', a
   const size = row.querySelector('.storage-size')
   expect(size?.textContent).toBe('3.0 GiB')
   expect(prune.textContent?.trim()).toBe('Remove old copies')
-  expect(row.textContent).toContain('Permanently deletes copies no longer needed for recovery.')
+  expect(row.textContent).toContain(
+    '“Remove old copies” permanently deletes copies no longer needed for recovery.',
+  )
   prune.click()
   await settle()
   expect(bridge.pruneBackups).toHaveBeenCalledTimes(1)

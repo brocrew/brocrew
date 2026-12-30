@@ -367,7 +367,7 @@ onMounted(() => {
             <h3>{{ STORAGE_PARTS[part.id].name }}</h3>
             <p>{{ STORAGE_PARTS[part.id].meaning }}</p>
             <p v-if="part.id === 'backups'">
-              Permanently deletes copies no longer needed for recovery.
+              “Remove old copies” permanently deletes copies no longer needed for recovery.
             </p>
             <p v-if="part.kept" data-cy="storage-kept">{{ storageKept(part.kept) }}</p>
           </div>
