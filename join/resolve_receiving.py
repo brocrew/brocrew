@@ -67,7 +67,7 @@ def resolve_folder_hunk(path, left, right):
             "    return messageNamingThePiece(\n"
             "      messageNamingItsSender(\n"
             "        messageWithHandedPaths(words, this.asTheProviderReadsThem(session, message.paths)),\n",
-            "    const framed = messageWithHandedPaths(words, this.asTheProviderReadsThem(session, message.paths))\n"
+            "    const framed = messageWithHandedPaths(words, message.providerPaths ?? message.paths)\n"
             "    const warnings = message.paths.flatMap(({ copyNote }) =>\n"
             "      copyNote === undefined ? [] : [copyNote],\n"
             "    )\n"
