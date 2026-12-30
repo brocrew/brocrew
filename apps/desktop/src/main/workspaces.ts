@@ -171,10 +171,6 @@ export function forgetWorkspace(file: string, path: string, now: number): void {
   })
 }
 
-/**
- * Must match `NESTED_USERDATA_SIGNS` in `scripts/lib/clean-base.mjs`; a test checks the two
- * lists agree.
- */
 export { BROBOT_FOLDER_SIGNS } from './workspace-signs'
 
 export function isBroBotsFolder(folder: string): boolean {

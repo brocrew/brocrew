@@ -42,7 +42,6 @@
     "probe:codex-memory": "vitest run --config vitest.smoke.config.ts packages/runtime/smoke/codex-memory-config.smoke.ts",
     "probe:codex-memory-store": "vitest run --config vitest.smoke.config.ts packages/runtime/smoke/codex-memory-store.smoke.ts",
     "runner:lifecycle": "node scripts/lifecycle-runner.mjs",
-    "clean-base": "node scripts/clean-base.mjs",
     "protocol:generate": "node scripts/generate-protocol.mjs",
     "protocol:check": "node scripts/check-protocol.mjs",
     "db:generate": "node scripts/db-generate.mjs",
