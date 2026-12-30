@@ -39,7 +39,6 @@ async function setup(installed: boolean) {
       'install',
       'chrome',
       first.release.archive.sha256,
-      pluginSha256(first.bytes),
     )
     await seed.installPrepared(handle, 'chrome', prepared)
     const seeded = f.state.inspect()

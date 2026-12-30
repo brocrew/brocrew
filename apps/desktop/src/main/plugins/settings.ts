@@ -8,7 +8,6 @@ import { inspect } from 'node:util'
 import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron'
 import { PluginSupervisorError } from './supervisor/protocol'
 import { managedPluginFailure } from '@brobot2/runtime/plugin-failure'
-import { displayedDetailsHash } from './mutation-disclosure'
 import { PluginListError } from './catalogue/list-error'
 import {
   openPluginConfigurationView,
@@ -108,7 +107,7 @@ export function registerPluginSettings(
     {
       generation: number
       screen?: PluginConfigurationView
-      reviews: Map<string, { reviewId: string; review: PluginMutationReview }>
+      reviews: Map<string, PluginMutationReview>
       pending?: { requestId: string; id: string; abort: AbortController }
       /** The screen being opened, so closing it can end a load that has not finished. */
       opening?: AbortController
@@ -508,22 +507,17 @@ export function registerPluginSettings(
           if (
             parsed.data.id !== card.id ||
             parsed.data.action !== action ||
-            boundedJson(parsed.data, 64 * 1024) === null ||
-            displayedDetailsHash(display) !== consent.displayedDetailsHash
+            boundedJson(parsed.data, 64 * 1024) === null
           ) {
             controller.cancelPreparations?.()
             throw new PluginSupervisorError('policy-refused')
           }
-          const reviewId = randomUUID()
-          state.reviews.set(card.id, { reviewId, review: parsed.data })
+          state.reviews.set(card.id, parsed.data)
           return {
             ok: true,
             review: {
               ...display,
-              consent: {
-                reviewId,
-                displayedDetailsHash: consent.displayedDetailsHash,
-              },
+              consent: { reviewId: consent.reviewId },
             },
           }
         }
@@ -539,16 +533,9 @@ export function registerPluginSettings(
             if (
               !held ||
               !parsed.success ||
-              held.review.action !== input.kind ||
-              held.reviewId !== parsed.data.reviewId ||
-              held.review.consent.displayedDetailsHash !== parsed.data.displayedDetailsHash ||
-              displayedDetailsHash(
-                (({ consent, ...display }) => {
-                  void consent
-                  return display
-                })(held.review),
-              ) !== parsed.data.displayedDetailsHash ||
-              !pluginMutationAllowed(card, input.kind, held.review)
+              held.action !== input.kind ||
+              held.consent.reviewId !== parsed.data.reviewId ||
+              !pluginMutationAllowed(card, input.kind, held)
             ) {
               if (held) controller.cancelPreparations?.()
               throw new PluginSupervisorError('policy-refused')
@@ -557,8 +544,8 @@ export function registerPluginSettings(
             if (owner.isDestroyed()) throw new PluginSupervisorError('policy-refused')
             if (input.kind === 'update') {
               if (!controller.update) throw new PluginSupervisorError('incompatible')
-              await controller.update(card.id, held.review.consent)
-            } else await controller.install(card.id, held.review.consent)
+              await controller.update(card.id, held.consent)
+            } else await controller.install(card.id, held.consent)
             return await done(`${input.kind} of ${card.id}`)
           }
           if (Object.hasOwn(input, 'consent')) return refused

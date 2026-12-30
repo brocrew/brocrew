@@ -38,8 +38,8 @@ function actionFailures(card: Partial<PluginCard> = {}) {
   const review: PluginWindowReview = {
     id: 'chrome',
     action: cards[0]!.installed ? 'update' : 'install',
-    catalogueDigest: 'd'.repeat(64),
-    consent: { reviewId: crypto.randomUUID(), displayedDetailsHash: 'b'.repeat(64) },
+
+    consent: { reviewId: crypto.randomUUID() },
     details: {
       version: '1.0.2',
       digest: 'a'.repeat(64),

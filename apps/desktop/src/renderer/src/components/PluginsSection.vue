@@ -356,7 +356,11 @@ function askUninstall(card: PluginCard) {
   confirmation.value = card
   void showInCard(card, 'plugin-confirmation')
 }
-async function preview(action: 'install' | 'update', card: PluginCard) {
+async function preview(
+  action: 'install' | 'update',
+  card: PluginCard,
+  rejected?: PluginWindowReview,
+) {
   if (busy.value || card.mutationBlocked) return
   retirePreparation(true)
   const own: ReviewPreparation = {
@@ -368,7 +372,7 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
   }
   preparation.value = own
   busy.value = true
-  error.value = ''
+  if (!rejected) error.value = ''
   reviews.value.clear()
   own.stop =
     client?.onReviewProgress?.((progress) => {
@@ -388,10 +392,19 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
     error.value = actionFailure(`${action} ${card.name}`, answer)
     return
   }
+  if (
+    rejected &&
+    parsed.data.details.digest === rejected.details.digest &&
+    parsed.data.installed?.digest === rejected.installed?.digest
+  ) {
+    await request({ kind: 'close' })
+    return
+  }
+  error.value = ''
   reviews.value.set(card.id, parsed.data)
   // An update that asks for nothing new installs on the same click.
   const { installed, changes } = parsed.data
-  if (action === 'update' && installed && !changes.authors && !changes.permissions)
+  if (!rejected && action === 'update' && installed && !changes.authors && !changes.permissions)
     await change('update', card)
   else await showInCard(card, 'plugin-review-details')
 }
@@ -467,8 +480,19 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
     if (guarded) {
       const listed = await request({ kind: 'list' })
       if (!current(turn)) return
-      if (listed.ok && listed.cards) cards.value = listed.cards
-      else error.value += " Couldn't refresh plugins. Reopen Plugins."
+      if (listed.ok && listed.cards) {
+        cards.value = listed.cards
+        const updated = listed.cards.find((one) => one.id === card.id)
+        if (
+          'mutationFailure' in answer &&
+          answer.mutationFailure === 'policy-refused' &&
+          shown &&
+          updated &&
+          kind !== 'uninstall' &&
+          pluginMutationAllowed({ ...updated, preparationRequired: undefined }, kind)
+        )
+          await preview(kind, updated, shown)
+      } else error.value += " Couldn't refresh plugins. Reopen Plugins."
     }
   }
 }
@@ -822,7 +846,7 @@ onUnmounted(() => {
           </button>
         </div>
         <p v-if="card.mutationBlocked" class="plugin-trust" role="status">
-          {{ pluginMutationNotice(card.mutationBlocked) }}
+          {{ pluginMutationNotice() }}
         </p>
         <div
           v-if="confirmation?.id === card.id"

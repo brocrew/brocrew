@@ -266,7 +266,7 @@ export function productionPluginController() {
       if (!catalogueEntries)
         throw new ManagedPluginFailure('catalogue-composition', 'invalid-reply')
       const releases = catalogueEntries.releases
-      if (connection.refreshCatalogue && !refreshFailed) {
+      if (connection.refreshCatalogue && !refreshFailed && catalogueEntries.format !== 2) {
         if (releases.some((release) => !admittedCards.some((card) => card.id === release.id)))
           throw new ManagedPluginFailure('catalogue-composition', 'invalid-reply')
       }
@@ -307,6 +307,7 @@ export function productionPluginController() {
         const hint = hints.find((one) => one.id === entry.id)!
         return {
           ...hint,
+          ...(catalogueEntries.format === 2 && !card && { mutationBlocked: 'owner-incompatible' }),
           unavailableReason:
             pendingPlugin === entry.id
               ? 'operation-pending'
@@ -491,7 +492,7 @@ export function productionPluginController() {
     async update(id, consent) {
       const connection = current()
       if (catalogueEntries?.format === 2 || connection.mutationRequired?.()) {
-        if (!consent?.displayedDetailsHash) throw new PluginSupervisorError('policy-refused')
+        if (!consent?.reviewId) throw new PluginSupervisorError('policy-refused')
       } else if (consent) return fail()
       if (!connection.update || !catalogueEntries?.releases.some((release) => release.id === id))
         return fail()
@@ -500,7 +501,7 @@ export function productionPluginController() {
     async install(id, consent) {
       const connection = current()
       if (catalogueEntries?.format === 2 || connection.mutationRequired?.()) {
-        if (!consent?.displayedDetailsHash) throw new PluginSupervisorError('policy-refused')
+        if (!consent?.reviewId) throw new PluginSupervisorError('policy-refused')
       } else if (consent) return fail()
       if (!catalogueEntries?.releases.some((release) => release.id === id)) return fail()
       await (consent ? connection.install(id, consent) : connection.install(id))

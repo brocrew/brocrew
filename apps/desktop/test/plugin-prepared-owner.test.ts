@@ -85,7 +85,6 @@ async function setup(installed = false, legacyEntry = false, v1Owner = false) {
         'install',
         'chrome',
         first.release.archive.sha256,
-        pluginSha256(first.bytes),
       )
       await seed.installPrepared(handle, 'chrome', prepared)
     } else await seed.install(handle, 'chrome')
@@ -276,41 +275,32 @@ describe('prepared mutations are an owner policy only for verified v2 sources', 
     },
   )
   it.each(['install', 'update'] as const)(
-    'revokes %s consent when catalogue or state changes',
+    'requires a fresh %s review when the offered package changes, even after preflight',
     async (action) => {
       const f = await setup(action === 'update'),
         c = await f.wire(),
-        proof = await f.prepare(c, action)
-      const request = f.request(action, proof)
-      await f.refresh()
-      const before = f.snapshot()
-      await expect(c.call(request)).rejects.toMatchObject({
-        code: 'source-mismatch',
-      })
-      expect(f.snapshot()).toEqual(before)
-      const newProof = await f.prepare(c, action)
-      moveTheSequence(f.state)
-      const changed = f.snapshot()
-      await expect(c.call(f.request(action, newProof))).rejects.toMatchObject({
-        code: 'policy-refused',
-      })
-      expect(f.snapshot()).toEqual(changed)
+        proof = await f.prepare(c, action),
+        request = f.request(action, proof)
+      const { entered, release } = holdFirstExclusive(f.state)
+      const work = c.call(request)
+      await entered.promise
+      try {
+        await f.refresh()
+      } finally {
+        release.resolve()
+      }
+      await expect(work).rejects.toMatchObject({ code: 'policy-refused' })
+      expect(f.state.inspect().pending).toBeNull()
     },
   )
   it.each(['install', 'update'] as const)(
-    'rechecks %s consent inside the fence before changing authority',
+    'preserves %s review when an unrelated state write changes the sequence',
     async (action) => {
       const f = await setup(action === 'update'),
         c = await f.wire(),
         proof = await f.prepare(c, action)
-      const { entered, release } = holdFirstExclusive(f.state)
-      const work = c.call(f.request(action, proof))
-      await entered.promise
       moveTheSequence(f.state)
-      const before = f.snapshot()
-      release.resolve()
-      await expect(work).rejects.toMatchObject({ code: 'policy-refused' })
-      expect(f.snapshot()).toEqual(before)
+      await expect(c.call(f.request(action, proof))).resolves.toBe(true)
     },
   )
 })

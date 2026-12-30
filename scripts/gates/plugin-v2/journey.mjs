@@ -164,8 +164,11 @@ export async function journey(options, summary) {
     const details=r.review.details;
     await window.api.plugins.request({kind:'list'});
     const refused=await window.api.plugins.request({kind:'install',id:${JSON.stringify(id)},consent:r.review.consent});
-    return {details,refused:refused.ok===false&&refused.mutationFailure==='policy-refused'};`)
+    return {details,consent:r.review.consent,refused:refused.ok===false&&refused.mutationFailure==='policy-refused'};`)
       demand(negative.refused && isDeepStrictEqual(negative.details, expected[id]))
+      demand(
+        Object.keys(negative.consent).length === 1 && typeof negative.consent.reviewId === 'string',
+      )
       demand((await state(run, id, false)).installed === false)
       demand(
         (await samples(global, records, root))

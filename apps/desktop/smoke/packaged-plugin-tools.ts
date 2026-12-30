@@ -136,6 +136,10 @@ export async function callPluginTools(
         }),
         true,
       )
+      const installed = (await callPerson(person, { kind: 'screen', pluginId })) as {
+        release: { archiveSha256: string }
+      }
+      assert.equal(installed.release.archiveSha256, releaseDigest)
     }
     type Server = { pluginId: string; url: string; capability: string }
     let servers: Server[] = []

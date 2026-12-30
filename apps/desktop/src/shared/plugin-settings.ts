@@ -39,18 +39,15 @@ export const PluginReleaseDetailsSchema = z.strictObject({
 export type PluginReleaseDetails = z.infer<typeof PluginReleaseDetailsSchema>
 export const PluginReviewConsentSchema = z.strictObject({
   releaseDigest: disclosureDigest,
-  preparation: z.uuid(),
-  displayedDetailsHash: disclosureDigest,
+  reviewId: z.uuid(),
 })
 export const PluginDisplayedConsentSchema = z.strictObject({
   reviewId: z.uuid(),
-  displayedDetailsHash: disclosureDigest,
 })
 export type PluginDisplayedConsent = z.infer<typeof PluginDisplayedConsentSchema>
 const reviewDisplay = {
   id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
   action: z.enum(['install', 'update']),
-  catalogueDigest: disclosureDigest,
   details: PluginReleaseDetailsSchema.refine((d) => d.authors !== null),
   installed: PluginReleaseDetailsSchema.nullable(),
   changes: z.strictObject({ authors: z.boolean(), permissions: z.boolean() }),
@@ -74,7 +71,6 @@ export function pluginDisplayedConsent(
 ): PluginDisplayedConsent {
   return {
     reviewId: review.consent.reviewId,
-    displayedDetailsHash: review.consent.displayedDetailsHash,
   }
 }
 /** Canonical JSON for the same bounded, validated display snapshot on both sides of IPC. */
@@ -129,8 +125,8 @@ export type PluginState = (typeof PLUGIN_STATES)[number]
 export type PluginMutationBlocked = 'owner-incompatible' | 'source-mismatch'
 export interface PluginMutationConsent {
   releaseDigest: string
-  preparation: string
-  displayedDetailsHash?: string
+  preparation?: string
+  reviewId?: string
 }
 export const PLUGIN_UNAVAILABLE_REASONS = [
   'storage',
@@ -267,14 +263,11 @@ export function pluginMutationAllowed(
     ? card.installed === false && card.state === 'Available'
     : card.installed === true && !!card.updateVersion && card.state !== 'Unavailable'
 }
-export function pluginMutationNotice(cause: PluginMutationBlocked): string {
-  return cause === 'source-mismatch'
-    ? 'Install and update are unavailable because another BroCrew window on this computer uses a different plugin list. You can still configure or uninstall installed plugins.'
-    : 'Install and update are unavailable until every BroCrew app on this computer is updated and restarted. You can still configure or uninstall installed plugins.'
+export function pluginMutationNotice(): string {
+  return 'Install and update are unavailable until every BroCrew app on this computer is updated and restarted. You can still configure or uninstall installed plugins.'
 }
 export function pluginMutationFailureNotice(cause: PluginMutationFailure): string {
-  if (cause === 'source-mismatch' || cause === 'owner-incompatible')
-    return pluginMutationNotice(cause)
+  if (cause === 'source-mismatch' || cause === 'owner-incompatible') return pluginMutationNotice()
   if (cause === 'policy-refused') return PLUGIN_DISCLOSURE_WORDS.reviewAgain
   if (cause === 'network') return PLUGIN_DISCLOSURE_WORDS.network
   if (cause === 'download-stalled') return PLUGIN_DISCLOSURE_WORDS.downloadStalled
