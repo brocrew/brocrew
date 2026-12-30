@@ -38,8 +38,6 @@ const TURN_LABEL_POINTS = 128
 
 export const TURN_BLOCK_WORDS = {
   nobody: 'Nothing of yours is waiting on the person.',
-  replyQuestion:
-    'Your last reply asked the person something, but nothing is under Waiting on you. Ask it with ask_question if it still matters.',
   currentNone: 'Your current work: none.',
   currentAmbiguous: (labels: readonly string[], more: number): string =>
     `You hold ${String(labels.length + more)} tasks: ${labels.join(', ')}${more > 0 ? ` and ${String(more)} more` : ''}. list_tasks shows them.`,
@@ -169,7 +167,6 @@ export interface ExtraTurnFacts {
   readonly currentContext?: number | null
   readonly contextOf?: (conversation: string) => number | null
   readonly nobodyWaiting?: boolean
-  readonly replyQuestion?: boolean
   /** The current work and its conversation, said when either changes and again after a while. */
   readonly currentWork?: CurrentWorkInTheTurn
   /** The conversation's current rules and who set them last, said on every turn they exist. */
@@ -339,7 +336,6 @@ function extraLines(facts: ExtraTurnFacts, now: number, questionsUnread: boolean
     }
   }
   if (facts.nobodyWaiting === true) lines.push(TURN_BLOCK_WORDS.nobody)
-  if (facts.replyQuestion === true) lines.push(TURN_BLOCK_WORDS.replyQuestion)
   const current = facts.currentWork
   if (current !== undefined) {
     lines.push(currentWorkLine(current, facts.conversation))
