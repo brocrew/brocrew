@@ -202,9 +202,7 @@ it('shows available space while measuring and replaces it with the completed rea
   console.info(
     `Storage deferred DOM: mount ${mounted.toFixed(1)} ms, useful ${useful.toFixed(1)} ms, complete ${complete.toFixed(1)} ms`,
   )
-  const retention = [...m.host.querySelectorAll('button')].find(
-    (button) => button.textContent?.trim() === 'Keep the last 2',
-  )!
+  const retention = m.q('storage-prune-backups') as HTMLButtonElement
   expect(retention.disabled).toBe(false)
   expect(m.host.textContent).not.toContain('coming soon')
 })
