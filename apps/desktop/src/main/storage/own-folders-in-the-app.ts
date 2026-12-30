@@ -123,7 +123,8 @@ export class OwnFoldersInTheApp {
     if (!now.ok) return 'in-use'
     if (typeof now.value === 'string') return now.value
     if (now.value === null || !('inTheBin' in now.value)) return 'in-use'
-    if ((await this.actions.roomInTheTrash(path)) < now.value.inTheBin) return 'no-room'
+    const room = await this.actions.roomInTheTrash(path)
+    if (room === 0 || room < now.value.inTheBin) return 'no-room'
     // The looks took a while, and a conversation may have started in it since.
     if (isWorkedIn(path, this.actions.conversations())) return 'in-use'
     try {

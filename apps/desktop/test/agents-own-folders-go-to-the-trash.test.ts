@@ -429,6 +429,17 @@ it('keeps a folder when a repository with unsaved work was added after confirmat
   expect(readFileSync(unsaved, 'utf8')).toBe('only here')
 })
 
+it('keeps even an empty folder when Windows reports no room in the Recycle Bin', async () => {
+  const folder = path('work')
+  const file = write(join(folder, 'empty.txt'), '')
+  const { own, ask, trashed } = app({ platform: 'win32', roomInTheTrash: async () => 0 })
+  await look({ own, ask })
+
+  expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'no-room' } })
+  expect(trashed).toEqual([])
+  expect(readFileSync(file, 'utf8')).toBe('')
+})
+
 it('keeps a folder that grew beyond the room in the Recycle Bin', async () => {
   const folder = path('work')
   const file = write(join(folder, 'a.bin'), 'x')
