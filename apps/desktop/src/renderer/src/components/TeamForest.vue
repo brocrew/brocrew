@@ -26,7 +26,7 @@ import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
 import { keepFlowInStep } from '../lib/forest-flow'
 import { rightwardForest, type PlacedCard } from '../lib/forest-layout'
 import { viewOfCard, viewOfTree, type Box } from '../lib/forest-view'
-import { useGraphPlaces, type GraphPlace } from '../composables/useGraphPlaces'
+import { useGraphPlaces, type GraphPlace, type GraphStand } from '../composables/useGraphPlaces'
 import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
@@ -198,10 +198,12 @@ async function firstView(): Promise<void> {
   viewed = true
   await nextTick()
   const left = places?.get(placeKey())
-  const looked = left && keptNode(left)
-  if (looked && left.at) {
+  const looked = left && keptNode(left.place)
+  if (looked) {
     follow(looked.id)
-    await flow.setViewport(viewOfCard(boxOf(looked), left.at, flow.dimensions.value, left.zoom))
+    // Its room can still be smaller than it is about to be.
+    before = left
+    await standAsBefore()
     return
   }
   await showTheTree(LEAST_ZOOM)
@@ -356,8 +358,15 @@ watch(
 
 // Another conversation, tab or page always takes this drawing down.
 onBeforeUnmount(() => {
-  const place = viewed ? whatIsLookedAt() : null
-  if (place?.at) places?.set(placeKey(), place)
+  if (!viewed) return
+  // Cards that came since can have moved the view: then it is kept as it stands now.
+  const [asLeft, now] = [viewAsBefore(), flow.viewport.value]
+  const isStill =
+    asLeft !== null &&
+    Math.hypot(asLeft.x - now.x, asLeft.y - now.y) < 1 &&
+    Math.abs(asLeft.zoom - now.zoom) < 0.001
+  const stood = before && isStill ? before : howItStands()
+  if (stood.place.at) places?.set(placeKey(), stood)
 })
 
 /** A control the keyboard reaches outside the view is brought into it. */
@@ -503,8 +512,7 @@ keepFlowInStep(flow, nodes, edges, () => middleInView())
  * reckoned from how things stood before the first, so pulling back ends where it began. A move by
  * hand is a new beginning.
  */
-let before: { readonly size: Size; readonly whole: boolean; readonly place: GraphPlace } | null =
-  null
+let before: GraphStand | null = null
 watch(
   () => [flow.dimensions.value.width, flow.dimensions.value.height] as const,
   ([width, height], [widthWas, heightWas]) => {
@@ -512,24 +520,34 @@ watch(
     // The card looked at can be gone meanwhile; then this is a new beginning.
     if (!before || !keptNode(before.place))
       before = howItStood({ width: widthWas, height: heightWas })
-    const looked = keptNode(before.place)
-    if (!looked || !before.place.at) return
-    const size = { width, height }
-    const { zoom, at } = before.place
-    const roomAgain = width >= before.size.width && height >= before.size.height
-    const asBefore = viewOfCard(boxOf(looked), at, ENDLESS, zoom)
-    const smaller = Math.min(zoom, zoomForAll(size))
-    void flow.setViewport(
-      roomAgain || (before.whole && showsAll(asBefore, size))
-        ? asBefore
-        : before.whole && smaller >= Math.min(zoom, LEAST_ZOOM)
-          ? treeInTheMiddle(size, smaller)
-          : viewOfCard(boxOf(looked), at, size, zoom),
-    )
+    void standAsBefore()
   },
 )
+/** Stands as in `before`, as far as the room there is now allows. */
+async function standAsBefore(): Promise<void> {
+  const view = viewAsBefore()
+  if (view) await flow.setViewport(view)
+}
+function viewAsBefore(): ViewportTransform | null {
+  const looked = before && keptNode(before.place)
+  if (!before || !looked || !before.place.at) return null
+  const size = flow.dimensions.value
+  const { zoom, at } = before.place
+  const roomAgain = size.width >= before.size.width && size.height >= before.size.height
+  const asBefore = viewOfCard(boxOf(looked), at, ENDLESS, zoom)
+  const smaller = Math.min(zoom, zoomForAll(size))
+  return roomAgain || (before.whole && showsAll(asBefore, size))
+    ? asBefore
+    : before.whole && smaller >= Math.min(zoom, LEAST_ZOOM)
+      ? treeInTheMiddle(size, smaller)
+      : viewOfCard(boxOf(looked), at, size, zoom)
+}
 const ENDLESS: Size = { width: Infinity, height: Infinity }
-function howItStood(size: Size): NonNullable<typeof before> {
+function howItStands(): GraphStand {
+  const size = { ...flow.dimensions.value }
+  return { size, whole: showsAll(flow.viewport.value, size), place: whatIsLookedAt() }
+}
+function howItStood(size: Size): GraphStand {
   const { x, y, zoom } = flow.viewport.value
   const aimed = aimedAt(nodes.value, size)
   const node = nodes.value.find(({ id }) => id === aimed) ?? nearestTheMiddle(nodes.value, size)
