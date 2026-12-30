@@ -20,6 +20,8 @@ interface StaleReminderContext {
   ): Promise<{ structured?: unknown }>
   waiting(owner: string, piece: string): unknown
   notices(owner: string): readonly unknown[]
+  now(): number
+  advanceTo(at: number): void
   cycle(): Promise<void>
 }
 
@@ -56,6 +58,9 @@ export function registerStaleGiverReminderCase(context: StaleReminderContext): v
     await waitFor(() => context.notices(holder).length === 1, 'the holder reminder')
     await waitFor(() => store.theOpenTurn(holder) !== null, 'the reminded holder turn')
     finish(1)
+    await waitFor(() => store.theOpenTurn(holder) === null, 'the reminder turn to end')
+    context.advanceTo(context.now() + 60 * 60_000)
+    await context.cycle()
     await waitFor(() => context.notices(giver).length === 1, 'the reminder held at the giver')
 
     await context.host().send(holder, 'Carry on with the bench.', context.window)

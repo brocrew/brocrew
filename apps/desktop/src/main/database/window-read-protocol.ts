@@ -336,7 +336,6 @@ export interface IncidentHistory {
   readonly newestTurn: ReturnType<SessionStore['theNewestTurn']>
   readonly driven: IncidentFact<ReturnType<SessionStore['reconciliationDrivenByTurn']>>
   readonly lastPerson: IncidentFact<ReturnType<SessionStore['whenAPersonLastWrote']>>
-  readonly legacy: readonly (readonly [string, string, IncidentFact<boolean>])[]
   readonly states: readonly (readonly [
     string,
     ReturnType<SessionStore['piecesOwnedBy']>[number]['state'],
