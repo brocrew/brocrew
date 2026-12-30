@@ -81,19 +81,24 @@ describe('a folder in transit', () => {
     await writeFile(join(source, 'file.txt'), 'content')
     const archive = join(upload, 'folder.tar')
     await packFolder(source, archive)
-    let output = ''
-    await runFolderTransfer(
-      root,
-      Readable.from([JSON.stringify({ op: 'unpack', archive, name: 'Project' })]),
-      new Writable({
-        write(chunk, _encoding, done) {
-          output += chunk.toString()
-          done()
-        },
-      }),
-    )
-    const { path } = JSON.parse(output) as { path: string }
-    expect(await readFile(join(path, 'file.txt'), 'utf8')).toBe('content')
+    const { path } = (await request({ op: 'unpack', archive, name: 'Project' })) as { path: string }
     await expect(stat(archive)).rejects.toMatchObject({ code: 'ENOENT' })
+    await request({ op: 'release', transfers: [{ id: 'a1b2c3d4e5f6', direction: 'upload' }] })
+    expect(await readFile(join(path, 'file.txt'), 'utf8')).toBe('content')
   })
 })
+
+async function request(payload: object): Promise<unknown> {
+  let output = ''
+  await runFolderTransfer(
+    root,
+    Readable.from([JSON.stringify(payload)]),
+    new Writable({
+      write(chunk, _encoding, done) {
+        output += chunk.toString()
+        done()
+      },
+    }),
+  )
+  return JSON.parse(output) as unknown
+}

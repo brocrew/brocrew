@@ -12,6 +12,11 @@ import { CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
 import { packFolder, unpackFolder, type FolderSize, type OmittedEntries } from './folder-archive'
 
+type TransferToClear = { readonly id: string; readonly direction: 'upload' | 'download' }
+
+/** A broken link may prevent cleanup. Retry only our own staging on the next folder operation. */
+const waitingToClear = new Map<string, Set<TransferToClear>>()
+
 /** The server and conversation a file copy is for. `cwd` is the conversation's folder on the server. */
 interface FilesTarget {
   readonly host: string
@@ -114,12 +119,16 @@ export function serverFiles(
   const seams = options.ssh ?? {}
   const { host, connection, cwd } = target
 
-  async function put(localPath: string, signal = options.signal): Promise<string> {
+  async function put(
+    localPath: string,
+    signal = options.signal,
+    id = randomBytes(6).toString('hex'),
+  ): Promise<string> {
     const name = basename(localPath)
     try {
       // Each put has a folder of its own, so a copy that dies half-way is never named to anyone.
       // Relative to where sftp starts, which is the account's home folder.
-      const folder = `${agentHostFolder('.', connection).slice(2)}/files/${randomBytes(6).toString('hex')}`
+      const folder = `${agentHostFolder('.', connection).slice(2)}/files/${id}`
       const parents = folder.split('/').map((_, i, all) => all.slice(0, i + 1).join('/'))
       const result = await runSftp(
         host,
@@ -190,14 +199,41 @@ export function serverFiles(
     return JSON.parse(lastLineOf(report.stdout)) as T
   }
 
+  const remoteFolderKey = JSON.stringify([host, connection])
+  async function clearStaging(transfer?: TransferToClear): Promise<void> {
+    if (transfer !== undefined) {
+      let pending = waitingToClear.get(remoteFolderKey)
+      if (!pending) waitingToClear.set(remoteFolderKey, (pending = new Set()))
+      pending.add(transfer)
+    }
+    const pending = waitingToClear.get(remoteFolderKey)
+    if (!pending?.size) return
+    const attempted = [...pending]
+    try {
+      await folderStep({ op: 'release', transfers: attempted })
+      for (const one of attempted) pending.delete(one)
+      if (pending.size === 0 && waitingToClear.get(remoteFolderKey) === pending)
+        waitingToClear.delete(remoteFolderKey)
+    } catch {
+      // Leave only these stage identifiers for a later copy to clear.
+    }
+  }
+
   async function putFolder(source: string): Promise<FolderCopy> {
+    await clearStaging()
+    const id = randomBytes(6).toString('hex')
     const staging = await mkdtemp(join(tmpdir(), 'brocrew-folder-send-'))
+    let started = false
     try {
       const local = join(staging, 'folder.tar')
       const skipped = await packFolder(source, local)
-      const archive = await put(local)
+      started = true
+      const archive = await put(local, undefined, id)
       const copy = await folderStep<FolderCopy>({ op: 'unpack', archive, name: basename(source) })
       return { path: copy.path, omitted: together(skipped, copy.omitted) }
+    } catch (error) {
+      if (started) await clearStaging({ id, direction: 'upload' })
+      throw error
     } finally {
       await rm(staging, { recursive: true, force: true }).catch(() => {})
     }
@@ -207,14 +243,14 @@ export function serverFiles(
   const sizeOfFolder = (source: string) => folderStep<FolderSize>({ op: 'size', source: folderPath(source) })
 
   async function bringFolder(source: string, into: string): Promise<FolderCopy> {
-    const remote = folderPath(source)
-    const staged = await folderStep<{
-      archive: string
-      staging: string
-      name: string
-      omitted: OmittedEntries
-    }>({ op: 'pack', source: remote })
+    await clearStaging()
+    const id = randomBytes(6).toString('hex')
     try {
+      const staged = await folderStep<{
+        archive: string
+        name: string
+        omitted: OmittedEntries
+      }>({ op: 'pack', source: folderPath(source), id })
       const archive = await bring(staged.archive)
       try {
         const copy = await unpackFolder(archive.path, into, staged.name)
@@ -223,7 +259,7 @@ export function serverFiles(
         archive.release()
       }
     } finally {
-      await folderStep({ op: 'release', staging: staged.staging }).catch(() => {})
+      await clearStaging({ id, direction: 'download' })
     }
   }
 
