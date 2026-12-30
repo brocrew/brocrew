@@ -37,6 +37,7 @@ const PASSES_ON: Partial<Readonly<Record<AskedOfWindow['kind'], string>>> = {
   'to-do': 'To-do',
   write: 'Message to',
   start: 'New conversation with',
+  draft: 'Unsent message to',
 }
 
 /** A line names the first two before it quotes the rest; `by` is the assistant that reads it. */

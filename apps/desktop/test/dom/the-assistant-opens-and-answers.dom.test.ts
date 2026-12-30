@@ -13,6 +13,7 @@ import { DRAWER_TABS } from '../../src/renderer/src/lib/drawer'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import {
+  DRAFT_PRESSES,
   SIDE_PANELS,
   type AskedOfWindow,
   type AsksWindow,
@@ -721,6 +722,139 @@ it('says why it could not write, and writes nothing to what is not a conversatio
     says: 'This conversation was deleted.',
   })
   expect(queueMessage).not.toHaveBeenCalled()
+})
+
+const drafts = (target: string, words: string) => answers({ kind: 'draft', target, words, by })
+const withDraft = (kind: (typeof DRAFT_PRESSES)[number], target = 'W1') =>
+  answers({ kind, target, by })
+const inTheBox = { done: true, says: 'Not sent yet: it stands in the message box of Market.' }
+
+it('puts words to read first below what the person is writing there, and leaves their hand alone', async () => {
+  const m = await screen()
+  linkTo(HERE, 'Market')
+  await userEvent.click(pageBox(m))
+  await userEvent.keyboard('half a thought ')
+  await expect(drafts('W1', 'read the menu')).resolves.toEqual({
+    done: true,
+    says: `${inTheBox.says} What the person had written there stands above it.`,
+  })
+  expect(pageBox(m).value).toBe('half a thought \n\nread the menu')
+  await userEvent.keyboard('and more')
+  expect(pageBox(m).value).toBe('half a thought and more\n\nread the menu')
+
+  await expect(withDraft('take-out-draft')).resolves.toMatchObject({ done: true })
+  expect(pageBox(m).value).toBe('half a thought and more')
+  await expect(withDraft('bring-back-draft')).resolves.toMatchObject({ done: true })
+  await userEvent.keyboard('!')
+  expect(pageBox(m).value).toBe('half a thought and more!\n\nread the menu')
+  expect(queueMessage).not.toHaveBeenCalled()
+})
+
+it('waits for a letter that is still being put together in that box', async () => {
+  const m = await screen()
+  linkTo(HERE, 'Market')
+  // From another page, so that there is a way back, which an opened link gives the keyboard to.
+  await userEvent.click(m.q('new-conversation'))
+  await userEvent.click(m.q(`open-session-${HERE}`))
+  await expect.poll(() => m.all('composer-band').length).toBe(1)
+  await userEvent.click(pageBox(m))
+  await userEvent.keyboard('caf')
+  const box = pageBox(m)
+  box.dispatchEvent(new CompositionEvent('compositionstart'))
+  box.value = 'caf´'
+  box.dispatchEvent(new InputEvent('input'))
+  const left = vi.fn()
+  box.addEventListener('blur', left)
+  const put = drafts('W1', 'read the menu')
+  await settle()
+  expect(box.value).toBe('caf´')
+  box.value = 'café'
+  box.dispatchEvent(new CompositionEvent('compositionend'))
+  await expect(put).resolves.toMatchObject({ done: true })
+  expect(box.value).toBe('café\n\nread the menu')
+  expect(box.selectionStart).toBe(4)
+  expect(left, 'the keyboard never left it').not.toHaveBeenCalled()
+})
+
+it('writes there also while the person types to the assistant in its own window', async () => {
+  anAssistant('fictional-desk')
+  const m = await screen()
+  linkTo(HERE, 'Market')
+  await userEvent.click(m.q('assistant-button'))
+  const itsBox = m.q('assistant').querySelector<HTMLTextAreaElement>('textarea')!
+  await expect.poll(() => document.activeElement).toBe(itsBox)
+  await userEvent.keyboard('and one more')
+  await expect(drafts('W1', 'read the menu')).resolves.toEqual(inTheBox)
+  await expect(withDraft('take-out-draft')).resolves.toMatchObject({ done: true })
+  await expect(withDraft('bring-back-draft')).resolves.toEqual(inTheBox)
+  const [onThePage] = m.q('conversation-pane').querySelectorAll<HTMLTextAreaElement>('textarea')
+  expect(onThePage!.value).toBe('read the menu')
+  expect(itsBox.value).toBe('and one more')
+  expect(document.activeElement).toBe(itsBox)
+})
+
+it('writes there also while the person types in another box of that conversation', async () => {
+  const m = await screen()
+  linkTo(HERE, 'Market')
+  // As the one in which its goal is edited, or a to-do gets a note.
+  const other = document.createElement('textarea')
+  m.q('conversation-pane').append(other)
+  await userEvent.click(other)
+  await userEvent.keyboard('nin')
+  await expect(drafts('W1', 'read the menu')).resolves.toEqual(inTheBox)
+  await userEvent.keyboard('e')
+  expect(other.value).toBe('nine')
+  expect(pageBox(m).value).toBe('read the menu')
+})
+
+it('sends what stands there as the person changed it, once', async () => {
+  const m = await screen()
+  linkTo(HERE, 'Market')
+  queueMessage.mockResolvedValue({ outcome: 'sent' })
+  await drafts('W1', 'read the news')
+  await expect(drafts('W1', 'read the menu')).resolves.toEqual(inTheBox)
+  expect(pageBox(m).value).toBe('read the menu')
+  await userEvent.fill(pageBox(m), 'read the menu twice')
+  await expect(withDraft('take-out-draft')).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('changed it'),
+  })
+  await expect(withDraft('send-draft')).resolves.toEqual({
+    done: true,
+    says: 'Sent to Market. The person had changed it to: “read the menu twice”',
+  })
+  expect(queueMessage.mock.calls).toEqual([
+    [{ sessionId: HERE, text: 'read the menu twice\n\nvia assistant', passedOnBy: by }],
+  ])
+  expect(pageBox(m).value).toBe('')
+
+  for (const press of DRAFT_PRESSES)
+    await expect(withDraft(press), press).resolves.toMatchObject({ done: false })
+  expect(queueMessage).toHaveBeenCalledTimes(1)
+})
+
+it('puts the words back where they did not go', async () => {
+  const m = await screen()
+  linkTo(HERE, 'Market')
+  queueMessage.mockRejectedValue(new Error('This is open in another window. Write there.'))
+  await drafts('W1', 'read the menu')
+  await expect(withDraft('send-draft')).resolves.toEqual({
+    done: false,
+    says: 'This is open in another window. Write there.',
+  })
+  expect(pageBox(m).value).toBe('read the menu')
+})
+
+it('opens the conversation the words are for, and writes nothing where there is no box', async () => {
+  const m = await screen()
+  await userEvent.fill(pageBox(m), 'half a thought')
+  linkTo(THERE, 'Harbour log')
+  await expect(drafts('W3', 'read the menu')).resolves.toMatchObject({ done: true })
+  expect(pageBox(m).value).toBe('read the menu')
+  await userEvent.click(m.q(`open-session-${HERE}`))
+  await expect.poll(() => pageBox(m)?.value).toBe('half a thought')
+  await archivedInFront(m)
+  await expect(drafts('W3', 'read it again')).resolves.toMatchObject({ done: false })
 })
 
 it('starts a conversation as the agent’s own form would, with the words in it', async () => {
