@@ -217,7 +217,26 @@ export function refusePermissionsToPages(session: Session): void {
   )
 }
 
-/** Attach to the preload-bearing window. Refuse window opens and webviews to keep that scope local. */
+/** Websites keep what they remember here, apart from the window's own, until BroCrew quits. */
+const WEBSITES = 'websites'
+
+/**
+ * A website in the right panel, which Electron gives a process of its own and nothing of this
+ * window's. Electron would allow it every device. A link that wants a new window opens in its place.
+ */
+function keepWebsitesApart(contents: WebContents): void {
+  contents.on('will-attach-webview', (_event, asked) => void (asked.partition = WEBSITES))
+  contents.on('did-attach-webview', (_event, website) => {
+    website.session.setPermissionCheckHandler(() => false)
+    website.session.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
+    website.setWindowOpenHandler(({ url }) => {
+      if (externalTarget(url)) website.loadURL(url).catch(() => {})
+      return { action: 'deny' }
+    })
+  })
+}
+
+/** Attach to the preload-bearing window. Refuse window opens to keep that scope local. */
 export function installNavigationGuard(
   contents: WebContents,
   document: AppDocument,
@@ -303,8 +322,7 @@ export function installNavigationGuard(
     return { action: 'deny' }
   })
 
-  // A webview guest would get its own preload without a navigation event here.
-  contents.on('will-attach-webview', (event) => event.preventDefault())
+  keepWebsitesApart(contents)
 }
 
 /**

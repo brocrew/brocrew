@@ -615,6 +615,7 @@ describe('agent exchanges fold inline', () => {
       sessionId: 'sess_1',
       words: { canOpen: true, fileManager: 'Finder' },
       ask: () => {},
+      beside: () => false,
       known: (text) =>
         text === '/tmp/menu.md'
           ? { text, found: true, kind: 'file', absolute: text, name: 'menu.md', opens: true }

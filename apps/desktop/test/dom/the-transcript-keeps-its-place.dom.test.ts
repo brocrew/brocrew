@@ -262,6 +262,7 @@ describe('a long message of the person', () => {
     known: found,
     ask: vi.fn(),
     press: async () => null,
+    beside: () => false,
   }
 
   it.each(['', '/tmp/report.md'])('keeps the line in view on resize (%s)', async (path) => {
