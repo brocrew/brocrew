@@ -60,6 +60,8 @@ it.each(['hello', 'stop', 'Stop!', 'arrête'])('"%s" in the box is a message', a
     'interrupt-send-prompt: Stop and send',
     'interrupt-session: ',
   ])
+  expect(m.q('composer-hint').textContent?.trim()).toMatch(/finishes\. Esc stops the agent\.$/)
+  expect(m.q('interrupt-session').title).toBe('Stop')
   const stopAndSend = m.q('interrupt-send-prompt')
   expect(stopAndSend.title).toContain(`(${interruptKeyLabel(navigator.platform)})`)
   stopAndSend.click()
