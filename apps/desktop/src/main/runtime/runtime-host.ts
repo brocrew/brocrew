@@ -6760,6 +6760,12 @@ export class RuntimeHost implements LiveHost {
       const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
       return this.deps.store.recordedOne(now) === null || this.archived.has(now) ? null : now
     },
+    bringBack: (conversation) => {
+      const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
+      if (!this.archived.has(now)) return
+      const ended = this.restoreConversation(now)
+      if (!ended.done) throw new Error(ended.refusal)
+    },
     stopOnceIdle: (conversation, why) => {
       if (this.slots.has(conversation)) this.conversationIdle.stopOnceIdle(conversation, why)
     },

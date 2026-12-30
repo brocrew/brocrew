@@ -11,6 +11,8 @@ interface TheAssistantHost {
   kept(): AssistantKept | undefined
   /** The conversation that stands for this one now, or null when it is gone or archived. */
   now(conversation: string): string | null
+  /** Out of the archive again, if it was put there. */
+  bringBack(conversation: string): void
   /** Ends its program, if one runs, as soon as it is idle. */
   stopOnceIdle(conversation: string, why: string): void
   /** The agent and its conversation: "Ada (W2.1 · Weekly report)". */
@@ -201,8 +203,13 @@ export class TheAssistant {
       this.host.kept()?.write({ on: false, conversation: assistant })
   }
 
-  /** An agent is handed its tools when its program starts, so one that runs starts again with them. */
+  /**
+   * An agent is handed its tools when its program starts, so one that runs starts again with them.
+   * One that was archived is switched on as the same one.
+   */
   switch(on: boolean): AssistantStands {
+    const kept = this.host.kept()?.read().conversation ?? null
+    if (on && kept !== null) this.host.bringBack(kept)
     return this.isNow(on, this.evenWhileOff())
   }
 

@@ -704,7 +704,7 @@ it('brings no archived assistant back for an answer', async () => {
   expect(heardBy(first)).toEqual([])
 })
 
-it('is the assistant no more once archived, and stays archived as the app starts again', async () => {
+it('is the assistant no more once archived, until it is switched on again', async () => {
   const runtime = new CapturingRuntime('claude')
   const start = () =>
     world.host({
@@ -727,6 +727,11 @@ it('is the assistant no more once archived, and stays archived as the app starts
   expect(archivedConversationsIn(world.db).has(chosen)).toBe(true)
   expect(after.restoreConversation(chosen).done).toBe(true)
   expect(after.assistantStands().conversation).toBeNull()
+
+  expect((await after.archiveConversation(chosen)).done).toBe(true)
+  const on = await executeRuntimeCommand(after, window, { kind: 'switchAssistant', on: true })
+  expect(on).toEqual({ on: true, conversation: chosen })
+  expect(archivedConversationsIn(world.db).has(chosen)).toBe(false)
 })
 
 describe.each(['claude', 'codex'] as const)(
