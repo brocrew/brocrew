@@ -1,0 +1,34 @@
+name: Assistant and reminder checks
+on:
+  push:
+    branches: ['tmp/assistant-reminder-join']
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Use the exact product parent
+        run: |
+          git switch --detach HEAD^
+          test "$(git rev-parse HEAD)" = 15477ec5f0b07fcc1246d1a186bba158ab1abf39
+          test "$(git rev-parse HEAD^{tree})" = b8ec856b84669387ab14637a9a18222dc8bb42f0
+          git log -1 --format='Product commit %H, tree %T'
+      - uses: ./.github/actions/setup-desktop
+      - name: Reminder sender, downgrade and assistant attribution
+        run: >-
+          pnpm exec vitest run --project desktop --exclude '**/*.dom.test.ts'
+          brocrew-scheduled-work hourly-reminders-survive-an-older-build
+          a-reminder-turn-waiting-on-an-approval-keeps-its-reminder-ladder
+          the-agents-words-on-a-card the-assistant-comes-with-the-app
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run format:check
