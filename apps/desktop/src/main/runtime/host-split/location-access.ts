@@ -88,7 +88,9 @@ export class LocationAccess {
 
   private async namedOn(files: ServerFiles, texts: readonly string[]) {
     if (files.namedEntries) return files.namedEntries(texts)
-    return (await files.named(texts)).map((path) => path === null ? null : { path, kind: 'file' as const })
+    return (await files.named(texts)).map((path) =>
+      path === null ? null : { path, kind: 'file' as const },
+    )
   }
 
   /** Brings a path from the conversation's server and keeps the completed copy. */

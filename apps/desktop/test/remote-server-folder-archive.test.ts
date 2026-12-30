@@ -1,4 +1,15 @@
-import { mkdtemp, mkdir, readFile, readlink, readdir, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises'
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readlink,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  truncate,
+  writeFile,
+} from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,39 +43,47 @@ describe('a folder in transit', () => {
     expect(first.omitted.count).toBe(0)
     expect(first.path).not.toBe(second.path)
     expect(await readdir(join(first.path, 'empty'))).toEqual([])
-    expect(await readFile(join(second.path, 'sous dossier', 'résumé.txt'), 'utf8')).toBe('the whole file')
+    expect(await readFile(join(second.path, 'sous dossier', 'résumé.txt'), 'utf8')).toBe(
+      'the whole file',
+    )
   })
 
-  it.skipIf(process.platform === 'win32')('copies the outside link itself and preserves a script executable bit', async () => {
-    await writeFile(join(root, 'outside'), 'outside words')
-    await symlink('../outside', join(source, 'a link'))
-    await writeFile(join(source, 'run.sh'), '#!/bin/sh\n', { mode: 0o755 })
-    expect(await folderSize(source)).toEqual({ files: 1, bytes: 10 })
-    await packFolder(source, archive)
-    const copy = await unpackFolder(archive, into, 'Project')
-    expect(copy.omitted.count).toBe(0)
-    expect(await readlink(join(copy.path, 'a link'))).toBe('../outside')
-    expect((await stat(join(copy.path, 'run.sh'))).mode & 0o100).toBe(0o100)
-    expect((await readdir(copy.path)).sort()).toEqual(['a link', 'run.sh'])
-  })
-
-  it.skipIf(process.platform === 'win32')('leaves a socket out and copies the rest of the tree', async () => {
-    await writeFile(join(source, 'notes'), 'safe to copy')
-    const socket = createServer()
-    await new Promise<void>((resolve, reject) => {
-      socket.once('error', reject)
-      socket.listen(join(source, 'a socket'), resolve)
-    })
-    try {
-      expect(await packFolder(source, archive)).toEqual({ count: 1, names: ['a socket'] })
+  it.skipIf(process.platform === 'win32')(
+    'copies the outside link itself and preserves a script executable bit',
+    async () => {
+      await writeFile(join(root, 'outside'), 'outside words')
+      await symlink('../outside', join(source, 'a link'))
+      await writeFile(join(source, 'run.sh'), '#!/bin/sh\n', { mode: 0o755 })
+      expect(await folderSize(source)).toEqual({ files: 1, bytes: 10 })
+      await packFolder(source, archive)
       const copy = await unpackFolder(archive, into, 'Project')
-      expect(await readdir(copy.path)).toEqual(['notes'])
-    } finally {
+      expect(copy.omitted.count).toBe(0)
+      expect(await readlink(join(copy.path, 'a link'))).toBe('../outside')
+      expect((await stat(join(copy.path, 'run.sh'))).mode & 0o100).toBe(0o100)
+      expect((await readdir(copy.path)).sort()).toEqual(['a link', 'run.sh'])
+    },
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'leaves a socket out and copies the rest of the tree',
+    async () => {
+      await writeFile(join(source, 'notes'), 'safe to copy')
+      const socket = createServer()
       await new Promise<void>((resolve, reject) => {
-        socket.close((error) => error ? reject(error) : resolve())
+        socket.once('error', reject)
+        socket.listen(join(source, 'a socket'), resolve)
       })
-    }
-  })
+      try {
+        expect(await packFolder(source, archive)).toEqual({ count: 1, names: ['a socket'] })
+        const copy = await unpackFolder(archive, into, 'Project')
+        expect(await readdir(copy.path)).toEqual(['notes'])
+      } finally {
+        await new Promise<void>((resolve, reject) => {
+          socket.close((error) => (error ? reject(error) : resolve()))
+        })
+      }
+    },
+  )
 
   it('removes the receiver staging folder when the archive is cut short', async () => {
     await writeFile(join(source, 'lost in transit'), Buffer.alloc(4096, 42))

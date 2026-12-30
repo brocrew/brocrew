@@ -1,4 +1,14 @@
-import { lstat, mkdir, mkdtemp, opendir, rename, rm, symlink, link, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  opendir,
+  rename,
+  rm,
+  symlink,
+  link,
+  writeFile,
+} from 'node:fs/promises'
 import { isAbsolute, join, posix, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
 
@@ -47,7 +57,8 @@ export async function folderSize(source: string): Promise<FolderSize> {
 
 /** One uncompressed PAX archive on disk. Links travel as links, without reading their targets. */
 export async function packFolder(source: string, archive: string): Promise<OmittedEntries> {
-  if (!(await lstat(source)).isDirectory()) throw new Error('The selected path is no longer a folder.')
+  if (!(await lstat(source)).isDirectory())
+    throw new Error('The selected path is no longer a folder.')
   const skipped = omissions()
   await create(
     {
@@ -67,7 +78,8 @@ export async function packFolder(source: string, archive: string): Promise<Omitt
   return skipped.result()
 }
 
-const WINDOWS_RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(?:[ .]*\.|$)/iu
+const WINDOWS_RESERVED =
+  /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(?:[ .]*\.|$)/iu
 
 function entryName(raw: string): string {
   return raw.replace(/^\.\//, '').replace(/\/$/, '')
@@ -166,7 +178,8 @@ export async function unpackFolder(
         const entry = found as ReadEntry
         const directory = entry.type === 'Directory'
         if ((path === '.' || path === '') && directory) return false
-        const file = entry.type === 'File' || entry.type === 'OldFile' || entry.type === 'ContiguousFile'
+        const file =
+          entry.type === 'File' || entry.type === 'OldFile' || entry.type === 'ContiguousFile'
         const symbolic = entry.type === 'SymbolicLink'
         const hard = entry.type === 'Link'
         if (!(file || directory || symbolic || hard) || !accepts(path, directory)) {

@@ -50,12 +50,13 @@ describe.skipIf(process.platform === 'win32')('files a conversation on a server 
 
   it('can distinguish a folder from a file for the copy action', async () => {
     const cwd = join(home, 'shop')
-    expect(await namedEntries('folder-copy', cwd, ['reports', 'reports/check out.md', 'gone'], ssh()))
-      .toEqual([
-        { path: join(cwd, 'reports'), kind: 'folder' },
-        { path: join(cwd, 'reports/check out.md'), kind: 'file' },
-        null,
-      ])
+    expect(
+      await namedEntries('folder-copy', cwd, ['reports', 'reports/check out.md', 'gone'], ssh()),
+    ).toEqual([
+      { path: join(cwd, 'reports'), kind: 'folder' },
+      { path: join(cwd, 'reports/check out.md'), kind: 'file' },
+      null,
+    ])
   })
 
   it('asks a server once at a time, and what is asked meanwhile together', async () => {

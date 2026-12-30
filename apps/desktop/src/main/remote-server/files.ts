@@ -239,8 +239,10 @@ export function serverFiles(
     }
   }
 
-  const folderPath = (source: string) => posix.isAbsolute(source) ? source : posix.join(cwd, source)
-  const sizeOfFolder = (source: string) => folderStep<FolderSize>({ op: 'size', source: folderPath(source) })
+  const folderPath = (source: string) =>
+    posix.isAbsolute(source) ? source : posix.join(cwd, source)
+  const sizeOfFolder = (source: string) =>
+    folderStep<FolderSize>({ op: 'size', source: folderPath(source) })
 
   async function bringFolder(source: string, into: string): Promise<FolderCopy> {
     await clearStaging()

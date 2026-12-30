@@ -227,9 +227,9 @@ it('keeps a completed server folder in Files with its skipped-entry notice', asy
   const [copy] = (await host.personDocuments.list()).filter((entry) => entry.title === text)
   expect(copy).toMatchObject({ title: text, form: 'folder', server: null })
   expect(existsSync(join(copy!.path, 'what arrived.txt'))).toBe(true)
-  const event = db.prepare(
-    "SELECT payload FROM events WHERE session_id = ? AND type = 'document_shown'",
-  ).get(id) as { payload: string }
+  const event = db
+    .prepare("SELECT payload FROM events WHERE session_id = ? AND type = 'document_shown'")
+    .get(id) as { payload: string }
   expect(JSON.parse(event.payload)).toMatchObject({
     words: 'Skipped 1 entry while copying: "a socket".',
   })

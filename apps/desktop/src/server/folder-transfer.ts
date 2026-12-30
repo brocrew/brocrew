@@ -40,7 +40,11 @@ export async function runFolderTransfer(root: string, stdin: Readable, stdout: W
     }
     case 'unpack': {
       const archive = command.archive
-      if (!/^[a-f0-9]{12}\/folder\.tar$/u.test(relative(join(root, 'files'), archive).split(sep).join('/')))
+      if (
+        !/^[a-f0-9]{12}\/folder\.tar$/u.test(
+          relative(join(root, 'files'), archive).split(sep).join('/'),
+        )
+      )
         throw new Error('The uploaded folder archive is not in its transfer directory.')
       try {
         result = await unpackFolder(archive, dirname(archive), command.name)
