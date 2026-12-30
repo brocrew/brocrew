@@ -19,6 +19,7 @@ import {
 } from '../../../shared/conversation-title'
 import type { WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
 import type { PaletteAgent, PaletteNavigation } from '../lib/command-palette'
+import { WINDOW_PLACES, type MenuPlace, type PlaceWord } from '../lib/window-places'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { providerStopNotice } from '../lib/live-signal'
 import WaitingBadge from './WaitingBadge.vue'
@@ -111,22 +112,7 @@ const emit = defineEmits<{
   readConversation: [sessionId: string]
   /** Show the new-conversation surface. Starting it happens there, where the thread begins. */
   newConversation: []
-  /**
-   * The palette's `place` union must stay a subset: fromPalette passes it straight to this emit.
-   */
-  go: [
-    place:
-      | 'waiting'
-      | 'scheduled'
-      | 'away'
-      | 'sessions'
-      | 'files'
-      | 'tools'
-      | 'team'
-      | 'plugins'
-      | 'providers'
-      | 'settings',
-  ]
+  go: [place: MenuPlace]
   /** A person pressed the toggle that collapses or expands the menu. */
   fold: []
 }>()
@@ -177,44 +163,21 @@ type Destination = {
   glyph: string
   label: string
   /** Absent for Find a conversation, which toggles the palette: no active state, no wired marker. */
-  go?: 'scheduled' | 'away' | 'sessions' | 'files' | 'team' | 'plugins' | 'settings'
+  go?: MenuPlace
 }
-const destinations: readonly Destination[] = [
-  { go: 'scheduled', cy: 'rail-scheduled', glyph: 'clock', label: 'Scheduled' },
-  { go: 'away', cy: 'rail-away', glyph: 'activity', label: 'Recent activity' },
-  { cy: 'rail-find-destination', glyph: 'search', label: 'Find a conversation' },
-  // WIRED (047) — everything this app knows about, ours and the user's own provider homes
-  // merged: the list behind it is read from the database and from the real homes, and
-  // every row it shows is a conversation that exists.
-  // Use All conversations because `session-library.ts` includes both `user-home` and `ours` origins. Origin is a filter, not the page's name. Match the rail's conversation vocabulary so one population does not appear to be two different things.
-  { go: 'sessions', cy: 'rail-sessions', glyph: 'archive', label: 'All conversations' },
-  // The files agents showed the person, from all conversations.
-  { go: 'files', cy: 'rail-files', glyph: 'file', label: 'Files' },
-  // 🔴 **570 · the Team destination**, and the section that used to sit lower in this file
-  // is gone in the same commit — `EXT-008` §4.4: *"The rail says zero and then names three
-  // agents… the Agents page is where it gets explained, not the rail."*
-  //
-  // ⛔ **One commit, both halves, because either alone is a worse app than today.** Take
-  // the section out first and a person loses the only thing in the product that names
-  // their agents; route the page first and leave the section and the app says two
-  // different things about one subject on one screen. ⚑ The property is written down and
-  // asserted: *at no commit does a window exist with neither surface.*
-  //
-  // ⚠️ **The noun is `Team` and it was DECIDED, not preferred.** `561` §1 put *Team versus
-  // Agents* to the designer and refused to pick; v2.10's changelog §7 answered — *"I kept
-  // Team. It names the durable collection of specialists, including those never run… The
-  // individual noun stays agent."* ⛔ So this row, the palette row and the page's own `h1`
-  // all say **Team**, which is `154`'s one-noun rule, and every gesture inside the page
-  // still says *agent*.
-  //
-  // ⚑ **`#i-bot` is the app's own glyph for an agent** — `AssistantMessage`, `DigestCard`
-  // and the titlebar draw it for exactly that — and reusing it keeps `IconSprite`'s count
-  // where it is.
-  { go: 'team', cy: 'rail-team', glyph: 'bot', label: 'Team' },
-  // Settings keeps its Plugins tab; this row opens it in one press.
-  { go: 'plugins', cy: 'rail-plugins', glyph: 'tool', label: 'Plugins' },
-  { go: 'settings', cy: 'rail-settings', glyph: 'gear', label: 'Settings' },
-]
+const FIND: Destination = {
+  cy: 'rail-find-destination',
+  glyph: 'search',
+  label: 'Find a conversation',
+}
+const destinations: readonly Destination[] = (Object.keys(WINDOW_PLACES) as PlaceWord[]).flatMap(
+  (go) => {
+    const place = WINDOW_PLACES[go]
+    if (go === 'new' || !('menuIcon' in place)) return []
+    const row = { go, cy: `rail-${go}`, glyph: place.menuIcon, label: place.name }
+    return go === 'sessions' ? [FIND, row] : [row]
+  },
+)
 /** Only a conversation surface has an on-screen identity; destinations keep activeId too. */
 const onScreenId = computed(() => (props.place === null ? props.activeId : null))
 const paletteSearchCaller = computed(
@@ -406,16 +369,16 @@ const platform = platformHere()
         data-cy="rail-waiting"
         :aria-label="
           props.collapsed || props.needsYouPartial
-            ? ['Waiting on you', props.needsYou || ''].join(' ').trim()
+            ? [WINDOW_PLACES.waiting.name, props.needsYou || ''].join(' ').trim()
             : undefined
         "
         :aria-description="props.needsYouPartial ? PARTIAL_WAITING_COUNT : undefined"
-        :title="props.collapsed ? 'Waiting on you' : undefined"
+        :title="props.collapsed ? WINDOW_PLACES.waiting.name : undefined"
         @click="emit('go', 'waiting')"
       >
         <svg class="icon"><use href="#i-bang" /></svg>
         <span class="rail-copy">
-          <strong>Waiting on you</strong>
+          <strong>{{ WINDOW_PLACES.waiting.name }}</strong>
         </span>
         <WaitingBadge :count="props.needsYou" :partial="props.needsYouPartial" />
       </button>
