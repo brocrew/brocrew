@@ -1,0 +1,31 @@
+name: Check moving current folder contents to Trash
+on:
+  push:
+    branches: [scratch/check-folder-trash]
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          pnpm exec vitest run --project desktop apps/desktop/test/agents-own-folders-go-to-the-trash.test.ts
+          pnpm --filter @brobot2/desktop exec playwright install chromium
+          pnpm exec vitest run --project dom apps/desktop/test/dom/agents-own-folders.dom.test.ts
+      - run: |
+          git diff --name-only df0b8760 HEAD^ > "$RUNNER_TEMP/changed-files"
+          test -s "$RUNNER_TEMP/changed-files"
+          xargs pnpm exec prettier --check < "$RUNNER_TEMP/changed-files"
+          xargs pnpm exec eslint < "$RUNNER_TEMP/changed-files"
+      - run: pnpm -C apps/desktop exec node --max-old-space-size=4608 node_modules/typescript/bin/tsc --noEmit -p tsconfig.node.json
