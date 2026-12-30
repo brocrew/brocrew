@@ -25,6 +25,7 @@ export const authPolicy: ProviderAuthPolicy = {
   },
   copy: {
     carriesAcceptedAfterAccountChange: false,
+    goesOnUnlessAnotherAccountIsNamed: true,
   },
   protocol: {
     refusedGive: () => false,

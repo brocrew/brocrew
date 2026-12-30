@@ -455,7 +455,7 @@ export class StartupAfterRestart {
     if (waiting.length === 0) return false
     // Stop now and Emergency stop leave what waits, as Pause does: it goes after Resume. So does what
     // was written after a stop of this one, with whatever waited before it.
-    const written = Math.max(...waiting.map(({ at }) => at))
+    const written = Math.max(...waiting.map(({ ordinal }) => ordinal))
     if (this.host.aPersonEndedItAlone(conversation, written)) return false
     const service = this.host.theServiceOf(conversation)
     if (service === 'unknown') return false

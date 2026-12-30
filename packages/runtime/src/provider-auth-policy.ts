@@ -73,6 +73,8 @@ export interface ProviderAuthPolicy {
     readonly continuationNeedsAccount?: true
     /** Its running program may still work on the sign-in it started with once its account signs in again. */
     readonly outlivesASignInOfItsAccount?: true
+    /** Its program can't always name an account: a cut turn goes on unless it names another one. */
+    readonly goesOnUnlessAnotherAccountIsNamed?: true
   }
   readonly protocol: {
     refusedGive(event: ProtocolNotice): boolean
