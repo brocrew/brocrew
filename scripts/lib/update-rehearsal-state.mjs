@@ -28,9 +28,32 @@ export const STATE_FILES = [
 ]
 
 const RETENTION = 'transcript-retention.json'
+const SPEAKING = 'speaking.json'
+const stringList = (value) => Array.isArray(value) && value.every((id) => typeof id === 'string')
 
-/** Keep state bytes exact, except the retention file the new version sets to keep every transcript. */
+function firstSpeakingInventory(bytes) {
+  try {
+    if (bytes.length > 65536) return false
+    const inventory = JSON.parse(bytes.toString('utf8'))
+    if (!inventory || !stringList(inventory.before) || !stringList(inventory.met)) return false
+    if (!Object.keys(inventory).every((key) => ['before', 'met', 'inUse'].includes(key))) return false
+    const plugin = inventory.inUse
+    return (
+      plugin === undefined ||
+      (plugin !== null &&
+        Object.keys(plugin).length === 3 &&
+        [plugin.id, plugin.name, plugin.note].every((field) => typeof field === 'string'))
+    )
+  } catch {
+    return false
+  }
+}
+
+/** Keep existing state, allowing the retention migration and the first speaking inventory. */
 export function rehearsalStateKept(name, before, after) {
+  if (before == null && name === SPEAKING && Buffer.isBuffer(after)) {
+    return firstSpeakingInventory(after)
+  }
   if (before == null && name === RETENTION && Buffer.isBuffer(after)) {
     try {
       return after.length <= 65536 && JSON.parse(after.toString('utf8')).period === 'forever'
