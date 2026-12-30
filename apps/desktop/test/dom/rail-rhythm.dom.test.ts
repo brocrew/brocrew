@@ -39,13 +39,13 @@ const agents = (over: Partial<AgentIdentities> = {}): AgentIdentities =>
 /**
  * The rail at its real width and a SHORT height, which is the state the finding is about.
  *
- * ⚑ **520px, not 900.** The rail is `height: 100%` of the shell and the shell is the window; a
+ * ⚑ **440px, not 900.** The rail is `height: 100%` of the shell and the shell is the window; a
  * mount tall enough to fit everything is a mount in which nothing scrolls, and a test that never
  * overflows the scroller cannot see a control fall out of it.
  */
 async function rail(
   open: unknown[] = [],
-  height = 520,
+  height = 440,
   props: Record<string, unknown> = {},
   window_ = 1200,
 ): Promise<Mounted> {
@@ -82,7 +82,7 @@ afterEach(async () => {
 
 describe('§1 · v2.3’s rhythm, measured where it lands (385 §3)', () => {
   it('the rail is 251.68px below the step', async () => {
-    const m = await rail([], 520, {}, 1200)
+    const m = await rail([], 440, {}, 1200)
     const aside = m.host.firstElementChild as HTMLElement
     // The token, resolved — not the string in the stylesheet.
     expect(getComputedStyle(document.documentElement).getPropertyValue('--rail-w').trim()).toBe(
@@ -211,7 +211,7 @@ describe('§2 · the workspace footer stays anchored', () => {
     async (collapsed) => {
       const m = await rail(
         [...Array(14).keys()].map((n) => conversation(`sess_${String(n)}`)),
-        520,
+        440,
         { needsYou: 3, collapsed },
       )
       const aside = m.host.firstElementChild as HTMLElement
@@ -236,6 +236,68 @@ describe('§2 · the workspace footer stays anchored', () => {
     },
   )
 
+  // 652 px is what a window of 684 px, the lowest common screen, leaves the menu.
+  it.each([
+    [652, false, 0],
+    [652, false, 2],
+    [652, false, 30],
+    [652, true, 0],
+    [652, true, 2],
+    [652, true, 30],
+    [900, true, 30],
+  ] as const)(
+    'at %i px, folded %s, every place stays whole over %i conversations, and only they scroll',
+    async (height, collapsed, count) => {
+      const m = await rail(
+        [...Array(count).keys()].map((n) => conversation(`sess_${String(n)}`)),
+        height,
+        { collapsed },
+      )
+      const aside = m.host.firstElementChild as HTMLElement
+      const list = m.q('rail-conversations')
+      const places = [
+        m.q('rail-waiting'),
+        m.q('new-conversation'),
+        ...aside.querySelectorAll('.rail-destinations .rail-item'),
+      ]
+      expect(places.length).toBeGreaterThan(8)
+      const tops = () => places.map((place) => place.getBoundingClientRect().top)
+      const before = tops()
+      const last = places.at(-1)!.getBoundingClientRect().bottom
+      expect(last).toBeLessThanOrEqual(list.getBoundingClientRect().top)
+      for (const place of places) expect(onScreen(place, aside), place.outerHTML).toBe(true)
+      expect(m.host.querySelector('.rail-scroll')!.scrollTop).toBe(0)
+      if (count === 0) return
+
+      const row = m.q('open-session-sess_0')
+      row.scrollIntoView({ block: 'nearest' })
+      expect(onScreen(row, list), 'a whole conversation has room').toBe(true)
+      const end = m.all('rail-show-more')[0] ?? m.q(`open-session-sess_${String(count - 1)}`)
+      end.scrollIntoView({ block: 'nearest' })
+      await nextTick()
+      expect(onScreen(end, list), 'the end of the list can be reached').toBe(true)
+      expect(tops()).toEqual(before)
+    },
+  )
+
+  it.each([false, true])(
+    'in a window too low for the places and a conversation all of it scrolls, folded %s',
+    async (collapsed) => {
+      const m = await rail(
+        [...Array(14).keys()].map((n) => conversation(`sess_${String(n)}`)),
+        420,
+        { collapsed },
+      )
+      const scroller = m.host.querySelector<HTMLElement>('.rail-scroll')!
+      const list = m.q('rail-conversations')
+      expect(list.scrollHeight - list.clientHeight).toBeLessThanOrEqual(1)
+      for (const cy of ['rail-scheduled', 'rail-settings', 'open-session-sess_13']) {
+        m.q(cy).scrollIntoView({ block: 'nearest' })
+        expect(onScreen(m.q(cy), scroller), cy).toBe(true)
+      }
+    },
+  )
+
   it('keeps the workspace footer outside the scroller', async () => {
     const m = await rail()
     const workspace = m.q('rail-workspace')
@@ -257,7 +319,7 @@ describe('§2 · the workspace footer stays anchored', () => {
  */
 describe('§3 · the ≥1400px widening (390 §4)', () => {
   it('🔴 at the step the rail is 266.2px, and one pixel below it 251.68px', async () => {
-    const wide = await rail([], 520, {}, STEP)
+    const wide = await rail([], 440, {}, STEP)
     expect(getComputedStyle(document.documentElement).getPropertyValue('--rail-w').trim()).toBe(
       `${RAIL_W_WIDE}px`,
     )
@@ -269,7 +331,7 @@ describe('§3 · the ≥1400px widening (390 §4)', () => {
     // ⛔ **The pair, one pixel over the boundary** — a `min-width` query written as `max-width`, or
     // written at the wrong number, passes the assertion above and fails this one.
     unmountAll()
-    const narrow = await rail([], 520, {}, STEP - 1)
+    const narrow = await rail([], 440, {}, STEP - 1)
     expect(getComputedStyle(document.documentElement).getPropertyValue('--rail-w').trim()).toBe(
       `${RAIL_W}px`,
     )
@@ -310,7 +372,7 @@ describe('§3 · the ≥1400px widening (390 §4)', () => {
   it('⚠️ the workspace footer is still outside the scroller and on screen at 1400px', async () => {
     const m = await rail(
       [...Array(14).keys()].map((n) => conversation(`sess_${String(n)}`)),
-      520,
+      440,
       {},
       STEP,
     )

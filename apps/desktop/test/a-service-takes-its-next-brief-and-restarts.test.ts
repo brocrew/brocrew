@@ -470,8 +470,19 @@ describe('a service takes one piece at a time', () => {
         const { first, other } = await twoCallers()
         const { service, pieces, caller } = aQueueLeftBehind('nothing', first, other)
         await quietly(async () => {
-          world.aHost()
-          await handedOver(service, pieces[0] ?? '')
+          const host = world.aHost()
+          const piece = pieces[0] ?? ''
+          await handedOver(service, piece)
+          await vi.waitFor(() => {
+            expect(world.store.reconciliationReceipts(service, piece)).toContainEqual(
+              expect.objectContaining({ step: 'holder', outcome: 'delivered' }),
+            )
+            expect(world.store.theOpenTurn(service)).toBeNull()
+          })
+          world.clock += 60 * 60_000
+          await (
+            host as unknown as { workReconciler: { run(holders: Set<string>): Promise<void> } }
+          ).workReconciler.run(new Set([service]))
           await vi.waitFor(() => {
             expect(told(caller)).toBe(1)
           })

@@ -556,7 +556,7 @@ export const identityMemoryAmendment = sqliteTable(
   ],
 )
 
-/** Filled once, when the table was created; read by `legacyOrdinaryStallWasReported`. */
+/** Retained for the migration that recorded the old stall cutoff. */
 export const workLegacyStallCut = sqliteTable('work_legacy_stall_cut', {
   sessionId: text('session_id')
     .primaryKey()

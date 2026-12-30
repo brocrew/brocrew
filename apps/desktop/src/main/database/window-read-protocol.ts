@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { transcriptTarget } from '../../shared/transcript-target'
-import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
+import { MAX_ACTIVITY_SPAN_MS } from '../../shared/recent-activity'
 import { ENDED_UNANSWERED } from '../../shared/persons-questions-read'
 import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/recent-activity'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
@@ -161,7 +161,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       to: z.number().int().nonnegative().safe(),
     })
     .strict()
-    .refine(({ from, to }) => to > from && to - from <= MAX_DIGEST_SPAN_MS),
+    .refine(({ from, to }) => to > from && to - from <= MAX_ACTIVITY_SPAN_MS),
   z
     .object({
       kind: z.literal('files'),
@@ -336,7 +336,6 @@ export interface IncidentHistory {
   readonly newestTurn: ReturnType<SessionStore['theNewestTurn']>
   readonly driven: IncidentFact<ReturnType<SessionStore['reconciliationDrivenByTurn']>>
   readonly lastPerson: IncidentFact<ReturnType<SessionStore['whenAPersonLastWrote']>>
-  readonly legacy: readonly (readonly [string, string, IncidentFact<boolean>])[]
   readonly states: readonly (readonly [
     string,
     ReturnType<SessionStore['piecesOwnedBy']>[number]['state'],

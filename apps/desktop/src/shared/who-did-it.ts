@@ -256,26 +256,6 @@ export function whoDidItSays(said: string): string {
 }
 
 /**
- * ⛔ **What a ledger that names nobody says, and the ONE place its bytes live** (503, from `465`
- * via HO-029 §2.2).
- *
- * ⚠️ **`465` shipped this sentence and the digest composed it inline.** `477` then scoped it —
- * *"a window holding only old rows composes `465`'s sentence byte for byte"* — and `503` gave a
- * second surface the same population to describe. ⛔ **Two composers would be two chances to
- * disagree about the one fact this app has to be most careful with**, which is `stoppedBy`'s
- * standing rule applied to a sentence rather than to an actor.
- *
- * 🔴 **It is NOT *an actor we failed to write*.** The absence is a fact about WHEN the row was
- * written — before this app recorded who — and nothing backfills, so this stays the true thing to
- * say about that population for ever.
- *
- * @param count how many answered requests name nobody; one says `it`, several say `them`.
- */
-export function nobodyRecordedAnswering(count: number): string {
-  return `Nobody is recorded as answering ${count === 1 ? 'it' : 'them'}`
-}
-
-/**
  * 🔴 **What a SETTLED request says about who answered it** (503, HO-037 §2) — one phrasing,
  * for every surface that draws a request's own answer.
  *

@@ -73,6 +73,9 @@ describe('a work wait is reconciled without a window', () => {
     )
     await waitFor(() => store.theOpenTurn(holder) !== null, 'reminded worker turn')
     finish(1)
+    await waitFor(() => store.theOpenTurn(holder) === null, 'the reminder turn to end')
+    setClock(clock + 60 * 60_000)
+    await cycle()
     await waitFor(
       () =>
         receipts(holder, piece).some((one) => one.step === 'giver' && one.outcome === 'delivered'),

@@ -54,6 +54,7 @@ function fixture() {
       currentConversation: (id) => id,
       name: (id) => id,
       named: (id) => id,
+      conversationLine: unexpected,
       held: () => null,
       canWrite: () => true,
       changed: () => {},

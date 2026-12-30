@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginSupervisorRoot } from '../src/main/plugins/supervisor/client'
 import { realPath } from '../src/main/plugins/private-files'
+import { sharedDataOwner } from '../src/main/plugins/shared-data'
 import { pluginPersonCapability } from '../src/main/plugins/catalogue/capability'
 import {
   connectPersonPluginControl,
@@ -113,6 +114,19 @@ describe('workspace opt-in keeps every other plugin setup unchanged', () => {
       expect(existsSync(marker(f.workspace))).toBe(false)
     },
   )
+  it('keeps the existing default root when app data is reached through a link', async () => {
+    const f = await fixture()
+    const ordinaryRoot = root(f)
+    await mkdir(ordinaryRoot)
+    const linkedAppData = join(f.parent, 'linked-data')
+    await symlink(f.appData, linkedAppData, 'junction')
+
+    const linkedRoot = root(f, f.workspace, { appData: linkedAppData })
+    expect(linkedRoot).toBe(ordinaryRoot)
+    const owner = (appData: string, root: string) =>
+      sharedDataOwner({ appData, root, workspaceRoot: f.workspace, hidden: false })
+    expect(owner(linkedAppData, linkedRoot)).toEqual(owner(f.appData, ordinaryRoot))
+  })
   it('uses distinct fresh roots only for the selected effective folders and persists on reopening', async () => {
     const f = await fixture()
     const dev = root(f)
