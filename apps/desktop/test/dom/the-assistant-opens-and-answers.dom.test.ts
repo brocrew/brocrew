@@ -278,7 +278,9 @@ it('opens every part of Settings, an agent’s page and a part of the side panel
 
   linkTo(THERE, 'Harbour log')
   const tabOf = { agent: 'open', files: 'changes', info: 'info' } as const
-  expect(SIDE_PANELS.map((panel) => tabOf[panel])).toEqual(DRAWER_TABS.map(({ id }) => id))
+  // The Work tab goes, so it is not offered while it is still there.
+  const tabs: string[] = DRAWER_TABS.map(({ id }) => id).filter((id: string) => id !== 'work')
+  expect(SIDE_PANELS.map((panel) => tabOf[panel])).toEqual(tabs)
   for (const panel of SIDE_PANELS) {
     await expect(open!({ kind: 'conversation', target: THERE, panel })).resolves.toEqual({
       done: true,
