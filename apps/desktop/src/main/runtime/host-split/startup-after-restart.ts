@@ -27,7 +27,7 @@ import { aPersonsStopStands } from './reconciliation-notices'
 import type { LedgerWrites } from './ledger-writes'
 import type { WakeUpArming } from './wake-up-arming'
 
-/** How long after the last quit a message that waited then still goes by itself. */
+/** How long after the last quit a message that waited then, with no pause on, goes by itself. */
 const A_WAITING_MESSAGE_GOES_WITHIN_MS = 7 * 24 * 60 * 60_000
 
 type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
@@ -35,7 +35,7 @@ type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store
 /** What StartupAfterRestart reaches in RuntimeHost, each read only when called. */
 interface StartupAfterRestartHost {
   aCutToContinue(conversation: string): boolean
-  aPersonEndedItSinceItsWords(conversation: string): boolean
+  aPersonEndedItAlone(conversation: string, written: number): boolean
   aPacedStartEnded(conversation: string, noticeId: string | undefined): void
   aStoppedConversation(sessionId: string): Startable | null
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
@@ -48,6 +48,8 @@ interface StartupAfterRestartHost {
   notContinued(conversation: string, why: NotContinuedBecause): void
   originalBriefForItsStart: Reconciliation['originalBriefForItsStart']
   planItsWake: WakeUpArming['planItsWake']
+  /** When the pause that is on began, if one is. */
+  pausedSince(): number | undefined
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage
   releaseTheFirstBatch(conversation: string): void
   runsOrStartsHere(sessionId: string): boolean
@@ -99,12 +101,16 @@ export class StartupAfterRestart {
     return this.readDeps()
   }
 
-  /** The conversations open when the app was last closed, at most a week before this launch. */
+  /**
+   * The conversations open when the app was last closed, at most a week before this launch or, while
+   * everything is paused, since the pause began: what waits then waits for Resume, however long.
+   */
   private openAtTheLastQuit: ReadonlySet<string> = new Set()
 
   /** Every conversation a quit closed and nothing has started since, whichever quit it was. */
   readWhatTheQuitsClosed(): readonly string[] {
-    const notBefore = this.host.now()() - A_WAITING_MESSAGE_GOES_WITHIN_MS
+    const aWeekAgo = this.host.now()() - A_WAITING_MESSAGE_GOES_WITHIN_MS
+    const notBefore = Math.min(aWeekAgo, this.host.pausedSince() ?? aWeekAgo)
     this.openAtTheLastQuit = new Set(this.deps.store.whatTheNewestQuitClosed(notBefore))
     return this.deps.store.whatTheQuitClosed()
   }
@@ -425,7 +431,8 @@ export class StartupAfterRestart {
   /**
    * Whether given work waits in it, or, where it was open at the last quit, what a person or another
    * agent wrote: a message an earlier quit left stays until somebody writes there. Not where a person
-   * stopped it. This app's own notices start nobody: they go with the next message.
+   * stopped this one conversation. This app's own notices start nobody: they go with the next
+   * message.
    */
   hasABriefToWakeFor(conversation: string): boolean {
     return (
@@ -437,7 +444,7 @@ export class StartupAfterRestart {
   private wordsWaitForAStart(conversation: string, messagesGo: boolean): boolean {
     if (this.host.keptStopped(conversation) || this.host.aCutToContinue(conversation)) return false
     const runnable = this.deps.store.messagesWaitingIn(conversation).filter(isRunnableHeldMessage)
-    if (runnable.length === 0 || this.host.aPersonEndedItSinceItsWords(conversation)) return false
+    if (runnable.length === 0) return false
     const waiting = runnable.filter(
       ({ kind, piece, authorship: { appNotice, work } }) =>
         (kind === 'work' && piece !== undefined) ||
@@ -446,6 +453,10 @@ export class StartupAfterRestart {
             appNotice === 'an-answer-to-a-question')),
     )
     if (waiting.length === 0) return false
+    // Stop now and Emergency stop leave what waits, as Pause does: it goes after Resume. So does what
+    // was written after a stop of this one, with whatever waited before it.
+    const written = Math.max(...waiting.map(({ at }) => at))
+    if (this.host.aPersonEndedItAlone(conversation, written)) return false
     const service = this.host.theServiceOf(conversation)
     if (service === 'unknown') return false
     const piece = service === null ? null : this.host.thePieceItIsOn(conversation)

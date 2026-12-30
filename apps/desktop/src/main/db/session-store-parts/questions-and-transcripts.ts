@@ -6,6 +6,7 @@ import {
   howWorkStopped,
   type LastEndedTurn,
   type StopReading,
+  type StopsRead,
   type WhereAnAskLanded,
   WHO_STOPPED_IT,
   whoCancelledIt,
@@ -303,6 +304,17 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   const selectLastStop = db.prepare(
     `SELECT payload, created_at, turn_id, type, ordinal FROM events
       WHERE type = 'work_interrupted' AND session_id = ? AND generation = ? AND json_valid(payload)
+      ORDER BY ordinal DESC LIMIT 1`,
+  )
+  // A Stop and send writes its own command on the row just before the stop's.
+  const selectLastStopOfItAlone = db.prepare(
+    `SELECT payload, created_at, turn_id, type, ordinal FROM events e
+      WHERE type = 'work_interrupted' AND session_id = ? AND generation = ?
+        AND CASE WHEN json_valid(payload) THEN json_type(payload, '$.everyAgent') IS NULL ELSE 0 END
+        AND (SELECT CASE WHEN json_valid(c.payload) THEN json_extract(c.payload, '$.command') END
+               FROM events c
+              WHERE c.session_id = e.session_id AND c.generation = e.generation
+                AND c.ordinal = e.ordinal - 1 AND c.type = 'user_command') IS NOT 'interrupted_to_send'
       ORDER BY ordinal DESC LIMIT 1`,
   )
   // Only after the last stop: an older cancel can never be the last ask.
@@ -702,10 +714,11 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   function lastAskToStopOf(
     sessionId: string,
     noteSkip?: SkipNote,
-    source?: 'work_interrupted',
+    source?: StopsRead,
   ): AskToStop | null {
     const generation = activeGeneration(sessionId)
-    const stop = selectLastStop.get(sessionId, generation) as AskRow | undefined
+    const lastStop = source === 'of-it-alone' ? selectLastStopOfItAlone : selectLastStop
+    const stop = lastStop.get(sessionId, generation) as AskRow | undefined
     const row =
       (selectLastCancelAfter.get(sessionId, generation, stop?.ordinal ?? -1) as
         AskRow | undefined) ?? stop
@@ -714,7 +727,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     }[]) {
       noteUnreadRow(sessionId, torn.ordinal, noteSkip)
     }
-    if (row === undefined || (source !== undefined && row.type !== source)) return null
+    if (row === undefined || (source === 'work_interrupted' && row.type !== source)) return null
     const asked = readOrSkip(sessionId, noteSkip, null, () => actorOfTheAsk(row))
     if (asked === null) return null
     // Each turn is read only when the answer turns on it: the open one can be a long walk.
