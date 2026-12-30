@@ -29,12 +29,12 @@ const field = useTemplateRef<HTMLInputElement>('field')
 /** Where the website is now: its own links lead on. */
 const here = ref(props.address)
 const written = ref(props.address)
+const editingAddress = ref(false)
 const canGoBack = ref(false)
 const didNotLoad = ref(false)
 
 function isAt(url: string): void {
-  // Keep edited text while the address field has focus.
-  if (document.activeElement !== field.value || written.value === here.value) written.value = url
+  if (!editingAddress.value) written.value = url
   here.value = url
   canGoBack.value = page.value?.canGoBack() ?? false
 }
@@ -99,6 +99,8 @@ function openInBrowser(): void {
         spellcheck="false"
         aria-label="Address"
         data-cy="website-address"
+        @input="editingAddress = true"
+        @blur="editingAddress = false"
         @keydown.enter="go"
       />
     </template>
