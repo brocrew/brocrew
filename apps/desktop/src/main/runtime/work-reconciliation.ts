@@ -163,7 +163,7 @@ export interface ReconciliationReads {
   ): ReadonlyMap<string, readonly ReconciliationReceipt[]>
   receipts(piece: string): readonly ReconciliationReceipt[]
   keep(owner: string, event: WorkReconciliationEvent): boolean
-  progress(receipt: ReconciliationReceipt): ReminderProgress
+  progress(receipt: ReconciliationReceipt, onStarted?: (at: number) => void): ReminderProgress
   deliver(piece: ReconciliationPiece, receipt: ReconciliationReceipt): Promise<boolean>
   id(): string
   now(): number
@@ -473,13 +473,27 @@ export class WorkReconciler {
         this.watch(piece.holder, receipt.target)
       if (receipt.step === 'person' || this.delivering.has(`${receipt.incident}:${receipt.step}`))
         continue
-      const progress = receipt.outcome === 'failed' ? 'not-delivered' : this.reads.progress(receipt)
+      let startedAt = receipt.at
+      const progress =
+        receipt.outcome === 'failed'
+          ? 'not-delivered'
+          : this.reads.progress(receipt, (at) => {
+              startedAt = at
+            })
       // Retry a plan still pending that this process has not tried, such as one a quit left.
       if (receipt.outcome === 'planned' && progress === 'pending') {
         if (!this.attempted.has(receipt.messageId!)) this.dispatch(piece, receipt)
         continue
       }
       if (!unresolved(piece.disposition, progress)) continue
+      if (
+        receipt.step === 'holder' &&
+        receipt.kind !== 'wait-circular' &&
+        piece.giver !== null &&
+        progress === 'turn-ended' &&
+        this.reads.now() - startedAt < 60 * 60_000
+      )
+        continue
       // A quit can leave only the plan. Keep the missing holder outcome before telling the giver.
       if (
         receipt.step === 'holder' &&

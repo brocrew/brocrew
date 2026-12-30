@@ -653,15 +653,6 @@ export class WindowReadEngine {
                 stop?.by === 'a-person'
                   ? fact(() => store.whenAPersonLastWrote(sessionId))
                   : { value: null },
-              legacy: pieces
-                .filter((one) => one.state === 'stalled' && one.giver !== null)
-                .map((one) => [
-                  one.piece,
-                  one.giver!,
-                  fact(() =>
-                    store.legacyOrdinaryStallWasReported(sessionId, one.piece, one.giver!),
-                  ),
-                ]),
               states: states.map((one) => [one.piece, one.state]),
               statesSkipped: [...statesSkipped],
             },

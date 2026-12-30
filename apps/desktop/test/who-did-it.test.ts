@@ -10,7 +10,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { distil } from '../src/main/runtime/digest'
 import { RuntimeHost, THE_APP_ITSELF, whoDidIt } from './helpers/test-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { WHO_STOPPED_IT } from '../src/shared/how-work-stopped'
@@ -34,7 +33,7 @@ import { callOn } from './helpers/call-tool'
 
 /**
  * Who did it: the actor is recorded by whoever performs the act, at the moment it happens, and a
- * row written before the app recorded an actor stays without one; the digest keeps saying so.
+ * row written before the app recorded an actor stays without one.
  *
  * The instruments are production doors. The one exception is the old row, which is planted
  * because today's code cannot produce it. The provider is a double and every directory is
@@ -43,11 +42,7 @@ import { callOn } from './helpers/call-tool'
 
 const HOUR = 3_600_000
 const FROM = 1_800_000_000_000
-const TO = FROM + 12 * HOUR
 const INSIDE = FROM + 6 * HOUR
-/** The window after it: the digest is one window over every conversation. */
-const NEXT_TO = TO + 12 * HOUR
-const INSIDE_NEXT = TO + 6 * HOUR
 
 describe('477 · who did it', () => {
   let userData: string
@@ -126,15 +121,6 @@ describe('477 · who did it', () => {
     })
   }
 
-  const digestOf = (from: number, to: number): ReturnType<typeof distil> =>
-    distil(store.digestWindow(from, to), (id) => id.replace('sess_', ''))
-
-  const said = (kind: string, from = FROM, to = TO): string => {
-    const line = digestOf(from, to).lines.find((one) => one.kind === kind)
-    if (line === undefined) throw new Error(`no ${kind} line in [${from}, ${to})`)
-    return line.text
-  }
-
   const rowsOf = (sessionId: string, type: TranscriptEvent['type']): TranscriptEvent[] =>
     store
       .events(sessionId)
@@ -205,7 +191,7 @@ describe('477 · who did it', () => {
   // §1 · both arms, in one window — HO-029 §2.2
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  it('🔴 an OLD row says nobody is recorded and a NEW one names the actor — in the same digest', async () => {
+  it('🔴 an old answer stays unattributed and a new answer names the actor', async () => {
     // ⛔ **The old population, planted.** ⚠️ It is the ONE thing in this file that may not come from
     // a door: a row written before this app recorded an actor cannot be produced by today's code,
     // and manufacturing one by deleting the field afterwards would be a fixture built out of the
@@ -224,28 +210,9 @@ describe('477 · who did it', () => {
       },
     ])
 
-    // 🔴 **Both clauses, each about its own population, in one sentence.** ⛔ Two requests, one
-    // named actor, one silence — and the silence is counted off the SILENT rows. A sentence that
-    // said *"Nobody is recorded as answering them"* about both would have lent the old
-    // row's absence to the new one; one that dropped the clause would have lent the new row's
-    // person to the old one. Neither is drawn.
-    expect(said('request-answered')).toBe(
-      '2 requests were answered. Who answered: 1 · a person. Nobody is recorded as answering it.',
-    )
-
-    // ⛔ **And a window holding ONLY old rows composes `465`'s sentence byte for byte.** ⚑ HO-029
-    // §2.2: *"it will go on being right for them for ever."* The sentence is not retired; it is
-    // scoped to the population it was written about. ⚑ D-016 · in the NEXT window, which holds
-    // only this row.
-    conversation('sess_only_old')
-    at('sess_only_old', INSIDE_NEXT, {
-      type: 'user_decision',
-      requestId: 'r1',
-      outcome: 'answered',
-    })
-    expect(said('request-answered', TO, NEXT_TO)).toBe(
-      '1 request was answered. Nobody is recorded as answering it.',
-    )
+    expect(rowsOf('sess_old', 'user_decision')).toEqual([
+      { type: 'user_decision', requestId: 'req_before_477', outcome: 'allow' },
+    ])
   })
 
   it('⚠️ nothing rewrites a row that predates this — the old one is still short a key after a replay', async () => {
@@ -428,7 +395,6 @@ describe('477 · who did it', () => {
         by: { who: 'an-agent', agent: parent },
       },
     ])
-    expect(said('request-answered')).toBe('1 request was answered. Who answered: 1 · an agent.')
   })
 
   it('⛔ a question THIS APP holds records its answerer at BOTH its doors — the other two writers', async () => {

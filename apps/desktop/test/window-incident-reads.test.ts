@@ -69,7 +69,6 @@ describe('window incident dependency reuse', () => {
             newestTurn: null,
             driven: { value: [] },
             lastPerson: { value: null },
-            legacy: [],
             states: [],
             statesSkipped: [],
           },

@@ -91,7 +91,6 @@ import type { WorkspaceReading } from '../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../shared/what-is-being-done'
 
 import { forestBridge } from './forest'
-import type { DigestReading } from '../shared/digest'
 import type { RecentActivityReading } from '../shared/recent-activity'
 import { LAST_DRAFT_SAVE_CHANNEL, type SavedDrafts } from '../shared/saved-drafts'
 import { LOCAL_ZONE_MOVED_CHANNEL, type LocalZone } from '../shared/local-time'
@@ -333,8 +332,6 @@ const runtime: RuntimeBridge = Object.freeze({
       from: input.from,
       to: input.to,
     }),
-  digest: (from: number, to: number): Promise<DigestReading> =>
-    command({ kind: 'digest', from, to }),
 
   listLibrary: (input: LibraryQuery): Promise<LibraryPage> =>
     command({ kind: 'listLibrary', ...input }),
