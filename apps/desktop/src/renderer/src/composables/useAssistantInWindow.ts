@@ -104,9 +104,8 @@ export function useAssistantInWindow({
         listed: listed(),
       }),
   })
-  const assistantName = computed(
-    () => listed().find((row) => row.sessionId === assistant.sessionId.value)?.label ?? 'Assistant',
-  )
+  const nameIn = (id: string | null) => listed().find((row) => row.sessionId === id)?.label
+  const assistantName = computed(() => nameIn(assistant.sessionId.value) ?? 'Assistant')
 
   async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
     if ('settingsOf' in opens) {
@@ -161,6 +160,9 @@ export function useAssistantInWindow({
     },
     rereadLibrary: async () => library.value?.reread(),
     controls: { store, lists: modelLists, onScreen: () => onScreenNow.value },
+    nameIn,
+    passedOn: (to, words) =>
+      (assistant.passedOn.value = [...assistant.passedOn.value, { to, words }]),
   })
 
   let stopHearingAsks: (() => void) | undefined

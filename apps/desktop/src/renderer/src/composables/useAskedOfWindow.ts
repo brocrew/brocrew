@@ -90,6 +90,8 @@ export function useAskedOfWindow({
   conversations,
   rereadLibrary,
   controls,
+  nameIn,
+  passedOn,
 }: {
   persons: PersonsQueue
   /** What Waiting on you lists, one line each. */
@@ -122,6 +124,10 @@ export function useAskedOfWindow({
   /** Reads All conversations again where it is open. */
   rereadLibrary: () => Promise<void>
   controls: WindowControls
+  /** The agent of a conversation, as the list at the left calls it. */
+  nameIn: (sessionId: string) => string | undefined
+  /** These words of the person went to an agent. */
+  passedOn: (to: string, words: string) => void
 }): AsksWindow {
   const press = usePressesForPerson({ resolveLink, ...conversations })
   const change = useChangesForPerson({
@@ -324,22 +330,26 @@ export function useAskedOfWindow({
     return not(after?.said ?? 'That to-do is not waiting for the person any more.')
   }
 
-  async function write({ kind, target, words, by }: ToWrite): Promise<WindowDid> {
+  function marked(words: string): string {
     // Anything after a command's name is an argument to it.
     const named = theCommandItNames(words)
     const isCommand = named !== null && LOOKS_LIKE_A_COMMAND.test(named.base)
-    const said = isCommand ? words : `${words}\n\n${VIA_ASSISTANT}`
-    return kind === 'write' ? writeInto(target, said, by) : startWith(target, said, by)
+    return isCommand ? words : `${words}\n\n${VIA_ASSISTANT}`
   }
 
-  async function writeInto(target: string, text: string, passedOnBy: string): Promise<WindowDid> {
+  async function write({ kind, target, words, by }: ToWrite): Promise<WindowDid> {
+    return kind === 'write' ? writeInto(target, words, by) : startWith(target, words, by)
+  }
+
+  async function writeInto(target: string, words: string, passedOnBy: string): Promise<WindowDid> {
     const found = await conversationCalled(resolveLink, target)
     if ('done' in found) return agentsCalled(target, agents() ?? []).length ? not(AN_AGENT) : found
     if (!('sessionId' in found.opens)) return not(AN_AGENT)
     const { sessionId } = found.opens
     const name = found.title ?? target
     try {
-      const { outcome } = await queueMessage({ sessionId, text, passedOnBy })
+      const { outcome } = await queueMessage({ sessionId, text: marked(words), passedOnBy })
+      passedOn(nameIn(sessionId) ?? name, words)
       if (outcome === 'sent') return did(`Sent to ${name}.`)
     } catch (cause) {
       const why = readableError(cause)
@@ -356,14 +366,16 @@ export function useAskedOfWindow({
     )
   }
 
-  async function startWith(called: string, text: string, by: string): Promise<WindowDid> {
+  async function startWith(called: string, words: string, by: string): Promise<WindowDid> {
     const agent = agentCalled(called, agents())
     if ('done' in agent) return agent
     await leaveEverySheet()
-    const ended = await keepingTheKeyboard(() => startAs(agent.slug, text, by))
+    const ended = await keepingTheKeyboard(() => startAs(agent.slug, marked(words), by))
     const why = 'why' in ended && ended.why !== null ? ` ${ended.why}` : ''
-    if (ended.is === 'sent')
+    if (ended.is === 'sent') {
+      passedOn(agent.name, words)
       return did(`A new conversation with ${agent.name} is open, and it is sent.`)
+    }
     if (ended.is === 'not-started') return not(`The conversation did not start.${why}`)
     const inItsBox = ended.inItsBox ? ' It stands in its message box.' : ''
     if (ended.why === DISCONNECTED_BLOCK)

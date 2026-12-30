@@ -227,6 +227,8 @@ export function useAssistantConversation(options: {
   /** Whether that is known: a conversation whose program couldn't start is read later. */
   const isRead = ref(false)
   const sending = ref(false)
+  /** What it passed on for the person since they last spoke. */
+  const passedOn = ref<readonly { to: string; words: string }[]>([])
   /** The person ended its work here and has said nothing to it since. */
   const isStopped = ref(false)
   /** The last time the person began to speak, it was at work. */
@@ -254,6 +256,7 @@ export function useAssistantConversation(options: {
   const heardAt = computed(() =>
     news.value.reduce((last, item, now) => (item.kind === 'user' ? now : last), -1),
   )
+  watch([sessionId, () => news.value[heardAt.value]?.id], () => (passedOn.value = []))
   const areOnTheWay = computed(() => said.value !== null && heardAt.value === -1)
   /** What came since the person spoke; nothing while their words are still on the way. */
   const since = computed(() => (areOnTheWay.value ? [] : news.value.slice(heardAt.value + 1)))
@@ -384,6 +387,7 @@ export function useAssistantConversation(options: {
     }),
     doing,
     answer,
+    passedOn,
     cards,
     trouble,
     /** Their last words wait until the person lifts their pause over everyone. */

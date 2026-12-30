@@ -67,6 +67,7 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     said: ref<string | null>(null),
     doing,
     answer: ref(null),
+    passedOn: ref([]),
     cards: ref<unknown[]>([]),
     trouble: ref(null),
     waitsForResume: ref(false),

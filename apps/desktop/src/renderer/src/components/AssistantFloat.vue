@@ -90,6 +90,7 @@ const {
   said,
   doing: itsWork,
   answer,
+  passedOn,
   cards,
   trouble,
   waitsForResume,
@@ -130,11 +131,14 @@ const doing = computed(() => {
 const heard = computed(() => (isHearing.value ? hearing.value!.heard : (said.value ?? '')))
 /** While the person speaks, the answer to what they said before makes room. */
 const shown = computed(() => (isHearing.value ? null : answer.value))
+/** An open card needs the room more. */
+const went = computed(() => (isHearing.value || cards.value.length > 0 ? [] : passedOn.value))
 const isBare = computed(
   () =>
     heard.value === '' &&
     doing.value === null &&
     shown.value === null &&
+    went.value.length === 0 &&
     cards.value.length === 0 &&
     trouble.value === null,
 )
@@ -352,14 +356,23 @@ const chord = chordSaid(platformHere(), 'J')
         “{{ heard }}{{ look === 'listening' || look === 'cancelling' ? '' : '”' }}
       </p>
       <p class="doing" role="status" data-cy="assistant-doing">{{ doing }}</p>
-      <div v-if="shown" class="answer" data-cy="assistant-answer" @click.capture="pressedInAnswer">
+      <div
+        v-if="shown || went.length > 0"
+        class="answer"
+        data-cy="assistant-answer"
+        @click.capture="pressedInAnswer"
+      >
         <AssistantMessage
+          v-if="shown"
           :item="shown"
           :who="who"
           :documents="documents"
           :paths="paths"
           @open-document="(id) => emit('openDocument', id)"
         />
+        <p v-for="(one, at) in went" :key="at" class="went" data-cy="assistant-went">
+          To {{ one.to }}: “{{ one.words }}”
+        </p>
       </div>
       <p v-if="trouble" class="trouble" role="alert" data-cy="assistant-trouble">
         {{ trouble }}
@@ -662,7 +675,7 @@ const chord = chordSaid(platformHere(), 'J')
   margin-top: 26px;
 }
 
-/* A long answer scrolls between the words it answers and the message box. */
+/* A long answer, and the words passed on below it, scroll between the words it answers and the message box. */
 .answer {
   --transcript-message-display: block;
   --transcript-avatar-display: none;
@@ -705,6 +718,23 @@ const chord = chordSaid(platformHere(), 'J')
 
 .answer :deep(.msg-body) {
   color: var(--text);
+}
+
+.went {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 8px 0 0;
+  -webkit-box-orient: vertical;
+  color: var(--muted);
+  font-size: var(--type-small);
+  -webkit-line-clamp: 3;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* With no answer above it, the part's own margin is enough. */
+.went:first-child {
+  margin-top: 0;
 }
 
 .trouble {

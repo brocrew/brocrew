@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { messageBoxOnScreen } from '../../src/renderer/src/composables/useMessageBoxOnScreen'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
+import type { AsksWindow } from '../../src/shared/asked-of-window'
 import type { PermissionDecision, ResumedSession } from '../../src/shared/runtime-ipc'
 import { META, mount, permission, visible, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
@@ -252,6 +253,134 @@ it('leaves both buttons in its corner free where nothing the person said stands 
   await expect.poll(() => m.q('conversation-pane').dataset.sessionId).toBe(DESK)
   await userEvent.click(m.q('assistant-close'))
   await expect.poll(() => isOpen(m)).toBe(false)
+})
+
+/** What the assistant asks of the window, as main hands it over; an agent it writes to is busy. */
+function askedByTheAssistant() {
+  let askWindow: AsksWindow | undefined
+  const queueMessage = vi.fn(async () => ({ outcome: 'queued', messageId: 'held' }))
+  window.api = {
+    ...window.api,
+    onAskedOfWindow: (listener) => {
+      askWindow = listener
+      return () => {}
+    },
+  }
+  Object.assign(window.api.runtime, { queueMessage })
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'conversation',
+    title: 'Harbour log',
+    status: 'Idle',
+    opens: { sessionId: 'fictional-harbour' },
+  })
+  const asks = (asked: Record<string, string>) =>
+    askWindow!({ target: 'W3', by: DESK, ...asked } as unknown as Parameters<AsksWindow>[0])
+  return { queueMessage, asks, write: (words: string) => asks({ kind: 'write', words }) }
+}
+const wentIn = (m: Mounted) => m.all('assistant-went').map((line) => line.textContent!.trim())
+
+it('shows the exact words it passed on, until the person speaks again', async () => {
+  const { queueMessage, write } = askedByTheAssistant()
+  const { m, tells } = await screen()
+  await openIt(m)
+  const words = () => wentIn(m)
+  await ask(m, 'Tell the harbour that the boat is late')
+  tells({ type: 'user_turn', text: 'Tell the harbour that the boat is late' })
+  await settle()
+  await write('The boat is late.')
+  tells({ type: 'assistant_message', text: 'Told the harbour.' }, { type: 'status', state: 'idle' })
+  await expect.poll(words).toEqual(['To Harbour log: “The boat is late.”'])
+  const gap =
+    m.q('assistant-went').getBoundingClientRect().top -
+    m.q('assistant-answer').querySelector('.msg')!.getBoundingClientRect().bottom
+  expect(gap).toBeCloseTo(8, 0)
+  queueMessage.mockRejectedValueOnce(new Error('This is open in another window. Write there.'))
+  await write('And the crew is hungry.')
+  expect(words(), 'nothing that did not go').toHaveLength(1)
+
+  await ask(m, 'Thank you')
+  expect(words()).toEqual([])
+  tells({ type: 'user_turn', text: 'Thank you' })
+  await write('word '.repeat(200))
+  await expect.poll(() => words().length).toBe(1)
+  expect(m.q('assistant-went').clientHeight, 'three lines of many words').toBeLessThan(70)
+  // Said on its own page instead of in the window.
+  tells({ type: 'user_turn', text: 'And now?' })
+  await expect.poll(words).toEqual([])
+})
+
+it.each(['1 1', '1 0.5'])(
+  'keeps the answer and the message box in sight however many messages went, from %s',
+  async (place) => {
+    localStorage.setItem('brobot2.assistantPlace', place)
+    const { write } = askedByTheAssistant()
+    const { m, tells } = await screen()
+    await openIt(m)
+    await ask(m, 'Tell everybody')
+    tells({ type: 'user_turn', text: 'Tell everybody' })
+    await settle()
+    for (let at = 0; at < 8; at++) await write('word '.repeat(60))
+    tells(
+      { type: 'assistant_message', text: 'I told everybody. '.repeat(8) },
+      { type: 'status', state: 'idle' },
+    )
+    await expect.poll(() => m.all('assistant-went').length).toBe(8)
+    await expect.poll(() => m.q('assistant-answer').querySelector('.msg')).not.toBeNull()
+    await settle()
+    const part = m.q('assistant-answer')
+    const answer = part.querySelector('.msg-body')!.getBoundingClientRect()
+    const seen = part.getBoundingClientRect()
+    expect(answer.top).toBeGreaterThanOrEqual(seen.top - 1)
+    expect(seen.bottom - answer.top, 'the answer is there to read').toBeGreaterThan(60)
+    const { left, top, width, height } = box(m).getBoundingClientRect()
+    expect(document.elementFromPoint(left + width / 2, top + height / 2)).toBe(box(m))
+    part.scrollTop = part.scrollHeight
+    const last = m.all('assistant-went').at(-1)!.getBoundingClientRect()
+    expect(last.bottom, 'the last message can be scrolled to').toBeLessThanOrEqual(seen.bottom + 1)
+  },
+)
+
+it.each(['1 1', '1 0.5'])(
+  'makes room for an approval that opens after several messages, from %s',
+  async (place) => {
+    localStorage.setItem('brobot2.assistantPlace', place)
+    const { write } = askedByTheAssistant()
+    const { m, tells } = await screen()
+    await openIt(m)
+    await ask(m, 'Tell everybody')
+    tells({ type: 'user_turn', text: 'Tell everybody' })
+    await settle()
+    for (let at = 0; at < 8; at++) await write('word '.repeat(60))
+    tells({ type: 'assistant_message', text: 'I told everybody.' })
+    await expect.poll(() => wentIn(m).length).toBe(8)
+    tells(permission('req_desk'), { type: 'status', state: 'waiting_permission' })
+    const card = () => m.q('assistant').querySelector('[data-cy="permission-card"]')
+    await expect.poll(card).not.toBeNull()
+    await settle()
+    const [seen, over] = [card()!, m.q('assistant')].map((one) => one.getBoundingClientRect())
+    const inView = Math.min(seen!.bottom, over!.bottom) - seen!.top
+    expect(inView, 'the card is there to see').toBeGreaterThan(Math.min(150, seen!.height - 1))
+    tells({ type: 'request_resolved', id: 'req_desk' }, { type: 'status', state: 'working' })
+    // Once it is answered, they come back.
+    await expect.poll(() => wentIn(m).length).toBe(8)
+  },
+)
+
+it('shows what began a new conversation, and nothing where it did not go', async () => {
+  const { asks } = askedByTheAssistant()
+  const { m } = await screen()
+  const starts = async (words: string) => {
+    const meta = { ...META, sessionId: words, profileId: 'editor' }
+    runtime.createSession.mockResolvedValueOnce(meta as never)
+    return asks({ kind: 'start', target: 'Editor', words })
+  }
+  runtime.send.mockRejectedValueOnce(new Error('a fictional reason'))
+  await expect(starts('hello')).resolves.toMatchObject({ done: false })
+  expect(wentIn(m)).toEqual([])
+  runtime.send.mockResolvedValue(undefined as never)
+  await expect(starts('read the menu')).resolves.toMatchObject({ done: true })
+  await expect.poll(() => wentIn(m)).toEqual(['To Editor: “read the menu”'])
 })
 
 it('says why a turn failed, in the words the conversation has for it', async () => {
