@@ -174,7 +174,14 @@ export {
 
 export type { AgentToolAnswer, AgentToolDefinition, AgentToolset } from './agent-tools'
 
-export { agentToolStringEnum, agentToolHandlerInput, toolArgumentsAtHandler } from './agent-tools'
+export {
+  agentToolStringEnum,
+  agentToolHandlerInput,
+  filesNamedIn,
+  toolArgumentsAtHandler,
+  TOOL_PATH_FIELDS,
+  TOOL_PATH_LISTS,
+} from './agent-tools'
 
 export {
   allProviderCapabilities,

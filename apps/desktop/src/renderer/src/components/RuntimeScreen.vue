@@ -22,6 +22,7 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
 import { useFrontDoorResolve } from '../composables/useFrontDoorResolve'
@@ -307,6 +308,7 @@ const personDocuments = createPersonDocuments({
   workspace: () => info.value?.workspace.path ?? null,
   conversationName,
   agentIn,
+  listed: () => useWhoCalledWhom().listedConversations.value,
 })
 providePersonDocuments(personDocuments)
 const teamProfileGraph = createTeamProfileGraph({

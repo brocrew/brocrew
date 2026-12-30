@@ -2,7 +2,7 @@ import type { ModelList } from '../src/shared/model-choice-contracts'
 import { describe, expect, it } from 'vitest'
 import { launchFacts } from './lib/provider-launch-fixture'
 import type { LaunchChoices } from '../src/renderer/src/lib/launch-choices'
-import { newConversationModelWords } from '../src/renderer/src/lib/provider-card-says'
+import { lastPickWords } from '../src/renderer/src/lib/provider-card-says'
 import { NO_LAUNCH_CHOICES } from '../src/renderer/src/lib/launch-choices'
 import {
   inTheListsSpelling,
@@ -95,14 +95,10 @@ describe('5d5a991a · inTheListsSpelling — what the picker’s face and the Pr
   })
 })
 
-it('the Providers card asks for a pair when the catalogue has a default but no last pick', () => {
-  expect(newConversationModelWords(list({ models: [row(OPUS_1M, { isDefault: true })] }))).toBe(
-    'Choose a connection and model to start.',
-  )
+it('the Providers card says the last pick, and nothing before there is one', () => {
+  expect(lastPickWords(list({ models: [row(OPUS_1M, { isDefault: true })] }))).toBeNull()
   expect(
-    newConversationModelWords(
-      list({ lastPicked: { model: 'claude-opus-5-5[1M]', effort: 'high' } }),
-    ),
+    lastPickWords(list({ lastPicked: { model: 'claude-opus-5-5[1M]', effort: 'high' } })),
   ).toBe(`Last pick · ${OPUS_1M} · high`)
 })
 

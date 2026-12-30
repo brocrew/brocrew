@@ -727,7 +727,9 @@ export class WindowReadEngine {
           ? (read(() => counted((unread) => store.workThatNames(query.sessionId, unread)))?.value ??
             null)
           : null
-        result = { kind: 'link-state', ledgers, given, routedTo, named }
+        const asks = store.instructionAsksWaitingIn(query.sessionId, rowsUnreadOnce())
+        const asking = asks === null ? null : [...new Set(asks.map((one) => one.conversation))]
+        result = { kind: 'link-state', asking, ledgers, given, routedTo, named }
       } else if (query.kind === 'work-given') {
         // Each small read says what its statements were bound to, so the host can tell whether a
         // write since its sample touched it (card 1378).

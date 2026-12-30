@@ -121,6 +121,19 @@ describe('how much waits on the person, counted in main', () => {
     expect(effects.bounce).toHaveBeenCalledExactlyOnceWith('informational')
   })
 
+  it('bounces for a new question that comes as other work moves on, though the sum stays', () => {
+    const { effects, signals, advance } = native()
+    signals.counted(1, true, 0, 0)
+    signals.counted(1, true, 0, 1)
+    expect(effects.bounce).toHaveBeenCalledTimes(1)
+    advance()
+    signals.counted(1, true, 0, 0)
+    // Questions that couldn't be read for a while are not new when they come back.
+    signals.counted(1, true, 1, 0)
+    signals.counted(1, true, 0, 1)
+    expect(effects.bounce).toHaveBeenCalledTimes(1)
+  })
+
   it('goes on counting and bouncing with no window, which only the badge and the bounce are', () => {
     const { effects, signals, advance } = native()
     effects.isFocused.mockReturnValue(false)
