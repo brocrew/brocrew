@@ -225,11 +225,19 @@ export function checkOwnFolderForTrash(
   if (!isAFolder(path)) return 'changed'
   if (namesAnother(basename(path), readdirSync(dirname(path)), platform)) return 'refused'
   if (isWorkedIn(path, conversations)) return 'in-use'
-  const now = holds(path, () => {}, platform)
-  if (now === null) return 'changed'
+  const beforeGit = holds(path, () => {}, platform)
+  if (beforeGit === null) return 'changed'
   // Not all of it can be read, as with another disk inside: nobody can say what would go.
+  if (!beforeGit.whole || !beforeGit.movable) return 'refused'
+  if (isWorse(unsavedWorkInAny(beforeGit.repositories, path), unsaved)) return 'changed'
+  // Git can take time. Read current bytes and open-file candidates after it.
+  const now = beforeGit.repositories.length === 0 ? beforeGit : holds(path, () => {}, platform)
+  if (now === null) return 'changed'
   if (!now.whole || !now.movable) return 'refused'
-  if (isWorse(unsavedWorkInAny(now.repositories, path), unsaved)) return 'changed'
+  if (now !== beforeGit) {
+    const checked = new Map(beforeGit.repositories.map(({ path, bare }) => [path, bare]))
+    if (now.repositories.some(({ path, bare }) => checked.get(path) !== bare)) return 'changed'
+  }
   if (platform === 'win32') {
     if (isOpenOnWindows(path, now.programs)) return 'in-use'
   } else {
