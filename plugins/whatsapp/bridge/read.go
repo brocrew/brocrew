@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"os"
 	"strings"
+	"time"
 )
 
 type chatRow struct {
@@ -39,10 +42,35 @@ type listQuery struct {
 	Query  string   `json:"query"`
 	Chat   string   `json:"chat"`
 	Chats  []string `json:"chats"`
-	Before int64    `json:"before"`
-	After  int64    `json:"after"`
+	Before moment   `json:"before"`
+	After  moment   `json:"after"`
 	Limit  int      `json:"limit"`
 	Page   int      `json:"page"`
+}
+
+// moment is a Unix time in seconds. It also reads text such as "2026-12-28T00:00:00": that time on the computer's clock.
+type moment int64
+
+func (m *moment) UnmarshalJSON(data []byte) error {
+	if data[0] != '"' {
+		return json.Unmarshal(data, (*int64)(m))
+	}
+	shown, err := time.ParseInLocation(`"2006-01-02T15:04:05"`, string(data), computerZone())
+	*m = moment(shown.Unix())
+	return err
+}
+
+var computerZoneFile = "/etc/localtime"
+
+// computerZone reads the zone file again each time: time.Local stays as it was when the bridge started.
+// Windows has no such file, and there time.Local comes from the system's own rules.
+func computerZone() *time.Location {
+	if data, err := os.ReadFile(computerZoneFile); err == nil {
+		if zone, err := time.LoadLocationFromTZData("Local", data); err == nil {
+			return zone
+		}
+	}
+	return time.Local
 }
 
 func bounded(limit, fallback, most int) int {
