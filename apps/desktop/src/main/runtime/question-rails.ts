@@ -162,7 +162,7 @@ const QUESTION_SENTENCES: Readonly<Record<QuestionRail, string>> = {
   'move-offer-is-held':
     'This request is still being recorded, so it cannot be offered for a move yet.',
   'move-excerpt-not-in-source':
-    'That excerpt does not match the person’s message. Copy the passage word for word, or leave out move_excerpt to move the whole message.',
+    'That excerpt does not match the person’s current message. Copy one continuous passage word for word. Spaces and line breaks may differ. Leave out move_excerpt only if the whole message and its attachments belong in the destination.',
   'no-question-by-that-name':
     'nobody is waiting on you for a request by that id, so nothing was answered. list_questions names the requests you can answer — from conversations you started, and agents that asked you; sending that id again will never succeed.',
   'a-person-answers-this-one':

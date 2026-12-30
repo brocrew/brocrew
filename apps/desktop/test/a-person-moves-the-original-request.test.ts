@@ -111,20 +111,28 @@ describe('a person moves the stored request', () => {
   })
 
   it('settles an offer recorded before hand-overs without changing the source words', async () => {
-    const requestId = 'older-move-offer'
+    const requestId = 'req_6ee39fe7-27d2-4d93-9f48-929dd28b8141'
     const original = originalMoveRequest(world.store, source)!
     row(source, {
       type: 'question_asked',
       requestId,
       prompt: 'The other conversation owns this.',
-      questions: [{ id: 'answer', prompt: 'The other conversation owns this.' }],
+      questions: [
+        {
+          id: 'answer',
+          prompt: 'The other conversation owns this.',
+          options: [{ label: MOVE_IT }, { label: DO_IT_HERE }],
+        },
+      ],
       move: { destination: target, destinationName: 'Target', sourceOrdinal: original.ordinal },
     })
     row(source, { type: 'request_routed', requestId, to: 'a-person' })
-    expect(await host.decideMoveRequest(
-      { sessionId: source, requestId, decision: 'move' },
-      world.window,
-    )).toMatchObject({ outcome: 'moved' })
+    expect(
+      await host.decideMoveRequest(
+        { sessionId: source, requestId, decision: 'move' },
+        world.window,
+      ),
+    ).toMatchObject({ outcome: 'moved' })
     await expect.poll(targetWords).toMatchObject([{ text: ORIGINAL }])
     const turn = targetWords()[0]
     expect(turn?.type === 'user_turn' && turn.attribution).toBeUndefined()
@@ -513,7 +521,9 @@ describe('a person moves the stored request', () => {
       ).toBe('moved')
       await expect.poll(() => targetWords().length).toBe(1)
       const moved = targetWords()[0]!
-      expect(moved.type === 'user_turn' && moved.text).toBe(movedWords('The new fictional request B.'))
+      expect(moved.type === 'user_turn' && moved.text).toBe(
+        movedWords('The new fictional request B.'),
+      )
     } finally {
       finish()
       world.sendFinishesWait = null
@@ -583,7 +593,7 @@ describe('a person moves the stored request', () => {
         await expect.poll(() => targetWords().length).toBe(1)
         const delivered = targetWords()[0]!
         expect(delivered.type === 'user_turn' && delivered.text).toBe(
-          'Current fictional request C.',
+          movedWords('Current fictional request C.'),
         )
       } finally {
         world.sendReturnsError = false
@@ -797,9 +807,7 @@ describe('a person moves the stored request', () => {
     expect(answered.structured).toMatchObject({
       outcome: 'ok',
       went_to: 'a-person',
-      attachments: [
-        { name: 'fictional-notes.md', resource: expect.any(String) },
-      ],
+      attachments: [{ name: 'fictional-notes.md', resource: expect.any(String) }],
     })
     const { question: id, attachments } = answered.structured as {
       question: string
@@ -834,9 +842,12 @@ describe('a person moves the stored request', () => {
     writeFileSync(chosen, 'Numbers for the review.')
     writeFileSync(originalAttachment, 'Another request.')
     source = await world.aPersonOpens(host, 'source')
-    await host.send(source, 'Keep the planning here.\nCheck these\nfigures (draft).', world.window, [
-      { path: originalAttachment, kind: 'file', outsideCwd: false },
-    ])
+    await host.send(
+      source,
+      'Keep the planning here.\nCheck these\nfigures (draft).',
+      world.window,
+      [{ path: originalAttachment, kind: 'file', outsideCwd: false }],
+    )
     const question = 'Please check the attached figures. The totals are still open.'
     const offered = await throughFinalTool({
       question,
@@ -850,15 +861,25 @@ describe('a person moves the stored request', () => {
     const card = world.store.questionsRaisedIn(source).get(requestId)
     expect(card?.prompt).toBe(question)
     expect(card?.files).toEqual([{ name: 'figures.md', resource: expect.any(String) }])
-    expect((await host.decideMoveRequest(
-      { sessionId: source, requestId, decision: 'move' },
-      world.window,
-    )).outcome).toBe('moved')
+    expect(
+      (
+        await host.decideMoveRequest(
+          { sessionId: source, requestId, decision: 'move' },
+          world.window,
+        )
+      ).outcome,
+    ).toBe('moved')
     await expect.poll(() => targetWords().length).toBe(1)
     const turn = targetWords()[0]
-    expect(turn).toMatchObject({ type: 'user_turn', attribution: 'app_authored', relayedFrom: source })
+    expect(turn).toMatchObject({
+      type: 'user_turn',
+      attribution: 'app_authored',
+      relayedFrom: source,
+    })
     if (turn?.type !== 'user_turn') throw new Error('No moved hand-over')
-    expect(turn.text).toContain(`${question}\n\nThe person’s own words:\n\n> Check these\n> figures (draft).`)
+    expect(turn.text).toContain(
+      `${question}\n\nThe person’s own words:\n\n> Check these\n> figures (draft).`,
+    )
     expect(turn.text).toContain('Read figures.md with read_document')
     expect(turn.text).not.toContain('Keep the planning here.')
     expect(turn.attachments ?? []).toHaveLength(0)

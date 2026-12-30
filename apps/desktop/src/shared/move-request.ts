@@ -34,8 +34,7 @@ export function moveOfferOf(value: unknown): MoveOffer | undefined {
   const handover = value.handover
   if (
     handover !== undefined &&
-    (!record(handover) ||
-      (handover.excerpt !== undefined && typeof handover.excerpt !== 'string'))
+    (!record(handover) || (handover.excerpt !== undefined && typeof handover.excerpt !== 'string'))
   )
     return undefined
   return {

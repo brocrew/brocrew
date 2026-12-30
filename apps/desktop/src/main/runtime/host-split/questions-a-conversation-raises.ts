@@ -382,7 +382,9 @@ export class QuestionsItRaises {
       return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
     }
     const excerpt =
-      moveExcerpt === undefined ? undefined : exactMoveExcerpt(original.message.event.text, moveExcerpt)
+      moveExcerpt === undefined
+        ? undefined
+        : exactMoveExcerpt(original.message.event.text, moveExcerpt)
     if (moveExcerpt !== undefined && excerpt === undefined)
       return { ok: false, refusal: refuseQuestion('move-excerpt-not-in-source') }
     const move = {

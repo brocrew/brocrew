@@ -49,13 +49,13 @@ export function createAskQuestionTool(
         .max(200)
         .optional()
         .describe(
-          "Offer to continue the relevant part of the person's request in this conversation, named by its work label or id. Use who_answers a-person and leave options and agent out. In question, write the hand-over in your own words: what is wanted, what has been done or said, and what is still open. Keep it within 2,000 characters. The person sees these exact words before choosing Move, and the receiving agent gets them unchanged. Only the person's press moves the request. Write your short reply here as usual.",
+          'Give the destination conversation’s work label or id. Use who_answers a-person and leave options and agent out. Only the person’s press moves the request. Write your short reply here as usual.',
         ),
       move_excerpt: z
         .string()
         .optional()
         .describe(
-          "With move_to, quote only the relevant passage of the person's message. Copy their words; spaces and line breaks may differ. The app puts their passage below your hand-over and forwards only the files you select with resources. Omit move_excerpt to include the person's whole message and its attachments.",
+          'When moving part of a message, copy one continuous passage from the person’s current message. Spaces and line breaks may differ. The app quotes the original passage as the person’s words and sends only the files you attach with resources. Leave move_excerpt out only when the whole message and its attachments belong in the destination.',
         ),
       piece: z
         .string()
@@ -72,7 +72,7 @@ export function createAskQuestionTool(
       question: z
         .string()
         .describe(
-          `What you need answered, in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
+          `With move_to, write the hand-over in your own words, within 2,000 characters. Say what should move, what is already known or done, and what is still open. Keep it to the work being moved. The person sees these exact words before pressing Move, and the receiving agent gets them unchanged. Otherwise, write what you need answered in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
         ),
       resources: sendResourcesInput,
       who_answers: documentedToolEnum(
@@ -127,9 +127,19 @@ export function createAskQuestionTool(
           moveExcerpt !== undefined &&
           (moveTo === undefined || typeof moveExcerpt !== 'string' || moveExcerpt.trim() === '')
         )
-          problem('move_excerpt', 'use move_to and copy a non-blank passage of the person’s message')
-        if (moveTo !== undefined && typeof question === 'string' && question.length > INLINE_TEXT_CHARS)
-          problem('question', 'keep the hand-over within 2,000 characters so it fits on the Move card')
+          problem(
+            'move_excerpt',
+            'use move_to and copy a non-blank passage of the person’s message',
+          )
+        if (
+          moveTo !== undefined &&
+          typeof question === 'string' &&
+          question.length > INLINE_TEXT_CHARS
+        )
+          problem(
+            'question',
+            'keep the hand-over within 2,000 characters so it fits on the Move card',
+          )
         if (
           moveTo !== undefined &&
           (typeof moveTo !== 'string' ||

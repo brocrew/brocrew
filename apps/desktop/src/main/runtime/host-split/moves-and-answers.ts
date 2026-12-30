@@ -553,17 +553,11 @@ export class MovesAndAnswers {
         this.host.flushQueued(session)
       } else {
         void this.host
-          .deliverWhenItRuns(
-            offer.destination,
-            text,
-            by,
-            handed.paths,
-            async (to) => {
-              if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
-              const running = this.host.slots().get(to)?.session
-              if (running != null) this.host.flushQueued(running)
-            },
-          )
+          .deliverWhenItRuns(offer.destination, text, by, handed.paths, async (to) => {
+            if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
+            const running = this.host.slots().get(to)?.session
+            if (running != null) this.host.flushQueued(running)
+          })
           .catch((error: unknown) =>
             console.warn(`A moved request is waiting to send: ${errorMessage(error)}`),
           )

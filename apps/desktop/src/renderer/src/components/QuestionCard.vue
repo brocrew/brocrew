@@ -337,8 +337,7 @@ const overflows = ref(false)
 const mayFold = computed(() => props.fold === true && reading.value.move?.handover === undefined)
 const folded = computed(() => mayFold.value && !unfolded.value)
 const foldable = computed(
-  () =>
-    mayFold.value && (unfolded.value || overflows.value || reading.value.context !== null),
+  () => mayFold.value && (unfolded.value || overflows.value || reading.value.context !== null),
 )
 function measure(): void {
   const el = wordsEl.value?.querySelector<HTMLElement>('.md-chat')

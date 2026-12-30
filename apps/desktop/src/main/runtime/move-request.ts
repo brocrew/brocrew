@@ -30,9 +30,17 @@ export function moveHandoverText(
   personText: string,
   files: SendReceipt['attachments'],
 ): string {
-  const quote = personText.split(/\r\n|\n|\r/).map((line) => '> ' + line).join('\n')
-  return 'Hand-over from the offering agent:\n\n' + prompt +
-    '\n\nThe person’s own words:\n\n' + quote + sendFilesSaid(files)
+  const quote = personText
+    .split(/\r\n|\n|\r/)
+    .map((line) => '> ' + line)
+    .join('\n')
+  return (
+    'Hand-over from the offering agent:\n\n' +
+    prompt +
+    '\n\nThe person’s own words:\n\n' +
+    quote +
+    sendFilesSaid(files)
+  )
 }
 
 export function moveOfferDecisions(
