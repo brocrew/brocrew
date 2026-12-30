@@ -106,6 +106,16 @@ it('sets a model and an effort by the names the person says', async () => {
   expect(sessions.get(HARBOUR)).toBeNull()
 })
 
+it('sets a model that the person’s next conversation starts on at once', async () => {
+  const m = await harbour({ provider: 'codex', connectionId: 'codex:sign-in' })
+  const face = () => m.all('model-picker-face')[0]?.textContent ?? ''
+  m.q('new-conversation').click()
+  await expect.poll(face).not.toBe('')
+  expect(face()).not.toContain('opus')
+  await expect(setModel('opus', 'low')).resolves.toMatchObject({ done: true })
+  await expect.poll(face).toContain('opus')
+})
+
 it('sets nothing for a name that is not offered, and says what is', async () => {
   await harbour()
   for (const [model, effort, says] of [

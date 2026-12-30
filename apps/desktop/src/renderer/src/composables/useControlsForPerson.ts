@@ -39,7 +39,7 @@ const EVERYONE = {
 /** What the window's own controls work with. */
 export interface WindowControls {
   readonly store: Pick<SessionStore, 'get' | 'look' | 'forget' | 'setSessionSetting'>
-  readonly lists: Pick<ModelLists, 'read' | 'held'>
+  readonly lists: Pick<ModelLists, 'read' | 'held' | 'picked'>
   /** The conversation on screen, which this window keeps. */
   readonly onScreen: () => string | null
 }
@@ -126,7 +126,7 @@ export function useControlsForPerson({
       effort,
       ...(connectionId === undefined ? {} : { connectionId }),
     }
-    await pickInAConversation(store, sessionId, picked, 'throw')
+    await pickInAConversation(store, sessionId, picked, 'throw', lists)
     return did(
       `${name} runs on ${label}${effort === null ? '' : ` at ${effort} effort`} from its next message.`,
     )
