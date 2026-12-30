@@ -1,7 +1,7 @@
 import { isToolCachesRead, type StorageRequest } from '../storage/service'
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
-import { ownFolders, unsavedIn, whyItStays } from '../storage/own-folders'
+import { checkOwnFolderForTrash, ownFolders, unsavedIn } from '../storage/own-folders'
 import { clearTempFiles } from '../temp-files/clear'
 import { trimOldEvents, type EventTrimWrite } from './event-retention'
 import { describeOpenFailure, openWorkspaceDatabase } from './open-workspace-database'
@@ -100,9 +100,9 @@ if (port) {
         port.postMessage({ ok: true, value })
         return
       }
-      if (request.kind === 'why-it-stays') {
+      if (request.kind === 'check-own-folder-for-trash') {
         const { folder, unsaved, conversations } = request
-        port.postMessage({ ok: true, value: whyItStays(folder, unsaved, conversations) })
+        port.postMessage({ ok: true, value: checkOwnFolderForTrash(folder, unsaved, conversations) })
         return
       }
       const engine = new StorageEngine(

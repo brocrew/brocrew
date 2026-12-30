@@ -1,5 +1,4 @@
 import { lstatSync, readdirSync, realpathSync } from 'node:fs'
-import type { Stats } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { FolderStayed, KeptWhy } from '../../shared/storage'
 import { HOME_FOLDER, SAVED_METHODS_FOLDER } from '../profiles'
@@ -22,20 +21,11 @@ export interface ConversationFolder {
   readonly running: boolean
 }
 
-/** What a folder held when it was looked through. */
-interface Holds {
+/** One of agents' own folders, as the worker found it. */
+export interface OwnFolderSeen {
   /** What goes with it: a file that has other names counts here with its share. */
   readonly bytes: number
-  /** Every name with its file's whole size, as the Recycle Bin counts. */
-  readonly inTheBin: number
-  readonly files: number
   readonly changedAt: number
-  /** Another number as soon as one file is another, was written or is gone. */
-  readonly mark: number
-}
-
-/** One of agents' own folders, as the worker found it. */
-export interface OwnFolderSeen extends Holds {
   readonly path: string
   /** The agent it belongs to; null for a folder of an earlier version that no conversation names. */
   readonly profile: string | null
@@ -137,20 +127,11 @@ const LEFT_BY_LOOKING = new Set(['.DS_Store', 'Thumbs.db'])
 /** Names Windows' own calls can't move: they stand for a device, or lose their end. */
 const NOT_FOR_WINDOWS = /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)|[. ]$/i
 
-/** One number of a file's path, size and time, for a sum that no order changes. */
-function markOf(path: string, one: Stats): number {
-  let mark = Math.trunc((changedAt(one) * 1000) % 2 ** 32) ^ one.size
-  for (let at = 0; at < path.length; at++) mark = Math.imul(mark ^ path.charCodeAt(at), 16777619)
-  return mark
-}
-
 /** Looks through a folder; null for one that keeps a provider's home, under whatever name. */
 function holds(path: string, progressed: () => void, platform = process.platform) {
   let bytes = 0
   let inTheBin = 0
-  let files = 0
   let changed = 0
-  let mark = 0
   let movable = platform !== 'win32' || !NOT_FOR_WINDOWS.test(basename(path))
   let aHome = keepsAProvidersHome(readdirSync(path))
   const inside = lookThrough(
@@ -162,9 +143,7 @@ function holds(path: string, progressed: () => void, platform = process.platform
       bytes += one.size / Math.max(1, one.nlink)
       inTheBin += one.size
       if (LEFT_BY_LOOKING.has(basename(at))) return true
-      files++
       changed = Math.max(changed, changedAt(one))
-      mark = (mark + markOf(at, one)) | 0
       return true
     },
     (names) => {
@@ -181,8 +160,6 @@ function holds(path: string, progressed: () => void, platform = process.platform
     programs: found?.programs ?? [],
     bytes: Math.round(bytes),
     inTheBin,
-    files,
-    mark,
     changedAt: changed || lstatSync(path).mtimeMs,
   }
 }
@@ -207,15 +184,12 @@ export function ownFolders(
       if (lstatSync(path).dev !== diskOf(path)) continue
       const found = holds(path, progressed)
       if (found === null) continue
-      const { repositories, whole, bytes, inTheBin, files, mark, changedAt } = found
+      const { repositories, whole, bytes, changedAt } = found
       seen.push({
         path,
         profile: profile ?? here[0]?.profile ?? null,
         conversations: here.map((one) => one.id),
         bytes,
-        inTheBin,
-        files,
-        mark,
         changedAt,
         repositories,
         partial: !whole,
@@ -235,17 +209,17 @@ const isWorse = (now: KeptWhy | null, told: KeptWhy | null): boolean =>
   now !== told && (now === 'unsaved' || told === null)
 
 /**
- * Why a folder must stay now, asked just before it goes; null when it is as the person saw it.
+ * Why a folder must stay, or how much room its current contents need in the Recycle Bin.
  * `unsaved` is what the person was told of its work: a second working copy's record lies in its main
  * copy, so that can change while no file here does.
  */
-export function whyItStays(
+export function checkOwnFolderForTrash(
   folder: OwnFolderSeen,
   unsaved: KeptWhy | null,
   conversations: readonly ConversationFolder[],
   open: () => readonly string[] | null = openPaths,
   platform: NodeJS.Platform = process.platform,
-): FolderStayed | null {
+): FolderStayed | { readonly inTheBin: number } {
   process.noAsar = true
   const { path } = folder
   if (!isAFolder(path)) return 'changed'
@@ -257,9 +231,12 @@ export function whyItStays(
   if (now === null) return 'changed'
   // Not all of it can be read, as with another disk inside: nobody can say what would go.
   if (!now.whole || !now.movable) return 'refused'
-  if (now.files !== folder.files || now.mark !== folder.mark) return 'changed'
-  if (platform === 'win32') return isOpenOnWindows(path, now.programs) ? 'in-use' : null
-  // After the walk, so that a program that started during it is seen as well.
-  const paths = open()
-  return paths === null || openIn(paths, real(dirname(path)), basename(path)) ? 'in-use' : null
+  if (platform === 'win32') {
+    if (isOpenOnWindows(path, now.programs)) return 'in-use'
+  } else {
+    // After the walk, so that a program that started during it is seen as well.
+    const paths = open()
+    if (paths === null || openIn(paths, real(dirname(path)), basename(path))) return 'in-use'
+  }
+  return { inTheBin: now.inTheBin }
 }
