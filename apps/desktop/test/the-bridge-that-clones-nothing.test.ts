@@ -182,9 +182,10 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   readWorkspace: { how: 'nothing' },
   whatIsBeingDone: { how: 'nothing' },
   whatEachConversationIsWaitingOn: { how: 'nothing' },
-  assistantConversation: { how: 'nothing' },
-  // One id or null; the preload writes the literal.
-  chooseAssistant: { how: 'plain-by-construction' },
+  assistant: { how: 'nothing' },
+  // The preload writes the literal.
+  switchAssistant: { how: 'plain-by-construction' },
+  startAssistant: { how: 'nothing' },
   // The preload writes the scope's literal field by field, and copies the asked conversations.
   forestReading: { how: 'plain-by-construction' },
   forestNodes: { how: 'plain-by-construction' },

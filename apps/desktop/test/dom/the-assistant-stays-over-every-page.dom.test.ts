@@ -102,9 +102,9 @@ async function ask(m: Mounted, words: string): Promise<void> {
   await settle()
 }
 
-it('shows no button before the person has chosen an assistant, and starts nothing', async () => {
+it('shows no button while it is switched off, and starts nothing', async () => {
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
-  await expect.poll(() => runtime.assistantConversation.mock.calls.length).toBe(1)
+  await expect.poll(() => runtime.assistant.mock.calls.length).toBe(1)
   await settle()
   expect(m.all('assistant-button')).toHaveLength(0)
   expect(runtime.resume).not.toHaveBeenCalled()
@@ -207,6 +207,53 @@ it('keeps closed while it answers someone else, and shows what it wrote once it 
   expect(m.all('assistant-heard'), 'it does not answer the person’s words').toHaveLength(0)
 })
 
+it('leaves both buttons in its corner free where nothing the person said stands above', async () => {
+  const { m, tells } = await screen(1024)
+  await openIt(m)
+  const from = { attribution: 'app_authored', relayedFrom: 'sess_ada' } as const
+  const free = (what: string): void => {
+    expect(m.all('assistant-heard'), what).toHaveLength(0)
+    for (const cy of ['assistant-close', 'assistant-whole']) {
+      const { left, top, width, height } = m.q(cy).getBoundingClientRect()
+      // Inside its round corners.
+      for (const x of [6, width / 2, width - 6])
+        for (const y of [6, height / 2, height - 6])
+          expect(
+            document.elementFromPoint(left + x, top + y)?.closest('button'),
+            `${what}, ${cy} at ${x}, ${y}`,
+          ).toBe(m.q(cy))
+    }
+  }
+  tells(
+    { type: 'user_turn', text: 'The oven is broken.', ...from },
+    { type: 'assistant_message', text: 'Noted.' },
+    { type: 'status', state: 'idle' },
+  )
+  await expect.poll(() => m.all('assistant-answer').length).toBe(1)
+  free('a short answer')
+  tells(
+    { type: 'user_turn', text: 'It is repaired.', ...from },
+    { type: 'status', state: 'working' },
+    { type: 'turn', state: 'failed', nextStep: 'The kitchen is closed until the evening.' },
+    { type: 'status', state: 'idle' },
+  )
+  await expect.poll(() => m.all('assistant-trouble').length).toBe(1)
+  free('a fault')
+  tells({ type: 'user_turn', text: 'May I?', ...from }, permission('req_desk'), {
+    type: 'status',
+    state: 'waiting_permission',
+  })
+  await expect
+    .poll(() => m.q('assistant').querySelectorAll('[data-cy="permission-card"]').length)
+    .toBe(1)
+  free('a card')
+
+  await userEvent.click(m.q('assistant-whole'))
+  await expect.poll(() => m.q('conversation-pane').dataset.sessionId).toBe(DESK)
+  await userEvent.click(m.q('assistant-close'))
+  await expect.poll(() => isOpen(m)).toBe(false)
+})
+
 it('says why a turn failed, in the words the conversation has for it', async () => {
   const { m, tells } = await screen()
   await openIt(m)
@@ -273,12 +320,15 @@ it('shows nothing old when its program cannot start with the window', async () =
   expect(m.all('assistant-heard')).toHaveLength(0)
 })
 
-it('goes when its conversation is deleted', async () => {
+it('begins anew when its conversation is deleted', async () => {
   const { m } = await screen()
   runtime.look.mockClear()
-  runtime.assistantConversation.mockResolvedValue(null)
+  runtime.assistant.mockResolvedValue({ on: true, conversation: null })
   sessions.forget(DESK, 'archived-or-deleted')
-  await expect.poll(() => m.all('assistant-button').length).toBe(0)
+  await expect.poll(() => runtime.assistant.mock.calls.length).toBe(2)
+  await settle()
+  expect(m.all('assistant-first')).toHaveLength(1)
+  expect(m.all('assistant-button')).toHaveLength(1)
   expect(runtime.look).not.toHaveBeenCalled()
 })
 
@@ -453,14 +503,14 @@ it('keeps its message box in sight when its button moves under it', async () => 
   expect(isInSight()).toBe(true)
   const low = button().top
   await userEvent.click(m.q('new-conversation'))
-  // It stands above the message box, which is in the middle of that page.
-  await expect.poll(() => button().top).toBeLessThan(low - 200)
+  // The message box is at the top there, so it stands at the page's lower edge.
+  await expect.poll(() => button().top).toBeGreaterThan(low + 50)
   await settle()
-  expect(isInSight(), 'its button is up there now').toBe(true)
+  expect(isInSight(), 'its button is down there now').toBe(true)
   await userEvent.click(m.q(`open-session-${HERE}`))
   await expect.poll(() => button().top).toBe(low)
   await settle()
-  expect(isInSight(), 'and down again').toBe(true)
+  expect(isInSight(), 'and up again').toBe(true)
 })
 
 it('closes on Escape: the sheet under it stays, and so does an agent at work', async () => {
@@ -525,16 +575,3 @@ it.each(['a sheet', 'the workspaces', 'a menu'])(
     await expect.poll(() => isOpen(m)).toBe(false)
   },
 )
-
-it('is chosen and given back in the conversation’s own menu', async () => {
-  const { m } = await screen()
-  await userEvent.click(m.q('conversation-more'))
-  expect(m.q('make-assistant').textContent).toContain('Use as my assistant')
-  await userEvent.click(m.q('make-assistant'))
-  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: HERE })
-  await expect.poll(() => m.q('make-assistant').textContent).toContain('Stop using')
-  await userEvent.click(m.q('conversation-more'))
-  await userEvent.click(m.q('make-assistant'))
-  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: null })
-  await expect.poll(() => m.all('assistant-button').length).toBe(0)
-})

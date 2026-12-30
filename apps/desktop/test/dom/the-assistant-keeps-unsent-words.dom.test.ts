@@ -39,11 +39,11 @@ const conversation = (sessionId: string) => ({
 })
 
 /** The window as it starts over what an earlier one saved, with the small window open. */
-async function screen(onDisk: SavedDraft[] = [], starts = true) {
+async function screen(onDisk: SavedDraft[] = [], starts = true, whose = DESK) {
   await page.viewport(1200, 800)
   const saved = recordDraftSaves({ drafts: onDisk })
   await openTheFictionalSource()
-  anAssistant(DESK)
+  anAssistant(whose)
   if (!starts) {
     runtime.resume.mockReset().mockRejectedValueOnce(new Error('signed out'))
     runtime.look.mockImplementationOnce(async ({ sessionId }) => ({
@@ -62,7 +62,7 @@ async function screen(onDisk: SavedDraft[] = [], starts = true) {
     { width: 1200, height: 800 },
   )
   await expect.poll(() => m.all('assistant-button').length).toBe(1)
-  await expect.poll(() => sessions.get(DESK)?.meta ?? null).not.toBeNull()
+  await expect.poll(() => sessions.get(whose)?.meta ?? null).not.toBeNull()
   await userEvent.click(m.q('assistant-button'))
   await expect.poll(() => m.q('assistant').getAnimations()).toHaveLength(0)
   await settle()
@@ -74,10 +74,10 @@ const pageBox = (m: Mounted) =>
   m.q('conversation-pane').querySelector<HTMLTextAreaElement>('[data-cy="prompt-input"]')!
 const press = (m: Mounted) =>
   userEvent.click(m.q('assistant').querySelector('[data-cy="send-prompt"]')!)
-/** Makes the conversation on the page the assistant, or takes that back. */
-async function change(m: Mounted): Promise<void> {
+/** Switches the assistant off or on in the menu of its conversation, which is the one on the page. */
+async function turn(m: Mounted): Promise<void> {
   await userEvent.click(m.q('conversation-more'))
-  await userEvent.click(m.q('make-assistant'))
+  await userEvent.click(m.q('switch-assistant'))
   await settle()
 }
 const sent = () =>
@@ -116,22 +116,16 @@ it('saves words on their way, and no longer once they are accepted', async () =>
   expect(sent()).toHaveLength(1)
 })
 
-it('leaves the words with the conversation they were typed for, on its own page', async () => {
-  const { m, onFile, lastSave } = await screen()
+it('leaves the words on the page of its conversation when it is switched off', async () => {
+  const { m, onFile, lastSave } = await screen([], true, HERE)
   await userEvent.fill(box(m), 'for the desk')
   await userEvent.click(m.q('assistant-close'))
-  await change(m)
-  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: HERE })
-  expect(box(m).value, 'not for the next one').toBe('')
-  lastSave()
-  expect(onFile()).toEqual([{ slot: `session:${DESK}`, text: 'for the desk', attached: [] }])
-
-  await userEvent.click(m.q('assistant-button'))
-  await userEvent.fill(box(m), 'for this one')
-  await userEvent.click(m.q('assistant-close'))
-  await change(m)
+  await turn(m)
+  expect(runtime.switchAssistant).toHaveBeenLastCalledWith({ on: false })
   await expect.poll(() => m.all('assistant-button').length).toBe(0)
-  expect(pageBox(m).value, 'nobody is the assistant now').toBe('for this one')
+  expect(pageBox(m).value).toBe('for the desk')
+  lastSave()
+  expect(onFile()).toEqual([{ slot: `session:${HERE}`, text: 'for the desk', attached: [] }])
 })
 
 it('sends each spoken sentence by itself while others are on their way, also beside typing', async () => {
@@ -188,7 +182,7 @@ it('sends spoken words that did not go with the next sentence, once', async () =
 it('has the words once when another conversation took its place and they did not go', async () => {
   const { m, onFile, lastSave } = await screen([], false)
   runtime.startAndSend.mockImplementationOnce(async () => {
-    runtime.assistantConversation.mockResolvedValue('fictional-next')
+    runtime.assistant.mockResolvedValue({ on: true, conversation: 'fictional-next' })
     return {
       notSent: {
         launch: 'failed',
@@ -206,27 +200,20 @@ it('has the words once when another conversation took its place and they did not
   expect(onFile().map(({ text }) => text)).toEqual(['What is on the menu?'])
 })
 
-it.each(['another one', 'nobody'])(
-  'sends spoken words to whom they were said when %s is chosen before they are written down',
-  async (next) => {
-    let written!: (result: VoiceResult) => void
-    const start = vi.fn(() => new Promise<VoiceResult>((done) => (written = done)))
-    window.api = { ...window.api, voice: { ...inertVoice, supported: true, start } }
-    const { m } = await screen()
-    if (next === 'nobody') await change(m)
-    await userEvent.click(m.q('assistant').querySelector('[data-cy="voice-mic"]')!)
-    await expect.poll(() => start.mock.calls.length).toBe(1)
-    await change(m)
-    expect(m.all('assistant-button')).toHaveLength(1)
-    written({ ok: true, text: 'What is on the menu?' })
-    await expect.poll(sent).toEqual(['What is on the menu?'])
-    const told = (runtime.send.mock.lastCall as unknown as [{ sessionId: string }])[0].sessionId
-    expect(told).toBe(next === 'nobody' ? HERE : DESK)
-    await expect.poll(() => m.all('assistant-button').length).toBe(next === 'nobody' ? 0 : 1)
-    if (next !== 'nobody') expect(box(m).value).toBe('')
-    expect(pageBox(m).value).toBe('')
-  },
-)
+it('sends spoken words also when it is switched off before they are written down', async () => {
+  let written!: (result: VoiceResult) => void
+  const start = vi.fn(() => new Promise<VoiceResult>((done) => (written = done)))
+  window.api = { ...window.api, voice: { ...inertVoice, supported: true, start } }
+  const { m } = await screen([], true, HERE)
+  await userEvent.click(m.q('assistant').querySelector('[data-cy="voice-mic"]')!)
+  await expect.poll(() => start.mock.calls.length).toBe(1)
+  await turn(m)
+  expect(m.all('assistant-button')).toHaveLength(1)
+  written({ ok: true, text: 'What is on the menu?' })
+  await expect.poll(sent).toEqual(['What is on the menu?'])
+  await expect.poll(() => m.all('assistant-button').length).toBe(0)
+  expect(pageBox(m).value).toBe('')
+})
 
 /** The conversation on the page is the assistant, and what was said to it could not be written down. */
 async function saidInVain() {
@@ -249,8 +236,7 @@ async function saidInVain() {
       cancel: async () => {},
     },
   }
-  const { m } = await screen()
-  await change(m)
+  const { m } = await screen([], true, HERE)
   await aMadeUpVoice().resume()
   const microphone = () => m.q('assistant').querySelector('[data-cy="voice-mic"]')!
   await userEvent.click(microphone())
@@ -281,19 +267,13 @@ it('sends what it could not write down at first to whom it was said, at Try agai
   expect(kept('assistant')).toHaveLength(0)
 })
 
-it.each([null, DESK])(
-  'leaves what it could not write down on the page of whom it was said to, when %s is chosen',
-  async (next) => {
-    const { m, kept, again } = await saidInVain()
-    runtime.chooseAssistant.mockResolvedValueOnce(next as never)
-    await change(m)
-    await expect.poll(() => kept('conversation-pane').length).toBe(1)
-    expect(m.all('assistant-button')).toHaveLength(next === null ? 0 : 1)
-    expect(kept('assistant')).toHaveLength(0)
-    await again('conversation-pane')
-    await expect.poll(() => pageBox(m).value).toBe('What is on the menu?')
-    await settle()
-    expect(sent()).toEqual([])
-    if (next !== null) expect(box(m).value).toBe('')
-  },
-)
+it('leaves what it could not write down on the page of its conversation when it is switched off', async () => {
+  const { m, kept, again } = await saidInVain()
+  await turn(m)
+  await expect.poll(() => kept('conversation-pane').length).toBe(1)
+  await expect.poll(() => m.all('assistant-button').length).toBe(0)
+  await again('conversation-pane')
+  await expect.poll(() => pageBox(m).value).toBe('What is on the menu?')
+  await settle()
+  expect(sent()).toEqual([])
+})

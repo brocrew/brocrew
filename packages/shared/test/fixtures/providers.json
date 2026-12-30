@@ -139,6 +139,10 @@
     "defaultModelByName": {
       "model": "default",
       "effort": "medium"
+    },
+    "assistantModelByName": {
+      "model": "sonnet",
+      "effort": "low"
     }
   },
   {
@@ -290,7 +294,8 @@
       "interruptActionSummary": "every command that turn started, even one it left running"
     },
     "skillReminderPrefix": "",
-    "defaultModelByName": null
+    "defaultModelByName": null,
+    "assistantModelByName": null
   },
   {
     "id": "opencode",
@@ -300,6 +305,7 @@
       "identity": false
     },
     "defaultModelByName": null,
+    "assistantModelByName": null,
     "apiKey": {
       "spendsToken": false
     },

@@ -260,7 +260,7 @@ export function agentToolsFor(
             createOpenInWindowTool(askWindow),
             createAnswerForPersonTool(askWindow),
             createWriteForPersonTool(askWindow, me),
-            createPressForPersonTool(askWindow),
+            createPressForPersonTool(askWindow, me),
             createChangeForPersonTool(askWindow),
             createControlForPersonTool(askWindow, (conversation) => {
               const link = parseLinkTarget(conversation)

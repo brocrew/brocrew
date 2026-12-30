@@ -19,7 +19,8 @@ import QuestionCard from './QuestionCard.vue'
 /**
  * The person's assistant over every page: a button to press for the window above it, or to hold and
  * speak. It reads nothing in what is said; every sentence goes to the assistant's conversation. A
- * glow is always a voice, red is the open microphone, and grey is work.
+ * glow is always a voice, red is the open microphone, and grey is work, or a hold that letting go
+ * would cancel.
  */
 const props = defineProps<{ assistant: AssistantConversation; who: string }>()
 const emit = defineEmits<{
@@ -27,6 +28,7 @@ const emit = defineEmits<{
   respond: [requestId: string, response: UserInputResponse, cardOrdinal?: number]
   openDocument: [resourceId: string]
   openConversation: []
+  openProviders: []
 }>()
 
 const isOpen = ref(false)
@@ -50,7 +52,7 @@ const hearing = computed(() => box.value?.hearing ?? null)
 const isEarly = ref(false)
 /** When the button was let go, for the words being written down now. */
 let letGoAt: number | undefined
-const { isHeld, press, release, endsAHold } = useHoldToSpeak({
+const { isHeld, isAway, press, release, endsAHold } = useHoldToSpeak({
   // The first word is often said with the press. While something is read aloud, a recording would
   // have to end that first, and only a hold may.
   press() {
@@ -91,13 +93,16 @@ const {
   cards,
   trouble,
   hasStopped,
+  isNew,
+  needsProvider,
   documents,
 } = props.assistant
 
-type Look = 'rest' | 'opening' | 'listening' | 'writing' | 'working'
+type Look = 'rest' | 'opening' | 'listening' | 'cancelling' | 'writing' | 'working'
 const LOOK = { permission: 'opening', listening: 'listening', transcribing: 'writing' } as const
 const look = computed<Look>(() => {
   const now = phase.value
+  if (isAway.value && (now === 'permission' || now === 'listening')) return 'cancelling'
   if (now === 'permission' || now === 'listening' || now === 'transcribing') return LOOK[now]
   return itsWork.value === null ? 'rest' : 'working'
 })
@@ -106,6 +111,7 @@ const isHearing = computed(() => look.value !== 'rest' && look.value !== 'workin
 const DOING = {
   opening: 'Opening the microphone…',
   listening: 'Listening…',
+  cancelling: 'Let go to cancel.',
   writing: 'Writing it down…',
 } as const
 const doing = computed(() => {
@@ -292,7 +298,7 @@ const chord = chordSaid(platformHere(), 'J')
       v-show="isOpen"
       ref="popup"
       class="popup"
-      :class="[look, { bare: isBare }]"
+      :class="[look, { bare: isBare && !isNew }]"
       aria-label="Assistant"
       data-cy="assistant"
       data-chat-theme="light"
@@ -312,13 +318,33 @@ const chord = chordSaid(platformHere(), 'J')
       >
         <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
       </button>
+      <button
+        v-if="!isNew"
+        type="button"
+        class="close whole"
+        aria-label="Open the conversation"
+        title="Open the conversation"
+        data-cy="assistant-whole"
+        @click="emit('openConversation')"
+      >
+        <svg class="icon" aria-hidden="true"><use href="#i-chat" /></svg>
+      </button>
+      <p v-if="needsProvider" class="doing" data-cy="assistant-needs-provider">
+        Set up a provider to use your assistant.
+        <button type="button" class="bb-button" @click="emit('openProviders')">
+          Set up a provider
+        </button>
+      </p>
+      <p v-else-if="isNew && isBare" class="doing" data-cy="assistant-first">
+        Hold the button and speak, or type.
+      </p>
       <p
         v-if="heard"
         class="heard"
         :class="{ now: look === 'listening' }"
         data-cy="assistant-heard"
       >
-        “{{ heard }}{{ look === 'listening' ? '' : '”' }}
+        “{{ heard }}{{ look === 'listening' || look === 'cancelling' ? '' : '”' }}
       </p>
       <p class="doing" role="status" data-cy="assistant-doing">{{ doing }}</p>
       <div v-if="shown" class="answer" data-cy="assistant-answer" @click.capture="pressedInAnswer">
@@ -332,7 +358,12 @@ const chord = chordSaid(platformHere(), 'J')
       </div>
       <p v-if="trouble" class="trouble" role="alert" data-cy="assistant-trouble">
         {{ trouble }}
-        <button type="button" class="bb-link" @click="emit('openConversation')">
+        <button
+          v-if="assistant.sessionId.value !== null"
+          type="button"
+          class="bb-link"
+          @click="emit('openConversation')"
+        >
           Open the conversation
         </button>
       </p>
@@ -414,7 +445,7 @@ const chord = chordSaid(platformHere(), 'J')
   --low: var(--assistant-live);
 }
 
-.stand:is(.opening, .writing, .working) {
+.stand:is(.opening, .cancelling, .writing, .working) {
   --high: var(--assistant-busy-high);
   --low: var(--assistant-busy);
 }
@@ -564,6 +595,10 @@ const chord = chordSaid(platformHere(), 'J')
   place-items: center;
 }
 
+.whole {
+  right: 42px;
+}
+
 .close:hover {
   background: var(--wash-3);
 }
@@ -583,7 +618,7 @@ const chord = chordSaid(platformHere(), 'J')
 }
 
 .heard {
-  padding-right: 40px;
+  padding-right: 72px;
   color: var(--muted);
 }
 
@@ -600,6 +635,11 @@ const chord = chordSaid(platformHere(), 'J')
   display: none;
 }
 
+.doing > button {
+  display: block;
+  margin-top: 8px;
+}
+
 .heard + .doing:not(:empty) {
   margin-top: 6px;
 }
@@ -609,6 +649,12 @@ const chord = chordSaid(platformHere(), 'J')
 .popup > :deep([data-request-id]) {
   margin-top: 8px;
   margin-bottom: 0;
+}
+
+/* With none of the person's words above it, it begins under the buttons in the corner. */
+.popup:not(:has(> .heard)) > .doing:empty + :is(.answer, .trouble),
+.popup:not(:has(> .heard)) > .doing:empty + :deep([data-request-id]) {
+  margin-top: 26px;
 }
 
 /* A long answer scrolls between the words it answers and the message box. */
@@ -669,8 +715,12 @@ const chord = chordSaid(platformHere(), 'J')
   opacity: 1;
 }
 
+.popup.cancelling :deep(.round.listening .microphone) {
+  background: var(--assistant-busy);
+}
+
 .popup.bare > :deep(.composer-wrap) {
-  margin: 0 34px 0 0;
+  margin: 0 66px 0 0;
 }
 
 .popup.bare .close {

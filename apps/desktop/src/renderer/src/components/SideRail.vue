@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import NewConversationButton from './NewConversationButton.vue'
 import ConversationListStatus from './ConversationListStatus.vue'
+import { useAssistantSwitch } from '../composables/useAssistantConversation'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useProviderLabel } from '../composables/useProviderLabel'
@@ -190,11 +191,20 @@ const paletteSearchCaller = computed(
 const stars = useConversationStars()
 const starredEntries = computed(() => stars?.rows.value ?? new Map<string, LibraryEntry>())
 const showStars = computed(() => !props.collapsed && stars?.rows.value !== undefined)
-const starredRows = computed(() => starredRailRows(starredEntries.value, rows.value))
+/** The assistant's conversation opens from its own window, and stands in no section here. */
+const assistant = useAssistantSwitch()
+function besideTheAssistant<Row extends { readonly sessionId: string }>(all: readonly Row[]) {
+  const its = assistant?.conversation.value
+  return its ? all.filter(({ sessionId }) => sessionId !== its) : all
+}
+const listedRows = computed(() => besideTheAssistant(rows.value))
+const starredRows = computed(() =>
+  besideTheAssistant(starredRailRows(starredEntries.value, rows.value)),
+)
 
 const { sectionOpen, recentLimit, rowsIdOf, sections, moreRecent } = useRailSections(
   props,
-  rows,
+  listedRows,
   onScreenId,
   coverageComplete,
   initialRecent,

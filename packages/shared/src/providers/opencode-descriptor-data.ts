@@ -10,6 +10,7 @@ const CONNECTIONS: ProviderConnectionCapabilities = {
 
 export const OPENCODE_DESCRIPTOR_DATA = {
   defaultModelByName: null,
+  assistantModelByName: null,
   apiKey: { spendsToken: false },
   words: {
     interruptActionSummary: 'the command it is waiting on',

@@ -98,7 +98,8 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     {},
   )
   const button = () => m.q('assistant-button')
-  const point = (type: string, at: EventTarget, x = 0) =>
+  let hand = 0
+  const point = (type: string, at: EventTarget, x = hand) =>
     at.dispatchEvent(
       new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: 0 }),
     )
@@ -113,9 +114,13 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     look: () => button().dataset.look,
     down(on: Element = button()) {
       vi.spyOn(on, 'setPointerCapture').mockReturnValue(undefined)
+      hand = 0
       point('pointerdown', on)
     },
-    move: (x: number, on: Element = button()) => point('pointermove', on, x),
+    move(x: number, on: Element = button()) {
+      hand = x
+      point('pointermove', on)
+    },
     up(on: Element = button()) {
       point('pointerup', on)
       on.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
@@ -440,6 +445,77 @@ it('stays where it is while the hand that holds it moves, and still ends at lett
     expect.any(Number),
   )
   expect(localStorage.getItem('brobot2.assistantPlace')).toBeNull()
+})
+
+it.each(['assistant-button', 'voice-mic'])(
+  'sends nothing when %s is let go pulled away, and says so before',
+  async (which) => {
+    const f = floating()
+    if (which === 'voice-mic') await userEvent.click(f.button())
+    const on = f.m.q(which)
+    f.down(on)
+    await isSpokenTo(f)
+    f.move(-90, on)
+    await nextTick()
+    expect(f.look(), 'also before it listens').toBe('cancelling')
+    await f.tell({ phase: 'listening', level: 0.8, heard: 'What is' })
+    expect(f.look()).toBe('cancelling')
+    expect(f.m.q('assistant-doing').textContent).toBe('Let go to cancel.')
+    f.up(on)
+    await nextTick()
+    expect(f.voice.cancel).toHaveBeenCalledOnce()
+    expect(f.voice.stop).not.toHaveBeenCalled()
+    expect(f.look()).toBe('rest')
+    expect(f.m.q('assistant-doing').textContent).toBe('')
+    expect(f.isOpen(), 'letting go is no press').toBe(true)
+    await f.finish({ ok: true, text: 'What is on the menu?' })
+    expect(f.assistant.send).not.toHaveBeenCalled()
+    expect(f.box().value).toBe('')
+    expect(localStorage.getItem('brobot2.assistantPlace'), 'it was not dragged').toBeNull()
+  },
+)
+
+it('says that letting go cancels when the hand was pulled away before the hold began', async () => {
+  const f = floating()
+  await userEvent.click(f.button())
+  const microphone = f.m.q('voice-mic')
+  f.down(microphone)
+  f.move(-90, microphone)
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening' })
+  expect(f.look()).toBe('cancelling')
+  f.move(-40, microphone)
+  await nextTick()
+  expect(f.look()).toBe('listening')
+  f.move(-90, microphone)
+  f.up(microphone)
+  expect(f.voice.cancel).toHaveBeenCalledOnce()
+  expect(f.assistant.send).not.toHaveBeenCalled()
+})
+
+it('sends as usual once the hand came back, and at the next hold', async () => {
+  const f = floating()
+  f.down()
+  await isSpokenTo(f)
+  await f.tell({ phase: 'listening' })
+  f.move(-90)
+  await nextTick()
+  expect(f.look()).toBe('cancelling')
+  f.move(-40)
+  await nextTick()
+  expect(f.look()).toBe('listening')
+  f.up()
+  await f.finish({ ok: true, text: 'What is on the menu?' })
+  expect(f.assistant.send).toHaveBeenCalledOnce()
+
+  f.down()
+  await expect.poll(() => f.voice.start.mock.calls.length).toBe(2)
+  await f.tell({ phase: 'listening' })
+  f.move(-90)
+  f.up()
+  await says(f, 'And tomorrow?')
+  expect(f.assistant.send).toHaveBeenLastCalledWith('And tomorrow?', expect.any(Number))
+  expect(f.assistant.send).toHaveBeenCalledTimes(2)
 })
 
 it.each(['typing', 'closing'])('stops listening at %s, and sends nothing', async (how) => {

@@ -90,6 +90,7 @@ import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
+import { AssistantMaking } from './assistant-making'
 import { TheAssistant } from './the-assistant'
 import { catalogueMoves, ModelCatalogues } from '../models/catalogues'
 import type { ALaunch, PickAsked } from '../models/model-picks'
@@ -414,6 +415,7 @@ import type {
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
+import type { AssistantStands, AssistantStarted } from '../../shared/assistant'
 import { ledgersSkippedOf, oncePerAnswer } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type {
@@ -3164,6 +3166,7 @@ export class RuntimeHost implements LiveHost {
       this.pieceEndings.writeTheRecord(sessionId, table, write),
     ledgerAppends: () => this.ledgerAppends,
     repairingStartup: () => this.repairingStartup,
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
     profileOf: (conversation) => this.profileOf(conversation),
   })
 
@@ -4472,6 +4475,7 @@ export class RuntimeHost implements LiveHost {
     howItsTurnWasCut: (session) =>
       this.signInReopening.howItsTurnWasCut(session) ??
       this.cutTurnContinuations.howItsTurnWasCut(session.id),
+    asItReads: (...args) => this.turnWords.asItReads(...args),
     whereTheSenderStands: (...asked) => this.turnWords.whereTheSenderStands(...asked),
     withWhatThisLifeOwes: (...owed) => this.turnWords.withWhatThisLifeOwes(...owed),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
@@ -4522,6 +4526,7 @@ export class RuntimeHost implements LiveHost {
   private makeSendBlock(): SendBlock {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
+      isTheAssistant: (conversation) => this.assistant.isIt(conversation),
       theScreenWasTold: (...told) => this.assistant.wasTold(...told),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
@@ -5184,6 +5189,7 @@ export class RuntimeHost implements LiveHost {
     anEarlierPressIsUnsettled: (...args) => this.sendAndQueue.anEarlierPressIsUnsettled(...args),
     slots: () => this.slots,
     deliveryWaitMs: () => this.deliveryWaitMs,
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
     profileOf: () => this.profileOf,
     requireToMessage: (sessionId, by, messageAct) =>
       this.callerGates.requireToMessage(sessionId, by, messageAct),
@@ -6653,8 +6659,21 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
   })
 
-  assistantConversation(): string | null {
-    return this.assistant.conversation()
+  assistantStands(): AssistantStands {
+    return this.assistant.stands()
+  }
+
+  /**
+   * The window asks this as it opens, before the program starts: its rules are the newest then.
+   * While it is off too, for when it is switched on again.
+   */
+  async assistantAsTheWindowOpens(): Promise<AssistantStands> {
+    const conversation = this.assistant.evenWhileOff()
+    if (conversation !== null)
+      await this.assistantMaking.bringItsRulesUpToDate(conversation).catch((error: unknown) => {
+        console.warn(`The assistant keeps the rules it has: ${errorMessage(error)}`)
+      })
+    return this.assistant.stands()
   }
 
   isTheAssistant(by: Caller): boolean {
@@ -6662,9 +6681,43 @@ export class RuntimeHost implements LiveHost {
     return speaking !== null && this.assistant.isIt(speaking)
   }
 
-  chooseAssistant(sessionId: string | null): string | null {
-    return this.assistant.choose(sessionId)
+  switchAssistant(on: boolean): AssistantStands {
+    const stands = this.assistant.switch(on)
+    this.theWorldMoved('agents')
+    return stands
   }
+
+  /** Two presses in a row make one assistant. */
+  startAssistant(): Promise<AssistantStarted> {
+    return (this.assistantBeingMade ??= this.readyTheAssistant().finally(() => {
+      this.assistantBeingMade = null
+    }))
+  }
+  private assistantBeingMade: Promise<AssistantStarted> | null = null
+
+  private async readyTheAssistant(): Promise<AssistantStarted> {
+    const stands = this.assistant.stands()
+    if (!stands.on || stands.conversation !== null) return stands
+    const made = await this.assistantMaking.make()
+    if (made === null) return { noProvider: true }
+    // Switched off meanwhile: it is there for the next time.
+    const now = this.assistant.isNow(this.assistant.stands().on, made)
+    this.theWorldMoved('conversations')
+    this.theWorldMoved('agents')
+    return now
+  }
+
+  private readonly assistantMaking = new AssistantMaking({
+    deps: () => this.deps,
+    createAgent: (slug) => this.createAgent({ slug, provider: null }, THE_APP_ITSELF),
+    writeRules: (said, at) => this.creationBook.writeItsFirstRules(said, at),
+    markSeen: (...seen) => this.rulesBook.markInstructionsSeen(...seen),
+    nameIt: (slug, name) => this.agentBookAndModels.setAgentDisplayName(slug, name),
+    removeAgent: (slug) => this.removeAgent(slug),
+    launchChoices: (provider) => this.agentBookAndModels.providerLaunchChoices(provider),
+    usualProvider: () => this.agentBookAndModels.usualProvider(),
+    now: () => this.now(),
+  })
 
   assistantSees(sessionId: string, onScreen: string): void {
     this.assistant.sees(sessionId, onScreen)
@@ -6705,8 +6758,11 @@ export class RuntimeHost implements LiveHost {
     },
     named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
     lastExchange: (id) => this.deps.store.lastExchange(id),
-    tellNow: (conversation, words) =>
-      this.tellNow(conversation, words, { appNotice: 'what-was-passed-on-was-answered' }),
+    tellNow: (conversation, { text, agents }) =>
+      this.tellNow(conversation, text, {
+        appNotice: 'what-was-passed-on-was-answered',
+        agentsWords: agents,
+      }),
   })
 
   private agentToolsForSession(sessionId: string): AgentToolset {
@@ -6796,6 +6852,10 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly agentKnowledge = new AgentKnowledge(() => this.deps, {
+    theAssistantApart: () => {
+      const conversation = this.assistant.evenWhileOff()
+      return conversation === null ? null : this.assistantMaking.apart(conversation)
+    },
     slots: () => this.slots,
     closing: () => this.closing,
     profileExecution: () => this.roster.read,

@@ -713,7 +713,7 @@ describe('624 · a message says who wrote it', () => {
         [],
         // ⚑ And no stop ended anything.
         [],
-      )
+      ).text
 
     it.each([
       {
@@ -746,7 +746,7 @@ describe('624 · a message says who wrote it', () => {
           true,
           [],
           [],
-        )
+        ).text
         expect(said.split('\n')[0]).toContain(firstLine)
       },
     )

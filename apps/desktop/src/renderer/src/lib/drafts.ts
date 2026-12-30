@@ -1,7 +1,9 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
+  assistantDraftSlot,
   conversationOfSlot,
   goalDraftSlot,
+  NEW_ASSISTANT,
   profileOfNewAgentSlot,
   type SavedDraft,
 } from '../../../shared/saved-drafts'
@@ -474,7 +476,12 @@ export function attachmentsNotRestored(count: number): string {
  * attachments *"survive leaving and returning"*, and this is the line that decides it.
  */
 export function liveDraftSlots(open: readonly { sessionId: string }[], onScreen: string): string[] {
-  return [NEW_CONVERSATION, onScreen, ...open.map((each) => draftKey(each.sessionId))]
+  return [
+    NEW_CONVERSATION,
+    assistantDraftSlot(NEW_ASSISTANT),
+    onScreen,
+    ...open.map((each) => draftKey(each.sessionId)),
+  ]
 }
 
 /**
