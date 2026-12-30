@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AgentToolset, StartOptions } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderAuthOps } from '../src/main/connections/auth-operations'
@@ -38,13 +38,18 @@ class Starts extends CapturingRuntime {
   }
 }
 
-/** A host on this test's workspace, where only `signedIn` can run anything. */
+/**
+ * A host on this test's workspace, where only `signedIn` can run anything. The sign-in of one that
+ * is `held` is on this computer, whatever a check of it says.
+ */
 function aHost({
   signedIn = ['claude', 'codex'] as readonly Provider[],
+  held = signedIn,
   text = () => TEXT,
   records = BUILT_IN,
 }: {
   signedIn?: readonly Provider[]
+  held?: readonly Provider[]
   text?: () => string
   records?: readonly ProviderConnection[]
 } = {}) {
@@ -63,6 +68,15 @@ function aHost({
           : { state: 'absent', reason: 'Not signed in.' },
     } as unknown as ProviderAuthOps,
   })
+  vi.spyOn(host['deps'].door.connections, 'list').mockImplementation((provider) =>
+    held
+      .filter((one) => one === provider)
+      .map((one) => ({
+        ...aSignInRecord(one),
+        kind: `${one}-subscription`,
+        status: { state: 'unknown', reason: 'Not checked yet.' },
+      })),
+  )
   return { host, runtimes }
 }
 
@@ -160,6 +174,15 @@ it('runs on this computer’s own sign-in, wherever a person last started a conv
     model: 'sonnet',
     reasoningEffort: 'low',
   })
+})
+
+it('runs on Claude where its sign-in is here, without waiting for a check of it', async () => {
+  const { host } = aHost({ signedIn: ['codex'], held: ['claude', 'codex'] })
+  const checked = vi.spyOn(host, 'checkProviderAuth')
+  const conversation = await started(host)
+  expect(world.store.connectionOf(conversation)).toBe('claude:sign-in')
+  expect(world.store.whatItRunsOn(conversation)).toMatchObject({ model: 'sonnet' })
+  expect(checked).not.toHaveBeenCalled()
 })
 
 it('leaves no agent behind when its text cannot be read or kept', async () => {
