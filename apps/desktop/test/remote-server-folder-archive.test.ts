@@ -168,6 +168,22 @@ describe('a folder in transit', () => {
     expect(windowsLinkType(entries, 'a link', 'directory link/missing')).toBeUndefined()
   })
 
+  it('counts the new Windows link and every target link toward the traversal limit', () => {
+    const entries = new Map<string, CopiedEntry>([
+      ['project', { kind: 'dir' }],
+      ['alias', { target: 'project' }],
+    ])
+    for (let number = 1; number <= 63; number++) {
+      entries.set(`chain ${number}`, { target: number === 1 ? 'project' : `chain ${number - 1}` })
+    }
+    expect(windowsLinkType(entries, 'outer link', 'chain 62')).toBe('dir')
+    expect(windowsLinkType(entries, 'outer link', 'chain 63')).toBeUndefined()
+    expect(windowsLinkType(entries, 'outer link', 'alias/../'.repeat(62) + 'project')).toBe('dir')
+    expect(
+      windowsLinkType(entries, 'outer link', 'alias/../'.repeat(63) + 'project'),
+    ).toBeUndefined()
+  })
+
   it('reserves a private upload before accepting bytes and preserves the completed copy', async () => {
     const id = 'a1b2c3d4e5f67890a1b2c3d4e5f67890'
     const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
