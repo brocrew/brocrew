@@ -12,6 +12,7 @@ const props = defineProps<{
   agents?: readonly RunningConversation[] | undefined
   connectionName: string
   providerName: string
+  onThePreviousAccount?: ReadonlySet<string> | undefined
 }>()
 
 const emit = defineEmits<{ drawer: [open: boolean] }>()
@@ -28,6 +29,7 @@ const open = (conversation: string): void => void cast.goTo.value?.(conversation
     <AgentRows
       v-if="props.agents"
       :agents="props.agents"
+      :on-the-previous-account="props.onThePreviousAccount"
       heading="Agent"
       none="No agents running"
       @open="open"
@@ -51,7 +53,13 @@ const open = (conversation: string): void => void cast.goTo.value?.(conversation
     :subtitle="`${props.providerName} · agents`"
     @close="all = false"
   >
-    <AgentRows :agents="props.agents" heading="Agent" none="No agents running" @open="open" />
+    <AgentRows
+      :agents="props.agents"
+      :on-the-previous-account="props.onThePreviousAccount"
+      heading="Agent"
+      none="No agents running"
+      @open="open"
+    />
   </TitledSheet>
 </template>
 

@@ -45,6 +45,8 @@ function card(models: ModelList['models'] = []) {
     providerCatalogue: async () => [descriptor],
     providerSetup: async () => ({ claude: null, codex: null, opencode: null }),
     providerUsage: async () => ({ claude: [], codex: [], opencode: [] }),
+    keptOnThePreviousAccount: async () => [],
+    moveToTheCurrentAccount: async () => 0,
     providerConnections: async () => providerConnectionFixtures(),
     connectionKinds: async (provider) => connectionKindFixtures(provider),
     // The host's list over this client's own records, read without counting as the card's calls.
