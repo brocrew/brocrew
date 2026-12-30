@@ -1,4 +1,6 @@
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import { newerVersion } from '../../newer-version'
 import { createRepoAwarePluginVerifier, type VerifiedPluginCatalogue } from '../package-verifier'
 import type { PluginRelease, PluginTarget } from '../package-schema'
 import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
@@ -16,6 +18,7 @@ import { PluginSupervisorError } from '../supervisor/protocol'
 type VaultRelease = Pick<PluginRelease, 'id' | 'version' | 'manifestSha256'> & {
   archive: Pick<PluginRelease['archive'], 'sha256'>
 }
+type Retirement = { operationId: string; installId: string }
 export class PluginPackageVault {
   constructor(
     private readonly root: string,
@@ -79,10 +82,7 @@ export class PluginPackageVault {
     const directory = await privateChild(folder, release.archive.sha256, false)
     return this.checked(directory, release, admitted)
   }
-  async remove(
-    release: Readonly<VaultRelease>,
-    ownership: { operationId: string; installId: string },
-  ): Promise<void> {
+  async remove(release: Readonly<VaultRelease>, ownership: Retirement): Promise<void> {
     const folder = await privateChild(this.root, 'package-vault')
     await removePrivateCode(folder, release.archive.sha256, {
       retirementId: `${ownership.operationId}-${ownership.installId}`,
@@ -90,5 +90,44 @@ export class PluginPackageVault {
         await this.checked(directory, release)
       },
     })
+  }
+  /** Under the uninstall fence, remove previous versions proved by their own vault records. */
+  async removeOlder(release: Readonly<VaultRelease>, ownership: Retirement): Promise<void> {
+    const folder = await privateChild(this.root, 'package-vault', false)
+    const retirementId = `${ownership.operationId}-${ownership.installId}`
+    const retiredPrefix = `.retired-${retirementId}-`
+    const verifier = createRepoAwarePluginVerifier({ target: this.target })
+    for (const name of await readdir(folder)) {
+      try {
+        if (name.startsWith(retiredPrefix)) {
+          const digest = name.slice(retiredPrefix.length)
+          if (!/^[a-f0-9]{64}$/.test(digest)) continue
+          // A prior attempt at this uninstall already verified and moved this archive.
+          await removePrivateCode(folder, digest, {
+            retirementId,
+            verifyPublished: async () => {
+              throw new PluginSupervisorError('unavailable')
+            },
+          })
+        } else if (/^[a-f0-9]{64}$/.test(name) && name !== release.archive.sha256) {
+          const directory = await privateChild(folder, name, false)
+          const catalogue = await sourceBytes(
+            join(directory, 'catalogue.json'),
+            PLUGIN_LIMITS.catalogueBytes,
+          )
+          const older = verifier
+            .verifyCatalogue(catalogue)
+            .entries.find(
+              (entry) =>
+                entry.id === release.id &&
+                entry.archive.sha256 === name &&
+                newerVersion(release.version, entry.version),
+            )
+          if (older) await this.remove(older, ownership)
+        }
+      } catch {
+        // An unknown or damaged cache entry does not prevent uninstalling the active package.
+      }
+    }
   }
 }
