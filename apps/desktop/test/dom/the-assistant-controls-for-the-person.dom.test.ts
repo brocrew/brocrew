@@ -6,7 +6,7 @@ import type { ConversationIdentity } from '../../src/shared/conversation-title'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { dockLabelBridge } from '../../look/fixtures/dock-label'
 import { prepareGeneralSettings } from '../../look/fixtures/general-settings'
-import { askedScreen, control, withDoors } from './asked-screen.fixture'
+import { askedConversation, askedScreen, control, withDoors } from './asked-screen.fixture'
 import { META, type Mounted } from './harness'
 
 const computer = vi.hoisted(() => ({ platform: 'Win32' }))
@@ -54,14 +54,7 @@ async function screen(): Promise<Mounted> {
 const HARBOUR = 'fictional-harbour'
 /** The harbour's conversation, which this window does not have open. */
 async function harbour(has: Partial<ResumedSession> = {}): Promise<Mounted> {
-  const m = await screen()
-  runtime.resolveLink.mockResolvedValue({
-    state: 'available',
-    kind: 'conversation',
-    title: 'Harbour log',
-    status: 'Idle',
-    opens: { sessionId: HARBOUR },
-  })
+  const m = await askedConversation(HARBOUR, 'Harbour log')
   runtime.look.mockImplementation(async ({ sessionId }) => ({
     ...META,
     settings: { ...META.settings, model: 'opus', reasoningEffort: 'high' },

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { SpeakingState } from '../../src/shared/speaking'
-import { askedScreen, control, withDoors } from './asked-screen.fixture'
+import { askedConversation, askedScreen, control, withDoors } from './asked-screen.fixture'
 import { META, type Mounted } from './harness'
 import { microphone, nobody, ownVoice, plugins, settled, VOICE } from './who-speaks.fixture'
 
@@ -39,16 +39,7 @@ const pageOf = (events: readonly TranscriptEvent[]) => ({
 /** The window, and a conversation that is not open in it. */
 async function harbour(state = nobody, events: readonly TranscriptEvent[] = ANSWERED) {
   const p = plugins(state)
-  await page.viewport(1200, 800)
-  await sessions.attachOpen()
-  const m = await askedScreen()
-  runtime.resolveLink.mockResolvedValue({
-    state: 'available',
-    kind: 'conversation',
-    title: 'Harbour log',
-    status: 'Idle',
-    opens: { sessionId: HARBOUR },
-  })
+  const m = await askedConversation(HARBOUR, 'Harbour log')
   runtime.look.mockImplementation(async ({ sessionId }) => ({
     ...META,
     profileId: 'baker',
