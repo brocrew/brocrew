@@ -24,6 +24,35 @@ export function prepareFirstPersonOpening(db: Pick<AppDatabase, 'prepare'>) {
     firstPersonOpening.get({ session, generation }) as EventRow | undefined
 }
 
+/** The mark can come long after the words: an answer has the time they were written. */
+function prepareWrittenAt(db: Pick<AppDatabase, 'prepare'>) {
+  const wordsBeforeTheirMark = db.prepare(
+    `SELECT created_at FROM events INDEXED BY events_kind_owner_idx
+     WHERE type = 'assistant_message' AND session_id = ? AND generation = ?
+       AND ordinal > ? AND ordinal < ?
+       AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') = ?
+         AND json_type(payload, '$.parentToolCallId') IS NULL ELSE 0 END
+     ORDER BY ordinal DESC LIMIT 1`,
+  )
+  return (
+    session: string,
+    generation: number,
+    promptOrdinal: number,
+    mark: { ordinal: number; at: number },
+    messageId: unknown,
+  ): number => {
+    if (typeof messageId !== 'string') return mark.at
+    const words = wordsBeforeTheirMark.get(
+      session,
+      generation,
+      promptOrdinal,
+      mark.ordinal,
+      messageId,
+    ) as Pick<EventRow, 'created_at'> | undefined
+    return words?.created_at ?? mark.at
+  }
+}
+
 export function createHumanAnswerReader(
   db: Pick<AppDatabase, 'prepare'>,
   selectLastTurn: Pick<AppStatement, 'get'>,
@@ -40,6 +69,7 @@ export function createHumanAnswerReader(
 } {
   type HumanPromptRow = EventRow & { turn_id: string | null }
   const firstPersonOpening = prepareFirstPersonOpening(db)
+  const writtenAt = prepareWrittenAt(db)
   const latestHumanPrompt = db.prepare(
     `SELECT ordinal, payload, created_at, turn_id FROM events INDEXED BY events_human_prompt_idx
      WHERE session_id = ? AND generation = ? AND (${HUMAN_CONTEXT_TERM}) AND type = 'user_turn'
@@ -110,7 +140,11 @@ export function createHumanAnswerReader(
         prompt,
         final:
           said?.event.type === 'assistant_message'
-            ? { text: said.event.text, ordinal: said.ordinal, at: said.at }
+            ? {
+                text: said.event.text,
+                ordinal: said.ordinal,
+                at: writtenAt(sessionId, generation, row.ordinal, said, said.event.messageId),
+              }
             : null,
       },
     }
