@@ -54,28 +54,38 @@ it('the agent delete tool waits out a brief hold too', async () => {
   expect(fs.existsSync(directory)).toBe(false)
 })
 
-it('a hold longer than the retries fails as it did before: same error, profile kept and reserved', async () => {
+it('a hold longer than the retries fails as it did before: same error, profile kept and reserved', async ({
+  onTestFailed,
+}) => {
+  let phase = 'starting the profile server'
+  let attempts = 0
+  onTestFailed(() => {
+    console.error(`Held profile deletion stopped while ${phase}. Removal attempts: ${attempts}.`)
+  })
   const f = await personProfile(cleanup)
+  phase = 'preparing the held profile'
   f.store.setFlags('fern', { enabled: true })
   fs.writeFileSync(join(f.directory, 'Login Data'), 'fictional sign-in')
   const real = fs.rmSync
-  let attempts = 0
   vi.spyOn(fs, 'rmSync').mockImplementation((path, options) => {
     if (path !== f.directory) return real(path, options)
     attempts += 1
     throw Object.assign(new Error('fictional busy file'), { code: 'EBUSY' })
   })
 
+  phase = 'waiting for the delete response'
   const response = await fetch(f.url + '/v1/profiles/fern/delete', {
     method: 'POST',
     headers: { authorization: 'Bearer ' + f.adminToken, 'content-type': 'application/json' },
     body: JSON.stringify({ confirm: 'fern' }),
   })
 
+  phase = 'reading the delete response'
   expect({ status: response.status, body: await response.json() }).toEqual({
     status: 409,
     body: { error: 'The request could not be completed.' },
   })
+  phase = 'checking the retained profile'
   // The first try and each retry, then it gives up.
   expect(attempts).toBe(10)
   expect(f.store.get('fern')).toMatchObject({ enabled: false, deleting: true })
