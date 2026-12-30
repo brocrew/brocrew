@@ -5,6 +5,11 @@ import {
   type AskedOfWindow,
   type WindowDid,
 } from '../../../shared/asked-of-window'
+import {
+  conversationOfSlot,
+  takenOutDraftSlot,
+  writtenDraftSlot,
+} from '../../../shared/saved-drafts'
 import { draftSlot, type DraftBook } from '../lib/drafts'
 import { did, not } from '../lib/window-did'
 
@@ -57,14 +62,16 @@ export function useDraftsForPerson({
   /** Sends these words as the assistant passes on any; answers what became of them. */
   send: (to: Conversation, words: string, by: string) => Promise<WindowDid>
 }): (asked: Drafted) => Promise<WindowDid> {
-  /** The words the assistant put into a message box. */
-  const written = new Map<string, string>()
-  const takenOut = new Map<string, string>()
-  // An empty box was sent or cleared, and what comes next is the person's own.
+  // Which words are the assistant's is kept with the drafts, so that a quit forgets neither.
+  // A box that has just emptied was sent or cleared, and what comes next is the person's own.
   watch(
     () => drafts.keys(),
-    (filled) => {
-      for (const slot of written.keys()) if (!filled.includes(slot)) written.delete(slot)
+    (filled, before) => {
+      for (const slot of before) {
+        const id = conversationOfSlot(slot)
+        if (id && slot === draftSlot(id) && !filled.includes(slot))
+          drafts.write(writtenDraftSlot(id), '')
+      }
     },
     { flush: 'sync' },
   )
@@ -110,15 +117,15 @@ export function useDraftsForPerson({
     await letterIsWritten(sessionId)
     const slot = draftSlot(sessionId)
     const now = drafts.read(slot)
-    const before = written.get(slot)
-    const { rest, caret } = (before === undefined ? null : without(now, before)) ?? {
+    const before = drafts.read(writtenDraftSlot(sessionId))
+    const { rest, caret } = (before === '' ? null : without(now, before)) ?? {
       rest: now,
       caret: (was: number) => was,
     }
     await change(sessionId, rest === '' ? words : rest + APART + words, caret)
     const theirs = without(drafts.read(slot), words)?.rest ?? ''
-    written.set(slot, words)
-    takenOut.delete(slot)
+    drafts.write(writtenDraftSlot(sessionId), words)
+    drafts.write(takenOutDraftSlot(sessionId), '')
     return did(
       `${NOT_SENT_YET}it stands in the message box of ${name}.${
         theirs.trim() === '' ? '' : ' What the person had written there stands above it.'
@@ -133,23 +140,22 @@ export function useDraftsForPerson({
     const found = await find(target)
     if ('done' in found) return found
     await letterIsWritten(found.sessionId)
-    const slot = draftSlot(found.sessionId)
-    const mine = written.get(slot)
-    if (mine === undefined) return notMine(found.name)
-    const left = without(drafts.read(slot), mine)
+    const mine = drafts.read(writtenDraftSlot(found.sessionId))
+    if (mine === '') return notMine(found.name)
+    const left = without(drafts.read(draftSlot(found.sessionId)), mine)
     if (left === null)
       return not(`The person changed it, so it still stands in the message box of ${found.name}.`)
     await change(found.sessionId, left.rest, left.caret)
-    written.delete(slot)
-    takenOut.set(slot, mine)
+    drafts.write(writtenDraftSlot(found.sessionId), '')
+    drafts.write(takenOutDraftSlot(found.sessionId), mine)
     return did(`Taken out of the message box of ${found.name}, not sent.`)
   }
 
   async function bringBack(target: string): Promise<WindowDid> {
     const found = await find(target)
     if ('done' in found) return found
-    const words = takenOut.get(draftSlot(found.sessionId))
-    if (words === undefined) return not(`Nothing was taken out of ${found.name}.`)
+    const words = drafts.read(takenOutDraftSlot(found.sessionId))
+    if (words === '') return not(`Nothing was taken out of ${found.name}.`)
     return put(target, words)
   }
 
@@ -158,7 +164,7 @@ export function useDraftsForPerson({
     if ('done' in found) return found
     await letterIsWritten(found.sessionId)
     const slot = draftSlot(found.sessionId)
-    const mine = written.get(slot)
+    const mine = drafts.read(writtenDraftSlot(found.sessionId))
     const words = drafts.read(slot)
     if (drafts.paths.read(slot).length > 0 || drafts.paths.recorded().includes(slot)) {
       await show(target, found.sessionId)
@@ -179,8 +185,8 @@ export function useDraftsForPerson({
       true,
     )
     // The words stand there again, and the assistant's are still its own.
-    if (!became.done && mine !== undefined) written.set(slot, mine)
-    if (!became.done || mine === undefined) return became
+    if (!became.done) drafts.write(writtenDraftSlot(found.sessionId), mine)
+    if (!became.done || mine === '') return became
     // It would tell the person which words went. Theirs may have stood above its own all along.
     const asItWrote = words === mine || words.endsWith(APART + mine)
     return asItWrote ? became : did(`${became.says} The person had changed it to: “${words}”`)
