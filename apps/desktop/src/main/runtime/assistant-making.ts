@@ -147,7 +147,7 @@ export class AssistantMaking {
       },
       this.host.now(),
     )
-    if (written === null) return console.warn('The rules of the assistant could not be written.')
+    if (written === null) throw new Error('The rules of the assistant could not be written.')
     // Nothing for the person to look at: they come with the app.
     await this.host.markSeen(slug, written.version, THE_APP_DID_IT)
   }
