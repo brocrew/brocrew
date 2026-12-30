@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 
 import resolve_paused
+import resolve_owner
 
 OUT = Path(os.environ["RUNNER_TEMP"]) / "join-evidence"
 OUT.mkdir(exist_ok=True)
@@ -98,6 +99,25 @@ def fix_paused_wording(tree, paths, current, source):
         return git("write-tree", env=index)[0]
 
 
+
+def fix_owner_hunks(label, tree, paths):
+    if label not in resolve_owner.EXPECTED or set(paths) != resolve_owner.EXPECTED[label]:
+        return None
+    try:
+        files = {path: resolve_owner.resolve(path, git("show", f"{tree}:{path}")[0])
+                 for path in paths}
+    except (AssertionError, ValueError) as error:
+        log(f"UNRESOLVED {label}: {error}")
+        return None
+    with tempfile.TemporaryDirectory() as directory:
+        index = dict(ENV, GIT_INDEX_FILE=str(Path(directory) / "index"))
+        git("read-tree", tree, env=index)
+        for path, contents in files.items():
+            blob = git("hash-object", "-w", "--stdin", data=contents)[0]
+            git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=index)
+        return git("write-tree", env=index)[0]
+
+
 def join(label, current, source, base, parent=None):
     output, status = git(
         "merge-tree", "--write-tree", "--name-only", "--messages",
@@ -116,9 +136,11 @@ def join(label, current, source, base, parent=None):
             (OUT / f"{label}-hunk-{index}.txt").write_text(path + "\n\n" + "\n\n".join(contexts))
         resolved = fix_paused_wording(tree, paths, current, source) if label == "paused-queue-wording" else None
         if resolved is None:
+            resolved = fix_owner_hunks(label, tree, paths)
+        if resolved is None:
             return None
         tree = resolved
-        log("RESOLVED paused queue wording with the approved pause and Escape messages")
+        log(f"RESOLVED {label} using the agreed integration hunks")
     if tree == git("rev-parse", f"{current}^{{tree}}")[0] and parent is None:
         log(f"PRESENT {label} base={base} source={source}")
         return current

@@ -4,6 +4,7 @@ on:
     branches: [scratch-integration-preview-linux]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: integration-preview-linux
   cancel-in-progress: true
@@ -15,8 +16,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Join the pinned inputs
-        run: python3 join/preview.py
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 52829484982
+          github-token: ${{ github.token }}
+          name: integration-join-receipt
+          path: ${{ runner.temp }}/previous-join
+      - name: Apply the agreed deltas
+        run: python3 join/delta.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
