@@ -48,7 +48,8 @@ You can also run BroCrew from its source code. See the repository's README. A Br
 ## Updating and removing
 
 - **Updates.** Stable automatic checks use brocrew.app, with GitHub as a fallback if the service cannot be reached. The request includes the installed app version; the requested file identifies Mac or Windows. Turn off **Check automatically** to send no update requests to brocrew.app. Manual checks and downloads then use GitHub. See [Updates](updates.md) for the request details and installation steps.
-  - When there is a new version, BroCrew downloads it, checks it against the SHA-512 checksum the release publishes (fetched over HTTPS), and opens it for you. Quit every BroCrew, then drag the new one into Applications, replacing the old one.
+  - When there is a new version, press the version number, or **Update to …**, at the bottom of the left rail, then **Download**. BroCrew checks the download against the SHA-512 checksum the release publishes (fetched over HTTPS).
+  - Then press **Update now** and confirm. BroCrew saves your drafts, stops your agents, installs the update and opens again, with all your open workspaces. The agents stop at once, so first answer their permission requests, and let waiting messages go or cancel them.
 - **If you had BroBot or BroBot2** in Applications, move it to the Trash once BroCrew works, and take it out of the Dock if you kept it there. They use the same data, and an old copy opened by mistake would run old code on it.
 - **To remove BroCrew:**
   1. If you use the WhatsApp or Google plugin, uninstall it first in BroCrew's **Settings → Plugins**. That unlinks your phone and disconnects your Google accounts. It also deletes the files agents saved with it, so copy those first.
