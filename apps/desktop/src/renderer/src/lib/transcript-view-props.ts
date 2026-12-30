@@ -180,8 +180,6 @@ export interface TranscriptViewProps {
   turnRunning?: boolean
   /** "Still thinking (N min)." while the model thinks in silence; the line at the end says it. */
   stillThinking?: string | null
-  /** Whether the running turn can be stopped, so a held stop word can stop it in one press. */
-  canStopTurn?: boolean
 }
 
 export interface TranscriptViewEmits {
@@ -199,8 +197,6 @@ export interface TranscriptViewEmits {
   openChildWork: [what: ChildWorkInput, label: string]
   /** Take back the held message that was pressed. */
   cancelQueued: [messageId: string]
-  /** Take back a held stop word and stop the turn. */
-  stopQueued: [messageId: string]
   /** Put an unsent message's text back in the composer. */
   restoreQueued: [text: string, attachments: HandedPath[]]
   /** A choice picked on a question asked without waiting — to send as an ordinary message. */

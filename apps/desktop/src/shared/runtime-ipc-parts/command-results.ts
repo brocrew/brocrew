@@ -132,8 +132,6 @@ export interface RuntimeCommandResults {
    */
   queueMessage: QueueOutcome
   cancelQueuedMessage: void
-  /** Take a held message back and stop the turn; refused, in the cancel's words, before any stop. */
-  takeBackAndStop: void
   /**
    * Whether the decision was taken, whether a refused card is still answerable, or that the
    * provider has not taken it within the host's bound.

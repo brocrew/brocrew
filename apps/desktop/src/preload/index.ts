@@ -225,8 +225,6 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'queueMessage', ...input }),
   cancelQueuedMessage: (input: CancelQueuedMessageInput): Promise<void> =>
     command({ kind: 'cancelQueuedMessage', ...input }),
-  takeBackAndStop: (input: CancelQueuedMessageInput): Promise<void> =>
-    command({ kind: 'takeBackAndStop', ...input }),
 
   respondPermission: (input: RespondPermissionInput): Promise<ProviderAnswerAck> =>
     command({ kind: 'respondPermission', ...input }),

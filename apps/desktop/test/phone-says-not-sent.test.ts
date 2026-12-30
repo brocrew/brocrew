@@ -464,17 +464,14 @@ withBrowser.each([
   30_000,
 )
 
-withBrowser.each([
-  ['Water the beds.', 'cancel-queued', 'cancelQueuedMessage', 'Not cancelled. Try again.'],
-  ['stop', 'stop-queued', 'takeBackAndStop', 'Not stopped. Try again.'],
-] as const)(
-  'a waiting message that says "%s" is taken back once with %s, and says so only when it was not',
-  async (text, button, asked, words) => {
+withBrowser(
+  'a waiting message is taken back once, and says so only when it was not',
+  async () => {
     const turn = [
       { type: 'user_turn', text: 'Plan the garden.' },
       { type: 'status', state: 'working' },
     ]
-    const waiting = { type: 'message_queued', messageId: 'msg_fictional', kind: 'work', text }
+    const waiting = { type: 'message_queued', messageId: 'msg_fictional', kind: 'work', text: 'Water the beds.' }
     const opened = (events: readonly object[]) =>
       handover(
         events.map((event, index) => ({ ordinal: index + 1, at: 1, event })) as Parameters<
@@ -486,12 +483,12 @@ withBrowser.each([
       still = false
     })
     const look = () => opened(still ? [...turn, waiting] : turn)
-    await withAPhone({ look, [asked]: takeBack }, async (phone, access) => {
+    await withAPhone({ look, cancelQueuedMessage: takeBack }, async (phone, access) => {
       await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
       await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
-      const press = phone.locator(`[data-cy="${button}"]`)
-      const said = phone.getByText(words, { exact: true })
-      const lost = holdTheNext(phone, asked)
+      const press = phone.locator('[data-cy="cancel-queued"]')
+      const said = phone.getByText('Not cancelled. Try again.', { exact: true })
+      const lost = holdTheNext(phone, 'cancelQueuedMessage')
       await press.click()
       await lost
       await linkAgain(phone, access)
@@ -500,7 +497,7 @@ withBrowser.each([
       expect(takeBack).not.toHaveBeenCalled()
 
       // Pressed again, twice: it arrives this time, and only its answer is lost.
-      const arrived = holdTheNext(phone, asked)
+      const arrived = holdTheNext(phone, 'cancelQueuedMessage')
       await press.dblclick()
       const route = await arrived
       await route.fetch()

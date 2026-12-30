@@ -58,7 +58,6 @@ import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } 
 import ErrorDetails from './ErrorDetails.vue'
 import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
 import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
-import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { useVoiceInput } from '../lib/voice-input'
 import { asSoundFile, voiceRecorder } from '../lib/voice-recorder'
 import { wordsSoFar } from '../lib/kept-recording'
@@ -316,15 +315,6 @@ const canInterrupt = computed(() => aTurnIsRunning(props.state) && props.interru
 
 /** In a box aside, Escape closes the window around it. */
 const stopKey = computed(() => (props.aside ? '' : ' (Esc)'))
-
-/** Then Stop now leads, and the word stays in the box unsent. */
-const stopWordOnly = computed(
-  () =>
-    busyChoices.value &&
-    canInterrupt.value &&
-    staged.value.length === 0 &&
-    isOnlyAStopWord(text.value),
-)
 
 /**
  * Presses join a pending send until it goes as a Queue; then Stop and send runs once it
@@ -782,7 +772,6 @@ defineExpose({
           <button
             class="queue-button"
             :disabled="!canSendNow"
-            :class="{ secondary: stopWordOnly }"
             type="submit"
             :title="
               sendRefusal ??
@@ -795,20 +784,8 @@ defineExpose({
             <svg class="icon"><use href="#i-clock" /></svg>
             Queue <kbd v-if="!touch">{{ sendKey }}</kbd>
           </button>
-          <!-- A box holding only "stop" means stop the turn, not queue the word or send it. -->
           <button
-            v-if="stopWordOnly"
-            class="stop-now-button"
-            type="button"
-            :title="`Stop — ${A_STOP_ASKS_THE_TURN} (Esc)`"
-            data-cy="stop-now"
-            @click="emit('interrupt')"
-          >
-            <svg class="icon"><use href="#i-square" /></svg>
-            Stop now
-          </button>
-          <button
-            v-else-if="busyChoices && canInterrupt && props.stopAndSend"
+            v-if="busyChoices && canInterrupt && props.stopAndSend"
             class="interrupt-send-button"
             type="button"
             :title="`${A_STOP_THEN_THIS_IS_SENT} (${interruptKey})`"
@@ -821,7 +798,7 @@ defineExpose({
         <!-- A turn frozen on a card is the one a person most needs to be able to abandon.
              canInterrupt covers that case. The title says what is asked of the provider. -->
         <button
-          v-if="canInterrupt && !stopWordOnly"
+          v-if="canInterrupt"
           class="interrupt-button"
           type="button"
           :title="
