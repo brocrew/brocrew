@@ -132,7 +132,15 @@ async function screens() {
     states?: (message: RuntimeStatesMessage) => void
     liveness?: (message: SessionLivenessMessage) => void
   } = {}
-  let listReply = async () => [listed(current)]
+  // The menu reads its list again at every full minute, so a list not asked for by the test says
+  // what the window was last told.
+  const listNow = async () => [listed(store.providerBlocks.get(META.sessionId) ?? current)]
+  let nextList: (() => Promise<ResumableSessionInfo[]>) | null = null
+  const listReply = () => {
+    const reply = nextList ?? listNow
+    nextList = null
+    return reply()
+  }
   let lookReply = async () => descriptor(current, 'recorded')
   const forbidden = async () => {
     throw new Error('Reading provider status must not start or send')
@@ -282,8 +290,9 @@ async function screens() {
       })
       await settle()
     },
+    /** What the next list read answers. */
     list: (reply: () => Promise<ResumableSessionInfo[]>) => {
-      listReply = reply
+      nextList = reply
     },
     look: (reply: () => Promise<ResumedSession>) => {
       lookReply = reply
