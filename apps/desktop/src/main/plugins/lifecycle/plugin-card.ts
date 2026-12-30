@@ -74,7 +74,7 @@ export function pluginCard(
     facts.startFailures.has(id)
       ? { toolsCause: facts.startFailures.get(id)! }
       : {}),
-    ...(pending?.next?.pluginId === id
+    ...(pending?.next.pluginId === id
       ? { unavailableReason: 'operation-pending' }
       : facts.startFailures.has(id) || facts.startDiagnostics.has(id)
         ? {
@@ -87,7 +87,7 @@ export function pluginCard(
     installed:
       !!active ||
       (['uninstall', 'update'].includes(pending?.request.consent.action ?? '') &&
-        pending?.next?.pluginId === id),
+        pending?.next.pluginId === id),
     state:
       facts.cleanup.has(id) || facts.blocks.has(id) || facts.startFailures.has(id)
         ? 'Unavailable'

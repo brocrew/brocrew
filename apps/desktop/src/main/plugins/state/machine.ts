@@ -1,12 +1,10 @@
 import { strictPluginJson } from '../strict-json'
 import {
-  type ActivationSnapshot,
   type Installation,
   type Operation,
   type OperationRequest,
   STATE_LIMITS,
   StateFile,
-  equalState,
   refuseState,
 } from './format'
 
@@ -18,7 +16,7 @@ export interface LifecycleState {
   /** Every plugin ever installed, removed ones too. */
   guards: Map<string, Installation>
   admitted: Map<string, Installation>
-  /** The latest operation of each plugin, and of a global restore. */
+  /** The latest operation of each plugin. */
   operations: Map<string, { operation: Operation; status: 'prepared' | 'completed' | 'aborted' }>
   pending: Operation | null
 }
@@ -57,66 +55,48 @@ export function planOperation(
     )
       refuseState('conflict')
   }
-  let next: Installation | null = null
-  if (consent.action === 'global-restore') {
+  let next: Installation
+  const before = state.guards.get(consent.pluginId)
+  if (consent.expectedInstallId !== (before?.installId ?? null)) refuseState('conflict')
+  const sequence = (before?.lifecycleSequence ?? 0) + 1
+  if (!Number.isSafeInteger(sequence)) refuseState('limit')
+  if (consent.action === 'install') {
     if (
-      consent.pluginId !== null ||
-      consent.expectedInstallId !== null ||
-      consent.release !== null ||
-      request.snapshot === null ||
-      request.snapshot.rootId !== state.rootId
+      (before !== undefined && before.phase !== 'removed') ||
+      consent.release === null ||
+      (before === undefined && state.guards.size >= STATE_LIMITS.plugins)
     )
       refuseState('conflict')
-    const names = request.snapshot.entries.map((entry) => entry.pluginId)
-    if (
-      new Set(names).size !== names.length ||
-      request.snapshot.entries.some((entry) => entry.phase !== 'active')
-    )
-      refuseState('conflict')
+    next = {
+      pluginId: consent.pluginId,
+      installId: allocated.installId,
+      incarnation: allocated.incarnation,
+      lifecycleSequence: sequence,
+      releaseRevision: 1,
+      configRevision: 0,
+      release: consent.release,
+      phase: 'prepared',
+    }
   } else {
-    if (consent.pluginId === null || request.snapshot !== null) refuseState('conflict')
-    const before = state.guards.get(consent.pluginId)
-    if (consent.expectedInstallId !== (before?.installId ?? null)) refuseState('conflict')
-    const sequence = (before?.lifecycleSequence ?? 0) + 1
-    if (!Number.isSafeInteger(sequence)) refuseState('limit')
-    if (consent.action === 'install') {
+    if (before === undefined || before.phase !== 'active') refuseState('conflict')
+    if (consent.action === 'uninstall') {
+      if (consent.release !== null) refuseState('conflict')
+      next = { ...before, lifecycleSequence: sequence, phase: 'removed' }
+    } else {
+      if (!state.admitted.has(consent.pluginId)) refuseState('conflict')
       if (
-        (before !== undefined && before.phase !== 'removed') ||
         consent.release === null ||
-        (before === undefined && state.guards.size >= STATE_LIMITS.plugins)
+        !Number.isSafeInteger(before.releaseRevision + 1) ||
+        consent.release.dataSchema !== before.release.dataSchema
       )
         refuseState('conflict')
       next = {
-        pluginId: consent.pluginId,
-        installId: allocated.installId,
+        ...before,
         incarnation: allocated.incarnation,
         lifecycleSequence: sequence,
-        releaseRevision: 1,
-        configRevision: 0,
+        releaseRevision: before.releaseRevision + 1,
         release: consent.release,
         phase: 'prepared',
-      }
-    } else {
-      if (before === undefined || before.phase !== 'active') refuseState('conflict')
-      if (consent.action === 'uninstall') {
-        if (consent.release !== null) refuseState('conflict')
-        next = { ...before, lifecycleSequence: sequence, phase: 'removed' }
-      } else {
-        if (!state.admitted.has(consent.pluginId)) refuseState('conflict')
-        if (
-          consent.release === null ||
-          !Number.isSafeInteger(before.releaseRevision + 1) ||
-          consent.release.dataSchema !== before.release.dataSchema
-        )
-          refuseState('conflict')
-        next = {
-          ...before,
-          incarnation: allocated.incarnation,
-          lifecycleSequence: sequence,
-          releaseRevision: before.releaseRevision + 1,
-          release: consent.release,
-          phase: 'prepared',
-        }
       }
     }
   }
@@ -124,59 +104,36 @@ export function planOperation(
 }
 /** What an operation leaves its plugin as. A failed update leaves the release it was replacing. */
 function outcome(state: LifecycleState, operation: Operation, success: boolean): Installation {
-  const next = operation.next!,
+  const next = operation.next,
     action = operation.request.consent.action
   if (!success && action === 'update') return state.admitted.get(next.pluginId)!
   return { ...next, phase: success && action !== 'uninstall' ? 'active' : 'removed' }
 }
-function resolvedSnapshot(state: LifecycleState, success: boolean): ActivationSnapshot {
-  const operation = state.pending
-  if (operation === null) refuseState('conflict')
-  const restore = operation.request.consent.action === 'global-restore'
-  const epoch = restore ? operation.allocated.epoch : state.epoch
-  let entries: Installation[]
-  if (restore) {
-    entries = success
-      ? operation.request.snapshot!.entries.filter((entry) =>
-          equalState(state.guards.get(entry.pluginId), entry),
-        )
-      : []
-  } else {
-    const guards = new Map(state.admitted)
-    guards.set(operation.next!.pluginId, outcome(state, operation, success))
-    entries = [...guards.values()].filter((entry) => entry.phase === 'active')
-  }
-  entries.sort((left, right) =>
-    left.pluginId < right.pluginId ? -1 : left.pluginId > right.pluginId ? 1 : 0,
-  )
-  return { format: 1, rootId: state.rootId, epoch, entries }
-}
-/** A global restore names no plugin, so no guard becomes the next state. */
 export function admitOperation(state: LifecycleState, operation: Operation): void {
   state.pending = operation
   state.operations.set(operation.request.operationId, { operation, status: 'prepared' })
-  if (operation.next !== null) state.guards.set(operation.next.pluginId, operation.next)
+  state.guards.set(operation.next.pluginId, operation.next)
 }
-/** The pending operation completes or aborts, and the admitted set becomes its outcome. */
+/** The pending operation completes or aborts, and the admitted set follows its outcome. */
 export function resolveOperation(state: LifecycleState, success: boolean): void {
   const pending = state.pending
   if (pending === null) refuseState('conflict')
-  const snapshot = resolvedSnapshot(state, success)
-  if (pending.next !== null)
-    state.guards.set(pending.next.pluginId, outcome(state, pending, success))
-  state.epoch = snapshot.epoch
-  state.admitted = new Map(snapshot.entries.map((entry) => [entry.pluginId, entry]))
+  const resolved = outcome(state, pending, success)
+  state.guards.set(resolved.pluginId, resolved)
+  const active = [...new Map(state.admitted).set(resolved.pluginId, resolved)]
+    .filter(([, entry]) => entry.phase === 'active')
+    .sort(([left], [right]) => (left < right ? -1 : 1))
+  state.admitted = new Map(active)
   state.pending = null
   state.operations.set(pending.request.operationId, {
     operation: pending,
     status: success ? 'completed' : 'aborted',
   })
 }
-/* The latest global restore is kept under '*'. */
 export function keepLatestPerPlugin(state: LifecycleState): void {
   const latest = new Map<string, string>()
   for (const [id, { operation }] of state.operations)
-    latest.set(operation.request.consent.pluginId ?? '*', id)
+    latest.set(operation.request.consent.pluginId, id)
   const kept = new Set(latest.values())
   for (const id of [...state.operations.keys()]) if (!kept.has(id)) state.operations.delete(id)
 }

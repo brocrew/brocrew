@@ -1,4 +1,4 @@
-import { createContributionRegistry, pluginContributions } from '../../../src/main/plugins/contributions'
+import { createContributionRegistry, pluginContributions } from '../plugin-contributions-parent'
 import { pluginNodePolicy } from '../../../src/main/plugins/node-policy'
 import { newerVersion as newerPluginVersion } from '../../../src/main/newer-version'
 import { PluginProfileLedger } from '../plugin-configuration-parent/profile-ledger'

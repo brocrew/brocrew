@@ -46,7 +46,7 @@
       "file": "controller.ts",
       "sourceSha256": "d4210b53c7fd9e3afe25817511e3417d0503e773678e479bc4e4598159462715",
       "imports": {
-        "../../../src/main/plugins/lifecycle/../contributions": "../contributions",
+        "../plugin-contributions-parent": "../contributions",
         "../../../src/main/plugins/lifecycle/../node-policy": "../node-policy",
         "../../../src/main/newer-version": "../catalogue/newer-version",
         "../../../src/main/plugins/lifecycle/../catalogue/repo-list": "../catalogue/repo-list",
