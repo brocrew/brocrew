@@ -74,6 +74,8 @@ export function profileOfNewAgentSlot(slot: string): string | null {
 const CONVERSATION_SLOT = 'session:'
 const GOAL_SLOT = 'goal:'
 const ASSISTANT_SLOT = 'assistant:'
+const WRITTEN_SLOT = 'written:'
+const TAKEN_OUT_SLOT = 'taken-out:'
 
 /** A conversation's current goal while a person edits it on the agent card. */
 export function goalDraftSlot(sessionId: string): string {
@@ -83,6 +85,16 @@ export function goalDraftSlot(sessionId: string): string {
 /** What is typed for this conversation in the assistant's small window, beside its own page's draft. */
 export function assistantDraftSlot(sessionId: string): string {
   return `${ASSISTANT_SLOT}${sessionId}`
+}
+
+/** The assistant's own words in a conversation's message box, as it wrote them, while they stand there. */
+export function writtenDraftSlot(sessionId: string): string {
+  return `${WRITTEN_SLOT}${sessionId}`
+}
+
+/** What the assistant last took out of that box again, unsent. */
+export function takenOutDraftSlot(sessionId: string): string {
+  return `${TAKEN_OUT_SLOT}${sessionId}`
 }
 
 /** What is said to the assistant before it has a conversation. It moves there with the first one. */
@@ -113,7 +125,9 @@ export function cardOfSlot(slot: string): { kind: CardDraftKind; request: string
 export function conversationOfSlot(slot: string): string | null | undefined {
   if (slot === LAUNCHER_SLOT || slot === assistantDraftSlot(NEW_ASSISTANT)) return null
   if (isNewAgentDraftSlot(slot) || cardOfSlot(slot) !== null) return null
-  const kind = [CONVERSATION_SLOT, GOAL_SLOT, ASSISTANT_SLOT].find((each) => slot.startsWith(each))
+  const kind = [CONVERSATION_SLOT, GOAL_SLOT, ASSISTANT_SLOT, WRITTEN_SLOT, TAKEN_OUT_SLOT].find(
+    (each) => slot.startsWith(each),
+  )
   if (kind === undefined) return undefined
   const id = slot.slice(kind.length)
   return id === '' ? undefined : id
