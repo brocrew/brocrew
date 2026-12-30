@@ -42,7 +42,6 @@ type PhoneCommandKind = Extract<
   | 'sendInterrupting'
   | 'queueMessage'
   | 'cancelQueuedMessage'
-  | 'takeBackAndStop'
   | 'interrupt'
   | 'cancelLaunch'
   | 'processMemory'
@@ -87,7 +86,6 @@ export const PHONE_PRESSES = [
   'sendInterrupting',
   'queueMessage',
   'cancelQueuedMessage',
-  'takeBackAndStop',
   'interrupt',
   'cancelLaunch',
   'answerAction',
