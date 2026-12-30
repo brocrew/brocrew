@@ -6,7 +6,7 @@ import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import type { ProvidersChangedMessage } from '../src/shared/runtime-ipc'
-import { pollUntil } from './helpers/test-timing'
+import { pollUntil, settle } from './helpers/test-timing'
 import { fixtureLaunches, RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -49,9 +49,8 @@ class OnALogin extends FakeRuntime {
     const { login, plays } = this
     const started = { ...login }
     let superseded = false
-    // Claude's own look compares tokens, and Codex's the accounts.
-    const moved = (): boolean =>
-      plays === 'claude' ? login.token !== started.token : login.account !== started.account
+    // Both find their sign-in replaced when the same account signs in again.
+    const moved = (): boolean => login.token !== started.token
     const says: Partial<Record<keyof SessionHandle, PropertyDescriptor>> = {
       account: { value: () => (plays === 'claude' ? null : undefined) },
       signInTag: { value: () => (plays === 'codex' ? `tag of ${started.account}` : null) },
@@ -62,6 +61,9 @@ class OnALogin extends FakeRuntime {
           this.looked.add(handle)
           return (superseded ||= moved())
         },
+      },
+      signInIsTheSameAccount: {
+        value: async () => plays === 'codex' && login.account === started.account,
       },
     }
     const handle = Object.defineProperties(await starting, says as PropertyDescriptorMap)
@@ -170,13 +172,28 @@ describe.each(['claude', 'codex'] as const)('%s · agents on the account before'
     await until(() => told.filter((message) => message.what === 'previous-account').length === 2)
   })
 
-  it('a renewed sign-in of the same account leaves nobody behind', async () => {
+  it('a renewed or repeated sign-in of the same account leaves nobody behind', async () => {
     const worker = await atWork('the tests')
     login.token++
     const sender = await open()
     await send(sender.id, worker.id, 'a note')
+    // Codex goes on with it on the sign-in it has, so its background work isn't ended for it.
+    if (provider === 'codex') await until(() => answers(worker.id).length === 1)
     await host.checkProviderAuth(provider, 'brobot')
+    await settle()
     expect(kept()).toEqual([])
+    expect(told.filter((message) => message.what === 'previous-account')).toEqual([])
+  })
+
+  it('back on the account they are on, nobody is left behind any more', async () => {
+    const worker = await atWork('the tests')
+    switchTo('second@example.com')
+    host.providerSetupCompleted(provider)
+    await until(() => kept().length === 1)
+    expect(kept()).toEqual([worker.id])
+    switchTo('first@example.com')
+    host.providerSetupCompleted(provider)
+    await until(() => kept().length === 0)
   })
 
   it('with nobody started on the new account yet, a check of the sign-in says whose it is', async () => {

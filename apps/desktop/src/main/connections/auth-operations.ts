@@ -35,7 +35,6 @@ export interface ProviderAuthOps {
   reprovision(
     provider: Provider,
     profileId: string,
-    stillWanted: (() => boolean) | undefined,
     connection: ProviderConnection,
   ): ReprovisionOutcome | Promise<ReprovisionOutcome>
   /**

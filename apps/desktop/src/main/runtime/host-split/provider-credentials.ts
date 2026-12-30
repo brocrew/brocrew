@@ -23,12 +23,7 @@ import {
   weighedSignInCheck,
   type KeyAnswer,
 } from '../../providers/index'
-import {
-  refusedLoginKey,
-  profileSignInKey,
-  AUTH_CHECK_TIMEOUT_MS,
-  signInNotChecked,
-} from './sign-ins'
+import { refusedLoginKey, AUTH_CHECK_TIMEOUT_MS, signInNotChecked } from './sign-ins'
 import {
   type AuthState,
   type RuntimeEvent,
@@ -68,7 +63,6 @@ interface ProviderCredentialsHost {
     'setProviderVersion' | 'forgetProviderModels' | 'listsMoved'
   >
   providerLimitFacts(): Pick<CurrentProviderLimitFacts, 'retireHistory'>
-  homeCopyJobs(): ReadonlyMap<string, Promise<void>>
   rejectedMachineLogins(): Map<string, object>
   now(): number
   providersMoved(message: ProvidersChangedMessage): void
@@ -80,7 +74,6 @@ interface ProviderCredentialsHost {
   itsServerIsReady(connectionId: string): void
   connectionFor(provider: Provider, connectionId: string): ProviderConnection
   logAuthDiagnostic(verb: string, provider: Provider, error: unknown): Record<never, never>
-  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   readsAnOlderLogin(session: HostedSession): boolean
   publishStateIfChanged(session: HostedSession): void
   stopNowIfIdle(conversation: string, why: string): boolean
@@ -173,6 +166,15 @@ export class ProviderCredentials {
     } catch {
       return null
     }
+  }
+
+  /** So a new sign-in to its own account leaves it current. False where no login names an account. */
+  private isOnTheAccountItsHomeHolds(session: HostedSession): boolean {
+    if (loginReaders[session.provider] === undefined) return false
+    const login = this.refusedLoginOfSession(session)
+    return (
+      login !== null && login === this.refusedLoginOfProfile(session.provider, session.profileId)
+    )
   }
 
   forgetARefusedLogin(key: string | null, provider: Provider): boolean {
@@ -531,7 +533,9 @@ export class ProviderCredentials {
         reached.has(session.connection.id) &&
         (profileId === undefined || session.profileId === profileId)
       ) {
-        session.runsOnAnOlderLogin = true
+        if (changedKey === undefined && this.isOnTheAccountItsHomeHolds(session))
+          delete session.runsOnAnOlderLogin
+        else session.runsOnAnOlderLogin = true
       }
     }
     this.host.forgetTheUsageOfALogin(provider, changedKey)
@@ -593,14 +597,7 @@ export class ProviderCredentials {
     if (!ops) return { state: 'unknown', reason: 'this app build cannot check provider sign-ins' }
     let launch: Launch
     try {
-      let copying: Promise<void> | undefined
-      while (
-        (copying = this.host.homeCopyJobs().get(profileSignInKey(provider, profileId))) !==
-        undefined
-      )
-        await copying
       launch = this.host.launches().open(`${provider} sign-in check`)
-      this.host.rememberHomeLaunch(provider, profileId, launch)
     } catch {
       return { state: 'unknown', reason: 'BroCrew is shutting down, so it did not ask.' }
     }
@@ -637,7 +634,7 @@ export class ProviderCredentials {
       if (weighed.endsTheRefusal) this.forgetARefusedLogin(refusedLogin, provider)
       return weighed.auth
     } catch (error) {
-      // Abort before writing the sentence so nothing remains running when we report it.
+      // Nobody waits for the answer any more. The program is told so, and ends by itself.
       this.host.launches().cancel(launch)
       if (error instanceof ProfileUnopenable) return { state: 'unknown', reason: error.message }
       const tooSlow = didNotAnswerInTime(error)
