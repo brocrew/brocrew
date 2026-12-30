@@ -21,7 +21,6 @@ export type {
   ProviderConfigInfo,
   ProviderCapabilityMap,
   CheckProviderAuthInput,
-  ProviderHomesReprovision,
   ProviderProfileInput,
   ProviderProgramNow,
   ProgramToTry,

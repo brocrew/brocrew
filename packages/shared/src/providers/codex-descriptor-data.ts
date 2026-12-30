@@ -18,7 +18,7 @@ export const CODEX_DESCRIPTOR_DATA = {
       signIn:
         'its turn failed because Codex refused its original sign-in, so a person needs to sign in to Codex again for this workspace',
       signInAfterReopen:
-        'its turn failed because Codex refused its original sign-in after the workspace switched Codex accounts',
+        'its turn failed because Codex refused its original sign-in after the workspace’s Codex sign-in changed',
       notReopened: '',
     },
   },
@@ -35,7 +35,7 @@ export const CODEX_DESCRIPTOR_DATA = {
   modelListStartsProgram: true,
   signIn: {
     changeReaches: 'lives-on-the-sign-in',
-    changeWords: 'the workspace’s Codex sign-in has moved to another account since',
+    changeWords: 'the workspace’s Codex sign-in has changed since',
     manualProbe: false,
     manualProbeSuccess: undefined,
   },
