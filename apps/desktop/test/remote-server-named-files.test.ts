@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { namedFiles } from '../src/main/remote-server/named-files'
+import { namedEntries, namedFiles } from '../src/main/remote-server/named-files'
 
 /** The "server" is a folder, and `ssh` a stand-in that runs the command it is given in it. */
 let work: string
@@ -46,6 +46,16 @@ describe.skipIf(process.platform === 'win32')('files a conversation on a server 
     const texts = ['reports', 'reports/gone.md', '$HOME/notes.txt', 'x"; touch made; "', 'a\nb', '']
     expect(await named('b', ...texts)).toEqual(texts.map(() => null))
     expect(existsSync(join(home, 'shop/made'))).toBe(false)
+  })
+
+  it('can distinguish a folder from a file for the copy action', async () => {
+    const cwd = join(home, 'shop')
+    expect(await namedEntries('folder-copy', cwd, ['reports', 'reports/check out.md', 'gone'], ssh()))
+      .toEqual([
+        { path: join(cwd, 'reports'), kind: 'folder' },
+        { path: join(cwd, 'reports/check out.md'), kind: 'file' },
+        null,
+      ])
   })
 
   it('asks a server once at a time, and what is asked meanwhile together', async () => {

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -134,6 +134,7 @@ beforeEach(() => {
       revealed.push(path)
     },
     resourcesRoot: () => join(userData, 'resources'),
+    receivedFoldersRoot: () => join(userData, 'received-folders'),
     filesOnServer: (_connection, cwd) => {
       const files = () => {
         if (onTheServer === null) throw new Error('The server did not answer.')
@@ -142,6 +143,18 @@ beforeEach(() => {
       return {
         named: async (texts) =>
           texts.map((text) => (`${cwd}/${text}` in files() ? `${cwd}/${text}` : null)),
+        namedEntries: async (texts) =>
+          texts.map((text) => {
+            const path = `${cwd}/${text}`
+            if (text === 'a copied folder') return { path, kind: 'folder' }
+            return path in files() ? { path, kind: 'file' } : null
+          }),
+        bringFolder: async (path, into) => {
+          const copy = join(mkdtempSync(join(into, 'copy-')), basename(path))
+          mkdirSync(copy)
+          writeFileSync(join(copy, 'what arrived.txt'), 'contents')
+          return { path: copy, omitted: { count: 1, names: ['a socket'] } }
+        },
         bring: async (path) => {
           const folder = mkdtempSync(join(userData, 'brought-'))
           const copy = join(folder, basename(path))
@@ -202,6 +215,24 @@ it('does not find a path of its messages on this Mac, even one that exists here'
   writeFileSync(here, 'notes')
   const found = await host.resolveMessagePaths({ sessionId: id, texts: [here] })
   expect(found).toEqual([{ text: here, found: false }])
+})
+
+it('keeps a completed server folder in Files with its skipped-entry notice', async () => {
+  const { id } = await aServerConversation()
+  const text = 'a copied folder'
+  expect(await host.resolveMessagePaths({ sessionId: id, texts: [text] })).toMatchObject([
+    { text, found: true, kind: 'folder', onServer: true },
+  ])
+  expect(await host.openMessagePath({ sessionId: id, text })).toEqual({ ok: true, did: 'shown' })
+  const [copy] = (await host.personDocuments.list()).filter((entry) => entry.title === text)
+  expect(copy).toMatchObject({ title: text, form: 'folder', server: null })
+  expect(existsSync(join(copy!.path, 'what arrived.txt'))).toBe(true)
+  const event = db.prepare(
+    "SELECT payload FROM events WHERE session_id = ? AND type = 'document_shown'",
+  ).get(id) as { payload: string }
+  expect(JSON.parse(event.payload)).toMatchObject({
+    words: 'Skipped 1 entry while copying: "a socket".',
+  })
 })
 
 it('finds a file its messages name on the server, and keeps a copy of it when pressed', async () => {

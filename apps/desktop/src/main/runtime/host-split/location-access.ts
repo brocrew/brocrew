@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { posix } from 'node:path'
 import type { Provider } from '@brobot2/shared'
 import type { SessionHandle } from '@brobot2/runtime'
@@ -22,6 +23,7 @@ import {
   type MessagePathPlace,
 } from '../../message-paths'
 import { realPathOf } from '../../read-text-file'
+import type { FolderCopy } from '../../remote-server/files'
 import type { ServerFiles } from '../../remote-server/named-files'
 import type { PreparedSendFiles } from '../send-overflow'
 
@@ -34,6 +36,7 @@ interface LiveLocation {
 
 interface LocationDependencies {
   readonly store: Pick<SessionStore, 'find' | 'connectionOf'>
+  receivedFoldersRoot?(): string
   filesOnServer?(connectionId: string, cwd: string): ServerFiles | null
   readProviderConfig(provider: Provider, providerHome: string): ProviderConfigInfo
   openPath?(path: string): Promise<string>
@@ -59,6 +62,7 @@ export class LocationAccess {
       sessionId: string,
       paths: readonly string[],
     ) => Promise<PreparedSendFiles>,
+    private readonly showFolder?: (sessionId: string, folder: FolderCopy) => void,
   ) {}
 
   /** The files of the server a conversation runs on. */
@@ -71,21 +75,38 @@ export class LocationAccess {
 
   /** What each text names on the conversation's server. Throws while it can't be reached. */
   private async namedThere(sessionId: string, texts: readonly string[]): Promise<MessagePath[]> {
-    const found = (await this.filesThere(sessionId)?.named(texts)) ?? []
+    const files = this.filesThere(sessionId)
+    const found = (await (files && this.namedOn(files, texts))) ?? []
     return texts.map((text, at): MessagePath => {
-      const absolute = found[at] ?? null
-      if (absolute === null) return { text, found: false }
+      const entry = found[at]
+      if (entry == null) return { text, found: false }
+      const { path: absolute, kind } = entry
       const name = posix.basename(absolute)
-      return { text, found: true, absolute, name, kind: 'file', opens: false, onServer: true }
+      return { text, found: true, absolute, name, kind, opens: false, onServer: true }
     })
   }
 
-  /** Brings a file from the conversation's server and keeps it with the conversation's files. */
+  private async namedOn(files: ServerFiles, texts: readonly string[]) {
+    if (files.namedEntries) return files.namedEntries(texts)
+    return (await files.named(texts)).map((path) => path === null ? null : { path, kind: 'file' as const })
+  }
+
+  /** Brings a path from the conversation's server and keeps the completed copy. */
   private async copyFromServer(sessionId: string, text: string): Promise<OpenMessagePathResult> {
     try {
       const files = this.filesThere(sessionId)
-      const [there] = (await files?.named([text])) ?? []
-      if (files === null || there == null) return { ok: false, reason: 'gone' }
+      if (files === null) return { ok: false, reason: 'gone' }
+      const [entry] = await this.namedOn(files, [text])
+      if (!entry) return { ok: false, reason: 'gone' }
+      const { path: there, kind } = entry
+      if (kind === 'folder') {
+        const into = this.deps.receivedFoldersRoot?.()
+        if (into === undefined || !files.bringFolder || !this.showFolder)
+          return { ok: false, reason: 'failed' }
+        await mkdir(into, { recursive: true, mode: 0o700 })
+        this.showFolder(sessionId, await files.bringFolder(there, into))
+        return { ok: true, did: 'shown' }
+      }
       const copy = await files.bring(there)
       try {
         const kept = await this.keep(sessionId, [copy.path])

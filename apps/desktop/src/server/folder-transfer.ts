@@ -3,10 +3,11 @@ import { basename, dirname, join, relative, sep } from 'node:path'
 import { text } from 'node:stream/consumers'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
-import { packFolder, unpackFolder } from '../main/remote-server/folder-archive'
+import { folderSize, packFolder, unpackFolder } from '../main/remote-server/folder-archive'
 
 const request = z.discriminatedUnion('op', [
   z.object({ op: z.literal('pack'), source: z.string() }),
+  z.object({ op: z.literal('size'), source: z.string() }),
   z.object({ op: z.literal('unpack'), archive: z.string(), name: z.string() }),
   z.object({ op: z.literal('release'), staging: z.string().regex(/^brocrew-folder-[a-z0-9]+$/i) }),
 ])
@@ -17,6 +18,9 @@ export async function runFolderTransfer(root: string, stdin: Readable, stdout: W
   const downloads = join(root, 'folder-downloads')
   let result: unknown
   switch (command.op) {
+    case 'size':
+      result = await folderSize(command.source)
+      break
     case 'pack': {
       await mkdir(downloads, { recursive: true, mode: 0o700 })
       const staging = await mkdtemp(join(downloads, 'brocrew-folder-'))

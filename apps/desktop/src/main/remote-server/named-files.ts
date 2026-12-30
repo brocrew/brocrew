@@ -1,18 +1,25 @@
 import { posix } from 'node:path'
 import type { ProviderConnection } from '@brobot2/shared'
-import { serverFiles, type BroughtFile } from './files'
+import { serverFiles, type BroughtFile, type FolderCopy } from './files'
 import { asALine, askServer, FROM_HOME, type SshSeams } from './ssh'
 
-/** Reads one path a line, and answers each with the file's full path, or with an empty line. */
+/** Reads one path a line and answers with its kind and full path, or with an empty line. */
 const LOOK =
   `while IFS= read -r p; do ${FROM_HOME}; ` +
-  'if [ -f "$p" ]; then printf "%s\\n" "$p"; else echo; fi; done'
+  'if [ -f "$p" ]; then printf "f %s\\n" "$p"; ' +
+  'elif [ -d "$p" ]; then printf "d %s\\n" "$p"; else echo; fi; done'
 
-type Found = readonly (string | null)[]
+type FoundPath = { readonly path: string; readonly kind: 'file' | 'folder' }
+type Found = readonly (FoundPath | null)[]
 
 async function look(host: string, paths: readonly string[], ssh: SshSeams): Promise<Found> {
   const lines = (await askServer(host, LOOK, paths, ssh)).toString('utf8').split('\n')
-  return paths.map((_, at) => lines[at] || null)
+  return paths.map((_, at) => {
+    const line = lines[at]
+    if (line?.startsWith('f ')) return { path: line.slice(2), kind: 'file' }
+    if (line?.startsWith('d ')) return { path: line.slice(2), kind: 'folder' }
+    return null
+  })
 }
 
 /** For each server: what is asked while a look is out, which the next one answers together. */
@@ -24,7 +31,7 @@ const out = new Map<string, Promise<unknown>>()
  * where there is none. One look at a time, however many messages ask. Throws while the server
  * can't be reached.
  */
-export async function namedFiles(
+export async function namedEntries(
   host: string,
   cwd: string,
   texts: readonly string[],
@@ -52,9 +59,22 @@ export async function namedFiles(
   return (await round.answer).slice(from, from + texts.length)
 }
 
+export async function namedFiles(
+  host: string,
+  cwd: string,
+  texts: readonly string[],
+  ssh: SshSeams = {},
+): Promise<readonly (string | null)[]> {
+  return (await namedEntries(host, cwd, texts, ssh)).map((entry) =>
+    entry?.kind === 'file' ? entry.path : null,
+  )
+}
+
 /** The files a conversation on a server names, and one of them brought here until it is let go. */
 export interface ServerFiles {
-  named(texts: readonly string[]): Promise<Found>
+  named(texts: readonly string[]): Promise<readonly (string | null)[]>
+  namedEntries?(texts: readonly string[]): Promise<Found>
+  bringFolder?(path: string, into: string): Promise<FolderCopy>
   bring(path: string): Promise<BroughtFile>
 }
 
@@ -64,6 +84,8 @@ export function filesOnServer(
 ): ServerFiles {
   const host = sshHost!
   return {
+    namedEntries: (texts) => namedEntries(host, cwd, texts),
+    bringFolder: (path, into) => serverFiles({ host, connection: id, cwd }).bringFolder(path, into),
     named: (texts) => namedFiles(host, cwd, texts),
     bring: (path) => serverFiles({ host, connection: id, cwd }).bring(path),
   }

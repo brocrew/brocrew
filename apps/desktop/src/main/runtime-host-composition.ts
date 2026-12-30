@@ -549,6 +549,7 @@ export async function composeRuntimeHost(
     openPath: (path) => shell.openPath(path),
     providerHomesRoot: () => providerHomesRoot(userData),
     resourcesRoot: () => resourcesRoot(userData),
+    receivedFoldersRoot: () => join(userData, 'received-folders'),
     stopWorkerCommands: (cwd, occupied) => stopWorkerCommands(userData, cwd, occupied),
     whichBuild: () => ({ ...buildIdentity(), schema: migrationsAppliedOrNull() }),
     providerSnapshot: (provider, model) => snapshotFor(provider, model),

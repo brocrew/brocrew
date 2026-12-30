@@ -1,3 +1,4 @@
+import { skippedFolderEntries } from '../remote-server/files'
 import { routedAskersByParent } from '../database/index'
 import type { ConnectionView } from '../../shared/connection-views'
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
@@ -1139,6 +1140,8 @@ export class RuntimeHost implements LiveHost {
       (row) => this.providerHomeFor(row),
       (sessionId) => this.runsOnAServer(sessionId),
       (sender, paths) => this.giveWorkDoors.prepareFilesForSend(sender, paths),
+      (sender, folder) =>
+        this.personDocuments.showCopiedFolder(sender, folder.path, skippedFolderEntries(folder.omitted)),
     )
     this.signInReopens = new ReopenQueue(deps.mainThreadWork)
     if (deps.mainThreadWork !== undefined) {

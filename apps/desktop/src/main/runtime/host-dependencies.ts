@@ -198,6 +198,7 @@ export interface RuntimeHostDeps {
    * none, and refuses to keep one (resource-store-unavailable) rather than pick a folder.
    */
   resourcesRoot?(): string
+  receivedFoldersRoot?(): string
   /** Reap commands in a worker's own output folder after its provider has stopped. */
   stopWorkerCommands?(cwd: string, occupied: () => readonly string[]): Promise<void>
   /**

@@ -10,7 +10,7 @@ import { pluginToolNotes } from '../plugins/tool-notes'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
-import { packFolder, unpackFolder, type OmittedEntries } from './folder-archive'
+import { packFolder, unpackFolder, type FolderSize, type OmittedEntries } from './folder-archive'
 
 /** The server and conversation a file copy is for. `cwd` is the conversation's folder on the server. */
 interface FilesTarget {
@@ -203,8 +203,11 @@ export function serverFiles(
     }
   }
 
+  const folderPath = (source: string) => posix.isAbsolute(source) ? source : posix.join(cwd, source)
+  const sizeOfFolder = (source: string) => folderStep<FolderSize>({ op: 'size', source: folderPath(source) })
+
   async function bringFolder(source: string, into: string): Promise<FolderCopy> {
-    const remote = posix.isAbsolute(source) ? source : posix.join(cwd, source)
+    const remote = folderPath(source)
     const staged = await folderStep<{
       archive: string
       staging: string
@@ -367,7 +370,7 @@ export function serverFiles(
     },
   }
 
-  return { put, bring, putFolder, bringFolder, aroundToolCall, pluginCalls }
+  return { put, bring, putFolder, bringFolder, sizeOfFolder, aroundToolCall, pluginCalls }
 }
 
 export interface FolderCopy {

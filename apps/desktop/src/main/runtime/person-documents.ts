@@ -254,34 +254,53 @@ export class PersonDocuments {
     const name = nameOf({ path: found.path, server })
     const known = this.at(found.path, server)
     const own = title ?? known?.title ?? (await this.titleIn(files, found.path, name))
-    // Nothing waits between this look and the writes, so one file does not join Files twice.
-    const already = known ?? this.at(found.path, server)
-    const itsTitle = title ?? already?.title ?? own
-    const purpose = about ?? already?.about ?? null
+    return this.recordShown(conversation, { path: found.path, server }, place.server, own, {
+      title,
+      about,
+      words,
+    })
+  }
+
+  /** A completed download belongs to this computer, even if its conversation works elsewhere. */
+  showCopiedFolder(conversation: string, path: string, words?: string): DocumentWasShown {
+    const shown = { path: path.endsWith(sep) ? path : path + sep, server: null }
+    return this.recordShown(conversation, shown, null, basename(path), { words })
+  }
+
+  private recordShown(
+    conversation: string,
+    shown: ItsPlace,
+    connection: string | null,
+    ownTitle: string,
+    details: { title?: string | undefined; about?: string | undefined; words?: string | undefined },
+  ): DocumentWasShown {
+    // Nothing waits between looking for an existing record and writing the new one.
+    const already = this.at(shown.path, shown.server)
+    const title = details.title ?? already?.title ?? ownTitle
+    const about = details.about ?? already?.about ?? null
     const store = this.over.store()
     const document = already?.id ?? newDocumentId()
     if (already === undefined)
       store.add({
         id: document,
-        connection: place.server,
-        path: found.path,
-        title: itsTitle,
-        about: purpose,
+        connection,
+        path: shown.path,
+        title,
+        about,
         addedAt: this.over.now(),
       })
-    else store.describe(document, itsTitle, purpose)
-    const shown = { path: found.path, server }
+    else store.describe(document, title, about)
     this.over.tell(conversation, {
       type: 'document_shown',
       document,
-      title: itsTitle,
-      ...(purpose === null ? {} : { about: purpose }),
+      title,
+      ...(about === null ? {} : { about }),
       ...whatItIs(shown),
       isNew: already === undefined,
-      ...(words === undefined ? {} : { words }),
+      ...(details.words === undefined ? {} : { words: details.words }),
     })
     this.over.changed()
-    return { did: already === undefined ? 'added' : 'again', title: itsTitle }
+    return { did: already === undefined ? 'added' : 'again', title }
   }
 
   /** The document a file is, once it was shown. */

@@ -1,4 +1,4 @@
-import { lstat, mkdir, mkdtemp, rename, rm, symlink, link, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, opendir, rename, rm, symlink, link, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, posix, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
 
@@ -19,6 +19,32 @@ function omissions() {
   }
 }
 
+export interface FolderSize {
+  readonly files: number
+  readonly bytes: number
+}
+
+/** The size shown before copying. A symlink never adds its target's bytes. */
+export async function folderSize(source: string): Promise<FolderSize> {
+  const pending = [source]
+  let files = 0
+  let bytes = 0
+  while (pending.length > 0) {
+    const folder = pending.pop()!
+    for await (const entry of await opendir(folder)) {
+      const path = join(folder, entry.name)
+      if (entry.isDirectory()) pending.push(path)
+      else if (entry.isFile()) {
+        const found = await lstat(path)
+        if (!found.isFile()) continue
+        files++
+        bytes += found.size
+      }
+    }
+  }
+  return { files, bytes }
+}
+
 /** One uncompressed PAX archive on disk. Links travel as links, without reading their targets. */
 export async function packFolder(source: string, archive: string): Promise<OmittedEntries> {
   if (!(await lstat(source)).isDirectory()) throw new Error('The selected path is no longer a folder.')
@@ -32,7 +58,7 @@ export async function packFolder(source: string, archive: string): Promise<Omitt
       filter(path, entry) {
         if ('isFile' in entry && (entry.isFile() || entry.isDirectory() || entry.isSymbolicLink()))
           return true
-        skipped.add(path)
+        skipped.add(entryName(path))
         return false
       },
     },
@@ -41,7 +67,7 @@ export async function packFolder(source: string, archive: string): Promise<Omitt
   return skipped.result()
 }
 
-const WINDOWS_RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?:[ .]*\.|$)/iu
+const WINDOWS_RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)(?:[ .]*\.|$)/iu
 
 function entryName(raw: string): string {
   return raw.replace(/^\.\//, '').replace(/\/$/, '')
@@ -55,7 +81,8 @@ function componentFits(name: string): boolean {
     !name.includes('\0') &&
     (process.platform === 'win32'
       ? name.length <= 255 &&
-        !/[<>:"\\|?*\x01-\x1f]|[. ]$/u.test(name) &&
+        !/[<>:"\\|?*]|[. ]$/u.test(name) &&
+        ![...name].some((character) => character.charCodeAt(0) < 32) &&
         !WINDOWS_RESERVED.test(name)
       : Buffer.byteLength(name) <= 255)
   )

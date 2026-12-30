@@ -1,8 +1,9 @@
 import { mkdtemp, mkdir, readFile, readlink, readdir, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { packFolder, unpackFolder } from '../src/main/remote-server/folder-archive'
+import { folderSize, packFolder, unpackFolder } from '../src/main/remote-server/folder-archive'
 import { runFolderTransfer } from '../src/server/folder-transfer'
 import { Readable, Writable } from 'node:stream'
 
@@ -38,12 +39,31 @@ describe('a folder in transit', () => {
     await writeFile(join(root, 'outside'), 'outside words')
     await symlink('../outside', join(source, 'a link'))
     await writeFile(join(source, 'run.sh'), '#!/bin/sh\n', { mode: 0o755 })
+    expect(await folderSize(source)).toEqual({ files: 1, bytes: 10 })
     await packFolder(source, archive)
     const copy = await unpackFolder(archive, into, 'Project')
     expect(copy.omitted.count).toBe(0)
     expect(await readlink(join(copy.path, 'a link'))).toBe('../outside')
     expect((await stat(join(copy.path, 'run.sh'))).mode & 0o100).toBe(0o100)
-    expect(await readdir(copy.path)).toEqual(['a link', 'run.sh'])
+    expect((await readdir(copy.path)).sort()).toEqual(['a link', 'run.sh'])
+  })
+
+  it.skipIf(process.platform === 'win32')('leaves a socket out and copies the rest of the tree', async () => {
+    await writeFile(join(source, 'notes'), 'safe to copy')
+    const socket = createServer()
+    await new Promise<void>((resolve, reject) => {
+      socket.once('error', reject)
+      socket.listen(join(source, 'a socket'), resolve)
+    })
+    try {
+      expect(await packFolder(source, archive)).toEqual({ count: 1, names: ['a socket'] })
+      const copy = await unpackFolder(archive, into, 'Project')
+      expect(await readdir(copy.path)).toEqual(['notes'])
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        socket.close((error) => error ? reject(error) : resolve())
+      })
+    }
   })
 
   it('removes the receiver staging folder when the archive is cut short', async () => {
