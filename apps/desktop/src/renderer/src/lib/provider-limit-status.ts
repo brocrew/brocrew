@@ -164,7 +164,21 @@ export function messageLimitDisplay(
   disclosure: QueuedMessageDisclosure | null | undefined,
   now: number,
 ): MessageLimitDisplay | null {
-  if (disclosure?.paused) return heldFor('paused')
+  const held = whatElseHolds(disclosure, now)
+  if (!disclosure?.paused) return held
+  const paused = 'Everyone is paused.'
+  return {
+    ...heldFor('until Resume', held === null ? `${paused} This goes after Resume.` : paused),
+    word: 'not sent · paused',
+    short: 'not sent · paused',
+  }
+}
+
+/** What would hold a message with no pause on, or null where only the running turn does. */
+function whatElseHolds(
+  disclosure: QueuedMessageDisclosure | null | undefined,
+  now: number,
+): MessageLimitDisplay | null {
   if (disclosure?.waitsForAPick !== undefined)
     return heldFor(waitingForAPick(disclosure.waitsForAPick))
   const signIn = disclosure?.waitsForItsSignIn
