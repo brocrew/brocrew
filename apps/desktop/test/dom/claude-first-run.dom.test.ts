@@ -105,6 +105,7 @@ function fixture(
     signIn: vi.fn(async () => {
       publish({
         phase: 'signing-in',
+        error: null,
         progress: 'Finish signing in in your browser.',
       })
       return { ok: true as const }
@@ -149,6 +150,7 @@ function fixture(
     loginMoved: 0,
     lists: createModelLists(() => window.api.runtime),
     setupRequested: !installed,
+    setupForSignIn: false,
     setup: setupReady
       ? {
           tool: 'Claude Code',
@@ -341,6 +343,7 @@ it('folds the installer error output under Details, beside a separate installati
   })
   await settle()
   expect(m.q('install-failure').querySelector('.line')!.textContent).toBe('Installation failed.')
+  expect(m.all('native-sign-in-error')).toHaveLength(0)
   expect((m.q('error-details') as HTMLDetailsElement).open).toBe(false)
   expect(m.q('error-details-text').textContent).toBe(
     'curl: (22) The fictional server returned error: 403',
@@ -589,9 +592,77 @@ it('never lets a late initial idle read erase newer installer progress', async (
   expect(m.q('install-progress').textContent).toContain('Downloading Claude Code')
 })
 
-it('closes wizard-owned native sign-in only after completion and the readiness recheck', async () => {
+it.each(['Close', 'Escape'])('can leave a running native sign-in with %s', async (dismiss) => {
   const { m, props, bridge, publish, signedIn } = fixture(true)
   props.setupRequested = true
+  props.setupForSignIn = true
+  await settle()
+  m.q('setup-sign-in').click()
+  await settle()
+  if (dismiss === 'Close') m.q('close-overlay').click()
+  else window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await settle()
+  expect(m.all('provider-inline-setup')).toHaveLength(0)
+  expect(cancelSignIns(m).length).toBeGreaterThan(0)
+  expect(bridge.cancel).not.toHaveBeenCalled()
+
+  signedIn()
+  publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
+  await vi.waitFor(() => expect(m.q('connection-status').textContent?.trim()).toBe('Ready'))
+})
+
+it('shows the failure in Settings if a first sign-in fails after the sheet closes', async () => {
+  const { m, props, publish } = fixture(true)
+  props.setupRequested = true
+  await settle()
+  m.q('setup-sign-in').click()
+  await settle()
+  m.q('close-overlay').click()
+  await settle()
+  publish({ phase: 'failed', error: 'login-failed', progress: 'The fictional sign-in failed.' })
+  await settle()
+  expect(m.all('provider-inline-setup')).toHaveLength(0)
+  expect(m.q('native-sign-in-error').textContent?.trim()).toBe('Sign-in failed. Try again.')
+})
+
+it('keeps the sheet open when the command succeeds but the sign-in does not work', async () => {
+  const { m, props, publish } = fixture(true)
+  props.setupRequested = true
+  await settle()
+  m.q('setup-sign-in').click()
+  await settle()
+  publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
+  await settle()
+  expect(m.q('provider-inline-setup').textContent).toContain('Not signed in.')
+  expect(m.q('provider-inline-setup').textContent).not.toContain('Signed in.')
+})
+
+it('keeps the sheet open on failure and lets the person cancel a retry', async () => {
+  const { m, props, bridge, publish } = fixture(true)
+  props.setupRequested = true
+  await settle()
+  m.q('setup-sign-in').click()
+  await settle()
+  publish({ phase: 'failed', error: 'login-failed', progress: 'The fictional sign-in failed.' })
+  await settle()
+  expect(m.q('provider-inline-setup').textContent).toContain('Sign-in failed. Try again.')
+
+  m.q('setup-sign-in').click()
+  await settle()
+  m.q('setup-cancel-sign-in').click()
+  await settle()
+  expect(bridge.cancel).toHaveBeenCalledExactlyOnceWith('claude')
+  expect(m.q('provider-inline-setup').textContent).toContain('Setup cancelled.')
+})
+
+it('closes after native sign-in succeeds even when the program version has a warning', async () => {
+  const { m, props, bridge, publish, signedIn, readVersions } = fixture(true)
+  props.setupRequested = true
+  props.version = {
+    ...PROGRAM,
+    program: { ...PROGRAM.program!, standing: 'older-than-tested' },
+  }
+  readVersions.mockResolvedValue(undefined)
   await settle()
   m.q('setup-sign-in').click()
   await settle()
@@ -600,7 +671,7 @@ it('closes wizard-owned native sign-in only after completion and the readiness r
   signedIn()
   publish({ phase: 'signed-in', progress: 'Signed in.', exitCode: 0 })
   await vi.waitFor(() => expect(m.all('provider-inline-setup')).toHaveLength(0))
-  expect(m.q('connection-status').textContent?.trim()).toBe('Ready')
+  expect(m.q('provider-auth-notice').textContent).toBe('Signed in.')
 })
 
 it('while the browser is waited for, a command signs in without it, and Check closes the window', async () => {
