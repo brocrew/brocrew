@@ -5,7 +5,6 @@ import type { AppInfo } from '@brobot2/shared'
 import type { Provider, ProviderCapabilityMap, ResourceReading } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
 import { useAgentStore } from '../composables/useAgentStore'
-import { useAssistantConversation } from '../composables/useAssistantConversation'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useRuntimeConversations } from '../composables/useRuntimeConversations'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
@@ -32,9 +31,6 @@ import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
-import { waitingLines, type WaitingLine } from '../lib/waiting-lines'
-import { whatThePersonSees } from '../lib/what-is-on-screen'
-import { byTheirTitles } from '../lib/window-did'
 import { theWaitIn, theWorkIn } from '../lib/conversation-waits'
 import type { ConversationIdentityBatchInput } from '../../../shared/conversation-title'
 import { useOverlays, type ProfileSection } from '../lib/overlay-store'
@@ -69,10 +65,7 @@ import { useWorkspaceLibraries } from '../composables/useWorkspaceLibraries'
 import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReadings'
 import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
-import { useAskedOfWindow } from '../composables/useAskedOfWindow'
-import { useFilesForPerson } from '../composables/useFilesForPerson'
-import { restoreConversation } from '../lib/archive-and-delete'
-import { theUntouchedForm } from '../lib/start-as-the-form-does'
+import { useAssistantInWindow } from '../composables/useAssistantInWindow'
 import type { PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
@@ -214,7 +207,6 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 
 let stopHearingNavigate: (() => void) | null = null
 let stopHearingPhoneAccess: (() => void) | undefined
-let stopHearingAsks: (() => void) | undefined
 
 function agentHeadingFor(profileSlug: string): string {
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
@@ -269,33 +261,7 @@ const firstChoice = useFirstConversationChoice(active, modelLists)
 forgetPersistentPreference('brobot2.chatLightTheme')
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
 
-const {
-  drafts,
-  draftedConversations,
-  draftKeyForActive,
-  frontDoorApproval,
-  frontDoorLaunch,
-  checkStatus,
-  handBack,
-  archivedHere,
-  archive,
-  archiveOfActive,
-  archivedFromTheSheet,
-  deletedHere,
-  deletedFromTheSheet,
-  startFromFrontDoor,
-  startFromSheet,
-  startForThePerson,
-  send,
-  sendAfterAttaching,
-  reopenSignIn,
-  compactNow,
-  stopIt,
-  submitTo,
-  cancelQueued,
-  stopQueued,
-  sendAnswer,
-} = useRuntimeConversations({
+const conversations = useRuntimeConversations({
   store,
   agentStore,
   screen,
@@ -311,6 +277,30 @@ const {
   navigation: { places, archiveKey, historyMoved },
   library,
 })
+const {
+  drafts,
+  draftedConversations,
+  draftKeyForActive,
+  frontDoorApproval,
+  frontDoorLaunch,
+  checkStatus,
+  handBack,
+  archivedHere,
+  archiveOfActive,
+  archivedFromTheSheet,
+  deletedHere,
+  deletedFromTheSheet,
+  startFromFrontDoor,
+  startFromSheet,
+  send,
+  sendAfterAttaching,
+  reopenSignIn,
+  compactNow,
+  stopIt,
+  cancelQueued,
+  stopQueued,
+  sendAnswer,
+} = conversations
 
 function say(message: string): void {
   notice.value = message
@@ -455,43 +445,6 @@ const { nativeDestination, finishNativeDestination, nextNativeDestination } =
     if (target.kind !== 'reminder') return lookForWhatIsYours('action')
   })
 
-const waiting = computed(() =>
-  waitingLines(persons, agentStore.identities.value, waitingHere.value, agentHeadingFor),
-)
-
-const listed = () => useWhoCalledWhom().listedConversations.value ?? []
-const assistant = useAssistantConversation({
-  runtime,
-  store,
-  drafts,
-  submitTo: (sessionId, text, intent, onScreen) =>
-    submitTo(sessionId, text, intent, [], undefined, onScreen),
-  stopIt,
-  marked: () => agentStore.identities.value?.assistant?.conversation ?? null,
-  moved: refreshAgents,
-  onScreen: () =>
-    whatThePersonSees({
-      place: place.value,
-      conversation: onScreenNow.value,
-      archived: linkedHistory.value,
-      listed: listed(),
-    }),
-})
-const assistantName = computed(
-  () => listed().find((row) => row.sessionId === assistant.sessionId.value)?.label ?? 'Assistant',
-)
-
-async function openWaiting({ opens }: WaitingLine): Promise<boolean> {
-  if ('settingsOf' in opens) {
-    openProfile(opens.settingsOf, 'settings')
-    return true
-  }
-  const { sessionId, requestId } = opens
-  if (requestId !== undefined) return goToCard(sessionId, { kind: 'question', requestId })
-  await goToTheWork(sessionId)
-  return onScreenNow.value === sessionId
-}
-
 function goToPage(page: PlaceWord): void {
   // The archived conversation read over this same page goes too.
   linkedHistory.value = null
@@ -511,44 +464,31 @@ function showPanel(tab: DrawerTab): boolean {
   return true
 }
 
-const doInWindow = useAskedOfWindow({
+const { assistant, assistantName } = useAssistantInWindow({
+  store,
+  agentStore,
   persons,
-  waiting,
-  readWhole: () =>
-    persons.looked.value &&
-    !homeNeedsYou.value.unread &&
-    waiting.value.length >= homeNeedsYou.value.total,
-  openWaiting,
-  resolveLink: byTheirTitles(resolveMessageLink, readRailIdentities),
-  pressLink: pressMessageLink,
+  attention,
+  conversations,
+  modelLists,
+  personDocuments,
+  library,
+  filesPage,
+  keptFile: todoDocument,
+  place,
+  onScreenNow,
+  linkedHistory,
+  agentHeadingFor,
+  openProfile,
   goToPage,
+  goToCard,
+  goToTheWork,
   showPanel,
-  files: useFilesForPerson({
-    documents: personDocuments,
-    goToFiles: () => goToPage('files'),
-    filesPage,
-    keptFile: todoDocument,
-    read: readResourceForAnySurface,
-  }),
-  agents: () => agentStore.identities.value?.identities ?? null,
-  queueMessage: (input) => client.sessions.queueMessage(input),
-  startAs: async (profileId, words, passedOnBy) => {
-    const form = await theUntouchedForm(modelLists, profileId, frontDoorApproval.value)
-    return 'why' in form
-      ? { is: 'not-started', why: form.why }
-      : startForThePerson({ ...form.starts, passedOnBy }, words)
-  },
-  conversations: {
-    archive,
-    restore: async (sessionId) => {
-      const outcome = await restoreConversation(client.sessions, sessionId)
-      if (outcome.done) library.value?.reread()
-      return outcome
-    },
-    star,
-  },
-  rereadLibrary: async () => library.value?.reread(),
-  controls: { store, lists: modelLists, onScreen: () => onScreenNow.value },
+  star,
+  resolveMessageLink,
+  pressMessageLink,
+  readIdentities: readRailIdentities,
+  readResource: readResourceForAnySurface,
 })
 
 function onKey(event: KeyboardEvent): void {
@@ -575,7 +515,6 @@ onMounted(async () => {
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
   stopHearingPhoneAccess = desktop().phoneAccess?.onShow(() => openSettings('general'))
-  stopHearingAsks = desktop().onAskedOfWindow?.(doInWindow)
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
   void agentStore.load()
@@ -606,7 +545,6 @@ onUnmounted(() => {
   window.removeEventListener('mousedown', onSideButton)
   stopHearingNavigate?.()
   stopHearingPhoneAccess?.()
-  stopHearingAsks?.()
 })
 </script>
 
