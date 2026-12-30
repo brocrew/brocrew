@@ -12,6 +12,7 @@ export type {
   KeptRules,
   KeptRuleNamed,
   KeptRuleRemoved,
+  KeptOnThePreviousAccount,
   ProviderUsageReading,
   UsageWindowSeen,
   ProviderResources,

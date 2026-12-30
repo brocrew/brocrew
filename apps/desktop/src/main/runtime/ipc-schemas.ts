@@ -270,6 +270,8 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('providerSetup') }),
   z.object({ kind: z.literal('providerUsage') }),
+  z.object({ kind: z.literal('keptOnThePreviousAccount') }),
+  z.object({ kind: z.literal('moveToTheCurrentAccount'), connectionId: z.string().min(1) }),
   z.object({ kind: z.literal('providerResources') }),
   z.object({ kind: z.literal('keptRules'), connectionId: z.string().min(1).optional() }),
   z.object({
