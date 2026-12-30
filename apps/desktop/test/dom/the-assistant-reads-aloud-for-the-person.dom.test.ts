@@ -73,9 +73,7 @@ it('reads the last finished answer aloud, says so once it sounds, and keeps noth
   expect(says).toBeUndefined()
   own.said[0]!.onstart!()
   await asked
-  expect(says).toEqual(
-    done('The last answer of Harbour log is being read aloud now, with This Mac.'),
-  )
+  expect(says).toEqual(done('The last answer of Harbour log is being read aloud now.'))
   expect(sessions.get(HARBOUR)).toBeNull()
 
   // Asked again, it goes on: a press on the button would end it.
@@ -96,16 +94,17 @@ it('reads through the chosen plugin in the agent’s name, and says when it wait
     agent: { slug: 'baker' },
   })
   phase(readings[0]!.id, 'waiting')
-  await expect(asked).resolves.toEqual(
-    done('An agent is still speaking. After that, the answer is read aloud by itself.'),
-  )
+  const waits = done('An agent is still speaking. After that, the answer is read aloud by itself.')
+  await expect(asked).resolves.toEqual(waits)
+  await expect(read()).resolves.toEqual(waits)
+  expect(readings).toHaveLength(1)
   readings[0]!.end({ ok: true })
   await settled()
   const again = read()
   await expect.poll(() => readings.length).toBe(2)
   phase(readings[1]!.id, 'playing')
   await expect(again).resolves.toEqual(
-    done('The last answer of Harbour log is being read aloud now, with Fictional Voice.'),
+    done('The last answer of Harbour log is being read aloud now.'),
   )
   await stop()
 })

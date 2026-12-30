@@ -2,7 +2,6 @@ import type { AskedOfWindow, WindowDid } from '../../../shared/asked-of-window'
 import { DEFAULT_PROFILE_ID } from '../../../shared/profile-name'
 import { agentName, sameName, type AgentIdentityName } from '../../../shared/runtime-ipc'
 import type { SessionRecord } from '../lib/session-record'
-import { thisComputer } from '../lib/this-computer'
 import { microphoneIsOpen } from '../lib/voice-input'
 import { did, not } from '../lib/window-did'
 import { isReadingAloud, onceHeard, readable, stopReading, useReader } from './useReadAloud'
@@ -10,6 +9,7 @@ import { isReadingAloud, onceHeard, readable, stopReading, useReader } from './u
 type Reading = Extract<AskedOfWindow, { kind: 'read-aloud' | 'stop-reading' | 'who-reads' }>
 
 const NOBODY = not('This computer has no voice of its own, and no plugin here reads aloud.')
+const WAITS = did('An agent is still speaking. After that, the answer is read aloud by itself.')
 
 /** Has a conversation's last answer read aloud, as the button beside it does, and says who reads. */
 export function useReadingForPerson({
@@ -42,6 +42,7 @@ export function useReadingForPerson({
       return not('The microphone is open, and nothing is read aloud meanwhile. Try again after it.')
     const here = reader.value
     const now = here.now(sessionId, words)
+    if (now === 'waiting') return WAITS
     if (now !== null && now !== 'failed') return did(`The last answer of ${name} is being read.`)
     const by = {
       sessionId,
@@ -52,11 +53,10 @@ export function useReadingForPerson({
     const came = await Promise.race([here.start(by, words), heard])
     if (came === 'stopped') return not('It was stopped before anything was heard.')
     if (came === 'failed') return not(here.whyNot() ?? 'It could not be read aloud.')
-    if (came === 'waiting')
-      return did('An agent is still speaking. After that, the answer is read aloud by itself.')
-    const voice = reader.value?.who.inUse?.name ?? thisComputer()
+    if (came === 'waiting') return WAITS
+    // Not by whom: a plugin reads for an agent without a voice there in the computer's own.
     const how = came === 'read' ? 'has been read aloud' : 'is being read aloud now'
-    return did(`The last answer of ${name} ${how}, with ${voice}.`)
+    return did(`The last answer of ${name} ${how}.`)
   }
 
   function stop(): WindowDid {
