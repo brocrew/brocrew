@@ -383,6 +383,49 @@ it('shows what began a new conversation, and nothing where it did not go', async
   await expect.poll(() => wentIn(m)).toEqual(['To Editor: “read the menu”'])
 })
 
+it('opens the conversation a line of its answer names, with the mouse and with the keyboard', async () => {
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'conversation',
+    title: 'The market',
+    status: 'Needs you',
+    opens: { sessionId: HERE },
+  })
+  const { m, tells } = await screen()
+  await openIt(m)
+  tells(
+    { type: 'user_turn', text: 'Who needs me?' },
+    {
+      type: 'assistant_message',
+      text: `One is waiting:\n\n- [The market](brocrew://conversation/${HERE}): May the loaf cost more?`,
+    },
+    { type: 'status', state: 'idle' },
+  )
+  const line = () => m.q('assistant').querySelector<HTMLElement>('[data-cy="message-link"]')!
+  await expect.poll(line).not.toBeNull()
+  const presses = {
+    mouse: () => userEvent.click(line()),
+    keyboard: async () => {
+      box(m).focus()
+      for (let tabs = 0; tabs < 6 && document.activeElement !== line(); tabs++)
+        await userEvent.keyboard('{Shift>}{Tab}{/Shift}')
+      expect(document.activeElement).toBe(line())
+      await userEvent.keyboard('{Enter}')
+    },
+  }
+  for (const [how, press] of Object.entries(presses)) {
+    await userEvent.click(m.q('new-conversation'))
+    await expect.poll(() => m.all('conversation-pane').length, { message: how }).toBe(0)
+    await press()
+    await expect
+      .poll(() => m.all('conversation-pane').map((pane) => pane.dataset.sessionId), {
+        message: how,
+      })
+      .toEqual([HERE])
+    expect(isOpen(m), `${how}: its window stays`).toBe(true)
+  }
+})
+
 it('says why a turn failed, in the words the conversation has for it', async () => {
   const { m, tells } = await screen()
   await openIt(m)
