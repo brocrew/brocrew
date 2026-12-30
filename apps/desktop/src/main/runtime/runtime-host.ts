@@ -3164,6 +3164,7 @@ export class RuntimeHost implements LiveHost {
       this.pieceEndings.writeTheRecord(sessionId, table, write),
     ledgerAppends: () => this.ledgerAppends,
     repairingStartup: () => this.repairingStartup,
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
     profileOf: (conversation) => this.profileOf(conversation),
   })
 
@@ -4501,6 +4502,7 @@ export class RuntimeHost implements LiveHost {
     howItsTurnWasCut: (session) =>
       this.signInReopening.howItsTurnWasCut(session) ??
       this.cutTurnContinuations.howItsTurnWasCut(session.id),
+    asItReads: (...args) => this.turnWords.asItReads(...args),
     whereTheSenderStands: (...asked) => this.turnWords.whereTheSenderStands(...asked),
     withWhatThisLifeOwes: (...owed) => this.turnWords.withWhatThisLifeOwes(...owed),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
@@ -4551,6 +4553,7 @@ export class RuntimeHost implements LiveHost {
   private makeSendBlock(): SendBlock {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
+      isTheAssistant: (conversation) => this.assistant.isIt(conversation),
       cancelQueuedMessage: (...args) => this.cancelQueuedMessage(...args),
       aTurnTook: (...args) => this.assistant.aTurnTook(...args),
       theScreenWasTold: (...told) => this.assistant.wasTold(...told),
@@ -5218,6 +5221,7 @@ export class RuntimeHost implements LiveHost {
     anEarlierPressIsUnsettled: (...args) => this.sendAndQueue.anEarlierPressIsUnsettled(...args),
     slots: () => this.slots,
     deliveryWaitMs: () => this.deliveryWaitMs,
+    isTheAssistant: (conversation) => this.assistant.isIt(conversation),
     profileOf: () => this.profileOf,
     homeCopies: () => this.homeCopies,
     requireToMessage: (sessionId, by, messageAct) =>
@@ -6771,10 +6775,13 @@ export class RuntimeHost implements LiveHost {
     },
     named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
     lastExchange: (id) => this.deps.store.lastExchange(id),
-    tellNow: async (conversation, words) => {
-      const facts = { appNotice: 'what-was-passed-on-was-answered' } as const
-      if (!this.launches.closed) return this.tellNow(conversation, words, facts)
-      await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
+    tellNow: async (conversation, { text, agents }) => {
+      const facts = {
+        appNotice: 'what-was-passed-on-was-answered',
+        agentsWords: agents,
+      } as const
+      if (!this.launches.closed) return this.tellNow(conversation, text, facts)
+      await this.serviceStarts.keptUntilItStarts(conversation, text, facts, 'notice')
     },
     // Only a kept cut goes on once the app has been closed.
     goesOnByItself: (id) =>

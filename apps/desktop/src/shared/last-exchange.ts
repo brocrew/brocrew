@@ -318,11 +318,13 @@ function whoSentItLeadIn(from: WhoSentIt, nameOf: (who: AConversation) => string
  * ⚑ `holder` is the name the notice's first line already used, so one conversation is called one
  * thing; `nameOf` names a sender conversation the way every surface does (`agentName`).
  */
-export function exchangePreviewLines(
+export function exchangePreviewLines<Quoted = never>(
   holder: string,
   exchange: Exchange,
   nameOf: (who: AConversation) => string,
-): readonly string[] {
+  /** Each quotation as the caller wants it; `from` is null for the holder's own words. */
+  quoted: (words: string, from: WhoSentIt | null) => string | Quoted = (words) => words,
+): readonly (string | Quoted)[] {
   if (exchange.received === null) {
     return [`This app holds no message sent to ${holder}, so there is no exchange to show.`]
   }
@@ -340,10 +342,10 @@ export function exchangePreviewLines(
       : together === 0
         ? `Its last turn answered ${leadIn}`
         : `Its last turn answered ${String(together + 1)} messages delivered together; the last was from ${leadIn}`
-  const lines =
+  const lines: (string | Quoted)[] =
     received === null
       ? [`${answered} — words this app's record could not read.`]
-      : [`${answered}:`, received]
+      : [`${answered}:`, quoted(received, exchange.received.from)]
   if (exchange.answer === null) {
     lines.push(`${holder} said nothing back to it.`)
     return lines
@@ -357,7 +359,7 @@ export function exchangePreviewLines(
     exchange.sinceThenItsProviderStartedATurn === true
       ? `${holder}'s latest words start:`
       : `${holder}'s answer starts:`,
-    answer,
+    quoted(answer, null),
   )
   return lines
 }

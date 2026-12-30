@@ -4,6 +4,7 @@ import type { TranscriptEvent } from '../../shared/conversation-events'
 import { OPENS_IN_WINDOW, type AskedOfWindow, type AsksWindow } from '../../shared/asked-of-window'
 import type { AssistantStands } from '../../shared/assistant'
 import type { Exchange } from '../../shared/last-exchange'
+import { putTogether, type WordsPutTogether } from './agents-words'
 import type { AssistantKept } from './host-dependencies'
 import { wordsBlock } from './tool-families/documents'
 
@@ -18,7 +19,7 @@ interface TheAssistantHost {
   /** The agent and its conversation: "Ada (W2.1 · Weekly report)". */
   named(conversation: string): string
   lastExchange(conversation: string): Exchange
-  tellNow(conversation: string, words: string): Promise<void>
+  tellNow(conversation: string, words: WordsPutTogether): Promise<void>
   /** Whether what its last turn left undone goes on there without anybody's word. */
   goesOnByItself(conversation: string): boolean
 }
@@ -192,8 +193,16 @@ export class TheAssistant {
       }`,
     }[ending.state]
     const words =
-      answer === null ? 'They wrote nothing back.' : `Their last words:\n\n${wordsBlock(answer)}`
-    await this.host.tellNow(assistant, `${how}\n\n${words}`)
+      answer === null
+        ? ['They wrote nothing back.']
+        : [
+            'Their last words:',
+            {
+              text: wordsBlock(answer),
+              agents: 'unreadable' in answer ? [] : [[0, answer.text.length] as const],
+            },
+          ]
+    await this.host.tellNow(assistant, putTogether([how, ...words], '\n\n'))
   }
 
   /** One that is being archived is the assistant no more, also when it comes back. */
