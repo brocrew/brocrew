@@ -154,6 +154,22 @@ it('starts on a server that is ready when Providers first lists it', async () =>
   await saysReadyThenStartsThere(screen)
 })
 
+it('asks for a model where only the server is ready, also with one saved for this computer', async () => {
+  const read = window.api.runtime.providerLaunchChoices
+  window.api.runtime.providerLaunchChoices = async (input) => {
+    const choices = await read(input)
+    const lastPicked = { model: 'fictional-saved-model', effort: null }
+    return { ...choices, list: { ...choices.list, lastPicked } } as ProviderLaunchChoices
+  }
+  const screen = await windowWithNothingSetUp()
+  addServer(ready)
+  await opensProviders(screen)
+  screen.q('new-conversation').click()
+  await expect
+    .poll(() => screen.all('send-blocked')[0]?.querySelector('.notice-words')?.textContent?.trim())
+    .toBe('Choose a model before sending.')
+})
+
 it('starts on a server once Check again in Providers finds it ready', async () => {
   const screen = await windowWithNothingSetUp()
   addServer(notSetUp)

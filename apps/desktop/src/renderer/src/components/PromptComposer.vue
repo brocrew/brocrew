@@ -417,11 +417,13 @@ const notices = computed<ComposerNotice[]>(() => [
           dismiss: () => voice.dismiss(),
         },
       ]),
-  ...props.blocked.map((block, index) => ({
-    ...block,
-    key: `send-blocked-${index}`,
-    answer: false,
-  })),
+  ...props.blocked
+    .filter((block) => !block.brief)
+    .map((block, index) => ({
+      ...block,
+      key: `send-blocked-${index}`,
+      answer: false,
+    })),
 ])
 /** Whether the notice lists every problem, or only the first with a count of the rest. */
 const noticesOpen = ref(false)
