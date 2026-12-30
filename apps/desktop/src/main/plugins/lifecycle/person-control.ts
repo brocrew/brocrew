@@ -32,7 +32,8 @@ const Request = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('list-tool-starting') }),
   z.strictObject({ kind: z.literal('features') }),
   z.strictObject({ kind: z.literal('list-actions') }),
-  z.strictObject({ kind: z.literal('list-display') }),
+  // `updating` asks for that reason; a client that does not know it gets `operation-pending`.
+  z.strictObject({ kind: z.literal('list-display'), updating: z.literal(true).optional() }),
   z.strictObject({ kind: z.literal('plugin-action'), pluginId: id, actionId: z.string() }),
   z.strictObject({ kind: z.literal('mutation-policy'), catalogueDigest: Hex }),
   z.strictObject({ kind: z.literal('mutation-status'), catalogueDigest: Hex }),
@@ -294,6 +295,7 @@ export async function servePersonPluginControl(options: {
                 'download-progress-v1',
                 'removal-results-v1',
                 'installation-evidence-v1',
+                'updating-v1',
                 ...(options.restartPlugin ? ['plugin-actions-v1'] : []),
                 ...(options.controller.preparedMutationFeature()
                   ? ['authors-v1', 'prepared-mutations-v1']
@@ -353,11 +355,14 @@ export async function servePersonPluginControl(options: {
           case 'list-display':
           case 'list-actions': {
             const status = await options.controller.status()
+            const updating =
+              request.kind === 'list-display' && request.updating ? status.updating : undefined
             const cards = await Promise.all(
               status.cards
                 .filter((card) => visible(card.id))
                 .map(async (card) => ({
                   ...card,
+                  ...(card.id === updating ? { unavailableReason: 'updating' } : {}),
                   ...(options.restartPlugin &&
                   card.installed &&
                   (card.toolsUnavailable || card.state === 'Unavailable')
