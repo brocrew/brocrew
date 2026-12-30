@@ -167,6 +167,8 @@ interface RemoteSessionHandle extends SessionHandle, RemoteCalls {
   letGo(): void
   /** All events of its session up to this number are in the record. */
   readonly received: number
+  /** How far this computer's clock is from its host's, as far as it was told. */
+  readonly apart: number
   /** All that was handed over with it is in the record: its host need not keep that any more. */
   tookWhatWasHandedOver(): void
   readonly ownToolsRoute: OwnTools | undefined
@@ -233,7 +235,7 @@ class RemoteSession implements RemoteSessionHandle {
    * This computer's clock less its host's, as the quickest of what it was told showed it. A link can
    * freeze for as long as this computer sleeps, and all that was on its way then arrives at once.
    */
-  private apart = Infinity
+  apart = Infinity
   /** When something its host's clock had at `clock` happened here; never after it arrived. */
   toldAt(clock: number | undefined): { at?: number } {
     // On this computer nothing is held up on the way.
@@ -880,7 +882,7 @@ export function createRemoteRuntime(
     }
     let attached = false
     try {
-      // The ages count from about now; a long answer can be on its way for minutes.
+      // Without a measure the ages count from about now: a long answer can take minutes to arrive.
       const asked = Date.now()
       const { state, released, ago, numbers, clock, ...status } = await link.ask<
         RemoteTurnStatus & {
@@ -899,13 +901,19 @@ export function createRemoteRuntime(
         confirms: true,
       })
       session.startAt(prior?.received ?? received)
-      session.toldAt(clock)
+      // The last link's measure, within what this one allows if a clock was set since: a question or
+      // its answer can be on its way for as long as this computer sleeps.
+      if (clock !== undefined && prior?.apart !== undefined)
+        session.apart = Math.max(asked - clock, prior.apart)
+      const wasMeasured = session.apart !== Infinity
+      const { at: answered } = session.toldAt(clock)
+      const agesFrom = wasMeasured ? (answered ?? asked) : asked
       if (numbers?.length) session.handedBy = status.life
       status.events?.forEach((event, index) => {
         const [ms, n] = [ago?.[index], numbers?.[index]]
         told.set(event, {
           ...rowOf(status.life, n),
-          ...(ms !== undefined && { at: Math.round(asked - ms) }),
+          ...(ms !== undefined && { at: Math.round(agesFrom - ms) }),
           ...(n !== undefined && session.awaits(n)),
         })
       })

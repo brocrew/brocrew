@@ -4,6 +4,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 import { deferredRelease } from './helpers/test-timing'
+import { ITS_SERVER_LOST_ITS_TURN } from '../src/shared/work-reconciliation'
 
 afterEach(() => vi.useRealTimers())
 
@@ -190,7 +191,7 @@ it('ends a turn lost with the agent host and sends the queued message once', asy
       type: 'turn',
       state: 'failed',
       wordOf: 'this-app',
-      providerFailure: { message: 'Codex stopped unexpectedly.' },
+      providerFailure: { message: ITS_SERVER_LOST_ITS_TURN },
     })
     await vi.waitFor(() => {
       const turns = f.world.store.events(f.id).filter(({ event }) => event.type === 'user_turn')
