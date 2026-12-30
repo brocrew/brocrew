@@ -287,7 +287,8 @@ function memoryIndex(given: WhatThisAgentWasGiven): Piece[] {
     ]
   const index = given.memory.stores
     .find((store) => store.provider === given.provider)
-    ?.entries.find((one) => one.kind === 'agent-memory')
+    // A file the agent only opens is not in the request, whatever its name.
+    ?.entries.find((one) => one.kind === 'agent-memory' && one.reach === 'in-every-request')
   if (index === undefined)
     return [{ kind: 'missing', text: `${AUTHOR.memory} · ${TRUST.notRecorded}` }]
   return [

@@ -130,7 +130,8 @@ export function whatThisLaunchGave(handed: WhatALaunchWasHanded): WhatALaunchGav
     path: item.path,
     kind: item.kind,
     bytes: item.bytes,
-    text: item.text,
+    // Only what the model was given keeps its text; a file it has to open lies in its folder.
+    text: item.reach === 'prompt' ? item.text : null,
   }))
   const conversation = instructions.thisConversation
   // Where instructions sit in the system prompt, the line the model read above each file
