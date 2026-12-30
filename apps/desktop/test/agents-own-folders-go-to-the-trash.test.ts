@@ -413,6 +413,33 @@ it('refuses a folder that was not listed, and then moves none', async () => {
   expect(trashed).toEqual([])
 })
 
+it('moves the current contents of a folder edited after listing', async () => {
+  const folder = path('work')
+  const file = write(join(folder, 'a.txt'), 'before')
+  const { own, ask, trashed } = app()
+  await look({ own, ask })
+  writeFileSync(file, 'after')
+  write(join(folder, 'new.txt'), 'new')
+
+  expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: null } })
+  expect(trashed).toEqual(['work'])
+  const inTrash = join(root, 'Trash', 'work')
+  expect(readFileSync(join(inTrash, 'a.txt'), 'utf8')).toBe('after')
+  expect(readFileSync(join(inTrash, 'new.txt'), 'utf8')).toBe('new')
+})
+
+it('keeps a folder that grew beyond the room in the Recycle Bin', async () => {
+  const folder = path('work')
+  const file = write(join(folder, 'a.bin'), 'x')
+  const { own, ask, trashed } = app({ platform: 'win32', roomInTheTrash: async () => 4 })
+  await look({ own, ask })
+  writeFileSync(file, 'larger')
+
+  expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'no-room' } })
+  expect(trashed).toEqual([])
+  expect(readFileSync(file, 'utf8')).toBe('larger')
+})
+
 it('reads the room in the Trash anew just before each folder goes', async () => {
   for (const [name, size] of [
     ['one', 60],
