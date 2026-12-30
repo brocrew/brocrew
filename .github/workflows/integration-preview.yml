@@ -1,0 +1,33 @@
+name: Integration preview on Linux
+on:
+  push:
+    branches: [scratch-integration-preview-linux]
+permissions:
+  contents: read
+concurrency:
+  group: integration-preview-linux
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Join the pinned inputs
+        run: python3 join/preview.py
+      - uses: ./.github/actions/setup-desktop
+      - name: Check types and affected files
+        if: success()
+        run: bash "$RUNNER_TEMP/join-evidence/check.sh" types
+      - name: Check affected desktop and window behavior
+        if: '!cancelled()'
+        run: bash "$RUNNER_TEMP/join-evidence/check.sh" tests
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-preview
+          path: ${{ runner.temp }}/join-evidence/
+          if-no-files-found: error
+          retention-days: 7
