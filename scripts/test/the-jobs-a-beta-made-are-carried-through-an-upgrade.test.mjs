@@ -16,6 +16,8 @@ import {
   receiptsIn,
   stampingOf,
   startEvidence,
+  tellingsIn,
+  tellsAgain,
   toolResultText,
   anthropicEvents,
   claudeKeySeen,
@@ -488,5 +490,46 @@ describe('each start the candidate owes, told apart from the others', () => {
       firstJobs,
     )
     expect(both.outcome).toBe('both')
+  })
+})
+
+describe('what the model is sent about a job after a crash', () => {
+  const JOB = 'A fictional job that comes due while its conversation is stopped'
+  const DUE = 'was due while this conversation was stopped'
+  const FIRST = 'Fictional Claude conversation: schedule a job that comes due while it is stopped'
+  /** The words the app says, with the clock it adds below them, as a run on Windows recorded them. */
+  const told = (clock, observed) =>
+    `Your scheduled job for 08:42 AM (“${JOB}”) was due while this conversation was stopped. This app cannot tell whether it ran: check whether its work is still needed.\n\n—\nThis app adds what follows; the message above comes first.\nIt is Sunday, December 27, 2026 at ${clock}. The person last wrote in this conversation at 08:40 AM.\nPlugin information (observed at ${observed}).`
+  const beforeTheCrash = told('08:43 AM', '2026-12-27T08:43:16.102Z')
+  const saidAnew = told('08:43 AM', '2026-12-27T08:43:23.840Z')
+  const history = [
+    { role: 'user', content: [{ type: 'text', text: FIRST }] },
+    {
+      role: 'assistant',
+      content: [{ type: 'tool_use', id: 'toolu_job', name: 'CronCreate', input: { prompt: JOB } }],
+    },
+    { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'toolu_job', content: 'ok' }] },
+  ]
+  const user = (text) => ({ role: 'user', content: [{ type: 'text', text }] })
+  const tellings = (...messages) => tellingsIn({ messages }, JOB, DUE)
+  const before = tellings(...history, user(beforeTheCrash))
+  const again = (...messages) => tellsAgain(tellings(...messages), before)
+
+  it('finds the telling in a request, and not the words that made the job', () => {
+    expect(before).toEqual([beforeTheCrash])
+    expect(tellings(...history)).toEqual([])
+  })
+
+  it('takes a turn that goes on with the words in its history for no second telling', () => {
+    expect(again(...history, user(beforeTheCrash))).toBe(false)
+    expect(again(...history, user(beforeTheCrash), user('Go on from where you were.'))).toBe(false)
+    expect(again(...history)).toBe(false)
+  })
+
+  it('sees the words said a second time, beside the first or in a conversation without them', () => {
+    expect(again(...history, user(beforeTheCrash), user(saidAnew))).toBe(true)
+    expect(again(...history, user(beforeTheCrash), user(beforeTheCrash))).toBe(true)
+    expect(again(...history, user(saidAnew))).toBe(true)
+    expect(again(user(saidAnew))).toBe(true)
   })
 })

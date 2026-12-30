@@ -271,6 +271,23 @@ export function userTextsIn(body) {
   return texts
 }
 
+/** The texts of a request that tell a conversation of one job in these words, its history included. */
+export function tellingsIn(body, prompt, words) {
+  return userTextsIn(body).filter((one) => namesTheJob(one, prompt) && one.includes(words))
+}
+
+/**
+ * Whether a request tells of a job again, given the tellings the model was sent before. A turn that
+ * goes on after a crash carries its conversation, so an earlier telling stands in it once, letter
+ * for letter. A new one names its own time, or stands beside the first.
+ */
+export function tellsAgain(tellings, before) {
+  return (
+    new Set(tellings).size < tellings.length ||
+    tellings.some((telling) => !before.includes(telling))
+  )
+}
+
 /** Whether a request offers the model the named tool. */
 export function offersTool(body, name) {
   return (body?.tools ?? []).some((tool) => tool?.name === name)
