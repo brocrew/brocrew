@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   aPersonCanActOn,
+  ownWorkOnceForEachSignInCut,
   WORK_INCIDENT_KINDS,
+  type WorkIncident,
   type WorkIncidentKind,
 } from '../src/shared/work-incidents'
 
@@ -48,5 +50,42 @@ describe('what a person is shown as work that needs them', () => {
   it('decides every kind there is', () => {
     for (const kind of WORK_INCIDENT_KINDS)
       expect(typeof aPersonCanActOn({ kind, giver: null })).toBe('boolean')
+  })
+
+  describe('where one cut turn was on several pieces of work', () => {
+    const cut = (
+      piece: string,
+      giver: string | null,
+      because: 'sign-in' | 'usage-limit' = 'sign-in',
+      holder = 'sess_holder',
+    ): WorkIncident => ({
+      piece,
+      label: piece,
+      title: null,
+      holder,
+      holderName: 'A worker',
+      giver,
+      giverName: giver,
+      kind: 'recovery-declined',
+      since: 1,
+      recovery: { because, resumesAt: null },
+    })
+    const shown = (rows: readonly WorkIncident[]) =>
+      ownWorkOnceForEachSignInCut(rows).map((one) => one.piece)
+
+    it('shows a sign-in’s cut once for each conversation’s own work', () => {
+      const elsewhere = cut('W2', null, 'sign-in', 'sess_other')
+      expect(shown([cut('W1', null), cut('W1.1', null), elsewhere])).toEqual(['W1', 'W2'])
+    })
+
+    it('shows every piece another conversation gave, since each can be taken back', () => {
+      const rows = [cut('W1', null), cut('W1.1', AN_AGENT), cut('W1.2', AN_AGENT)]
+      expect(shown(rows)).toEqual(['W1', 'W1.1', 'W1.2'])
+    })
+
+    it('leaves what a usage limit cut as it is', () => {
+      const rows = [cut('W1', null, 'usage-limit'), cut('W1.1', null, 'usage-limit')]
+      expect(shown(rows)).toEqual(['W1', 'W1.1'])
+    })
   })
 })

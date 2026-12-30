@@ -686,13 +686,13 @@ describe('a work wait is reconciled without a window', () => {
     const { owner, work } = await create()
     waiting(owner, work.piece)
     await cycle()
-    // A wait that names nothing is its holder's; the app's failed recovery is a person's to look at.
+    // A wait that names nothing is its holder's; a reminder that reached nobody is a person's to look at.
     const revision = store.rootLines(work.piece)?.statusLine?.revision
     record(owner, {
       type: 'work_reconciliation',
       incident: 'fictional-incident-that-reached-the-person',
       piece: work.piece,
-      kind: 'recovery-failed',
+      kind: 'notice-not-delivered',
       since: tick(),
       waitKey: `${owner}:${store.theActiveGeneration(owner)}:${revision}`,
       step: 'person',

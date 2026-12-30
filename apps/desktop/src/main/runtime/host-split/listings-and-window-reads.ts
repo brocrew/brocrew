@@ -39,7 +39,12 @@ import type { LedgerWalk } from '../../../shared/question-contracts'
 import { WorkSearch } from '../work-search'
 import type { SpawnEdge } from '../../../shared/who-called-whom'
 import { type ForestNodesPage } from '../../../shared/the-whole-forest'
-import { aPersonCanActOn, type WorkIncident } from '../../../shared/work-incidents'
+import {
+  aPersonCanActOn,
+  ownWorkOnceForEachSignInCut,
+  type WorkIncident,
+} from '../../../shared/work-incidents'
+import { RECOVERY_KINDS } from '../../../shared/work-waits'
 import type { PublicationEpoch } from '../../../shared/data-version'
 import {
   RECENT_CONVERSATION_PAGE_SIZE,
@@ -152,6 +157,7 @@ interface ListingsAndWindowReadsHost {
   windowRoutingReads(): Pick<WindowRoutingReads, 'queue'>
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
+  goesOnAfterResume(conversation: string): boolean
   archived(): ArchivedConversations
   arrivals(): Map<string, Promise<void>>
   cutsAreReadable(): boolean
@@ -652,6 +658,7 @@ export class ListingsAndWindowReads {
           holder,
           elsewhere.has(holder),
           this.host.aReopenIsBeingDecidedFor().has(holder),
+          this.host.goesOnAfterResume(holder),
           this.host.reopeningForWhatWaited().has(holder),
           this.host.startsInFlight().has(holder),
           this.host.arrivals().has(holder),
@@ -703,6 +710,8 @@ export class ListingsAndWindowReads {
         const episode = currentIncident(own)
         const last = episode.at(-1)
         if (last?.step !== 'person') continue
+        // A cut turn that waits no longer, listed until the next look at its work closes it.
+        if (recovering === null && RECOVERY_KINDS.has(last.kind)) continue
         const circleKey = circleKeyOf(episode)
         if (
           circleKey === undefined
@@ -743,7 +752,9 @@ export class ListingsAndWindowReads {
       {
         ...reading,
         rowsUnread: reading.rowsUnread + receiptsUnread.size,
-        rows: rows.sort((a, b) => a.since - b.since || a.piece.localeCompare(b.piece)),
+        rows: ownWorkOnceForEachSignInCut(rows).sort(
+          (a, b) => a.since - b.since || a.piece.localeCompare(b.piece),
+        ),
       },
       (one) => one.holder,
     )
