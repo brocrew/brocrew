@@ -679,6 +679,8 @@ describe('the model list, asked of the provider rather than written down (058)',
     const { runtime, built } = probeRuntime({ supportedModels: async () => [] })
     await runtime.listModels({ providerHome: '/tmp/x/home' })
     expect(built().options.env?.CLAUDE_CONFIG_DIR).toBe('/tmp/x/home')
+    // A model list hands Claude Code its settings the way a conversation does.
+    expect(built().options.settingsDelivery).toBe('argv')
     // Asking from anywhere else would answer about a different account. Same isolation a launch
     // gets — this is not a lighter-weight env, which is why it moves with the launch (165 removed
     // the auto-memory flag from both at once, and this line is what would catch the two drifting).
