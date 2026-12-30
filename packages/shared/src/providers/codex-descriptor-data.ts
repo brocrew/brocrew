@@ -2,6 +2,7 @@ import { CODEX_CAPABILITIES } from './codex-capabilities'
 
 export const CODEX_DESCRIPTOR_DATA = {
   defaultModelByName: null,
+  assistantModelByName: null,
   apiKey: { spendsToken: false },
   words: {
     interruptActionSummary: 'every command that turn started, even one it left running',

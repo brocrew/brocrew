@@ -15,10 +15,10 @@ import {
 } from '../lib/transcript'
 import { useAssistantTimes } from './useAssistantTimes'
 
-/** Which conversation is the person's assistant, for the menu a person chooses it in. */
+/** Which conversation is the person's assistant, for the menu a person switches it off in. */
 interface AssistantChoice {
   readonly sessionId: Readonly<Ref<string | null>>
-  choose(sessionId: string | null): Promise<void>
+  switch(on: boolean): Promise<void>
 }
 const ASSISTANT: InjectionKey<AssistantChoice> = Symbol("the person's assistant")
 export const useAssistantChoice = (): AssistantChoice | null => inject(ASSISTANT, null)
@@ -45,7 +45,7 @@ const comesFromOthers = (item: TranscriptItem): boolean =>
  * window, and again as the person turns to it, so that their words don't wait for it.
  */
 export function useAssistantConversation(options: {
-  runtime: () => Pick<ClientScreenApi, 'assistantConversation' | 'chooseAssistant'>
+  runtime: () => Pick<ClientScreenApi, 'assistant' | 'switchAssistant'>
   store: SessionStore
   drafts: DraftBook
   submitTo: (
@@ -126,7 +126,7 @@ export function useAssistantConversation(options: {
   }
   async function readWhatStands(words: string | null = null): Promise<void> {
     try {
-      const now = await runtime().assistantConversation()
+      const { conversation: now } = await runtime().assistant()
       const before = chosen.value
       if (before !== null && now !== null && now !== before) tookThePlaceOf.set(before, now)
       await standsNow(now, words)
@@ -137,8 +137,8 @@ export function useAssistantConversation(options: {
   onMounted(() => void readWhatStands())
   provide(ASSISTANT, {
     sessionId: chosen,
-    async choose(id) {
-      const now = await runtime().chooseAssistant({ sessionId: id })
+    async switch(on) {
+      const { conversation: now } = await runtime().switchAssistant({ on })
       tookThePlaceOf.clear()
       await standsNow(now, null)
     },

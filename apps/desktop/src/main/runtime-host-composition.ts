@@ -126,7 +126,14 @@ import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scra
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
-import { assistantKeptIn, leftOnServersKeptIn, pauseKeptIn } from './update-settings'
+import {
+  assistantKeptIn,
+  assistantTextIn,
+  leftOnServersKeptIn,
+  pauseKeptIn,
+  updateSettingsOf,
+} from './update-settings'
+import { HIDDEN_LAUNCH_SWITCH } from './launch-presentation'
 import { askingAs } from './window-read-askers'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
@@ -171,10 +178,11 @@ function agentHostFile(): string {
   )
 }
 
-function builtInSkillsResources(): string {
+/** A file or folder this build ships beside its code. */
+function shippedFile(name: string): string {
   return app.isPackaged
-    ? join(process.resourcesPath, 'built-in-skills')
-    : join(app.getAppPath(), 'resources', 'built-in-skills')
+    ? join(process.resourcesPath, name)
+    : join(app.getAppPath(), 'resources', name)
 }
 
 export async function composeRuntimeHost(
@@ -197,7 +205,7 @@ export async function composeRuntimeHost(
     databaseClosed,
     keepDraftLookups,
   } = wiring
-  const shippedSkills = keptShippedSkills(builtInSkillsResources())
+  const shippedSkills = keptShippedSkills(shippedFile('built-in-skills'))
   const shippedVersion = (): string | null => {
     try {
       return shippedSkills().catalogue.version
@@ -206,6 +214,11 @@ export async function composeRuntimeHost(
     }
   }
   const userData = app.getPath('userData')
+  const settings = updateSettingsOf({
+    appData: app.getPath('appData'),
+    userData,
+    hidden: app.commandLine.hasSwitch(HIDDEN_LAUNCH_SWITCH),
+  })
   const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
     providerHomePath: (provider, profileId) =>
       deriveProviderHome(userData, { profileId, provider }),
@@ -571,6 +584,7 @@ export async function composeRuntimeHost(
       ipcMain,
     ),
     assistant: assistantKeptIn(userData),
+    assistantText: () => assistantTextIn(settings.file, shippedFile('assistant.md')),
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
     openPath: (path) => shell.openPath(path),

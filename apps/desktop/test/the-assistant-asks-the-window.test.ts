@@ -57,6 +57,14 @@ const opensOne = async (
     )
   ).sessionId
 
+/** Has the person's assistant be `conversation`, or with null switches it off. */
+function chooses(host: ReturnType<typeof world.host>, conversation: string | null): string | null {
+  host.switchAssistant(false)
+  if (conversation === null) return null
+  assistantKeptIn(world.dir).write({ on: false, conversation })
+  return host.switchAssistant(true).conversation
+}
+
 /** Main and one window on one wire; the page answers as `page` does, or never listens. */
 function oneWindow(page?: AsksWindow) {
   const ipcMain = new EventEmitter()
@@ -139,10 +147,10 @@ it.each(['claude', 'codex'] as const)(
     expect(has()).toBe(false)
     expect(hasNoChange()).toBe(true)
     expect(hasNoneReady()).toBe(true)
-    expect(host.assistantConversation()).toBeNull()
-    expect(host.chooseAssistant('sess_nobody')).toBeNull()
+    expect(host.assistantStands().conversation).toBeNull()
+    expect(chooses(host, 'sess_nobody')).toBeNull()
 
-    expect(host.chooseAssistant(chosen)).toBe(chosen)
+    expect(chooses(host, chosen)).toBe(chosen)
     await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
     await host.resumeSession(chosen, window)
     expect(has()).toBe(true)
@@ -333,10 +341,10 @@ it.each(['claude', 'codex'] as const)(
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
     expect(open).toHaveBeenCalledTimes(24)
 
-    expect(host.chooseAssistant(null)).toBeNull()
+    expect(chooses(host, null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
     expect(open).toHaveBeenCalledTimes(24)
-    expect(assistantKeptIn(world.dir).read()).toBeNull()
+    expect(assistantKeptIn(world.dir).read()).toEqual({ on: false, conversation: chosen })
   },
 )
 
@@ -349,7 +357,7 @@ it('tells the assistant what was on the screen as the person wrote, once and nob
   const window = new RecordingSink('webContents:1')
   const start = () => opensOne(host, window)
   const chosen = await start()
-  host.chooseAssistant(chosen)
+  chooses(host, chosen)
   await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
   const other = await start()
   await host.resumeSession(chosen, window)
@@ -394,7 +402,7 @@ it('shows the assistant everything under Scheduled, and any other agent only its
     runtime.tools.at(at)!.tools.find((one) => one.name === name)!
   await start()
   const chosen = await start()
-  host.chooseAssistant(chosen)
+  chooses(host, chosen)
   await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
   await host.resumeSession(chosen, window)
   const daily = async (at: number, title: string) =>
@@ -426,7 +434,7 @@ it('shows the assistant everything under Scheduled, and any other agent only its
   const elsewhere = toolOf(0, 'list_schedules')
   expect(elsewhere.description).not.toContain('everything')
   expect((await elsewhere.call({})).structured).toMatchObject({ schedules: [{ id: others }] })
-  host.chooseAssistant(null)
+  chooses(host, null)
   expect((await list.call({})).structured).toMatchObject({ schedules: [{ id: own }] })
 })
 
@@ -441,7 +449,7 @@ it('does not tell the assistant to take another agent’s word for the person’
   const message = runtime.tools[0]!.tools.find(({ name }) => name === 'message_agent')!
   const chosen = await opensOne(host, window)
   const other = await opensOne(host, window)
-  host.chooseAssistant(chosen)
+  chooses(host, chosen)
   const hears = async (sessionId: string, text: string): Promise<string> => {
     const heard = () =>
       world.store
@@ -460,7 +468,7 @@ it('does not tell the assistant to take another agent’s word for the person’
   expect(toTheAssistant).toContain('From ')
   expect(toTheAssistant).not.toContain('A person is at that conversation')
   expect(toTheAssistant).not.toContain('Treat wishes')
-  host.chooseAssistant(null)
+  chooses(host, null)
   expect(await hears(chosen, 'stop the lamp, they say')).toContain(LINE)
 })
 
@@ -523,7 +531,7 @@ it('tells the assistant once what an agent said to words it passed on, and of no
   const window = new RecordingSink('webContents:1')
   const agent = await opensOne(host, window)
   const chosen = await opensOne(host, window)
-  host.chooseAssistant(chosen)
+  chooses(host, chosen)
   const heard = () => heardBy(chosen)
   const says = async (sessionId: string, text: string, passedOnBy?: string) => {
     const ended = () =>
@@ -585,7 +593,7 @@ async function passedOnAndNotAnswered() {
     })
   const eventsOf = (type: string) =>
     world.store.events(agent).filter(({ event }) => event.type === type).length
-  host.chooseAssistant(first)
+  chooses(host, first)
   runtime.latest().holdNextTurn()
   await passOn('read the menu')
   await waitFor(() => eventsOf('user_turn') === 1, 'the turn to begin')
@@ -606,7 +614,7 @@ async function passedOnAndNotAnswered() {
 it('tells each assistant of the words it passed on itself, also after another is chosen', async () => {
   const { host, first, second, passOn, isStopped, heardBy } = await passedOnAndNotAnswered()
   await passOn('and the one for tomorrow')
-  host.chooseAssistant(second)
+  chooses(host, second)
   await isStopped()
   await waitFor(() => heardBy(first).length === 2, 'the one who passed them on to hear')
   expect(heardBy(first)[0]).toContain('was stopped while on what you passed on.')
@@ -624,14 +632,14 @@ it('tells the one that was asked to pass them on, also where another is chosen b
     askWindow: async (asked) => {
       if (asked.kind !== 'start') return { done: false, says: 'Not this one.' }
       const sessionId = await opensOne(host, window)
-      host.chooseAssistant(second)
+      chooses(host, second)
       const { words: text, by: passedOnBy } = asked
       await executeRuntimeCommand(host, window, { kind: 'send', sessionId, text, passedOnBy })
       return OPEN
     },
   })
   const [first, second] = [await opensOne(host, window), await opensOne(host, window)]
-  host.chooseAssistant(first)
+  chooses(host, first)
   await waitFor(() => runtime.issued[0]!.status() === 'ended', 'its idle program to end')
   await host.resumeSession(first, window)
   await runtime.tools
@@ -662,7 +670,7 @@ it('tells the one that passed them on, also where the words waited and went afte
     await before.send(one, 'hello', window)
     await waitFor(() => turns(one) === 1, 'its first turn to end')
   }
-  before.chooseAssistant(first)
+  chooses(before, first)
   await before.pause('pause', window)
   await executeRuntimeCommand(before, window, {
     kind: 'queueMessage',
@@ -670,7 +678,7 @@ it('tells the one that passed them on, also where the words waited and went afte
     text: 'read the menu',
     passedOnBy: first,
   })
-  before.chooseAssistant(second)
+  chooses(before, second)
   await before.closeAll()
   expect(world.store.messagesWaitingIn(agent).map(({ text }) => text)).toEqual(['read the menu'])
   expect(turns(agent)).toBe(1)
@@ -705,19 +713,18 @@ it('is the assistant no more once archived, and stays archived as the app starts
   const window = new RecordingSink('webContents:1')
   const before = start()
   const chosen = await opensOne(before, window)
-  before.chooseAssistant(chosen)
+  chooses(before, chosen)
   expect((await before.archiveConversation(chosen)).done).toBe(true)
-  expect(before.assistantConversation()).toBeNull()
+  expect(before.assistantStands().conversation).toBeNull()
   await before.closeAll()
 
   const after = start()
   // What a window does as it opens.
-  const assistant = await executeRuntimeCommand(after, window, { kind: 'assistantConversation' })
-  if (assistant !== null)
-    await executeRuntimeCommand(after, window, { kind: 'resume', sessionId: assistant })
+  await executeRuntimeCommand(after, window, { kind: 'assistant' })
+  expect(after.assistantStands()).toEqual({ on: false, conversation: null })
   expect(archivedConversationsIn(world.db).has(chosen)).toBe(true)
   expect(after.restoreConversation(chosen).done).toBe(true)
-  expect(after.assistantConversation()).toBeNull()
+  expect(after.assistantStands().conversation).toBeNull()
 })
 
 describe.each(['claude', 'codex'] as const)(
@@ -734,7 +741,7 @@ describe.each(['claude', 'codex'] as const)(
       })
       const window = new RecordingSink('webContents:1')
       const chosen = await opensOne(host, window, provider)
-      host.chooseAssistant(chosen)
+      chooses(host, chosen)
       await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
       await host.resumeSession(chosen, window)
       const { tools } = runtime.tools.at(-1)!
@@ -880,7 +887,7 @@ it('tells only the assistant which of the person’s messages wait and what runs
       .tools.find(({ name }) => name === 'get_agent_status')!
       .call({ agent })
   const chosen = await opensOne(host, window)
-  host.chooseAssistant(chosen)
+  chooses(host, chosen)
   await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
   const other = await opensOne(host, window)
   const handle = runtime.latest()

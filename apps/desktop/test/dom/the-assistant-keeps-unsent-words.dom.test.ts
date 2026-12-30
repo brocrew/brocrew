@@ -77,7 +77,7 @@ const press = (m: Mounted) =>
 /** Makes the conversation on the page the assistant, or takes that back. */
 async function change(m: Mounted): Promise<void> {
   await userEvent.click(m.q('conversation-more'))
-  await userEvent.click(m.q('make-assistant'))
+  await userEvent.click(m.q('switch-off-assistant'))
   await settle()
 }
 const sent = () =>
@@ -121,7 +121,7 @@ it('leaves the words with the conversation they were typed for, on its own page'
   await userEvent.fill(box(m), 'for the desk')
   await userEvent.click(m.q('assistant-close'))
   await change(m)
-  expect(runtime.chooseAssistant).toHaveBeenLastCalledWith({ sessionId: HERE })
+  expect(runtime.switchAssistant).toHaveBeenLastCalledWith({ on: false })
   expect(box(m).value, 'not for the next one').toBe('')
   lastSave()
   expect(onFile()).toEqual([{ slot: `session:${DESK}`, text: 'for the desk', attached: [] }])
@@ -188,7 +188,7 @@ it('sends spoken words that did not go with the next sentence, once', async () =
 it('has the words once when another conversation took its place and they did not go', async () => {
   const { m, onFile, lastSave } = await screen([], false)
   runtime.startAndSend.mockImplementationOnce(async () => {
-    runtime.assistantConversation.mockResolvedValue('fictional-next')
+    runtime.assistant.mockResolvedValue({ on: true, conversation: 'fictional-next' })
     return {
       notSent: {
         launch: 'failed',
@@ -285,7 +285,7 @@ it.each([null, DESK])(
   'leaves what it could not write down on the page of whom it was said to, when %s is chosen',
   async (next) => {
     const { m, kept, again } = await saidInVain()
-    runtime.chooseAssistant.mockResolvedValueOnce(next as never)
+    runtime.switchAssistant.mockResolvedValueOnce({ on: next !== null, conversation: next })
     await change(m)
     await expect.poll(() => kept('conversation-pane').length).toBe(1)
     expect(m.all('assistant-button')).toHaveLength(next === null ? 0 : 1)
