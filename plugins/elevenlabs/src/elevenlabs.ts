@@ -88,9 +88,9 @@ function refusedBy(status: number, text: string, speaking: boolean): SpeechError
   if (status === 401 || (!speaking && status === 403)) return new RefusedKey()
   if (speaking && status === 404) return new VoiceGone()
   // Only ElevenLabs' own short name for the reason, never its text.
-  const code = [detail.code, detail.status]
-    .map(String)
-    .find((one) => /^[a-z_]{1,60}$/.test(one) && one !== 'undefined')
+  const code = [detail.code, detail.status].find(
+    (one): one is string => typeof one === 'string' && /^[a-z_]{1,60}$/.test(one),
+  )
   return new SpeechError(`ElevenLabs could not complete the request${code ? ` (${code})` : ''}.`)
 }
 
