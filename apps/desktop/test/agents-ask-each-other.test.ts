@@ -22,6 +22,7 @@ import {
   RecordingSink,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 /**
  * 🔴 **D-009 · F012 — agents can ask each other, and the answer comes back.**
@@ -76,7 +77,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
     root = fixtureFolder('brobot2-d009-root-')
     db = fixtureDatabase(userData)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     hostPaths = numberedFixtureHostPaths(() => userData, tick)
     hosts = []
     order = []
@@ -692,7 +693,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
       const id = await askBo(ada, bo)
       await host.closeAll()
       // ⚑ The next launch, with its own store object (`a-next-launch-test-needs-its-own-store-object`).
-      store = createSessionStore(db, tick)
+      store = createSessionStore(db, tick, undefined, theFirstFreeName)
       host = buildHost()
       // ⛔ **The quit was not the recipient's ending**, and it did not close the asker's question.
       expect(questionOf(ada.id, id)?.state).toBe('open')

@@ -33,6 +33,7 @@ import {
   fixtureProviderConfig,
 } from './lib/host-fixture'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 /**
  * A conversation whose turn ended with a question another conversation put to it still open reads
@@ -117,7 +118,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     // Call-through: the host still reads the real index; the test counts how often it does.
     seeded = vi.spyOn(store, 'whoRoutedToWhom')
     counter = 0

@@ -79,7 +79,7 @@ describe('work given to an OpenCode conversation', () => {
          VALUES ('opencode:rye', 'opencode', 'Rye', 'api-key', 'provider-api-key', 'http://rye.example/v1')`,
       )
       .run()
-    const agent = { slug: 'worker', displayName: null, provider: 'opencode' as const }
+    const agent = { slug: 'worker', provider: 'opencode' as const }
     expect(scratch.store.createAgentIdentity(agent, { by: 'a-person' })).not.toBeNull()
     const planner = {
       provider: 'claude' as const,

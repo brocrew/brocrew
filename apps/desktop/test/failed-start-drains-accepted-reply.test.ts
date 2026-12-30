@@ -54,7 +54,7 @@ it.each(['fulfilled', 'rejected'] as const)(
     onTestFinished(() =>
       closeHostFixture(host, { close: () => (db.open ? db.close() : db) }, userData, root),
     )
-    await host.createAgent({ slug: 'worker', displayName: 'Worker', provider: null }, window)
+    await host.createAgent({ slug: 'worker', provider: null }, window)
     const captured = deferred()
     const release = deferred()
     const order: string[] = []

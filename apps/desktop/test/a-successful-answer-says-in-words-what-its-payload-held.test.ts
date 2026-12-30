@@ -31,6 +31,7 @@ import {
   neutralHostDeps,
   fixtureProviderConfig,
 } from './lib/host-fixture'
+import { theFirstFreeName } from './lib/the-first-free-name'
 
 /**
  * # A successful answer says in words what its payload held
@@ -69,7 +70,7 @@ describe('a successful answer says in words what its payload held', () => {
     db = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    store = createSessionStore(db, tick, undefined, theFirstFreeName)
     counter = 0
     handles = []
     decorateNextHandle = null

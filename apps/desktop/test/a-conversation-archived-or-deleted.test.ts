@@ -502,7 +502,8 @@ describe('deleting a conversation', () => {
       ['fictional-middle', 'Fictional Middle'],
       ['fictional-leaf', 'Fictional Leaf'],
     ] as const) {
-      world.store.createAgentIdentity({ slug, displayName, provider: 'claude' }, null)
+      world.store.createAgentIdentity({ slug, provider: 'claude' }, null)
+      world.store.setAgentDisplayName(slug, displayName)
     }
     const root = await world.open(host, 'claude', 'fictional-lead')
     const middle = aHelperOf(root, 'helper_1', 'fictional-middle')
