@@ -341,7 +341,9 @@ describe('§3 · `PromptComposer` says, while `busy`, that Stop joins the ask th
     const without = await composer({ state: 'busy', draft: 'no, do this instead' })
     expect(count(html, 'interrupt-session')).toBe(1)
     expect(count(html, 'interrupt-send-prompt')).toBe(1)
-    expect(footOf(html)).toBe('Not sent yet · Queue sends it when Codex finishes')
+    expect(footOf(html)).toBe(
+      'Not sent yet · Queue sends it when Codex finishes. Esc stops the agent.',
+    )
     // ⚑ The same two outcomes, in the same words, as without R83's sentence — on either tree.
     expect(footOf(html)).toBe(footOf(without))
     expect(titlesOf(html, 'interrupt-send-prompt')).toEqual(

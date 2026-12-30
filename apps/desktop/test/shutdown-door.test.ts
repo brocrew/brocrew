@@ -32,7 +32,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   sendInterrupting: { kind: 'sendInterrupting', sessionId: SESSION, text: 'hello' },
   queueMessage: { kind: 'queueMessage', sessionId: SESSION, text: 'hello' },
   cancelQueuedMessage: { kind: 'cancelQueuedMessage', sessionId: SESSION, messageId: 'msg_1' },
-  takeBackAndStop: { kind: 'takeBackAndStop', sessionId: SESSION, messageId: 'msg_1' },
   respondPermission: {
     kind: 'respondPermission',
     sessionId: SESSION,

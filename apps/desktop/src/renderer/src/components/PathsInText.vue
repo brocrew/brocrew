@@ -13,11 +13,15 @@ const props = defineProps<{
 }>()
 
 const marked = computed(() => props.found?.markText(props.text) ?? null)
+// Let the browser anchor an individual line without changing the text people copy.
+const lines = computed(() => props.text.split(/(?<=\n)/))
 </script>
 
 <template>
   <!-- eslint-disable-next-line vue/no-v-html -- the text is escaped before any control is added,
        and every value in a control is escaped too; see lib/the-paths-a-message-names.ts. -->
   <span v-if="marked !== null" class="paths-in-text" v-html="marked"></span>
-  <template v-else>{{ text }}</template>
+  <template v-else>
+    <template v-for="(line, index) in lines" :key="index">{{ line }}</template>
+  </template>
 </template>

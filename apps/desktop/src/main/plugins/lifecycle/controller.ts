@@ -11,7 +11,6 @@ import {
   pluginStartupStderr,
 } from '../startup-failure'
 import type { PluginStartupDiagnostic } from '../../../shared/plugin-settings'
-import { createContributionRegistry } from '../contributions'
 import { logInfo } from '../../logging/log'
 import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
 import { pluginNodePolicy } from '../node-policy'
@@ -110,7 +109,6 @@ export class PluginLifecycleController {
   private retrying: Promise<void> | undefined
   private retryAt = 0
   private retryDelay = 5_000
-  private readonly registrations = createContributionRegistry()
   private readonly profiles: PluginProfiles
   private readonly preparation: MutationPreparation
   private readonly views: AgentViews
@@ -144,7 +142,6 @@ export class PluginLifecycleController {
       this.runs,
       this.blocks,
       this.startFailures,
-      this.registrations,
       this.admittedCatalogues,
       {
         workspace: (handle) => this.workspace(handle),
@@ -200,19 +197,10 @@ export class PluginLifecycleController {
     id: string,
     releaseDigest: string,
     catalogueDigest: string,
-    transfer?: PluginArchiveTransfer,
   ): Promise<PreparedPluginMutation> {
-    return this.preparation.prepareMutation(
-      handle,
-      action,
-      id,
-      releaseDigest,
-      catalogueDigest,
-      transfer,
-    )
+    return this.preparation.prepareMutation(handle, action, id, releaseDigest, catalogueDigest)
   }
   private block(id: string): symbol {
-    this.registrations.revoke(id)
     this.profiles.abort(id)
     const token = Symbol()
     this.blocks.set(id, token)
@@ -229,7 +217,7 @@ export class PluginLifecycleController {
     if (!workspace?.live) return refuse()
     return workspace
   }
-  /** Absent while a pending operation changes this plugin or all plugins (a global restore). */
+  /** Absent while a pending operation changes this plugin. */
   private current(id: string): Installation | undefined {
     return this.options.state
       .readWorkspaceAdmission()
@@ -309,7 +297,7 @@ export class PluginLifecycleController {
         // The plugin whose update runs now, not one whose unfinished update is only tried again.
         updating:
           state.pending?.request.consent.action === 'update' && !this.retrying
-            ? this.pluginWork.ids().find((id) => id === state.pending?.next?.pluginId)
+            ? this.pluginWork.ids().find((id) => id === state.pending?.next.pluginId)
             : undefined,
         cards: [...names].sort().map((id) =>
           pluginCard(id, activations, releases, state.pending, {
@@ -430,7 +418,6 @@ export class PluginLifecycleController {
   async detach(handle: LifecycleWorkspace): Promise<void> {
     const workspace = this.workspace(handle)
     workspace.live = false
-    this.registrations.detach(workspace.sink.workspaceId)
     // The leaving workspace is told; its answers are a notice and never refuse the detach.
     const results = await Promise.allSettled(
       [...workspace.installs].map(([pluginId, installId]) =>
@@ -580,7 +567,7 @@ export class PluginLifecycleController {
             installed?.release.archiveSha256 !== expectedReleaseDigest
           )
             return refuse()
-          if (!installed || installed.installId !== prior.operation.next?.installId) return refuse()
+          if (!installed || installed.installId !== prior.operation.next.installId) return refuse()
           const checked = await this.vault.load(this.preparation.descriptor(installed))
           await this.ensureRunning(installed, checked)
           this.given(installed)
@@ -616,7 +603,7 @@ export class PluginLifecycleController {
           expectedInstallId: before?.installId ?? null,
           release: consented(release, checked),
         })
-        const install = operation.next!
+        const install = operation.next
         this.localOperations.add(operationId)
         const effect = preparedEffect(operationId, install, 'install', false)
         try {
@@ -766,14 +753,14 @@ export class PluginLifecycleController {
             return refuse()
           if (
             prior.status === 'completed' &&
-            this.current(id)?.incarnation === prior.operation.next?.incarnation
+            this.current(id)?.incarnation === prior.operation.next.incarnation
           )
             return
           if (prior.status !== 'prepared' || state.pending?.request.operationId !== operationId)
             return refuse()
           const effect = await this.effects.read(operationId)
           if (!effect) return pending()
-          await this.finishUpdate(effect, prior.operation.next!)
+          await this.finishUpdate(effect, prior.operation.next)
           return
         }
         const before = this.current(id),
@@ -808,7 +795,7 @@ export class PluginLifecycleController {
         this.localOperations.add(operationId)
         await this.effects.write(effect)
         this.options.fault?.('prepared')
-        await this.finishUpdate(effect, operation.next!)
+        await this.finishUpdate(effect, operation.next)
       }, id)
       if (this.blocks.get(id) === token) this.blocks.delete(id)
       this.views.agentScopeChanged()
@@ -843,6 +830,7 @@ export class PluginLifecycleController {
     this.options.fault?.('ready')
     await this.effects.write({ ...effect, phase: 'committed' })
     this.options.state.complete(effect.operationId)
+    await this.retirePackages(effect, install)
     this.given(install)
     this.cleanup.delete(install.pluginId)
     this.options.fault?.('activated')
@@ -966,11 +954,11 @@ export class PluginLifecycleController {
     ])
     return results.every((one) => one.status === 'fulfilled')
   }
-  private async removeFiles(install: Installation, operationId: string): Promise<void> {
-    await this.options.runtime.removeCode(install.pluginId, install.release.archiveSha256)
-    await this.vault.remove(this.preparation.descriptor(install), {
-      operationId,
+  private retirePackages(effect: Effect, install: Installation): Promise<void> {
+    return this.vault.retire(this.preparation.descriptor(install), effect.action, {
+      operationId: effect.operationId,
       installId: install.installId,
+      removeCode: (digest) => this.options.runtime.removeCode(install.pluginId, digest),
     })
   }
   private async beforeRemoval(id: string, removal: Effect['removal']): Promise<string | undefined> {
@@ -1020,7 +1008,7 @@ export class PluginLifecycleController {
       if (!this.options.runtime.removeData) return pending()
       await this.options.runtime.removeData(install.pluginId)
     }
-    await this.removeFiles(install, effect.operationId)
+    await this.retirePackages(effect, install)
     const state = this.options.state.inspect()
     // After a crash between the two, recover() still sees a prepared operation and finishes the
     // removal again.
@@ -1060,7 +1048,7 @@ export class PluginLifecycleController {
     })
     const effect = preparedEffect(operationId, before, 'uninstall', true, compensates)
     await this.effects.write(effect)
-    return this.finishRemoval(effect, operation.next!)
+    return this.finishRemoval(effect, operation.next)
   }
   async uninstall(
     handle: LifecycleWorkspace,
@@ -1086,7 +1074,7 @@ export class PluginLifecycleController {
           // one.
           const pendingId =
             state.pending?.request.consent.action === 'uninstall' &&
-            state.pending.next?.pluginId === id
+            state.pending.next.pluginId === id
               ? state.pending.request.operationId
               : operationId
           const prior =
@@ -1100,7 +1088,7 @@ export class PluginLifecycleController {
               return refuse()
             if (prior.status === 'completed') return
             const effect = await this.effects.read(prior.operation.request.operationId)
-            if (!effect || !prior.operation.next) return pending()
+            if (!effect) return pending()
             outcome = await this.finishRemoval(effect, prior.operation.next)
             return
           }
@@ -1131,7 +1119,7 @@ export class PluginLifecycleController {
         this.cleanup.add(entry.pluginId)
         return pending()
       }
-      await this.removeFiles(entry, effect.operationId)
+      await this.retirePackages(effect, entry)
       this.options.state.abort(effect.operationId)
     } else if (entry.phase === 'active') {
       if (entry.releaseRevision !== 1 || entry.configRevision !== 0) return pending()
@@ -1144,9 +1132,8 @@ export class PluginLifecycleController {
     const state = this.options.state.inspect()
     for (const record of state.operations) {
       const operation = record.operation
-      if (operation.request.consent.action === 'global-restore') continue
-      if (id !== undefined && operation.next?.pluginId !== id) continue
-      const next = operation.next!,
+      if (id !== undefined && operation.next.pluginId !== id) continue
+      const next = operation.next,
         effect = await this.effects.read(operation.request.operationId)
       if (
         record.status !== 'prepared' &&
@@ -1239,9 +1226,6 @@ export class PluginLifecycleController {
   }
   agentAttachments(workspaceId: string) {
     return this.views.agentAttachments(workspaceId)
-  }
-  contributions(handle: LifecycleWorkspace, id: string, switchRevision = 0) {
-    return this.views.contributions(handle, id, switchRevision)
   }
   screen(handle: LifecycleWorkspace, id: string) {
     return this.views.screen(handle, id)

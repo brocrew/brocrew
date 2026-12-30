@@ -56,6 +56,8 @@ export interface PathsHere {
     yours?: boolean,
     inThePanel?: boolean,
   ): Promise<string | null | undefined>
+  /** Opens a website in the window's panel; false where a person wouldn't see it there. */
+  beside(address: string): boolean
 }
 
 /** The captured client's path calls. */
@@ -73,6 +75,7 @@ export function runtimePathCalls(
 export interface FilePanel {
   /** Shows the file kept or read under an id. */
   open(resourceId: string): void
+  website(address: string): void
   /**
    * Said at the press; what it gives back tells whether that is still the last one, and the person
    * still in the conversation.
@@ -181,6 +184,11 @@ export function useMessagePaths(
             else for (const text of fresh) asking.delete(keyOf(session, text))
           },
         )
+      },
+      beside(address) {
+        if (!panel?.inSight()) return false
+        panel.website(address)
+        return true
       },
       async press(text, kindHint = 'file', yours = false, inThePanel = false) {
         if (text === '') return null
@@ -335,7 +343,9 @@ export function usePathsIn(
     mark,
     markText(text) {
       if (!paths()) return null
-      const html = escaped(text)
+      // When a path becomes a link, keep the same text-node breaks as PathsInText.
+      // Mark the whole message at once so the limit on paths still applies across lines.
+      const html = escaped(text).replaceAll('\n', '\n<!---->')
       const marked = mark(html)
       return marked === html ? null : marked
     },
@@ -355,6 +365,7 @@ export function usePathsIn(
       }
       if (hit.link) {
         if (!/^https?:\/\//i.test(hit.text)) return
+        if (hit.pressed === 'beside' && here.beside(hit.text)) return
         // The window-open hand-off: main sends only http and https to the browser.
         window.open(hit.text, '_blank', 'noopener')
         return

@@ -20,7 +20,7 @@ import { META, mount, paneProps, unmountAll, visible, type Mounted } from './har
 afterEach(unmountAll)
 
 const WHO = agentName(META.profileId, null)
-const NOT_SENT = `Not sent yet · Queue sends it when ${WHO} finishes`
+const NOT_SENT = `Not sent yet · Queue sends it when ${WHO} finishes. Esc stops the agent.`
 
 function conversation(events: TranscriptEvent[], meta = {}): SessionRecord {
   const record = reactive(createSessionRecord('sess_1')) as SessionRecord
