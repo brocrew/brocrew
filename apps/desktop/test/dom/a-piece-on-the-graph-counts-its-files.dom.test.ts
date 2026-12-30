@@ -105,7 +105,7 @@ async function graph(files: readonly KeptFile[] | null, over: Record<string, unk
 }
 const line = (m: Mounted, piece: string): HTMLElement => m.q('forest-row-' + piece)
 
-describe('Graph file counts retain their own scope and explicitly enter the workspace library', () => {
+describe('Graph file counts retain their own scope and open the attached files', () => {
   it('🔴 a task line with files shows their distinct count, as a press that says what it opens — one with none shows nothing', async () => {
     const m = await graph(FILES)
     const count = line(m, 'work_1').querySelector<HTMLElement>('[data-cy="forest-task-files"]')!
@@ -148,7 +148,8 @@ describe('Graph file counts retain their own scope and explicitly enter the work
     m.library.state.sort = 'name'
     line(m, 'work_1').querySelector<HTMLElement>('[data-cy=forest-task-files]')!.click()
     await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(2))
-    expect(m.q('main-tab-files').getAttribute('aria-selected')).toBe('true')
+    expect(m.q('main-tab-graph').getAttribute('aria-selected')).toBe('true')
+    expect(visible(line(m, 'work_1'))).toBe(false)
     expect(m.library.state).toMatchObject({
       scope: { type: 'task', id: 'work_1' },
       includeSubtasks: false,
@@ -162,8 +163,12 @@ describe('Graph file counts retain their own scope and explicitly enter the work
     expect(m.all('library-file').some((el) => el.dataset.document === 'res_c')).toBe(false)
     expect(band).toEqual([])
     expect(opened).toEqual([])
+    m.q('attachments-back').click()
+    await nextTick()
+    expect(m.all('files-library')).toHaveLength(0)
+    expect(visible(line(m, 'work_1'))).toBe(true)
   })
-  it('a shared hash kept on another task opens that exact placement and remains pinned across rail and tab changes', async () => {
+  it('a shared hash kept on another task opens that exact placement and remains pinned across tab changes', async () => {
     const m = await graph([
       kept('res_a', 'work_1', 'W1.1', 'a'),
       { ...kept('res_a2', 'work_2', 'W1.2', 'a'), keptAt: 2 },
@@ -171,13 +176,11 @@ describe('Graph file counts retain their own scope and explicitly enter the work
     line(m, 'work_2').querySelector<HTMLElement>('[data-cy=forest-task-files]')!.click()
     await vi.waitFor(() => expect(m.all('library-file')).toHaveLength(1))
     expect(m.q('library-file').dataset.document).toBe('res_a2')
-    m.shown.value = record([], 'sess_ana')
-    await nextTick()
     expect(m.library.state.scope).toMatchObject({ type: 'task', id: 'work_2' })
     expect(m.q('library-file').dataset.document).toBe('res_a2')
     m.q('main-tab-conversation').click()
     await nextTick()
-    m.q('main-tab-files').click()
+    m.q('main-tab-graph').click()
     await nextTick()
     expect(m.library.state.scope).toMatchObject({ id: 'work_2' })
     expect(m.q('library-file').dataset.document).toBe('res_a2')

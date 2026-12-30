@@ -86,8 +86,21 @@ export type ResourceReading =
       text: string | null
       /** The size of the bytes this reading read. */
       bytes: number
+      /** A document on a server, by its connection's name: it has no folder to show here. */
+      server?: string
     }
   | { ok: false; reason: 'no-such-resource' | 'no-store' | 'unreadable' }
+  | DocumentNotRead
+
+/**
+ * Why a document in the person's Files could not be opened: no file is there now, its server
+ * could not be reached (`why`, as ssh said it), or its server does not let it be read.
+ */
+type DocumentNotRead = {
+  ok: false
+  reason: 'gone' | 'server-unavailable' | 'not-readable-there'
+  why?: string
+}
 
 /**
  * 🔴 **D-032 · a kept picture or PDF, read for the PERSON who opened it** — its bytes, checked
@@ -161,6 +174,7 @@ export type ResourceDrawing =
         | 'not-a-picture-or-pdf'
         | 'not-what-its-name-says'
     }
+  | DocumentNotRead
   | { ok: false; reason: 'too-large'; bytes: number; mostBytes: number }
   | { ok: false; reason: 'too-many-pixels'; width: number; height: number; mostPixels: number }
 
@@ -176,7 +190,7 @@ export type ResourceDrawing =
  * ⚑ Whatever stands there is shown; nothing is read to say it can be.
  */
 export type ResourceReveal =
-  { ok: true } | { ok: false; reason: 'no-such-resource' | 'no-store' | 'gone' }
+  { ok: true } | { ok: false; reason: 'no-such-resource' | 'no-store' | 'gone' | 'on-a-server' }
 
 /**
  * 🔴 **D-026 · R1 — which kept files a window asks for: exactly one of three.**

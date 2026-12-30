@@ -21,7 +21,7 @@ const CLAUSES = {
   plain: 'plainly',
   concise: 'briefly',
   tone: 'with a calm, considerate tone',
-  brief: 'Keep finished files on the piece so agents can find them',
+  brief: 'Keep results and evidence on a piece you hand back so agents can find them',
 } as const
 const THE_PARENTS_PIECE = { label: 'W1', title: 'Bakery website' } as const
 const STARTED_BY = theConversationCalled('Pat', THE_PARENTS_PIECE)

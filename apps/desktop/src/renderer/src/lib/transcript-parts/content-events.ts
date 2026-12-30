@@ -37,6 +37,7 @@ import {
   queuedProvenance,
 } from './messages'
 import { cardFor, dropEchoedProse } from './cards'
+import { addWords, endAnswer } from './shown'
 import type { TranscriptEvent } from '../../../../shared/conversation-events'
 
 type ContentEvent = Extract<
@@ -104,6 +105,7 @@ export function foldEvent(
         return
       }
       endMessageRun(state)
+      endAnswer(state)
       // Our own turn, echoed back by the host once the runtime accepted it. It arrives on
       // the stream like everything else, so a turn sent live and the same turn replayed on
       // resume land in the transcript by the same path.
@@ -269,7 +271,7 @@ export function foldEvent(
         return
       }
       const id = nextId(state, 'assistant')
-      state.items.push({ kind: 'assistant', id, text: event.text, streaming: true })
+      addWords(state, { kind: 'assistant', id, text: event.text, streaming: true })
       state.streamingId = id
       state.provisionalId = id // unconfirmed until an authoritative message lands
       return
@@ -339,7 +341,7 @@ export function foldEvent(
       // appended in its true position, after the tool — which is also what 058's source ordering
       // says: the provider emitted the tool first and this text after it.
       dropProvisional(state)
-      state.items.push({
+      addWords(state, {
         kind: 'assistant',
         id: nextId(state, 'assistant'),
         text: event.text,

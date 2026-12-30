@@ -405,6 +405,8 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :paths="props.paths"
           :can-read-answer-for="answerAvailable"
           :can-read-answer="props.canReadToolAnswers"
+          :can-open-document="props.canOpenDocument"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @open-answer="(callId, name) => $emit('openToolAnswer', callId, name)"
         />
       </div>
@@ -443,6 +445,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :limit-now="props.limitNow"
           :kept="kept"
           :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
           :taken-in="props.takenIn ?? null"
           :identities="props.identities ?? null"
           :own-agent="props.ownAgent ?? null"
@@ -456,6 +459,10 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
         <AppMessageEntry
           v-else-if="row.item.kind === 'appNotice' || row.item.kind === 'continuation'"
           :item="row.item"
+          :kept="kept"
+          :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
         />
         <!-- This report is about work the conversation gave out. It is app-authored, not sent on
              the reader's behalf. -->
@@ -479,6 +486,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :own-agent="props.ownAgent ?? null"
           :kept="kept"
           :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
           :taken-in="props.takenIn ?? null"
           :held="heldIds"
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
@@ -502,6 +510,10 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :held="heldIds"
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
           :can-stop="props.canStopTurn"
+          :kept="kept"
+          :can-open-document="props.canOpenDocument"
+          :paths="props.paths"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @cancel="(messageId) => $emit('cancelQueued', messageId)"
           @stop="(messageId) => $emit('stopQueued', messageId)"
           @restore="(text, handed) => $emit('restoreQueued', text, handed)"
@@ -555,6 +567,8 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :can-read-answer="answerAvailable(row.item.callId)"
           :can-open-child="props.canOpenChildWork"
           :can-open-output="props.canOpenWorkflowOutput"
+          :can-open-document="props.canOpenDocument"
+          @open-document="(resourceId) => $emit('openDocument', resourceId)"
           @open-output="(taskId, workflow) => $emit('openWorkflowOutput', taskId, workflow)"
           @open-child="(what, label) => $emit('openChildWork', what, label)"
           @watch="(callId, on) => $emit('watchCommand', callId, on)"

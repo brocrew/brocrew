@@ -311,3 +311,200 @@ it('keeps a short desktop name and its edit pencil beside long conversation deta
     await page.viewport(1200, 808)
   }
 })
+
+it('gives the desktop title its room first, then the state, the address and the task', async () => {
+  await page.viewport(1320, 840)
+  try {
+    const shown = mount(
+      SessionHeader,
+      {
+        session: META,
+        status: 'idle',
+        facets: { doing: 'idle' },
+        lastReportAt: 1_700_000_000_000,
+        named: { label: 'W1', title: 'Bakery website' },
+        identity: {
+          conversation: META.sessionId,
+          address: 'W1',
+          title: 'Bakery website',
+          author: { kind: 'agent' },
+        },
+        openTask: () => {},
+        rename: vi.fn(),
+        onToggleDrawer: () => {},
+      } as never,
+      { width: 402, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+    const words = shown.host.querySelector<HTMLElement>('.title-words')!
+    const line = () => shown.q('conversation-title').getBoundingClientRect()
+    const inTheLine = (one: Element) => one.getBoundingClientRect().top < line().bottom - 1
+    const address = shown.q('conversation-address')
+    const task = shown.q('conversation-linked-task')
+    const report = shown.q('shelf-last-report')
+    const cut = (one: Element) => one.scrollWidth > one.clientWidth
+    const seen = () => [
+      cut(words),
+      inTheLine(address),
+      inTheLine(report) && report.getBoundingClientRect().top < line().bottom,
+    ]
+    const height = shown.q('session-header').getBoundingClientRect().height
+    expect(seen()).toEqual([false, false, false])
+    // The keyboard brings the task into view all the same.
+    shown.q('conversation-title-rename').focus()
+    await userEvent.keyboard('{Tab}')
+    expect(document.activeElement).toBe(task)
+    expect(inTheLine(task)).toBe(true)
+    task.blur()
+
+    shown.host.style.width = '600px'
+    await nextTick()
+    expect(seen().slice(0, 2)).toEqual([false, true])
+    expect(cut(address)).toBe(false)
+    expect(cut(task)).toBe(true)
+
+    shown.host.style.width = '1100px'
+    await nextTick()
+    expect(seen()).toEqual([false, true, true])
+    expect(cut(task)).toBe(false)
+    expect(shown.q('session-header').getBoundingClientRect().height).toBe(height)
+
+    // The state word stands on the title's baseline.
+    const baseline = (one: Element) => {
+      const mark = one.appendChild(document.createElement('i'))
+      mark.style.display = 'inline-block'
+      const at = mark.getBoundingClientRect().bottom
+      mark.remove()
+      return at
+    }
+    expect(baseline(shown.q('session-status'))).toBeCloseTo(baseline(words), 0)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+it.each([
+  { room: 402, address: false },
+  { room: 628, address: false },
+  { room: 1068, address: true },
+])(
+  'a long wait gives way to the title and stays off the buttons, at $room px',
+  async ({ room, address }) => {
+    await page.viewport(1320, 840)
+    try {
+      const wait =
+        'Waiting on BroBot (the owner of W1.1 · Write the weekend menu for Saturday and Sunday)'
+      const shown = mount(
+        SessionHeader,
+        {
+          session: META,
+          status: 'idle',
+          facets: { doing: 'idle' },
+          ownWait: { word: wait, detail: wait },
+          identity: {
+            conversation: META.sessionId,
+            address: 'W1',
+            title: 'Bakery website',
+            author: { kind: 'agent' },
+          },
+          rename: vi.fn(),
+          archive: async () => null,
+        } as never,
+        { width: room, height: 250 },
+      )
+      shown.host.style.flexDirection = 'column'
+      await nextTick()
+      const words = shown.host.querySelector<HTMLElement>('.title-words')!
+      const state = shown.q('session-status')
+      const box = (one: Element) => one.getBoundingClientRect()
+      expect(state.textContent).toContain('Waiting on BroBot')
+      expect(words.scrollWidth).toBeLessThanOrEqual(words.clientWidth)
+      // The narrowest header has room for a few letters of it at most, so it leaves it out.
+      const standing = box(shown.q('agent-standing'))
+      expect(box(state).top < standing.bottom - 1).toBe(room > 402)
+      expect(standing.left).toBeGreaterThanOrEqual(box(shown.q('conversation-title')).right)
+      expect(standing.right).toBeLessThanOrEqual(box(shown.q('conversation-more')).left)
+      if (room > 402) expect(box(state).width).toBeGreaterThan(150)
+      expect(state.title).toBe(wait)
+      const line = box(shown.q('conversation-title'))
+      expect(box(shown.q('conversation-address')).top < line.bottom - 1).toBe(address)
+    } finally {
+      await page.viewport(1200, 808)
+    }
+  },
+)
+
+it('cuts a long activity before the last report, and leaves no dot alone where neither fits', async () => {
+  await page.viewport(1320, 840)
+  try {
+    const shown = mount(
+      SessionHeader,
+      {
+        session: META,
+        status: 'working',
+        facets: { doing: 'working' },
+        activity: {
+          doing: 'working',
+          tone: 'live',
+          word: 'running',
+          detail: 'mcp__plugin-chrome__list_browser_profiles_of_the_whole_team_at_once',
+        },
+        lastReportAt: 1_700_000_000_000,
+        fallbackTitle: 'Bakery website',
+      } as never,
+      { width: 800, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+    const now = shown.q('shelf-now')
+    const label = shown.q('shelf-activity')
+    const report = shown.q('shelf-last-report')
+    const box = (one: Element) => one.getBoundingClientRect()
+    const inTheLine = (one: Element) => box(one).top < box(now).bottom - 1
+    expect([inTheLine(label), inTheLine(report)]).toEqual([true, true])
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth)
+    expect(box(label).width).toBeGreaterThan(40)
+    expect(box(report).right).toBeLessThanOrEqual(box(now).right + 0.5)
+    const height = box(shown.q('session-header')).height
+
+    shown.host.style.width = '330px'
+    await nextTick()
+    const dots = [...now.querySelectorAll('.dot, .now-dot')]
+    expect(dots).toHaveLength(2)
+    expect(dots.filter(inTheLine)).toHaveLength(0)
+    expect(box(shown.q('session-header')).height).toBe(height)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
+
+it('says in the narrowest header too that the agent waits on the person', async () => {
+  await page.viewport(860, 840)
+  try {
+    const shown = mount(
+      SessionHeader,
+      {
+        session: META,
+        status: 'idle',
+        facets: { doing: 'idle' },
+        ownWait: { label: 'W1', word: 'waiting on you', detail: 'waiting on you: a price' },
+        fallbackTitle: 'Bakery opening hours and the weekend menu for the Market Street shop',
+        rename: vi.fn(),
+      } as never,
+      { width: 402, height: 250 },
+    )
+    shown.host.style.flexDirection = 'column'
+    await nextTick()
+    const state = shown.q('session-status')
+    expect(state.textContent?.trim()).toBe('Waiting on you')
+    const line = shown.q('agent-standing').getBoundingClientRect()
+    expect(state.getBoundingClientRect().top).toBeLessThan(line.bottom - 1)
+    expect(state.scrollWidth).toBeLessThanOrEqual(state.clientWidth)
+    await userEvent.tab()
+    state.focus()
+    expect(parseFloat(getComputedStyle(state).outlineOffset)).toBeLessThan(0)
+  } finally {
+    await page.viewport(1200, 808)
+  }
+})
