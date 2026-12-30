@@ -153,12 +153,12 @@ function mountNewConversation(
   )
 }
 
-/** A ready route with a last pick for tests about sending or approval. */
-export function listsWithLastPick(provider: Provider, profileId?: string) {
+/** A ready route for tests about sending or approval, with a last pick unless told otherwise. */
+export function listsWithLastPick(provider: Provider, profileId?: string, picked = true) {
   const lists = spelledModelLists(() => ({
     ...window.api.runtime,
     async providerLaunchChoices({ provider, connectionId }) {
-      const lastPicked = { model: 'fictional-saved-model', effort: null }
+      const lastPicked = picked ? { model: 'fictional-saved-model', effort: null } : null
       return {
         ...launchFacts({
           provider,

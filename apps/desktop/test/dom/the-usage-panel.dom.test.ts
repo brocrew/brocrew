@@ -230,11 +230,13 @@ describe('a pill', () => {
     expect(m.all('usage-this-conversation')).toHaveLength(0)
   })
 
-  it('says "API key" and no amount for a key, whose card says there is no limit', async () => {
+  it('says no amount for a key, whose card says there is no limit', async () => {
     const m = await bar([run('keyed', 'claude', { connectionId: 'claude:api-key' })])
     const pill = usagePills(m)[0]!
-    expect(words(pill.querySelector('.pill-usage')!)).toBe('API key')
-    expect(pill.getAttribute('aria-label')).toContain('no usage to show')
+    expect(pill.querySelector('.pill-usage')).toBeNull()
+    expect(pill.getAttribute('aria-label')).toMatch(
+      /^Claude · API key: \d working\. No usage to show$/,
+    )
     expect(words(pill)).not.toContain('%')
     const keyed = connectionCards(m).find((card) => words(card).includes('API key'))!
     expect(words(keyed.querySelector('[data-cy="usage-fact"]')!)).toBe('No usage to show')

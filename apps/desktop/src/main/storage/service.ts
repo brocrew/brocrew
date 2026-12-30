@@ -1,6 +1,5 @@
 import type { Worker } from 'node:worker_threads'
 import type {
-  FolderStayed,
   KeptWhy,
   StorageError,
   StorageLocation,
@@ -10,7 +9,7 @@ import type {
 import type { StorageRoots } from './accounting'
 import { diskNearlyFull, macRoom } from './disk-room'
 import { plainFreeBytes, storageFreeBytes } from './overview'
-import type { ConversationFolder, OwnFolderSeen } from './own-folders'
+import type { checkOwnFolderForTrash, ConversationFolder, OwnFolderSeen } from './own-folders'
 
 export type StorageRequest =
   | { readonly kind: 'measure' }
@@ -19,7 +18,7 @@ export type StorageRequest =
   | { readonly kind: 'own-folders'; readonly conversations: readonly ConversationFolder[] }
   | { readonly kind: 'unsaved-in-own-folders'; readonly folders: readonly OwnFolderSeen[] }
   | {
-      readonly kind: 'why-it-stays'
+      readonly kind: 'check-own-folder-for-trash'
       readonly folder: OwnFolderSeen
       readonly unsaved: KeptWhy | null
       readonly conversations: readonly ConversationFolder[]
@@ -34,7 +33,7 @@ type StorageReply =
   | { readonly path: string }
   | readonly OwnFolderSeen[]
   | readonly (KeptWhy | null)[]
-  | FolderStayed
+  | ReturnType<typeof checkOwnFolderForTrash>
   | null
 /** A worker that reports no progress for this long is judged stalled; a slow walk that keeps reporting is not. */
 const STORAGE_STALL_TIMEOUT = 15_000

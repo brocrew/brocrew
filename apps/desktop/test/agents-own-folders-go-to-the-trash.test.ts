@@ -18,10 +18,10 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  checkOwnFolderForTrash,
   namesAnother,
   ownFolders,
   unsavedIn,
-  whyItStays,
   type ConversationFolder,
 } from '../src/main/storage/own-folders'
 import {
@@ -30,6 +30,7 @@ import {
 } from '../src/main/storage/own-folders-in-the-app'
 import type { StorageRequest } from '../src/main/storage/service'
 import { roomFrom } from '../src/main/storage/windows-bin'
+import * as unsavedWork from '../src/main/temp-files/unsaved-work'
 import { writeWithFolders as write } from './lib/write-with-folders'
 
 let root: string
@@ -55,8 +56,6 @@ const names = (conversations: readonly ConversationFolder[] = []): string[] =>
   ownFolders(roots, conversations).map(({ path }) => basename(path))
 const seen = (path: string, conversations: readonly ConversationFolder[] = []) =>
   ownFolders(roots, conversations).find((one) => one.path === path)!
-/** Windows dates files by a clock that ticks about every 16 ms. */
-const pastOneTick = (): Promise<void> => new Promise((done) => setTimeout(done, 60))
 const git = (at: string, ...args: string[]): string =>
   execFileSync(
     'git',
@@ -77,7 +76,7 @@ function clone(at: string): string {
 }
 const nothingOpen = (): readonly string[] => ['/elsewhere']
 const stays = (path: string, open: () => readonly string[] | null = nothingOpen) =>
-  whyItStays(seen(path), null, [], open)
+  checkOwnFolderForTrash(seen(path), null, [], open)
 
 it('lists agents’ folders and earlier versions’ output, the largest first, with their agent', () => {
   write(join(ada, 'small', 'a.txt'), 'x')
@@ -87,12 +86,10 @@ it('lists agents’ folders and earlier versions’ output, the largest first, w
   const at = new Date('2026-11-02T10:00:00Z')
   utimesSync(join(ada, 'small', 'a.txt'), at, at)
   const list = ownFolders(roots, [talk(join(roots.output, 'W7'), { id: 'w7', profile: 'theo' })])
-  expect(
-    list.map(({ path, bytes, files, profile }) => [basename(path), bytes, files, profile]),
-  ).toEqual([
-    ['large', 500, 1, 'ada'],
-    ['W7', 50, 1, 'theo'],
-    ['small', 1, 1, 'ada'],
+  expect(list.map(({ path, bytes, profile }) => [basename(path), bytes, profile])).toEqual([
+    ['large', 500, 'ada'],
+    ['W7', 50, 'theo'],
+    ['small', 1, 'ada'],
   ])
   expect(list[1]!.conversations).toEqual(['w7'])
 })
@@ -139,14 +136,18 @@ it.runIf(process.platform === 'linux' && statSync('/dev/shm').dev !== statSync('
     const list = ownFolders({ providers: join(root, 'none'), output: '/dev' }, [])
     expect(list.map((one) => basename(one.path))).not.toContain('shm')
     const mounted = { ...list[0]!, path: '/dev/shm', repositories: [] }
-    expect(whyItStays(mounted, null, [], nothingOpen)).toBe('refused')
+    expect(checkOwnFolderForTrash(mounted, null, [], nothingOpen)).toBe('refused')
   },
 )
 
 it('counts a file that has several names once', async () => {
   const file = write(join(ada, 'work', 'a.bin'), 'x'.repeat(3000))
   for (const name of ['b.bin', 'c.bin']) linkSync(file, join(ada, 'work', name))
-  expect(seen(join(ada, 'work'))).toMatchObject({ bytes: 3000, inTheBin: 9000, files: 3 })
+  const folder = seen(join(ada, 'work'))
+  expect(folder.bytes).toBe(3000)
+  expect(checkOwnFolderForTrash(folder, null, [], nothingOpen)).toEqual({
+    inTheBin: 9000,
+  })
 })
 
 it('counts a link in a folder as no more than itself', () => {
@@ -189,41 +190,20 @@ it('marks a copy of a project whose work is saved nowhere else', () => {
   expect(unsavedIn(seen(join(ada, 'broken')))).toBe('unsure')
 })
 
-it('lets a folder go only as the person saw it', async () => {
-  const file = write(join(ada, 'work', 'deep', 'a.txt'), 'one')
+it('keeps a folder that is gone after it was listed', () => {
   const work = join(ada, 'work')
+  write(join(work, 'a.txt'))
   const listed = seen(work)
-  const now = () => whyItStays(listed, null, [], nothingOpen)
-  expect(now()).toBeNull()
-  // Looking at it first is what the page asks for, and Finder and Explorer leave files of their own.
-  write(join(work, 'deep', '.DS_Store'), 'view')
-  write(join(work, 'Thumbs.db'), 'view')
-  expect(now()).toBeNull()
-  appendFileSync(file, 'more')
-  expect(now()).toBe('changed')
-  await pastOneTick()
-  writeFileSync(file, 'one')
-  expect(now()).toBe('changed')
-  write(join(ada, 'other', 'a.txt'))
-  const other = seen(join(ada, 'other'))
-  write(join(ada, 'other', 'empty.txt'), '')
-  expect(whyItStays(other, null, [], nothingOpen)).toBe('changed')
-  expect(whyItStays({ ...other, path: join(ada, 'gone') }, null, [], nothingOpen)).toBe('changed')
+  renameSync(work, join(root, 'moved'))
+  expect(checkOwnFolderForTrash(listed, null, [], nothingOpen)).toBe('changed')
 })
 
-it('sees every change, also beside a file dated in the future, and counts every file', async () => {
+it('includes hidden files and still shows the latest change time', () => {
   const later = new Date('2036-01-01T00:00:00Z')
   utimesSync(write(join(ada, 'work', 'from an archive.txt')), later, later)
   write(join(ada, 'work', '._recording.mov'), 'x'.repeat(5000))
-  const file = write(join(ada, 'work', 'a.txt'), 'one')
-  const listed = seen(join(ada, 'work'))
-  expect(listed.bytes).toBe(5008)
-  await pastOneTick()
-  utimesSync(file, new Date(1), new Date(1))
-  writeFileSync(file, 'two')
-  expect(whyItStays(listed, null, [], nothingOpen)).toBe('changed')
-  writeFileSync(join(ada, 'work', '._recording.mov'), 'y'.repeat(5000))
-  expect(whyItStays({ ...seen(join(ada, 'work')), mark: 1 }, null, [], nothingOpen)).toBe('changed')
+  write(join(ada, 'work', 'a.txt'), 'one')
+  expect(seen(join(ada, 'work'))).toMatchObject({ bytes: 5008, changedAt: later.getTime() })
 })
 
 it('says of what Windows can’t move that it wasn’t moved, not that it is in use', () => {
@@ -235,8 +215,10 @@ it('says of what Windows can’t move that it wasn’t moved, not that it is in 
     if (process.platform === 'win32') break
     write(join(ada, folder, 'deep', file))
     const listed = seen(join(ada, folder))
-    expect(whyItStays(listed, null, [], nothingOpen, 'win32')).toBe('refused')
-    expect(whyItStays(listed, null, [], nothingOpen, 'darwin')).toBeNull()
+    expect(checkOwnFolderForTrash(listed, null, [], nothingOpen, 'win32')).toBe('refused')
+    expect(checkOwnFolderForTrash(listed, null, [], nothingOpen, 'darwin')).toEqual({
+      inTheBin: 5,
+    })
   }
 })
 
@@ -253,10 +235,10 @@ it('asks for the open files after it has looked through the folder', () => {
   const file = write(join(ada, 'work', 'a.txt'))
   const listed = seen(join(ada, 'work'))
   const open = vi.fn(() => [file])
-  expect(whyItStays(listed, null, [], open)).toBe('in-use')
+  expect(checkOwnFolderForTrash(listed, null, [], open)).toBe('in-use')
   appendFileSync(file, 'more')
-  expect(whyItStays(listed, null, [], open)).toBe('changed')
-  expect(open).toHaveBeenCalledTimes(1)
+  expect(checkOwnFolderForTrash(listed, null, [], open)).toBe('in-use')
+  expect(open).toHaveBeenCalledTimes(2)
 })
 
 it('knows the names Windows would take for another folder', () => {
@@ -278,18 +260,19 @@ it('keeps a folder that became a link after it was listed', () => {
   const listed = seen(join(ada, 'work'))
   renameSync(join(ada, 'work'), join(root, 'moved'))
   symlinkSync(join(root, 'moved'), join(ada, 'work'), 'junction')
-  expect(whyItStays(listed, null, [], nothingOpen)).toBe('changed')
+  expect(checkOwnFolderForTrash(listed, null, [], nothingOpen)).toBe('changed')
 })
 
 it('keeps a folder a conversation started in, or in which something is open', () => {
   const work = join(ada, 'work')
   write(join(work, 'a.txt'))
-  expect(whyItStays(seen(work), null, [talk(work, { running: true })], nothingOpen)).toBe('in-use')
+  const running = [talk(work, { running: true })]
+  expect(checkOwnFolderForTrash(seen(work), null, running, nothingOpen)).toBe('in-use')
   if (process.platform === 'win32') return
   expect(stays(work, () => [join(work, 'a.txt')])).toBe('in-use')
   expect(stays(work, () => [work])).toBe('in-use')
   expect(stays(work, () => null)).toBe('in-use')
-  expect(stays(work, () => [join(ada, 'work-2', 'a.txt')])).toBeNull()
+  expect(stays(work, () => [join(ada, 'work-2', 'a.txt')])).toEqual({ inTheBin: 5 })
 })
 
 /** The app's side with the worker's answers given at once, and a Trash that is a folder. */
@@ -303,7 +286,6 @@ function app(over: Partial<OwnFolderActions> = {}) {
       renameSync(path, join(root, 'Trash', basename(path)))
     },
     roomInTheTrash: async () => Infinity,
-    platform: 'darwin',
     ...over,
   }
   const ask = async (request: StorageRequest) => {
@@ -312,8 +294,14 @@ function app(over: Partial<OwnFolderActions> = {}) {
         ? ownFolders(roots, request.conversations)
         : request.kind === 'unsaved-in-own-folders'
           ? request.folders.map(unsavedIn)
-          : request.kind === 'why-it-stays'
-            ? whyItStays(request.folder, request.unsaved, request.conversations, nothingOpen)
+          : request.kind === 'check-own-folder-for-trash'
+            ? checkOwnFolderForTrash(
+                request.folder,
+                request.unsaved,
+                request.conversations,
+                nothingOpen,
+                actions.platform,
+              )
             : null
     return { ok: true as const, value }
   }
@@ -413,6 +401,74 @@ it('refuses a folder that was not listed, and then moves none', async () => {
   expect(trashed).toEqual([])
 })
 
+it('moves the current contents of a folder edited after listing', async () => {
+  const folder = path('work')
+  const file = write(join(folder, 'a.txt'), 'before')
+  const { own, ask, trashed } = app()
+  await look({ own, ask })
+  writeFileSync(file, 'after')
+  write(join(folder, 'new.txt'), 'new')
+
+  expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: null } })
+  expect(trashed).toEqual(['work'])
+  const inTrash = join(root, 'Trash', 'work')
+  expect(readFileSync(join(inTrash, 'a.txt'), 'utf8')).toBe('after')
+  expect(readFileSync(join(inTrash, 'new.txt'), 'utf8')).toBe('new')
+})
+
+it('keeps a folder when a repository with unsaved work was added after confirmation', async () => {
+  const folder = path('work')
+  write(join(folder, 'a.txt'))
+  const { own, ask, trashed } = app()
+  await look({ own, ask })
+  const added = clone(join(folder, 'nested'))
+  const unsaved = write(join(added, 'new.txt'), 'only here')
+
+  expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'changed' } })
+  expect(trashed).toEqual([])
+  expect(readFileSync(unsaved, 'utf8')).toBe('only here')
+})
+
+it('keeps a folder that grew beyond the room in the Recycle Bin', async () => {
+  const folder = path('work')
+  const file = write(join(folder, 'a.bin'), 'x')
+  const { own, ask, trashed } = app({ platform: 'win32', roomInTheTrash: async () => 4 })
+  await look({ own, ask })
+  writeFileSync(file, 'larger')
+
+  expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'no-room' } })
+  expect(trashed).toEqual([])
+  expect(readFileSync(file, 'utf8')).toBe('larger')
+})
+
+it('counts growth during the Git check against the room in the Recycle Bin', async () => {
+  const folder = path('work')
+  clone(join(folder, 'nested'))
+  const file = write(join(folder, 'export.bin'), 'x')
+  const current = checkOwnFolderForTrash(seen(folder), null, [], nothingOpen, 'win32')
+  if (typeof current === 'string') throw new Error(`Unexpected refusal: ${current}`)
+  const { own, ask, trashed } = app({
+    platform: 'win32',
+    roomInTheTrash: async () => current.inTheBin,
+  })
+  await look({ own, ask })
+
+  const check = unsavedWork.unsavedWorkInAny
+  const inspect = vi.spyOn(unsavedWork, 'unsavedWorkInAny').mockImplementation((...args) => {
+    const result = check(...args)
+    writeFileSync(file, 'the completed export')
+    return result
+  })
+  try {
+    expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'no-room' } })
+    expect(inspect).toHaveBeenCalledTimes(1)
+    expect(trashed).toEqual([])
+    expect(readFileSync(file, 'utf8')).toBe('the completed export')
+  } finally {
+    inspect.mockRestore()
+  }
+})
+
 it('reads the room in the Trash anew just before each folder goes', async () => {
   for (const [name, size] of [
     ['one', 60],
@@ -446,7 +502,7 @@ it('keeps a folder in which a conversation started while it was looked through',
   await look({ own, ask })
   const meanwhile = async (request: StorageRequest) => {
     const answer = await ask(request)
-    started = request.kind === 'why-it-stays'
+    started = request.kind === 'check-own-folder-for-trash'
     return answer
   }
   expect(await own.trash([path('one')], meanwhile)).toEqual({
@@ -461,10 +517,8 @@ it('never deletes what the system won’t move, and says so', async () => {
   const trash = async () => {
     throw new Error('refused')
   }
-  for (const [platform, why] of [
-    ['darwin', 'refused'],
-    ['win32', 'in-use'],
-  ] as const) {
+  for (const platform of new Set<NodeJS.Platform>([process.platform, 'win32'])) {
+    const why = platform === 'win32' ? 'in-use' : 'refused'
     const { own, ask } = app({ trash, platform })
     await look({ own, ask })
     expect(await own.trash([path('one')], ask)).toEqual({
@@ -485,7 +539,7 @@ it('goes on with what was picked when the list is read again meanwhile', async (
   const { own, ask, trashed } = app()
   await look({ own, ask })
   const meanwhile = async (request: StorageRequest) => {
-    if (request.kind === 'why-it-stays') await own.list(ask)
+    if (request.kind === 'check-own-folder-for-trash') await own.list(ask)
     return ask(request)
   }
   expect(await own.trash(['one', 'two'].map(path), meanwhile)).toMatchObject({

@@ -4,7 +4,7 @@ export type {
   RecordedSession,
   Catalogue,
 } from './session-catalogue-read'
-export type { DigestRow, EventRow, PersistedEvent } from './ledger-row-types'
+export type { ActivityRow, EventRow, PersistedEvent } from './ledger-row-types'
 export { toPersistedEvents } from './stored-event-codec'
 export type { WorkRow } from './work-ledger-read'
 export { type ThreadLeadRow } from '../database/sqlite/ledger/thread-lead-reader'
@@ -196,7 +196,6 @@ export function createSessionStore(
   const workGiven = createWorkGivenPart({
     ...turnReads,
     ...workStatements,
-    ...agentIdentities,
     ...pieceFolds,
     db,
     committed,
