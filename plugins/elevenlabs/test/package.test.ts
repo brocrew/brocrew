@@ -12,7 +12,12 @@ import { adminToken, boot, KEY, OTHER_KEY, temporary } from './fixture.js'
 it('offers exactly three tools and keeps the settings route private', async () => {
   const f = await boot({ withKey: false })
   const { tools } = await f.primary.listTools()
-  expect(tools.map(({ name }) => name)).toEqual(['list_voices', 'choose_voice', 'speak', 'transcribe'])
+  expect(tools.map(({ name }) => name)).toEqual([
+    'list_voices',
+    'choose_voice',
+    'speak',
+    'transcribe',
+  ])
   expect(tools.every(({ inputSchema }) => inputSchema.additionalProperties === false)).toBe(true)
   expect((await f.request('/v1/configuration')).status).toBe(401)
   expect((await f.view()).keySaved).toBe(false)
