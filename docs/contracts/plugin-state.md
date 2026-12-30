@@ -8,7 +8,7 @@ The app explicitly supplies its per-user global plugin root (`<appData>/@brobot2
 
 The state folder holds:
 
-- `plugin-state.<sequence>.json`: the whole lifecycle state, plain JSON with a closed schema, one file per sequence (12 digits). The highest is the current state. They are excluded from every global and workspace restore set.
+- `plugin-state.<sequence>.json`: the whole lifecycle state, plain JSON with a closed schema, one file per sequence (12 digits). The highest is the current state. No workspace restore includes them.
 - `writer-lock.sqlite`: uses the existing SQLite dependency only for kernel-backed `BEGIN EXCLUSIVE` exclusion, without tables or data writes. Every write takes it.
 
 The state file holds:
