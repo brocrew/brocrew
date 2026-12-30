@@ -11,6 +11,7 @@ import (
 
 	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/proto/waE2E"
+	"go.mau.fi/whatsmeow/proto/waWeb"
 	wastore "go.mau.fi/whatsmeow/store"
 	"go.mau.fi/whatsmeow/store/sqlstore"
 	"go.mau.fi/whatsmeow/types"
@@ -459,17 +460,12 @@ func (s *session) storeIncoming(client *whatsmeow.Client, msg *events.Message) {
 	chatJID := msg.Info.Chat.String()
 	name := s.chatNameFor(client, msg.Info.Chat, "", msg.Info.PushName)
 	_ = s.store.StoreChat(chatJID, name, msg.Info.Timestamp)
-	content, sender, id := unwrapped(msg.Message), msg.Info.Sender.ToNonAD().String(), msg.Info.ID
-	if content.GetLiveLocationMessage() != nil {
+	sender, id := msg.Info.Sender.ToNonAD().String(), msg.Info.ID
+	if unwrapped(msg.Message).GetLiveLocationMessage() != nil {
 		id = firstNonEmpty(s.store.movingLocation(chatJID, sender, msg.Info.Timestamp), id)
 	}
-	media := extractMedia(content)
-	_ = s.store.StoreMessage(storedMessage{
-		ID: id, ChatJID: chatJID, Sender: sender, SenderName: cleanName(msg.Info.PushName, ""),
-		Content: extractText(content), Time: msg.Info.Timestamp, FromMe: msg.Info.IsFromMe,
-		MediaType: media.MediaType, FileName: media.FileName, URL: media.URL, MediaKey: media.MediaKey,
-		FileSHA256: media.FileSHA256, FileEncSHA256: media.FileEncSHA256, FileLength: media.FileLength,
-	})
+	s.keep(client, storedMessage{ID: id, ChatJID: chatJID, Sender: sender, SenderName: cleanName(msg.Info.PushName, ""),
+		Time: msg.Info.Timestamp, FromMe: msg.Info.IsFromMe}, msg)
 }
 
 // secondTry is how long WhatsApp gets to send a message again that didn't come through. Usually it takes seconds.
@@ -542,14 +538,14 @@ func (s *session) storeHistory(client *whatsmeow.Client, sync *events.HistorySyn
 			case fromMe && client.Store.ID != nil:
 				sender = client.Store.ID.ToNonAD().String()
 			}
-			content := unwrapped(info.GetMessage())
-			media := extractMedia(content)
-			_ = s.store.StoreMessage(storedMessage{
-				ID: key.GetID(), ChatJID: chatJID, Sender: sender, SenderName: cleanName(info.GetPushName(), ""),
-				Content: extractText(content), Time: time.Unix(int64(info.GetMessageTimestamp()), 0), FromMe: fromMe,
-				MediaType: media.MediaType, FileName: media.FileName, URL: media.URL, MediaKey: media.MediaKey,
-				FileSHA256: media.FileSHA256, FileEncSHA256: media.FileEncSHA256, FileLength: media.FileLength,
-			})
+			content := info.GetMessage()
+			if info.GetMessageStubType() == waWeb.WebMessageInfo_REVOKE {
+				content = &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{Type: waE2E.ProtocolMessage_REVOKE.Enum(), Key: key}}
+			}
+			from, _ := types.ParseJID(sender)
+			s.keep(client, storedMessage{ID: key.GetID(), ChatJID: chatJID, Sender: sender, SenderName: cleanName(info.GetPushName(), ""),
+				Time: time.Unix(int64(info.GetMessageTimestamp()), 0), FromMe: fromMe},
+				&events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: jid, Sender: from}}, Message: content})
 		}
 	}
 }

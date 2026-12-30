@@ -25,6 +25,8 @@ var background = map[protoreflect.Name]bool{
 const (
 	liveLocation = "[Live location, position when sent]"
 	missed       = "[Message that didn't come through]"
+	edited       = "[Edited]"
+	deleted      = "[Deleted message]"
 	phoneOnly    = "Open it in WhatsApp; it can't be read here."
 )
 

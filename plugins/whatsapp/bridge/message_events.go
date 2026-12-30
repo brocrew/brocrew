@@ -23,7 +23,8 @@ type messageEventsPage struct {
 	Messages []messageEvent `json:"messages"`
 }
 
-// SQLite's insertion order also covers messages imported from history after an offline period.
+// SQLite's insertion order also covers messages imported from history after an offline period. A deleted message gives no
+// notice.
 func (store *MessageStore) messageEvents(ctx context.Context, q messageEventsQuery) (messageEventsPage, error) {
 	page := messageEventsPage{Cursor: q.After, Messages: []messageEvent{}}
 	if q.Head {
@@ -32,7 +33,7 @@ func (store *MessageStore) messageEvents(ctx context.Context, q messageEventsQue
 	}
 	rows, err := store.db.QueryContext(ctx, `SELECT m.rowid, m.id, m.chat_jid, COALESCE(c.name, '')
 		FROM messages m JOIN chats c ON c.jid = m.chat_jid
-		WHERE m.chat_jid = ? AND m.rowid > ? ORDER BY m.rowid LIMIT 100`, q.Chat, q.After)
+		WHERE m.chat_jid = ? AND m.rowid > ? AND m.content != ? ORDER BY m.rowid LIMIT 100`, q.Chat, q.After, deleted)
 	if err != nil {
 		return page, err
 	}
