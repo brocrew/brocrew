@@ -39,6 +39,10 @@ const transcriptOnlyTypes = ['assistant_delta', 'thinking', 'text', 'tool_call',
 // asked for again for them either, so a type belongs here only if a list row takes nothing from it
 // but when the conversation was last used.
 const queueSkippedTypes = ['activity', 'context_reading', 'unknown']
+// Neither given work nor what a turn is told of it is read from these; agents at work write them
+// all the time. Everything else counts, a type added later included. What a conversation's own last
+// reply asks is read again before use (turn-facts.ts).
+const givenWorkSkippedTypes = [...queueSkippedTypes, 'assistant_message']
 // Deletes of these types fire no event trigger below; fold types are left out, so a deleted fold
 // row still counts.
 const deletedUnread = [
@@ -182,7 +186,7 @@ export function windowWriterSampler(
       session TEXT PRIMARY KEY, revision INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS temp.window_read_touched_revision ON window_read_touched(revision);
       INSERT OR IGNORE INTO window_read_revision (id, kind)
-        VALUES (-4, 'touched'), (-5, 'untracked'), (-6, 'queue');`)
+        VALUES (-4, 'touched'), (-5, 'untracked'), (-6, 'queue'), (-7, 'given');`)
     for (const operation of operations) {
       const rows =
         operation === 'UPDATE' ? ['OLD', 'NEW'] : [operation === 'INSERT' ? 'NEW' : 'OLD']
@@ -205,12 +209,14 @@ export function windowWriterSampler(
         `(${routesChanged} AND (${rows.map((row) => `${row}.type NOT IN (${terms(types)})`).join(' OR ')}))`
       const snapshotChanged = changedOutside(unread)
       const queueChanged = changedOutside([...unread, ...queueSkippedTypes])
+      const givenChanged = changedOutside([...unread, ...givenWorkSkippedTypes])
       db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS window_read_event_${operation}
         AFTER ${operation} ON main.events
         WHEN ${snapshotChanged} OR (${routesChanged} AND (${rows.map(relevant).join(' OR ')}))
         BEGIN
           UPDATE window_read_revision SET revision = revision + 1 WHERE id = -3 AND ${snapshotChanged};
           UPDATE window_read_revision SET revision = revision + 1 WHERE id = -6 AND ${queueChanged};
+          UPDATE window_read_revision SET revision = revision + 1 WHERE id = -7 AND ${givenChanged};
           ${touch(
             rows.map((row) => `${row}.session_id`),
             snapshotChanged,
@@ -225,7 +231,7 @@ export function windowWriterSampler(
       db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS window_read_generation_${operation}
         AFTER ${operation} ON main.derived_generation ${changed}
         BEGIN
-          UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-1, -3, -6);
+          UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-1, -3, -6, -7);
           ${touch(rows.map((row) => `${row}.session_id`))}
           ${rows
             .map(
@@ -303,7 +309,7 @@ export function windowWriterSampler(
             .join('\n')}`
         db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS ${quote(trigger)} AFTER ${operation} ON main.${quote(name)} ${changed}
           BEGIN
-            UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-3, -6);
+            UPDATE window_read_revision SET revision = revision + 1 WHERE id IN (-3, -6, -7);
             ${owners}
             ${touchedBy(name, rows)}
           END;`)
@@ -340,6 +346,7 @@ export function windowWriterSampler(
       (SELECT revision FROM window_read_revision WHERE id = -4) AS touched,
       (SELECT revision FROM window_read_revision WHERE id = -5) AS untracked,
       (SELECT revision FROM window_read_revision WHERE id = -6) AS queue,
+      (SELECT revision FROM window_read_revision WHERE id = -7) AS given,
       recursive_triggers AS recursive,
       (SELECT count(*) FROM sqlite_temp_master WHERE type = 'trigger' AND name IN (${terms(allTriggers())})) AS triggers
     FROM temp.window_read_revision, pragma_data_version, pragma_recursive_triggers
@@ -406,6 +413,7 @@ export function windowWriterSampler(
             touched?: unknown
             untracked?: unknown
             queue?: unknown
+            given?: unknown
           }
         | undefined
       const at = now()
@@ -419,6 +427,7 @@ export function windowWriterSampler(
         !integer(row.folds) ||
         !integer(row.reset) ||
         !integer(row.complete) ||
+        !integer(row.given) ||
         !Number.isFinite(at) ||
         !db.open ||
         db.inTransaction ||
@@ -435,14 +444,15 @@ export function windowWriterSampler(
           query.kind === 'work-given' ||
           query.kind === 'work-given-edges' ||
           query.kind === 'work-under' ||
-          query.kind === 'pieces-given' ||
           query.kind === 'board-given' ||
           query.kind === 'link-state' ||
           query.kind === 'files' ||
           query.kind === 'forest' ||
           query.kind === 'forest-nodes'
             ? row.complete
-            : row.changes,
+            : query.kind === 'pieces-given'
+              ? row.given
+              : row.changes,
         dataVersion: row.version,
         // The main schema: recreated counters and triggers take a new identity or fence every
         // counter, so a temp object another reader makes (past-work search) moves nothing (1483).
