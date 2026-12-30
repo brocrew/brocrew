@@ -118,6 +118,7 @@ function openInBrowser(): void {
       :is="'webview'"
       ref="page"
       class="page"
+      :class="{ empty: didNotLoad }"
       :src="props.address"
       allowpopups=""
       data-cy="website-page"
@@ -150,5 +151,10 @@ function openInBrowser(): void {
   /* White in every theme: what a browser puts behind a page that names no colours of its own. */
   background: canvas;
   color-scheme: light;
+}
+
+/* The panel's own colour, not a white page, below the line that says so. */
+.empty {
+  visibility: hidden;
 }
 </style>
