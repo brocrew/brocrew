@@ -53,6 +53,7 @@ const NOT_YET = 'This can’t be passed on yet. Open it for the person.'
 
 const PANEL_TABS: Readonly<Record<(typeof SIDE_PANELS)[number], DrawerTab>> = {
   agent: 'open',
+  work: 'work',
   files: 'changes',
   info: 'info',
 }
