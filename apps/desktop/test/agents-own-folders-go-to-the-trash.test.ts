@@ -265,9 +265,8 @@ it('keeps a folder that became a link after it was listed', () => {
 it('keeps a folder a conversation started in, or in which something is open', () => {
   const work = join(ada, 'work')
   write(join(work, 'a.txt'))
-  expect(checkOwnFolderForTrash(seen(work), null, [talk(work, { running: true })], nothingOpen)).toBe(
-    'in-use',
-  )
+  const running = [talk(work, { running: true })]
+  expect(checkOwnFolderForTrash(seen(work), null, running, nothingOpen)).toBe('in-use')
   if (process.platform === 'win32') return
   expect(stays(work, () => [join(work, 'a.txt')])).toBe('in-use')
   expect(stays(work, () => [work])).toBe('in-use')
@@ -296,7 +295,12 @@ function app(over: Partial<OwnFolderActions> = {}) {
         : request.kind === 'unsaved-in-own-folders'
           ? request.folders.map(unsavedIn)
           : request.kind === 'check-own-folder-for-trash'
-            ? checkOwnFolderForTrash(request.folder, request.unsaved, request.conversations, nothingOpen)
+            ? checkOwnFolderForTrash(
+                request.folder,
+                request.unsaved,
+                request.conversations,
+                nothingOpen,
+              )
             : null
     return { ok: true as const, value }
   }

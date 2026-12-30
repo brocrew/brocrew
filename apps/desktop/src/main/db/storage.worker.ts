@@ -102,7 +102,8 @@ if (port) {
       }
       if (request.kind === 'check-own-folder-for-trash') {
         const { folder, unsaved, conversations } = request
-        port.postMessage({ ok: true, value: checkOwnFolderForTrash(folder, unsaved, conversations) })
+        const value = checkOwnFolderForTrash(folder, unsaved, conversations)
+        port.postMessage({ ok: true, value })
         return
       }
       const engine = new StorageEngine(
