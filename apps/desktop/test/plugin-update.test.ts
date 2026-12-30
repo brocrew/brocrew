@@ -32,6 +32,21 @@ async function setup(repo = false, journal = false) {
     { removal: { data: 'delete', note: 'Fictional local data is removed.' } },
     { journal },
   )
+  if (journal) {
+    const start = f.opts.runtime.start.bind(f.opts.runtime)
+    f.opts.runtime.start = async (spec) => {
+      const run = await start(spec)
+      const exit = deferred<void>()
+      return {
+        ...run,
+        exited: exit.promise,
+        async stop() {
+          await run.stop()
+          exit.resolve()
+        },
+      }
+    }
+  }
   const old = packageFixture({ manifest: { ...f.pkg.manifest, version: '0.1.0' } })
   const next = packageFixture({ manifest: { ...f.pkg.manifest, version: '0.1.3' } })
   let offered = old
