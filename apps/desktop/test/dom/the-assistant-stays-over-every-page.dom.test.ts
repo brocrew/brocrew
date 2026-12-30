@@ -207,6 +207,53 @@ it('keeps closed while it answers someone else, and shows what it wrote once it 
   expect(m.all('assistant-heard'), 'it does not answer the person’s words').toHaveLength(0)
 })
 
+it('leaves both buttons in its corner free where nothing the person said stands above', async () => {
+  const { m, tells } = await screen(1024)
+  await openIt(m)
+  const from = { attribution: 'app_authored', relayedFrom: 'sess_ada' } as const
+  const free = (what: string): void => {
+    expect(m.all('assistant-heard'), what).toHaveLength(0)
+    for (const cy of ['assistant-close', 'assistant-whole']) {
+      const { left, top, width, height } = m.q(cy).getBoundingClientRect()
+      // Inside its round corners.
+      for (const x of [6, width / 2, width - 6])
+        for (const y of [6, height / 2, height - 6])
+          expect(
+            document.elementFromPoint(left + x, top + y)?.closest('button'),
+            `${what}, ${cy} at ${x}, ${y}`,
+          ).toBe(m.q(cy))
+    }
+  }
+  tells(
+    { type: 'user_turn', text: 'The oven is broken.', ...from },
+    { type: 'assistant_message', text: 'Noted.' },
+    { type: 'status', state: 'idle' },
+  )
+  await expect.poll(() => m.all('assistant-answer').length).toBe(1)
+  free('a short answer')
+  tells(
+    { type: 'user_turn', text: 'It is repaired.', ...from },
+    { type: 'status', state: 'working' },
+    { type: 'turn', state: 'failed', nextStep: 'The kitchen is closed until the evening.' },
+    { type: 'status', state: 'idle' },
+  )
+  await expect.poll(() => m.all('assistant-trouble').length).toBe(1)
+  free('a fault')
+  tells({ type: 'user_turn', text: 'May I?', ...from }, permission('req_desk'), {
+    type: 'status',
+    state: 'waiting_permission',
+  })
+  await expect
+    .poll(() => m.q('assistant').querySelectorAll('[data-cy="permission-card"]').length)
+    .toBe(1)
+  free('a card')
+
+  await userEvent.click(m.q('assistant-whole'))
+  await expect.poll(() => m.q('conversation-pane').dataset.sessionId).toBe(DESK)
+  await userEvent.click(m.q('assistant-close'))
+  await expect.poll(() => isOpen(m)).toBe(false)
+})
+
 it('says why a turn failed, in the words the conversation has for it', async () => {
   const { m, tells } = await screen()
   await openIt(m)
