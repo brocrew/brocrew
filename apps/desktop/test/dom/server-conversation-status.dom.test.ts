@@ -140,7 +140,14 @@ it.each([
   { says: 'Needs you', over: { facets: { doing: 'idle', needing: 'permission' } } },
   {
     says: 'Waiting on you',
-    over: { ownWait: { label: 'W1', word: 'waiting on you', detail: 'waiting on you: a price' } },
+    over: {
+      ownWait: {
+        label: 'W1',
+        word: 'waiting on you',
+        brief: 'waiting on you',
+        detail: 'waiting on you: a price',
+      },
+    },
   },
 ])('keeps "$says" whole in that header', async ({ says, over }) => {
   const { m } = await disconnectedHeader('Garden server', over)

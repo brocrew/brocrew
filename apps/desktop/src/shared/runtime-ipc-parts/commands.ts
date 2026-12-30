@@ -30,6 +30,7 @@ import type {
   ChildWorkInput,
   FilesKeptScope,
   MessagePathAsk,
+  MessagePathPress,
   MessagePathTarget,
   SessionPathTarget,
 } from './resources'
@@ -190,7 +191,7 @@ export type RuntimeCommand =
   | { kind: 'openDocument'; id: string }
   // Each takes the message's text, not a path; main resolves it on every call.
   | ({ kind: 'resolveMessagePaths' } & MessagePathAsk)
-  | ({ kind: 'openMessagePath' } & MessagePathTarget)
+  | ({ kind: 'openMessagePath' } & MessagePathPress)
   | ({ kind: 'revealMessagePath' } & MessagePathTarget)
   | ({ kind: 'filesKept' } & FilesKeptScope)
   | { kind: 'filesLibrary'; request: import('../files-library').FilesLibraryRequest }

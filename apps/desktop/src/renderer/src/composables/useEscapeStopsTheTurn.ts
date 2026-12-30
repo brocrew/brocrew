@@ -11,7 +11,8 @@ const aMenuIsOpen = (): boolean =>
 
 /**
  * Escape stops the turn whenever the Stop button would. It belongs to what is open in front first:
- * a menu, or a viewer, including one raised outside the conversation.
+ * a menu, or a viewer, including one raised outside the conversation. Held down, the key does what
+ * its first press did and nothing more.
  */
 export function useEscapeStopsTheTurn(
   mayStop: () => boolean,
@@ -20,7 +21,8 @@ export function useEscapeStopsTheTurn(
   closePreview: () => boolean,
 ): void {
   function onKey(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || event.defaultPrevented || aMenuIsOpen() || viewerOpen()) return
+    if (event.key !== 'Escape' || event.repeat || event.defaultPrevented) return
+    if (aMenuIsOpen() || viewerOpen()) return
     if (closePreview()) {
       event.preventDefault()
       return

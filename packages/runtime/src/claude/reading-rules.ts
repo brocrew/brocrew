@@ -1,13 +1,17 @@
 import { resolve } from 'node:path'
-import { realOrResolved } from '../internal/real-path'
+import { realResolve } from '../internal/real-path'
 
 /**
  * Claude Code's own rules for reading these folders without asking. As an additional directory a
  * folder would also open to changes, once a person allows changes for the conversation. A rule holds
- * only where the path asked for and the real one both match, so a folder behind a link gets two.
+ * only where the path asked for and the real one both match, so a folder behind a link gets two,
+ * also one that is not there yet.
  */
 export function readingRules(folders: readonly string[]): string[] {
-  const spelled = folders.flatMap((folder) => [resolve(folder), realOrResolved(folder)])
+  const spelled = folders.flatMap((folder) => [
+    resolve(folder),
+    realResolve(folder) ?? resolve(folder),
+  ])
   return [...new Set(spelled)].map(readingRule)
 }
 

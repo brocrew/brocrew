@@ -45,7 +45,10 @@ async function shown(pressed: OpenMessagePathResult) {
       const paths = useClientMessagePaths(
         () => 'sess_1',
         () => true,
-        { away: () => away.value, open: (id) => opened.push(id) },
+        {
+          away: () => away.value,
+          panel: () => ({ open: (id) => opened.push(id), inSight: () => true }),
+        },
       )
       return () => h(TranscriptView, { items, who: 'BroBot', paths: paths.value })
     },
@@ -66,6 +69,11 @@ it('offers its path to copy and the file as a copy, and opens what was kept', as
   open.click()
   await settle()
   expect(opened).toEqual(['res_1'])
+  // Its name does the same, so Open is no stop of its own.
+  expect([open.tabIndex, open.getAttribute('aria-hidden')]).toEqual([-1, 'true'])
+  view.q('message-path-text').click()
+  await settle()
+  expect(opened).toEqual(['res_1', 'res_1'])
 })
 
 it('says why it could not be copied', async () => {

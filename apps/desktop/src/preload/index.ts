@@ -136,6 +136,7 @@ import {
   type RevealResult,
   type MessagePath,
   type MessagePathAsk,
+  type MessagePathPress,
   type MessagePathTarget,
   type OpenMessagePathResult,
   type ConfigFileResult,
@@ -390,11 +391,12 @@ const runtime: RuntimeBridge = Object.freeze({
       sessionId: input.sessionId,
       texts: [...input.texts],
     }),
-  openMessagePath: (input: MessagePathTarget): Promise<OpenMessagePathResult> =>
+  openMessagePath: (input: MessagePathPress): Promise<OpenMessagePathResult> =>
     command({
       kind: 'openMessagePath',
       sessionId: input.sessionId,
       text: input.text,
+      ...(input.panel ? { panel: true } : {}),
     }),
   revealMessagePath: (input: MessagePathTarget): Promise<RevealResult> =>
     command({

@@ -57,7 +57,7 @@ import SessionShelf from './SessionShelf.vue'
 import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
 import { onAServer } from '@brobot2/shared'
-import { useClientMessagePaths } from '../composables/useMessagePaths'
+import { FILE_PANEL, useClientMessagePaths, type FilePanel } from '../composables/useMessagePaths'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
@@ -335,12 +335,20 @@ const shownHere = provideShownFiles(
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
+const modalDepth = useModalDepth()
+const filePanel = computed<FilePanel | null>(() =>
+  preview.available.value
+    ? { open: (id) => void openResource(id), inSight: () => modalDepth.value === 0 }
+    : null,
+)
+provide(FILE_PANEL, filePanel)
+
 const messagePaths = useClientMessagePaths(
   () => props.record.sessionId,
   () => props.desktopActions !== false,
   {
     away,
-    open: (resourceId) => void openResource(resourceId),
+    panel: () => filePanel.value,
   },
 )
 
@@ -371,7 +379,6 @@ async function refreshChildWork(): Promise<void> {
   overlays.readingChild = { ...still, result }
 }
 
-const modalDepth = useModalDepth()
 useEscapeStopsTheTurn(
   () => aTurnIsRunning(composerState.value) && interruptible.value,
   () =>

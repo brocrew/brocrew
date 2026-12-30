@@ -336,6 +336,7 @@ export const conversationCommands = [
     kind: z.literal('openMessagePath'),
     sessionId: sessionId.nullable(),
     text: z.string().min(1).max(MAX_MESSAGE_PATH_LENGTH),
+    panel: z.boolean().optional(),
   }),
   z.strictObject({
     kind: z.literal('revealMessagePath'),

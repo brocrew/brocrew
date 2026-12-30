@@ -236,6 +236,8 @@ export interface OwnWait {
   readonly label: string
   /** The wait in words: "waiting until 02:00", "waiting on Noor", "waiting on you". */
   readonly word: string
+  /** The same, with only the number of whom it waits on, for a line with little room. */
+  readonly brief: string
   /** The word and the piece's status line, whole. */
   readonly detail: string
 }
@@ -248,9 +250,11 @@ export function ownWaitSaid(
   listed: Pick<ListedConversation, 'state' | 'work' | 'waitingOnPurpose'> | undefined,
 ): OwnWait | null {
   const said = onPurposeSaid(listed !== undefined && readsIdle(listed), listed?.waitingOnPurpose)
-  return said === null || listed?.waitingOnPurpose?.on === undefined
-    ? null
-    : { label: listed.waitingOnPurpose.label, ...said }
+  const mark = listed?.waitingOnPurpose
+  if (said === null || mark?.on === undefined) return null
+  // A piece it waits on has a number; an answer to a question has only whose it is.
+  const brief = 'label' in mark.on ? waitOnSays(mark.on) : said.word
+  return { label: mark.label, brief, ...said }
 }
 
 /** A status line's first sentence: up to its first full stop, question or exclamation mark, or "…". */
