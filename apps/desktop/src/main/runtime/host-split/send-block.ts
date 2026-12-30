@@ -47,7 +47,7 @@ import { noteNamesIn } from '../memory-notes'
 import { theDriveOfTheTurn } from '../../../shared/piece-fold'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
 import { LEADS_OPEN_WITH } from '../codex-lead'
-import { couldNotStart } from '../session-unavailable'
+import { couldNotStart, unavailableOn } from '../session-unavailable'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import { RecordWriteFailed } from '../record-write'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './ask-handoffs'
@@ -62,6 +62,7 @@ export interface CaughtSendHold {
 
 /** Live state and operations borrowed from RuntimeHost for sends and their ledger rows. */
 interface SendBlockHost {
+  cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void>
   takesADeliveryNow(sessionId: string): boolean
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   sendAs: SendBlock['sendAs']
@@ -240,12 +241,21 @@ export class SendBlock {
       )
       .then(
         () => undefined,
-        (thrown: unknown) => this.whatAFailedStartKept(thrown),
+        (thrown: unknown) => this.whatAFailedStartKept(thrown, by),
       )
   }
 
-  private whatAFailedStartKept(thrown: unknown): WordsKeptForItsStart {
+  private async whatAFailedStartKept(thrown: unknown, by: Caller): Promise<WordsKeptForItsStart> {
     if (!(thrown instanceof AStartAfterItsWordsWereKept)) throw thrown
+    // It never starts here again: a person keeps the words in the box, for a new conversation.
+    if (aPersonIsAsking(by) && unavailableOn(thrown.failed) === 'its-session-is-gone') {
+      await this.host
+        .cancelQueuedMessage(thrown.to, thrown.messageId, by)
+        .catch((error: unknown) =>
+          console.warn(`could not take a message back from ${thrown.to}: ${errorMessage(error)}`),
+        )
+      throw thrown.failed
+    }
     return { kept: { messageId: thrown.messageId, why: errorMessage(thrown.failed) } }
   }
 
@@ -498,7 +508,7 @@ export class SendBlock {
           how.pressed,
         )
       } catch (thrown) {
-        return this.whatAFailedStartKept(thrown)
+        return await this.whatAFailedStartKept(thrown, by)
       }
       return
     }

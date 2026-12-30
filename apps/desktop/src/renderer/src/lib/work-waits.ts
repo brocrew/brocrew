@@ -66,6 +66,8 @@ const SAID: Readonly<Record<WorkIncidentKind, (one: WorkIncident, now: number) =
   'recovery-declined': (one, now) => {
     if (one.cause === 'cut_off_in_a_row') return SAID.stopped(one, now)
     const recovery = recoveryOf(one)
+    if (recovery?.because === 'server-restart')
+      return `${one.label} with ${one.holderName}: some steps may be missing in the conversation.`
     return recovery === undefined
       ? `${one.label} with ${one.holderName} was not picked back up.`
       : `${one.label} with ${one.holderName} was not picked back up after ${CUT[recovery.because]}.`
@@ -112,6 +114,7 @@ const UNTIL: Readonly<Record<RecoveryBecause, string>> = {
   'usage-limit': 'once its usage limit resets',
   'sign-in': 'once its sign-in is renewed',
   program: 'once its program has restarted',
+  'server-restart': 'once its server is back',
   'app-restart': 'after BroCrew restarted',
 }
 
@@ -120,6 +123,7 @@ const CUT: Readonly<Record<RecoveryBecause, string>> = {
   'usage-limit': 'a usage limit',
   'sign-in': 'a sign-in problem',
   program: 'its program stopped',
+  'server-restart': 'its server lost its turn',
   'app-restart': 'BroCrew restarted',
 }
 
@@ -136,9 +140,10 @@ function mayTakeBack(one: Pick<WorkIncident, 'giver' | 'kind'>): boolean {
 /** What an incident says: what happened, then what a person can do about it. */
 export function incidentSays(one: WorkIncident, now: number): string {
   const said = SAID[one.kind](one, now)
-  return one.kind === 'recovery-pending'
-    ? said
-    : `${said} ${whatToDo(one.giverName, one.giver !== null)}`
+  if (one.kind === 'recovery-pending') return said
+  if (recoveryOf(one)?.because === 'server-restart')
+    return `${said} The work may already be done: ask the agent what it did.`
+  return `${said} ${whatToDo(one.giverName, one.giver !== null)}`
 }
 
 /**
