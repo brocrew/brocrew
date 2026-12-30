@@ -804,11 +804,11 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     it.each([
       ['goes once', false],
       ['stays where a person stopped it', true],
-    ])('after a crash while it is asked, what waits behind it %s', async (_what, stopped) => {
+    ])('after a crash during Pause, what waits behind the cut turn %s', async (_what, stopped) => {
       const id = await asking(WAITED)
       const waits = () => store.messagesWaitingIn(id).map(({ text }) => text)
       expect(waits()).toEqual([WAITED])
-      expect(isBeingDecided(id)).toBe(true)
+      expect(failures(id)).toContainEqual(expect.objectContaining({ loginRefused: true }))
       if (stopped) {
         host.noteUserCommand(id, 'interrupted', person)
         await host.interrupt(id, person)
