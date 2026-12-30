@@ -1,0 +1,59 @@
+name: Tonight walk
+on:
+  push:
+    branches: ['scratch/tonight-walk-299']
+permissions:
+  contents: read
+env:
+  PLAYWRIGHT: playwright-core@1.49.1
+  CLAUDE: '@anthropic-ai/claude-code@2.1.290'
+jobs:
+  default:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      OUT: ${{ github.workspace }}/walk-out
+      TOOLS: ${{ github.workspace }}/walk-tools
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: kit-source
+      - run: cp -R kit-source/walk/kit "$RUNNER_TEMP/kit"
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: c3e74c1acb738f7b639fc8289dddd2c719e4288e
+      - uses: ./.github/actions/setup-desktop
+      - name: The app 0.2.99, unsigned
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --filter @brobot2/desktop run build
+          pnpm --filter @brobot2/desktop exec electron-builder --mac --dir --arm64 --config electron-builder.yml \
+            -c.extraMetadata.version=0.2.99 -c.mac.identity=null --publish never
+      - name: The plugin folders, from the public source, pointed at a made-up service
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pair in tonight:c30d99f6b5be5ae145c0be6d0f6c287b425014db dictation:48ca1f37b6f7f888f1e104c9a8873099abd73455 back:48ca1f37b6f7f888f1e104c9a8873099abd73455; do
+            git fetch -q --depth 1 origin "${pair#*:}"; git worktree add -q --detach "$RUNNER_TEMP/src-${pair%:*}" "${pair#*:}"
+            [ "${pair%:*}" = back ] && (cd "$RUNNER_TEMP/src-back" && perl -pi -e 's/"0\.1\.7"/"0.1.8-private.4.2"/' plugins/elevenlabs/{manifest-template.json,package.json,package-lock.json,release-tooling-lock.json})
+            (cd "$RUNNER_TEMP/src-${pair%:*}" && bash "$RUNNER_TEMP/kit/build-test-copy.sh" "$RUNNER_TEMP/kit/${pair%:*}")
+          done
+      - name: Get Claude Code and the browser driver
+        run: |
+          npm install --prefix "$TOOLS" --no-audit --no-fund $PLAYWRIGHT $CLAUDE
+          program=$(find "$TOOLS/node_modules/@anthropic-ai" -type f \( -name claude -o -name claude.exe \) -size +10M | head -1)
+          [ -n "$program" ] && echo "CLAUDE_EXE=$program" >> "$GITHUB_ENV"
+      - name: Walk
+        run: |
+          set -o pipefail; mkdir -p "$OUT"
+          PHASES="old again back" bash "$RUNNER_TEMP/kit/walk.sh" "$GITHUB_WORKSPACE/apps/desktop/dist/mac-arm64/BroCrew.app" default 2>&1 | tee "$OUT/setup.txt"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: walk-default
+          path: ${{ env.OUT }}
+          retention-days: 3

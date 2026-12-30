@@ -1,0 +1,67 @@
+[
+ [
+  "approved request",
+  [
+   [
+    "say",
+    "Noted: it was added."
+   ]
+  ]
+ ],
+ [
+  "Plan a reading evening",
+  [
+   [
+    "say",
+    "Here is the plan for the second Thursday."
+   ]
+  ]
+ ],
+ [
+  "Set up my own things",
+  [
+   [
+    "call",
+    "create_agent",
+    {
+     "profile_slug": "evenings",
+     "rules": "MY OWN RULES: evenings end at nine."
+    }
+   ],
+   [
+    "call",
+    "save_theme",
+    {
+     "theme": {
+      "format": 1,
+      "id": "lantern-street",
+      "name": "My own Lantern Street",
+      "frame": {
+       "ink": "#ffffff",
+       "paper": "#202040",
+       "accent": "#ff8888"
+      },
+      "content": {
+       "ink": "#202020",
+       "paper": "#ffffff",
+       "accent": "#a03030"
+      }
+     }
+    }
+   ],
+   [
+    "call",
+    "request_mcp_server",
+    {
+     "name": "calendar",
+     "url": "http://127.0.0.1:18765/calendar/mcp",
+     "reaches": "Reads the calendar."
+    }
+   ],
+   [
+    "say",
+    "My own things are there."
+   ]
+  ]
+ ]
+]
