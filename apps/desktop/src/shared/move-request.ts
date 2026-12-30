@@ -31,12 +31,22 @@ export function moveOfferOf(value: unknown): MoveOffer | undefined {
     (!name(value.sourceTurnId) && !ordinal(value.sourceOrdinal))
   )
     return undefined
+  const handover = value.handover
+  if (
+    handover !== undefined &&
+    (!record(handover) ||
+      (handover.excerpt !== undefined && typeof handover.excerpt !== 'string'))
+  )
+    return undefined
   return {
     destination: value.destination,
     destinationName: value.destinationName,
     ...(name(value.sourceTurnId)
       ? { sourceTurnId: value.sourceTurnId }
       : { sourceOrdinal: value.sourceOrdinal as number }),
+    ...(handover === undefined
+      ? {}
+      : { handover: typeof handover.excerpt === 'string' ? { excerpt: handover.excerpt } : {} }),
   }
 }
 

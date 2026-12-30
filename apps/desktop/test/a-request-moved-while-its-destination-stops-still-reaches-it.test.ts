@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { aMoveRequestFixture, offerMoveRequest, ORIGINAL } from './helpers/move-request-world'
+import { aMoveRequestFixture, movedWords, offerMoveRequest } from './helpers/move-request-world'
 
 describe('a request moved while its destination is stopping', () => {
   const move = aMoveRequestFixture()
@@ -33,6 +33,6 @@ describe('a request moved while its destination is stopping', () => {
     // The person's request reaches the destination.
     await expect.poll(() => targetWords().length, { timeout: 3_000 }).toBe(1)
     const moved = targetWords()[0]!
-    expect(moved.type === 'user_turn' && moved.text).toBe(ORIGINAL)
+    expect(moved.type === 'user_turn' && moved.text).toBe(movedWords())
   })
 })

@@ -5,6 +5,9 @@ import type { RuntimeHost } from './test-host'
 import { aServiceWorld, type AServiceWorld } from './a-service-world'
 
 export const ORIGINAL = 'Please check the fictional release notes.'
+export const HANDOVER = 'The target owns this subject.'
+export const movedWords = (original = ORIGINAL) =>
+  `Hand-over from the offering agent:\n\n${HANDOVER}\n\nThe person’s own words:\n\n> ${original}`
 
 export function aMoveRequestFixture() {
   let world: AServiceWorld
@@ -41,7 +44,7 @@ export async function offerMoveRequest(host: RuntimeHost, source: string, target
   const result = await host.raiseAQuestion(
     {
       piece: null,
-      question: 'The target owns this subject.',
+      question: HANDOVER,
       options: [],
       who: 'a-person',
       agent: null,

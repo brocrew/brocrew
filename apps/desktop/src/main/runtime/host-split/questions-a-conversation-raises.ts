@@ -63,6 +63,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { RecordWriteFailed } from '../record-write'
 import type { WorkRow } from '../../db/session-store'
 import { originalMoveRequest, previousMoveDecision } from '../../database/index'
+import { exactMoveExcerpt } from '../move-request'
 import type { AskRecording } from './ask-recording'
 import type { GiveWorkDoors } from './give-work-doors'
 import type { QuestionDelivery } from './question-delivery'
@@ -148,6 +149,7 @@ export class QuestionsItRaises {
       piece: asked.piece,
       parts: asked.questions.map((one) => one.id),
       prompt: asked.prompt,
+      ...(asked.files === undefined ? {} : { files: asked.files }),
       questions: asked.questions,
     }
   }
@@ -357,6 +359,7 @@ export class QuestionsItRaises {
   private prepareMoveOffer(
     session: HostedSession,
     moveTo: string,
+    moveExcerpt?: string,
   ): { ok: true; move: MoveOffer } | { ok: false; refusal: ReturnType<typeof refuseQuestion> } {
     if (session.moveRequestTurn === null && session.moveRequestRowPending) {
       return { ok: false, refusal: refuseQuestion('move-offer-is-held') }
@@ -378,10 +381,15 @@ export class QuestionsItRaises {
     ) {
       return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
     }
+    const excerpt =
+      moveExcerpt === undefined ? undefined : exactMoveExcerpt(original.message.event.text, moveExcerpt)
+    if (moveExcerpt !== undefined && excerpt === undefined)
+      return { ok: false, refusal: refuseQuestion('move-excerpt-not-in-source') }
     const move = {
       destination,
       destinationName: this.host.nameByItsWork(destination),
       sourceTurnId: original.id,
+      handover: excerpt === undefined ? {} : { excerpt },
     }
     if (previousMoveDecision(this.deps.store, session.id, move) !== null) {
       return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
@@ -484,6 +492,7 @@ export class QuestionsItRaises {
   async raiseAQuestion(
     input: {
       moveTo?: string
+      moveExcerpt?: string
       piece: string | null
       question: string
       resources?: readonly string[]
@@ -553,7 +562,7 @@ export class QuestionsItRaises {
     if (input.moveTo !== undefined) {
       if (input.who !== 'a-person' || input.agent !== null)
         return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
-      const prepared = this.prepareMoveOffer(opened, input.moveTo)
+      const prepared = this.prepareMoveOffer(opened, input.moveTo, input.moveExcerpt)
       if (!prepared.ok) return prepared
       move = prepared.move
     }

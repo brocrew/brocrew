@@ -27,7 +27,7 @@ import {
   ASK_WHO_ARGUMENT,
   type AskQuestionArguments,
 } from './question-arguments'
-import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
+import { INLINE_TEXT_CHARS, LONG_TEXT_SAID } from '../../../shared/text-budgets'
 
 export function createAskQuestionTool(
   host: Pick<AgentToolHost, 'raiseAQuestion' | 'questionDestination'>,
@@ -49,7 +49,13 @@ export function createAskQuestionTool(
         .max(200)
         .optional()
         .describe(
-          "Reuse relevant work here; offer move_to when continuing there helps. Only the person's press moves the request. Offer to move the person's current request to this conversation, by its work label or id. Use who_answers a-person and leave options and agent out. No piece is needed for a move offer. Write your short answer in your reply as usual.",
+          "Offer to continue the relevant part of the person's request in this conversation, named by its work label or id. Use who_answers a-person and leave options and agent out. In question, write the hand-over in your own words: what is wanted, what has been done or said, and what is still open. Keep it within 2,000 characters. The person sees these exact words before choosing Move, and the receiving agent gets them unchanged. Only the person's press moves the request. Write your short reply here as usual.",
+        ),
+      move_excerpt: z
+        .string()
+        .optional()
+        .describe(
+          "With move_to, quote only the relevant passage of the person's message. Copy their words; spaces and line breaks may differ. The app puts their passage below your hand-over and forwards only the files you select with resources. Omit move_excerpt to include the person's whole message and its attachments.",
         ),
       piece: z
         .string()
@@ -116,6 +122,14 @@ export function createAskQuestionTool(
         // Only declared field paths, fixed type words and measured counts enter these issues.
         const { problems, problem, wrongType } = toolFieldProblems<keyof AskQuestionArguments>()
         const moveTo = args.move_to
+        const moveExcerpt = args.move_excerpt
+        if (
+          moveExcerpt !== undefined &&
+          (moveTo === undefined || typeof moveExcerpt !== 'string' || moveExcerpt.trim() === '')
+        )
+          problem('move_excerpt', 'use move_to and copy a non-blank passage of the person’s message')
+        if (moveTo !== undefined && typeof question === 'string' && question.length > INLINE_TEXT_CHARS)
+          problem('question', 'keep the hand-over within 2,000 characters so it fits on the Move card')
         if (
           moveTo !== undefined &&
           (typeof moveTo !== 'string' ||
@@ -177,6 +191,7 @@ export function createAskQuestionTool(
             ASK_WHO_ARGUMENT,
             ASK_AGENT_ARGUMENT,
             'move_to',
+            'move_excerpt',
             'resources',
           ]
           const detail = workRequestRefused(problems, args, fields)
@@ -199,6 +214,7 @@ export function createAskQuestionTool(
             resources: resources.data ?? [],
             options: moveTo === undefined ? options : [MOVE_IT, DO_IT_HERE],
             ...(typeof moveTo === 'string' ? { moveTo } : {}),
+            ...(typeof moveExcerpt === 'string' ? { moveExcerpt } : {}),
             who: who as QuestionRecipient,
             agent: addressed,
           },

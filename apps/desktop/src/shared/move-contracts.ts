@@ -4,6 +4,8 @@ export interface MoveOffer {
   readonly sourceTurnId?: string
   /** Older recorded offers named the same message by its ledger position. */
   readonly sourceOrdinal?: number
+  /** Present when the card's prompt is the hand-over. Older offers pass the source message as-is. */
+  readonly handover?: { readonly excerpt?: string }
 }
 
 export interface MoveOrigin {

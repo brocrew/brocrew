@@ -255,6 +255,7 @@ export interface AgentToolHost {
   raiseAQuestion(
     input: {
       moveTo?: string
+      moveExcerpt?: string
       piece: string | null
       question: string
       resources?: readonly string[]
