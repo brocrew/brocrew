@@ -19,7 +19,8 @@ import QuestionCard from './QuestionCard.vue'
 /**
  * The person's assistant over every page: a button to press for the window above it, or to hold and
  * speak. It reads nothing in what is said; every sentence goes to the assistant's conversation. A
- * glow is always a voice, red is the open microphone, and grey is work.
+ * glow is always a voice, red is the open microphone, and grey is work, or a hold that letting go
+ * would cancel.
  */
 const props = defineProps<{ assistant: AssistantConversation; who: string }>()
 const emit = defineEmits<{
@@ -50,7 +51,7 @@ const hearing = computed(() => box.value?.hearing ?? null)
 const isEarly = ref(false)
 /** When the button was let go, for the words being written down now. */
 let letGoAt: number | undefined
-const { isHeld, press, release, endsAHold } = useHoldToSpeak({
+const { isHeld, isAway, press, release, endsAHold } = useHoldToSpeak({
   // The first word is often said with the press. While something is read aloud, a recording would
   // have to end that first, and only a hold may.
   press() {
@@ -94,10 +95,11 @@ const {
   documents,
 } = props.assistant
 
-type Look = 'rest' | 'opening' | 'listening' | 'writing' | 'working'
+type Look = 'rest' | 'opening' | 'listening' | 'cancelling' | 'writing' | 'working'
 const LOOK = { permission: 'opening', listening: 'listening', transcribing: 'writing' } as const
 const look = computed<Look>(() => {
   const now = phase.value
+  if (isAway.value && (now === 'permission' || now === 'listening')) return 'cancelling'
   if (now === 'permission' || now === 'listening' || now === 'transcribing') return LOOK[now]
   return itsWork.value === null ? 'rest' : 'working'
 })
@@ -106,6 +108,7 @@ const isHearing = computed(() => look.value !== 'rest' && look.value !== 'workin
 const DOING = {
   opening: 'Opening the microphone…',
   listening: 'Listening…',
+  cancelling: 'Let go to cancel.',
   writing: 'Writing it down…',
 } as const
 const doing = computed(() => {
@@ -318,7 +321,7 @@ const chord = chordSaid(platformHere(), 'J')
         :class="{ now: look === 'listening' }"
         data-cy="assistant-heard"
       >
-        “{{ heard }}{{ look === 'listening' ? '' : '”' }}
+        “{{ heard }}{{ look === 'listening' || look === 'cancelling' ? '' : '”' }}
       </p>
       <p class="doing" role="status" data-cy="assistant-doing">{{ doing }}</p>
       <div v-if="shown" class="answer" data-cy="assistant-answer" @click.capture="pressedInAnswer">
@@ -414,7 +417,7 @@ const chord = chordSaid(platformHere(), 'J')
   --low: var(--assistant-live);
 }
 
-.stand:is(.opening, .writing, .working) {
+.stand:is(.opening, .cancelling, .writing, .working) {
   --high: var(--assistant-busy-high);
   --low: var(--assistant-busy);
 }
@@ -667,6 +670,10 @@ const chord = chordSaid(platformHere(), 'J')
 /* The words above it say already that it opens or writes down. */
 .popup:is(.opening, .writing) :deep(.microphone:disabled) {
   opacity: 1;
+}
+
+.popup.cancelling :deep(.round.listening .microphone) {
+  background: var(--assistant-busy);
 }
 
 .popup.bare > :deep(.composer-wrap) {
