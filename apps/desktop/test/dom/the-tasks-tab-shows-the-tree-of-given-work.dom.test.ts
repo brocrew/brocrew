@@ -280,6 +280,7 @@ describe('the Tasks tab', () => {
     expect(long.clientHeight).toBeCloseTo(2 * line, 0)
     expect(card.offsetHeight - short).toBeCloseTo(line, 0)
     expect(more.textContent?.trim()).toBe('Show more')
+    expect(more.getAttribute('aria-label')).toMatch(/^Show more: .*W1\.4/)
     more.focus()
     await userEvent.keyboard('{Enter}')
     await expect.poll(() => more.textContent?.trim()).toBe('Show less')
@@ -290,6 +291,26 @@ describe('the Tasks tab', () => {
     await expect.poll(() => long.clientHeight).toBeLessThan(2 * line + 1)
     expect(document.activeElement).toBe(more)
     expect(opened).toEqual([])
+  })
+
+  it.each([
+    ['table', '| Day | Bread |\n| --- | --- |\n| Friday | Rye |\n| Saturday | Spelt |'],
+    ['pre', '```\nFriday: rye\nSaturday: spelt\nSunday: closed\n```'],
+  ])('cuts a condition with a %s after two lines until it is opened', async (tag, block) => {
+    const work = BAKERY()
+    const condition = `The list is right.\n\n${block}`
+    work['W1']!.push({ ...made('W1.4', 'Order the bread', 'jo'), condition })
+    const { m } = await draw(work, 'bakery', 300)
+    const words = row(m, 'W1.4').querySelector<HTMLElement>('[data-cy="work-row-done"]')!
+    const line = parseFloat(getComputedStyle(words).lineHeight)
+    const drawnAs = () => getComputedStyle(words.querySelector(tag)!).display
+    await expect.poll(() => m.all('work-row-done-more').length).toBe(1)
+    // Two lines, and the space between two paragraphs.
+    expect(words.clientHeight).toBeLessThan(3 * line)
+    await userEvent.click(m.q('work-row-done-more'))
+    await expect.poll(drawnAs).toBe(tag === 'table' ? 'table' : 'block')
+    expect(words.scrollHeight).toBeLessThanOrEqual(words.clientHeight + 1)
+    expect(words.clientHeight).toBeGreaterThan(3 * line)
   })
 
   it('offers the rest of a condition only while it is cut, as the page gets narrower and wider', async () => {
