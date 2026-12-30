@@ -61,6 +61,7 @@ function pressed(event: MouseEvent): void {
       >
         <MarkdownWords
           lead="Done when:"
+          :clamped="!conditionOpen"
           :text="props.row.definitionOfDone"
           :session-id="props.conversation"
         />
@@ -70,6 +71,7 @@ function pressed(event: MouseEvent): void {
         type="button"
         class="bb-link more"
         :aria-expanded="conditionOpen"
+        :aria-label="`${conditionOpen ? 'Show less' : 'Show more'}: ${props.row.heading}`"
         data-cy="work-row-done-more"
         @click="conditionOpen = !conditionOpen"
       >

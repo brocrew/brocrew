@@ -85,7 +85,6 @@ export type ClientSessionApi = Pick<
   | 'startAndSend'
   | 'stopBackgroundWork'
   | 'stopLooking'
-  | 'takeBackAndStop'
   | 'undoAgentRules'
   | 'undoOwnNotes'
   | 'whatEachConversationIsWaitingOn'

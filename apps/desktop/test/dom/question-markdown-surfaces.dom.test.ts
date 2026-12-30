@@ -47,6 +47,7 @@ describe.each(['classic', 'crew-night', 'synthwave'] as const)(
         }),
         ask: vi.fn(),
         press,
+        beside: () => false,
       }
       const m = mount(MarkdownWords, {
         text: `Read [the **notes**](${path}); then ${bare}.`,
@@ -136,6 +137,7 @@ describe.each(['classic', 'crew-night', 'synthwave'] as const)(
         }),
         ask: vi.fn(),
         press,
+        beside: () => false,
       }
       const item: UserInputItem & { at: number } = {
         kind: 'userInput',

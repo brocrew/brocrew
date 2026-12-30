@@ -161,6 +161,75 @@ describe('coming back to a graph', () => {
     expect(movedFrom(m, looked, before)).toBeLessThan(2)
   })
 
+  /** The room of the graph while it is drawn anew: the page it comes from still takes its share. */
+  async function backThroughLess(made: Awaited<ReturnType<typeof graph>>, height: number) {
+    await made.show(null)
+    made.m.host.style.height = `${String(height)}px`
+    await made.show('kid-30')
+    made.m.host.style.height = '700px'
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await calm()
+  }
+
+  it.each(['larger', 'smaller', 'whole'])(
+    'finds a %s tree to the pixel however often, though its room was small at first',
+    async (how) => {
+      const made = await graph('kid-30')
+      const { m, show } = made
+      if (how === 'whole') {
+        await show('kid-30', tree().slice(0, 2).concat(tree().slice(20, 23)))
+        m.q('forest-fit').click()
+      } else
+        for (let press = 0; press < 2; press++)
+          m.q(how === 'larger' ? 'forest-zoom-in' : 'forest-zoom-out').click()
+      await calm()
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      if (how !== 'whole') await wheel(m, 130, 40)
+      const [zoom, stood] = [zoomOf(m), boxOf(m, 'kid-30')]
+      for (let time = 0; time < 3; time++) {
+        await backThroughLess(made, 330)
+        expect(zoomOf(m)).toBeCloseTo(zoom, 5)
+        expect(movedFrom(m, 'kid-30', stood), `time ${String(time + 1)}`).toBeLessThan(0.5)
+      }
+    },
+  )
+
+  it('left in a room made smaller, it stands as before once there is room again', async () => {
+    const { m, show } = await graph('kid-30')
+    await wheel(m, 130)
+    const stood = boxOf(m, 'kid-30')
+    m.host.style.height = '330px'
+    await calm()
+    await show(null)
+    await show('kid-30')
+    m.host.style.height = '700px'
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    await calm()
+    expect(movedFrom(m, 'kid-30', stood)).toBeLessThan(0.5)
+  })
+
+  it('stands as last seen where a card came while the whole tree was drawn smaller', async () => {
+    const { m, show } = await graph('kid-10')
+    const few = tree().slice(0, 5)
+    await show('kid-10', few)
+    m.q('forest-fit').click()
+    await calm()
+    const whole = zoomOf(m)
+    for (let height = 660; zoomOf(m) > whole - 0.05 && height > 200; height -= 40) {
+      m.host.style.height = `${String(height)}px`
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      await calm()
+    }
+    expect(zoomOf(m)).toBeLessThan(whole)
+    const more = [...few, card('kid-30', 'root', 1_200)]
+    await show('kid-10', more)
+    const [zoom, stood] = [zoomOf(m), boxOf(m, 'kid-10')]
+    await show(null)
+    await show('kid-10')
+    expect(zoomOf(m)).toBeCloseTo(zoom, 5)
+    expect(movedFrom(m, 'kid-10', stood)).toBeLessThan(0.5)
+  })
+
   it('opens as new where the card one looked at has gone', async () => {
     const { m, show, first, looked } = await left()
     expect(looked).not.toBe('kid-30')
