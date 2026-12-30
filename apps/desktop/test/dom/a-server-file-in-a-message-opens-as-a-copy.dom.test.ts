@@ -49,6 +49,7 @@ async function shown(pressed: OpenMessagePathResult) {
           away: () => away.value,
           panel: () => ({
             open: (id) => opened.push(id),
+            website: () => {},
             pressed: () => () => true,
             inSight: () => true,
           }),
