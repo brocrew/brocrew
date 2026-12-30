@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { mount, windowCleanup, type Mounted } from './harness'
+import { entry, page as pageOf } from './library-filter-fixture'
 import { settleFrames as settle } from './settle-dom'
 
 const { default: RuntimeScreen } =
@@ -207,6 +208,33 @@ it.each([true, false])('stands in no list and is not archived, switched on: %s',
   await userEvent.click(m.q('new-conversation'))
   await expect.poll(() => m.all('recent-conversations').length).toBe(1)
   expect(m.all(`recent-conversation-${HERE}`)).toHaveLength(0)
+})
+
+it('offers the same in All conversations as in its own menu', async () => {
+  const rows = [HERE, DESK].map((id) => entry({ id, recordId: id, readable: true }))
+  const m = await screen(() => {
+    anAssistant(HERE)
+    marks(HERE)
+    window.api.runtime.listLibrary = async () => pageOf({ entries: rows, matched: rows.length })
+  })
+  await userEvent.click(m.q('rail-sessions'))
+  await expect.poll(() => m.all(`library-read-${HERE}`).length).toBe(1)
+  const itsSwitch = () => m.q(`library-switch-assistant-${HERE}`)
+  expect(m.all(`library-archive-${HERE}`)).toHaveLength(0)
+  expect(m.all(`library-delete-${HERE}`)).toHaveLength(1)
+  expect(m.all(`library-archive-${DESK}`), 'any other is archived there').toHaveLength(1)
+  expect(m.all(`library-switch-assistant-${DESK}`)).toHaveLength(0)
+
+  runtime.switchAssistant.mockRejectedValueOnce(new Error('a fictional reason'))
+  await userEvent.click(itsSwitch())
+  await expect
+    .poll(() => m.q(`library-row-${HERE}`).textContent)
+    .toContain('Could not change the assistant. Try again.')
+  await userEvent.click(itsSwitch())
+  await expect.poll(() => itsSwitch().textContent?.trim()).toBe('Switch on the assistant')
+  expect(m.all('assistant-button')).toHaveLength(0)
+  await userEvent.click(itsSwitch())
+  await expect.poll(() => m.all('assistant-button').length).toBe(1)
 })
 
 it('leaves its agent out of the team', async () => {
