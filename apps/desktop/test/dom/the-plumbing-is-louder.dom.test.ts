@@ -432,6 +432,9 @@ describe('§5 · opened, it shows what was asked and what came back', () => {
         (tab) => tab.getAttribute('aria-selected') === 'true',
       )
     expect(selected()).toBe(0)
+    // Vue skips an event of the same millisecond in which its listener was added. No hand is so fast.
+    const shown = Date.now()
+    await expect.poll(() => Date.now()).toBeGreaterThan(shown)
     tabStops(strip)[0]!.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
     )

@@ -9,9 +9,15 @@ import {
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
+import { DRAWER_TABS } from '../../src/renderer/src/lib/drawer'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import type { RuntimeEvent } from '@brobot2/runtime'
-import type { AskedOfWindow, AsksWindow, OPENS_IN_WINDOW } from '../../src/shared/asked-of-window'
+import {
+  SIDE_PANELS,
+  type AskedOfWindow,
+  type AsksWindow,
+  type OPENS_IN_WINDOW,
+} from '../../src/shared/asked-of-window'
 import type { PersonsQuestion } from '../../src/shared/question-contracts'
 import type { ResumedSession } from '../../src/shared/runtime-ipc'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
@@ -219,6 +225,14 @@ it('opens the page behind an archived conversation, and does not only say so', a
   }
 })
 
+it('says that an archived conversation is open, though without the part asked for', async () => {
+  const m = await screen()
+  await archivedInFront(m)
+  await expect(
+    open!({ kind: 'conversation', target: 'W3', panel: 'files' }),
+  ).resolves.toMatchObject({ done: true, says: expect.stringContaining('without a side panel') })
+})
+
 it('leaves an archived conversation by New conversation, also from that page', async () => {
   const m = await screen()
   await userEvent.click(m.q('new-conversation'))
@@ -262,17 +276,16 @@ it('opens every part of Settings, an agent’s page and a part of the side panel
   }
 
   linkTo(THERE, 'Harbour log')
-  for (const [panel, tab] of [
-    ['agent', 'open'],
-    ['work', 'work'],
-    ['files', 'changes'],
-    ['info', 'info'],
-  ] as const) {
+  const tabOf = { agent: 'open', files: 'changes', info: 'info' } as const
+  expect(SIDE_PANELS.map((panel) => tabOf[panel])).toEqual(DRAWER_TABS.map(({ id }) => id))
+  for (const panel of SIDE_PANELS) {
     await expect(open!({ kind: 'conversation', target: THERE, panel })).resolves.toEqual({
       done: true,
       says: 'Harbour log is open.',
     })
-    await expect.poll(() => m.q(`drawer-tab-${tab}`).getAttribute('aria-selected')).toBe('true')
+    await expect
+      .poll(() => m.q(`drawer-tab-${tabOf[panel]}`).getAttribute('aria-selected'))
+      .toBe('true')
   }
 })
 
@@ -630,8 +643,9 @@ it('opens whatever it lists, and says what each takes', async () => {
   expect(m.all('assistant')).toHaveLength(1)
 })
 
-const writes = (target: string, words: string) => answers({ kind: 'write', target, words })
-const starts = (target: string, words: string) => answers({ kind: 'start', target, words })
+const by = 'sess_assistant'
+const writes = (target: string, words: string) => answers({ kind: 'write', target, words, by })
+const starts = (target: string, words: string) => answers({ kind: 'start', target, words, by })
 
 it('writes into a conversation as the person, marked, and leaves the page where it is', async () => {
   const m = await screen()
@@ -643,7 +657,7 @@ it('writes into a conversation as the person, marked, and leaves the page where 
     says: 'Sent to Harbour log.',
   })
   expect(queueMessage.mock.calls).toEqual([
-    [{ sessionId: THERE, text: 'yes, publish it\n\nvia assistant', viaAssistant: true }],
+    [{ sessionId: THERE, text: 'yes, publish it\n\nvia assistant', passedOnBy: by }],
   ])
   expect(pageBox(m).value).toBe('half a thought')
   expect(document.activeElement).toBe(pageBox(m))
@@ -729,12 +743,12 @@ it('starts a conversation as the agent’s own form would, with the words in it'
     approvalMode: 'ask',
     model: expect.any(String),
     connectionId: expect.any(String),
-    viaAssistant: true,
+    passedOnBy: by,
   })
   expect(runtime.send.mock.lastCall![0]).toEqual({
     sessionId: 'fresh',
     text: 'read the menu\n\nvia assistant',
-    viaAssistant: true,
+    passedOnBy: by,
   })
   await expect.poll(() => m.all('permission-card').length).toBe(0)
   useOverlays().open({ kind: 'startAsAgent', profileSlug: 'editor' })

@@ -1,5 +1,5 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import type { AuthState } from '@brobot2/runtime'
+import type { AuthState, SessionAccount } from '@brobot2/runtime'
 import type { IdentityFact } from '@brobot2/runtime/provider-module'
 import type { Provider } from '@brobot2/shared'
 import type { KeptOnThePreviousAccount, ProvidersChangedMessage } from '../../../shared/runtime-ipc'
@@ -35,8 +35,8 @@ interface PreviousAccountHost {
   providersMoved(message: ProvidersChangedMessage): void
   /** Checks a connection's login; whose it is comes to `noteWhatACheckSaid`. */
   checkItsLogin(session: HostedSession): Promise<unknown>
-  /** Asks the program for a fingerprint of its account; undefined where its lives say theirs. */
-  whoseLogin(session: HostedSession): Promise<string | null> | undefined
+  /** Asks the program for fingerprints of its account; undefined where its lives say theirs. */
+  whoseLogin(session: HostedSession): Promise<SessionAccount | null> | undefined
 }
 
 /** An account a login was seen on, and when. */
@@ -57,8 +57,8 @@ export class PreviousAccount {
   private readonly checked = new Map<string, { readonly at: number }>()
   private readonly said = new Map<Provider, string>()
   /** What the program last said of each login, and what it said of the one each life started on. */
-  private readonly loginIs = new Map<string, string>()
-  private readonly startedOn = new WeakMap<HostedSession, string>()
+  private readonly loginIs = new Map<string, SessionAccount>()
+  private readonly startedOn = new WeakMap<HostedSession, SessionAccount>()
   /** The last question about each login, so that they are asked one after the other. */
   private readonly asking = new Map<string, Promise<unknown>>()
   /** Being moved now, each with what goes on once its reopen has ended. */
@@ -119,6 +119,19 @@ export class PreviousAccount {
     }
   }
 
+  /** The account the program named for the login this life started on. */
+  accountNamedFor(session: HostedSession): SessionAccount | undefined {
+    return this.startedOn.get(session)
+  }
+
+  /** Whether the program names another account than this one for the login a new life runs on. */
+  async anotherIsNamedFor(session: HostedSession, account: SessionAccount): Promise<boolean> {
+    // Asked as it started.
+    await this.asking.get(this.loginOf(session))
+    const now = this.startedOn.get(session)
+    return now !== undefined && areTwoAccounts(now, account)
+  }
+
   private ask(session: HostedSession, changed = false): Promise<unknown> {
     const login = this.loginOf(session)
     const asked = (this.asking.get(login) ?? Promise.resolve())
@@ -141,8 +154,8 @@ export class PreviousAccount {
     if (account === null) return
     this.loginIs.set(login, account)
     for (const life of lives) {
-      if (this.startedOn.get(life) !== account && (await isOnTheLoginOfNow(life)))
-        this.startedOn.set(life, account)
+      if (saysNothingNew(account, this.startedOn.get(life))) continue
+      if (await isOnTheLoginOfNow(life)) this.startedOn.set(life, account)
     }
   }
 
@@ -152,8 +165,10 @@ export class PreviousAccount {
       const on = this.startedOn.get(other)
       if (other === session || on === undefined || other.handle.signInSuperseded === true) continue
       if (!(await isOnTheLoginOfNow(other)) || !(await isOnTheLoginOfNow(session))) continue
+      if (!this.isStillOpen(other)) continue
       this.startedOn.set(session, on)
-      return true
+      // Named without its organization, it may be one of two: the program may say which by now.
+      if (on.organization !== undefined) return true
     }
     return false
   }
@@ -279,7 +294,8 @@ export class PreviousAccount {
       if (!this.moving.has(session) && !this.isHeldByItsBackgroundWork(session)) return false
       const login = this.loginOf(session)
       const said = this.startedOn.get(session)
-      if (said !== undefined) return said !== this.loginIs.get(login)
+      const now = this.loginIs.get(login)
+      if (said !== undefined && now !== undefined) return areTwoAccounts(said, now)
       const its = accountOf(session)
       return this.foundAnother.has(session) || isAnotherAccount(its, lives.get(login)?.on)
     })
@@ -350,8 +366,25 @@ function accountOf(session: HostedSession): IdentityFact {
   }
 }
 
-const isOnTheLoginOfNow = async (session: HostedSession): Promise<boolean> =>
-  (await session.handle.checkSignIn?.()) === false
+/** One that can't be asked, as while it closes, isn't known to be: the program is asked instead. */
+async function isOnTheLoginOfNow(session: HostedSession): Promise<boolean> {
+  try {
+    return (await session.handle.checkSignIn?.()) === false
+  } catch {
+    return false
+  }
+}
+
+const saysNothingNew = (said: SessionAccount, known: SessionAccount | undefined): boolean =>
+  said.email === known?.email &&
+  (said.organization === undefined || said.organization === known.organization)
+
+/** Whether what both name differs: the program may name only one of them with its organization. */
+const areTwoAccounts = (one: SessionAccount, other: SessionAccount): boolean =>
+  one.email !== other.email ||
+  (one.organization !== undefined &&
+    other.organization !== undefined &&
+    one.organization !== other.organization)
 
 /** Whether both are known and differ. */
 function isAnotherAccount(its: IdentityFact, now: IdentityFact | undefined): boolean {

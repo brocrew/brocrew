@@ -38,12 +38,7 @@ import type {
   HumanFinalContext,
   UserTurnEvent,
 } from '../../../shared/human-answer-contracts'
-import type {
-  PieceRow,
-  StatusLine,
-  WorkGivenEvent,
-  WorkGivenOut,
-} from '../../../shared/task-contracts'
+import type { PieceRow, StatusLine, WorkGivenEvent } from '../../../shared/task-contracts'
 import {
   type ConversationTitle,
   type ConversationTitleHistory,
@@ -83,7 +78,11 @@ import type { CheckpointRow } from '../window-fold-checkpoint'
 import { type LedgerWriteStamp } from '../ledger-write-stamp'
 import { type OpenTurn, type LeftRunning, type TurnAsItEnded } from '../turn-evidence-read'
 import { type WorkThatNamesIt } from '../../../shared/piece-called'
-import { type AskToStop, type LastEndedTurn } from '../../../shared/how-work-stopped'
+import {
+  type AskToStop,
+  type LastEndedTurn,
+  type StopsRead,
+} from '../../../shared/how-work-stopped'
 import {
   type Exchange,
   type ReceivedInATurn,
@@ -648,7 +647,6 @@ export interface SessionStore
    * reconciliation takes the open ones from the window worker's snapshot when it has them.
    */
   piecesGivenBy(sessionId: string, unread?: RowsUnread, only?: 'open'): readonly PieceRow[]
-  workGivenOutBy(sessionId: string): LedgerWalk<WorkGivenOut>
   spawnedBy(sessionId: string): LedgerWalk<SpawnedConversation>
   startedHereCounts(): readonly (readonly [conversation: string, count: number])[]
   /** A conversation and every conversation below it (`conversation-tree.ts`): itself first. */
@@ -717,11 +715,7 @@ export interface SessionStore
   lastExchangeForTaskRecord(sessionId: string): TaskRecordExchange
   whatOpenedTheLastEndedTurn(sessionId: string): ReceivedInATurn | null
   transcript(sessionId: string, read: TranscriptRead): TranscriptPage
-  lastAskToStop(
-    sessionId: string,
-    unread?: RowsUnread,
-    source?: 'work_interrupted',
-  ): AskToStop | null
+  lastAskToStop(sessionId: string, unread?: RowsUnread, source?: StopsRead): AskToStop | null
   lastExplicitStopRequest(
     sessionId: string,
   ): { readonly asker: string; readonly reason: string } | null

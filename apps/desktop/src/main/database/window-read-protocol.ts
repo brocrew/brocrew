@@ -122,7 +122,6 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       reuse: foldReuse.optional(),
     })
     .strict(),
-  givenWork.extend({ kind: z.literal('work-given') }),
   givenWork.extend({ kind: z.literal('work-given-edges') }),
   z
     .object({
@@ -247,15 +246,10 @@ interface WindowPublication {
   readonly failedFiles: readonly string[]
   readonly roster: ReturnType<SessionStore['agentIdentities']> | null
 }
-interface WindowWorkGiven {
-  readonly kind: 'work-given'
-  readonly work: ReturnType<SessionStore['workGivenOutBy']>
-  /** The ids its statements were bound to; absent when one was bound to none (card 1378). */
-  readonly deps?: readonly string[]
-}
 interface WindowWorkGivenEdges {
   readonly kind: 'work-given-edges'
   readonly work: ReturnType<SessionStore['workThisOneGaveOut']>
+  /** The ids its statements were bound to; absent when one was bound to none (card 1378). */
   readonly deps?: readonly string[]
 }
 /** One page of the pieces straight under a piece, with the counts of the whole level. */
@@ -444,7 +438,6 @@ export type WindowReadResult =
   | WindowForest
   | WindowForestNodes
   | WindowPublication
-  | WindowWorkGiven
   | WindowWorkGivenEdges
   | WindowWorkUnder
   | WindowPiecesGiven
@@ -673,7 +666,6 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       routedTo: z.array(z.object({ asker: z.string(), parent: z.string() }).strict()),
     })
     .strict(),
-  z.object({ kind: z.literal('work-given'), work: walk, deps: readDeps }).strict(),
   z.object({ kind: z.literal('work-given-edges'), work: walk, deps: readDeps }).strict(),
   z
     .object({

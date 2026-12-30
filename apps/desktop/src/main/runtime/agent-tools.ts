@@ -259,7 +259,7 @@ export function agentToolsFor(
             createWaitingForPersonTool(askWindow),
             createOpenInWindowTool(askWindow),
             createAnswerForPersonTool(askWindow),
-            createWriteForPersonTool(askWindow),
+            createWriteForPersonTool(askWindow, me),
             createPressForPersonTool(askWindow),
             createChangeForPersonTool(askWindow),
             createControlForPersonTool(askWindow, (conversation) => {

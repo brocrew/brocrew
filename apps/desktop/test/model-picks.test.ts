@@ -175,7 +175,7 @@ describe('what a launch keeps as the last pick', () => {
     expect(
       whatALaunchKeeps(true, {
         ...started,
-        asked: { model: 'opus', viaAssistant: true },
+        asked: { model: 'opus', passedOnBy: 'sess_assistant' },
       } as ALaunch),
     ).toBeNull()
   })

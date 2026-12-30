@@ -127,12 +127,21 @@ it('knows the words a turn ended with, whoever they are for', () => {
     { type: 'assistant_message', text: 'I look again.' },
     { type: 'tool_call', callId: 'two', name: 'Read', input: {} } as never,
     { type: 'turn', state: 'interrupted' },
+    { type: 'user_turn', text: 'And tomorrow?', humanInitiated: false },
+    { type: 'assistant_message', text: 'I look there too.', messageId: 'm-1' },
+    { type: 'tool_call', callId: 'three', name: 'Read', input: {} } as never,
+    { type: 'assistant_message', text: 'It opens at nine.', messageId: 'm-2' },
+    { type: 'tool_call', callId: 'four', name: 'Note', input: {} } as never,
+    { type: 'tool_result', callId: 'four', output: 'fictional', isError: false } as never,
+    // The answer is marked once the turn has ended without another word.
+    { type: 'assistant_message', text: 'It opens at nine.', messageId: 'm-2', phase: 'final' },
+    { type: 'turn', state: 'completed' },
   ]
   events.forEach((event, ordinal) => applyEvent(state, event, 1000 + ordinal, ordinal))
   const ends = state.items.flatMap((one) =>
     one.kind === 'assistant' && one.endsTurn ? [one.text] : [],
   )
-  expect(ends).toEqual(['It opens at eight.'])
+  expect(ends).toEqual(['It opens at eight.', 'It opens at nine.'])
 })
 
 it('is there on the text that ends a turn, and nowhere else', async () => {

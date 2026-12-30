@@ -9,7 +9,7 @@ import type { DocumentNow, DocumentOpened, PersonDocument } from '../shared/pers
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../shared/question-contracts'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../shared/task-contracts'
+import type { WhatEachConversationIsWaitingOn } from '../shared/task-contracts'
 import type {
   ConversationIdentityBatchInput,
   ConversationTitleHistoryInput,
@@ -48,6 +48,7 @@ import { phoneAccessBridge } from './phone-access'
 import { DOCK_LABEL_CHANNELS, type DockLabel, type DockLabelChange } from '../shared/dock-label'
 import {
   APP_NAVIGATE_CHANNEL,
+  PRESSED_CHANNEL,
   isNavigationDirection,
   type NavigationDirection,
 } from '../shared/app-navigation'
@@ -202,7 +203,12 @@ type KeyOfConnection = { provider: Provider; connectionId?: string }
  * Commands are validated in main.
  */
 
-if (process.isMainFrame) themeBeforePaint(ipcRenderer)
+declare const window: { addEventListener(on: 'click', heard: () => void, first: true): void }
+
+if (process.isMainFrame) {
+  themeBeforePaint(ipcRenderer)
+  window.addEventListener('click', () => ipcRenderer.send(PRESSED_CHANNEL), true)
+}
 
 const runtime: RuntimeBridge = Object.freeze({
   providerLaunchChoices: (input: ProviderModelReadInput) =>
@@ -302,11 +308,6 @@ const runtime: RuntimeBridge = Object.freeze({
       ...(restart === undefined ? {} : { restart }),
     }) as Promise<ListingPosting>,
   listRecentConversations: () => command({ kind: 'listRecentConversations' }),
-  workGivenBy: (input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>> =>
-    command({
-      kind: 'workGivenBy',
-      sessionId: input.sessionId,
-    }),
   whoCalledWhom: (input: { sessionId: string }): Promise<WhoCalledWhom> =>
     command({
       kind: 'whoCalledWhom',

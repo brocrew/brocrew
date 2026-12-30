@@ -3,7 +3,6 @@
  * successful start, and deleting a retained copy. Split out of checkpoint.ts as a pure move.
  */
 import { join } from 'node:path'
-import type { CheckpointManifest } from './contract'
 import type { RetainedRecoveryCopy } from '../../shared/recovery-retention'
 import type { HostGateVerdict } from '../one-host-gate'
 import { newerVersion } from '../newer-version'
@@ -142,7 +141,7 @@ export async function prune(
   }
   if (options.beforeDelete) {
     let bytes = 0
-    for (const { manifest } of goes) bytes += copyBytes(manifest)
+    for (const { folder } of goes) bytes += await heldBytes(folder, fs)
     for (const { name } of unfinished) {
       bytes +=
         (await fs.lstat(join(checkpointDir(userData, name), COPY_FILE)).catch(() => null))?.size ??
@@ -168,12 +167,15 @@ export async function prune(
   return removed
 }
 
-/** The bytes a recovery copy holds, as its record says. */
-function copyBytes(manifest: CheckpointManifest): number {
-  return (
-    manifest.database.bytes +
-    manifest.files.reduce((total, file) => total + (file.present ? file.bytes : 0), 0)
-  )
+/** The bytes a recovery copy's folder holds: its record names only some of its files. */
+async function heldBytes(folder: string, fs: RecoveryFs): Promise<number> {
+  let total = 0
+  for (const name of await fs.readdir(folder)) {
+    const path = join(folder, name)
+    const found = await fs.lstat(path)
+    total += found.isDirectory() ? await heldBytes(path, fs) : found.size
+  }
+  return total
 }
 
 const RETENTION_FILE = 'retention.json'
@@ -259,7 +261,7 @@ export async function retainedCopyInfo(
   return {
     id: copy.manifest.id,
     appVersion: copy.manifest.madeBy.appVersion,
-    bytes: copyBytes(copy.manifest),
+    bytes: await heldBytes(copy.folder, fs),
   }
 }
 

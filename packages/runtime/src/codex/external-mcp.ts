@@ -13,7 +13,7 @@ export {
   type McpElicitation as CodexElicitation,
 } from '../mcp-elicitation'
 import { MAX_PERMISSION_DETAIL_CHARS } from '../events'
-import type { GrantRule } from '../permission'
+import type { GrantRule, PermissionScope } from '../permission'
 import type { ExternalMcpReach } from '../external-mcp'
 import { wordsForACard } from '../words-on-a-card'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
@@ -48,6 +48,21 @@ export function externalMcpElicitationPrompt(elicitation: CodexElicitation): str
 }
 
 export const CODEX_TOOL_APPROVAL_KIND = 'mcp_tool_call'
+
+/** Codex's own name for the apps of a ChatGPT account. It uploads files for these, and for no other server. */
+const CHATGPTS_APPS = 'codex_apps'
+
+/**
+ * What a yes covers beyond the card. "This once" lets Codex start the one call it sent and keeps
+ * nothing, so a call shown whole has nothing more to say.
+ */
+export function beyondTheCard(
+  approval: CodexToolApproval,
+): Pick<PermissionScope, 'underDisclosed' | 'uploadsFilesTo'> {
+  if (approval.serverName === CHATGPTS_APPS)
+    return { underDisclosed: true, uploadsFilesTo: 'OpenAI' }
+  return { underDisclosed: approval.toolParams === undefined }
+}
 
 export interface ToolParameter {
   readonly name: string
@@ -122,7 +137,9 @@ export function codexToolApproval(params: unknown): CodexToolApproval | null {
   const properties =
     isPlainRecord(schema) && isPlainRecord(schema['properties']) ? schema['properties'] : {}
   if (Object.keys(properties).length > 0) return null
-  const question = readString(params, 'message')
+  // Codex has a sentence of its own only for the apps of a ChatGPT account. For any other server it
+  // only names the tool again, which the card says itself.
+  const question = meta['source'] === 'connector' ? readString(params, 'message') : ''
   const tool = readString(meta, 'tool_name') || null
   const parameters = displayedParameters(meta['tool_params_display'])
   const persist = meta['persist']

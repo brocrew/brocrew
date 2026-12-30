@@ -13,6 +13,7 @@ afterEach(() => {
   unmountAll()
   screenFacts().update({ goTo: null })
   Reflect.deleteProperty(window, 'api')
+  localStorage.removeItem('brobot2.filesOrder')
 })
 
 const PROGRESS = aDocument({ id: 'doc_progress' })
@@ -539,4 +540,39 @@ it('says the day where it was not today', () => {
   expect(documentSays({ ...PROGRESS, shownAt: now, updatedAt: null }, null, now)).toMatch(
     /^Shown at [^·]*$/,
   )
+})
+
+it('sorts both lists the way the person chose, and still does the next time', async () => {
+  const files = [
+    aDocument({ id: 'doc_week', title: 'week 10', name: 'week-10.md' }),
+    aDocument({ id: 'doc_site', title: 'Website', name: 'site.html', form: 'page' }),
+    aDocument({ id: 'doc_early', title: 'Week 9', name: 'week-9.md' }),
+  ]
+  const ids = (rows: HTMLElement[]) => rows.map((row) => row.dataset.document)
+  const read = async () => files
+  const first = await pane(read)
+  await vi.waitFor(() => expect(first.tab()).toHaveLength(3))
+  expect(ids(first.tab())).toEqual(['doc_week', 'doc_site', 'doc_early'])
+  const [list, beside] = ['documents-list', 'card-files'].map((within) =>
+    first.m.q(within).querySelector<HTMLSelectElement>('[data-cy="files-order"]')!,
+  )
+  await userEvent.selectOptions(beside!, 'Name')
+  expect(list!.value).toBe('name')
+  for (const within of ['documents-list', 'card-files'])
+    expect(ids(first.rows(within))).toEqual(['doc_site', 'doc_early', 'doc_week'])
+
+  // Of one kind the last changed stays first.
+  await userEvent.selectOptions(list!, 'Kind')
+  expect(ids(first.tab())).toEqual(['doc_site', 'doc_week', 'doc_early'])
+  unmountAll()
+  const again = await pane(read)
+  await vi.waitFor(() => expect(again.tab()).toHaveLength(3))
+  expect(ids(again.tab())).toEqual(['doc_site', 'doc_week', 'doc_early'])
+})
+
+it('offers no order where the panel shows one file', async () => {
+  const { m } = await pane(async () => [PROGRESS, PRICES])
+  await vi.waitFor(() => expect(m.all('card-files')).toHaveLength(1))
+  await vi.waitFor(() => expect(m.q('card-files').textContent).toContain('Website progress'))
+  expect(m.q('card-files').querySelector('[data-cy="files-order"]')).toBeNull()
 })

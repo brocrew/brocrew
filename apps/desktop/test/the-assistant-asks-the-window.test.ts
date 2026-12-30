@@ -1,18 +1,18 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AgentToolset, ResumeOptions, StartOptions } from '@brobot2/runtime'
 import { ConversationIdle } from '../src/main/runtime/conversation-idle'
 import { asksTheWindow } from '../src/main/ask-the-window'
 import { archivedConversationsIn } from '../src/main/archived-file'
-import { assistantKeptIn } from '../src/main/update-settings'
+import { assistantKeptIn, pauseKeptIn } from '../src/main/update-settings'
 import { onAskedOfWindow } from '../src/preload/asked-of-window'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { messageNamingItsSender } from '../src/main/runtime/turn-origin'
 import { waitFor } from './helpers/test-timing'
 import { whatThisAppAdded } from './lib/what-this-app-adds'
-import type { WindowDid, AsksWindow } from '../src/shared/asked-of-window'
+import type { AskedOfWindow, AsksWindow, WindowDid } from '../src/shared/asked-of-window'
 import { aPersonsOwnWords } from '../src/shared/a-persons-own-words'
 import { TURN_ATTRIBUTION_KEYS } from '../src/shared/runtime-ipc'
 import type { FakeRuntime } from '@brobot2/runtime/testing'
@@ -30,9 +30,11 @@ class ToolsHanded extends CapturingRuntime {
     this.tools.push(options.agentTools!)
     return super.start(options)
   }
-  override resume(ref: Parameters<FakeRuntime['resume']>[0], options: ResumeOptions) {
+  override async resume(ref: Parameters<FakeRuntime['resume']>[0], options: ResumeOptions) {
     this.tools.push(options.agentTools!)
-    return super.resume(ref, options)
+    const handle = await super.resume(ref, options)
+    this.issued.push(handle)
+    return handle
   }
 }
 
@@ -94,12 +96,14 @@ it('never says that something was done when the window is closed, goes, fails or
   going.contents.emit('destroyed')
   await expect(answer).resolves.toMatchObject({
     done: false,
+    known: false,
     says: expect.stringContaining('not known'),
   })
   const failing = oneWindow(() => Promise.reject(new Error('a fictional fault')))
   await expect(failing.open(ASKED)).resolves.toMatchObject({ done: false })
   await expect(oneWindow().open(ASKED)).resolves.toMatchObject({
     done: false,
+    known: false,
     says: expect.stringContaining('not known'),
   })
 })
@@ -159,8 +163,18 @@ it.each(['claude', 'codex'] as const)(
     const not = await tool.call({ kind: 'question', target: 'req_gone' })
     expect(not.structured).toMatchObject({ outcome: 'not-done' })
     expect(not.text).toContain('no longer open')
+    const recorded = () =>
+      window.events().flatMap((one) => (one.type === 'tool_refused' ? [one] : []))
+    const says = 'That question is no longer open.'
+    expect(recorded(), 'its row reads this').toMatchObject([
+      { tool: 'open_in_window', rail: 'not-done', told: { text: says } },
+    ])
+    open.mockResolvedValueOnce({ done: false, known: false, says: 'It is not known.' })
+    expect((await tool.call(ASKED)).structured).toMatchObject({ outcome: 'not-known' })
+    expect(recorded().map(({ rail }) => rail)).toEqual(['not-done', 'not-known'])
+    open.mockClear()
     await tool.call({ kind: 'anything', target: 'Files' })
-    expect(open).toHaveBeenCalledTimes(2)
+    expect(open).not.toHaveBeenCalled()
 
     await tool.call({ kind: 'conversation', target: 'W1.2', panel: 'files' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'conversation', target: 'W1.2', panel: 'files' })
@@ -168,7 +182,7 @@ it.each(['claude', 'codex'] as const)(
     expect(open).toHaveBeenLastCalledWith({ kind: 'agent', target: 'Ada' })
     await tool.call({ kind: 'page', target: 'Files', panel: 'files' })
     expect(open, 'without the panel').toHaveBeenLastCalledWith({ kind: 'page', target: 'Files' })
-    expect(open).toHaveBeenCalledTimes(5)
+    expect(open).toHaveBeenCalledTimes(3)
 
     const answers = tools.find(({ name }) => name === 'answer_for_person')!
     await answers.call({ question: 'req_a', answer: 'the canal one' })
@@ -187,23 +201,29 @@ it.each(['claude', 'codex'] as const)(
     await tools.find(({ name }) => name === 'waiting_for_person')!.call({})
     expect(open).toHaveBeenLastCalledWith({ kind: 'waiting' })
     await answers.call({ question: 'req_c' })
-    expect(open).toHaveBeenCalledTimes(8)
+    expect(open).toHaveBeenCalledTimes(6)
     const write = tools.find(({ name }) => name === 'write_for_person')!
     await write.call({ to: 'W1.2', message: 'yes, publish it' })
     expect(open).toHaveBeenLastCalledWith({
       kind: 'write',
       target: 'W1.2',
       words: 'yes, publish it',
+      by: chosen,
     })
     await write.call({ to: 'new', agent: 'Ada', message: 'read the menu' })
-    expect(open).toHaveBeenLastCalledWith({ kind: 'start', target: 'Ada', words: 'read the menu' })
+    expect(open).toHaveBeenLastCalledWith({
+      kind: 'start',
+      target: 'Ada',
+      words: 'read the menu',
+      by: chosen,
+    })
     for (const unclear of [
       { to: 'new', message: 'to whom?' },
       { to: 'W1.2', agent: 'Ada', message: 'which of the two?' },
       { to: 'W1.2', message: ' ' },
     ])
       expect((await write.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(10)
+    expect(open).toHaveBeenCalledTimes(8)
 
     const press = tools.find(({ name }) => name === 'press_for_person')!
     for (const reason of [undefined, 'the fair is off']) {
@@ -218,7 +238,7 @@ it.each(['claude', 'codex'] as const)(
     expect(open).toHaveBeenLastCalledWith({ kind: 'star', target: 'W1.2', words: 'read' })
     for (const unclear of [{ press: 'delete', target: 'W1.2' }, { press: 'cancel-scheduled' }])
       expect((await press.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(13)
+    expect(open).toHaveBeenCalledTimes(11)
 
     const change = tools.find(({ name }) => name === 'change_for_person')!
     await change.call({ change: 'create-workspace', name: ' Garden ' })
@@ -273,7 +293,7 @@ it.each(['claude', 'codex'] as const)(
       { change: 'add-server', target: 'build-box', provider: 'fern' },
     ])
       expect((await change.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(20)
+    expect(open).toHaveBeenCalledTimes(18)
 
     const control = tools.find(({ name }) => name === 'control_for_person')!
     expect(control.readyFromTheStart, 'looked up when it is needed').toBeUndefined()
@@ -311,11 +331,11 @@ it.each(['claude', 'codex'] as const)(
       { do: 'start-the-plan', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(26)
+    expect(open).toHaveBeenCalledTimes(24)
 
     expect(host.chooseAssistant(null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(26)
+    expect(open).toHaveBeenCalledTimes(24)
     expect(assistantKeptIn(world.dir).read()).toBeNull()
   },
 )
@@ -475,7 +495,7 @@ it('keeps that the assistant passed the words on, and they stay the person’s o
       kind,
       sessionId,
       text: `line ${String(at)}`,
-      ...(at === 2 ? {} : { viaAssistant: true }),
+      ...(at === 2 ? {} : { passedOnBy: sessionId }),
     })
     await waitFor(
       () => world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length > at,
@@ -486,6 +506,7 @@ it('keeps that the assistant passed the words on, and they stay the person’s o
     .events(sessionId)
     .flatMap(({ event }) => (event.type === 'user_turn' ? [event] : []))
   expect(turns.map((turn) => turn.viaAssistant)).toEqual([true, true, undefined])
+  expect(turns.map((turn) => turn.passedOnBy)).toEqual([sessionId, sessionId, undefined])
   for (const turn of turns) {
     expect(turn.humanInitiated).toBe(true)
     expect(TURN_ATTRIBUTION_KEYS.filter((key) => turn[key] !== undefined)).toEqual([])
@@ -503,15 +524,8 @@ it('tells the assistant once what an agent said to words it passed on, and of no
   const agent = await opensOne(host, window)
   const chosen = await opensOne(host, window)
   host.chooseAssistant(chosen)
-  const heard = () =>
-    world.store
-      .events(chosen)
-      .flatMap(({ event }) =>
-        event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
-          ? [event.text]
-          : [],
-      )
-  const says = async (sessionId: string, text: string, viaAssistant?: true) => {
+  const heard = () => heardBy(chosen)
+  const says = async (sessionId: string, text: string, passedOnBy?: string) => {
     const ended = () =>
       world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length
     const before = ended()
@@ -519,12 +533,12 @@ it('tells the assistant once what an agent said to words it passed on, and of no
       kind: 'queueMessage',
       sessionId,
       text,
-      ...(viaAssistant && { viaAssistant }),
+      ...(passedOnBy !== undefined && { passedOnBy }),
     })
     await waitFor(() => ended() > before, 'the turn to end')
   }
   await says(agent, 'typed by the person')
-  await says(agent, 'read the menu', true)
+  await says(agent, 'read the menu', chosen)
   await waitFor(() => heard().length === 1, 'the assistant to hear')
   const answered = world.store
     .events(agent)
@@ -535,12 +549,20 @@ it('tells the assistant once what an agent said to words it passed on, and of no
   expect(heard()[0]).toContain(answered.slice(0, 200))
 
   await says(agent, 'typed again')
-  await says(chosen, 'to the assistant itself', true)
-  host.chooseAssistant(null)
-  await says(agent, 'with nobody chosen', true)
+  await says(chosen, 'to the assistant itself', chosen)
   await new Promise((next) => setTimeout(next, 50))
   expect(heard()).toHaveLength(1)
 })
+
+/** What an assistant was told of the answers to what it passed on. */
+const heardBy = (sessionId: string): string[] =>
+  world.store
+    .events(sessionId)
+    .flatMap(({ event }) =>
+      event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
+        ? [event.text]
+        : [],
+    )
 
 /** An agent at work on what one assistant passed on, until its turn is stopped. */
 async function passedOnAndNotAnswered() {
@@ -559,7 +581,7 @@ async function passedOnAndNotAnswered() {
       kind: 'queueMessage',
       sessionId: agent,
       text,
-      viaAssistant: true,
+      passedOnBy: first,
     })
   const eventsOf = (type: string) =>
     world.store.events(agent).filter(({ event }) => event.type === type).length
@@ -577,14 +599,7 @@ async function passedOnAndNotAnswered() {
       await executeRuntimeCommand(host, window, { kind: 'interrupt', sessionId: agent })
       await waitFor(() => eventsOf('turn') > 0, 'the turn to end')
     },
-    heardBy: (sessionId: string) =>
-      world.store
-        .events(sessionId)
-        .flatMap(({ event }) =>
-          event.type === 'user_turn' && event.appNotice === 'what-was-passed-on-was-answered'
-            ? [event.text]
-            : [],
-        ),
+    heardBy,
   }
 }
 
@@ -597,6 +612,76 @@ it('tells each assistant of the words it passed on itself, also after another is
   expect(heardBy(first)[0]).toContain('was stopped while on what you passed on.')
   expect(heardBy(first)[1]).toContain('has answered what you passed on.')
   await new Promise((next) => setTimeout(next, 50))
+  expect(heardBy(second)).toEqual([])
+})
+
+it('tells the one that was asked to pass them on, also where another is chosen before they go', async () => {
+  const runtime = new ToolsHanded('claude')
+  const window = new RecordingSink('webContents:1')
+  const host = world.host({
+    createRuntime: () => runtime,
+    assistant: assistantKeptIn(world.dir),
+    askWindow: async (asked) => {
+      if (asked.kind !== 'start') return { done: false, says: 'Not this one.' }
+      const sessionId = await opensOne(host, window)
+      host.chooseAssistant(second)
+      const { words: text, by: passedOnBy } = asked
+      await executeRuntimeCommand(host, window, { kind: 'send', sessionId, text, passedOnBy })
+      return OPEN
+    },
+  })
+  const [first, second] = [await opensOne(host, window), await opensOne(host, window)]
+  host.chooseAssistant(first)
+  await waitFor(() => runtime.issued[0]!.status() === 'ended', 'its idle program to end')
+  await host.resumeSession(first, window)
+  await runtime.tools
+    .at(-1)!
+    .tools.find(({ name }) => name === 'write_for_person')!
+    .call({ to: 'new', agent: 'Ada', message: 'read the menu' })
+  await waitFor(() => heardBy(first).length === 1, 'the one that was asked to hear')
+  expect(heardBy(first)[0]).toContain('has answered what you passed on.')
+  await new Promise((next) => setTimeout(next, 50))
+  expect(heardBy(second)).toEqual([])
+})
+
+it('tells the one that passed them on, also where the words waited and went after a quit', async () => {
+  const runtime = new CapturingRuntime('claude')
+  const start = () =>
+    world.host({
+      createRuntime: () => runtime,
+      assistant: assistantKeptIn(world.dir),
+      pause: pauseKeptIn(world.dir),
+    })
+  const window = new RecordingSink('webContents:1')
+  const before = start()
+  const [first, second] = [await opensOne(before, window), await opensOne(before, window)]
+  const agent = await opensOne(before, window)
+  const turns = (sessionId: string) =>
+    world.store.events(sessionId).filter(({ event }) => event.type === 'turn').length
+  for (const one of [first, second, agent]) {
+    await before.send(one, 'hello', window)
+    await waitFor(() => turns(one) === 1, 'its first turn to end')
+  }
+  before.chooseAssistant(first)
+  await before.pause('pause', window)
+  await executeRuntimeCommand(before, window, {
+    kind: 'queueMessage',
+    sessionId: agent,
+    text: 'read the menu',
+    passedOnBy: first,
+  })
+  before.chooseAssistant(second)
+  await before.closeAll()
+  expect(world.store.messagesWaitingIn(agent).map(({ text }) => text)).toEqual(['read the menu'])
+  expect(turns(agent)).toBe(1)
+
+  const after = start()
+  await after.pause('resume', window)
+  await waitFor(() => heardBy(first).length === 1, 'the one that passed them on to hear')
+  expect(heardBy(first)[0]).toContain('has answered what you passed on.')
+  await new Promise((next) => setTimeout(next, 50))
+  expect(turns(agent)).toBe(2)
+  expect(heardBy(first)).toHaveLength(1)
   expect(heardBy(second)).toEqual([])
 })
 
@@ -634,6 +719,131 @@ it('is the assistant no more once archived, and stays archived as the app starts
   expect(after.restoreConversation(chosen).done).toBe(true)
   expect(after.assistantConversation()).toBeNull()
 })
+
+describe.each(['claude', 'codex'] as const)(
+  'when a turn of the assistant is cut on %s',
+  (provider) => {
+    const SENT = 'A new conversation with Ada is open, and it is sent.'
+    /** The chosen assistant, one tool of its for each kind, and what each next input tells it. */
+    async function anAssistant(page: AsksWindow) {
+      const runtime = new ToolsHanded(provider)
+      const host = world.host({
+        createRuntime: () => runtime,
+        askWindow: page,
+        assistant: assistantKeptIn(world.dir),
+      })
+      const window = new RecordingSink('webContents:1')
+      const chosen = await opensOne(host, window, provider)
+      host.chooseAssistant(chosen)
+      await waitFor(() => runtime.latest().status() === 'ended', 'its idle program to end')
+      await host.resumeSession(chosen, window)
+      const { tools } = runtime.tools.at(-1)!
+      const call = (name: string, args: Record<string, unknown>) =>
+        tools.find((tool) => tool.name === name)!.call(args)
+      const ends = () =>
+        world.store
+          .events(chosen)
+          .flatMap(({ event }) => (event.type === 'turn' ? [event.state] : []))
+      const send = (text: string) =>
+        executeRuntimeCommand(host, window, { kind: 'send', sessionId: chosen, text })
+      /** Its answer repeats all it was handed; this is what this app put before the words. */
+      const isTold = async (text: string): Promise<string> => {
+        const before = ends().length
+        await send(text)
+        await waitFor(() => ends().length > before, 'the turn to end')
+        const heard = world.store
+          .events(chosen)
+          .flatMap(({ event }) => (event.type === 'assistant_message' ? [event.text] : []))
+          .at(-1)!
+        return heard.slice(0, heard.indexOf(text))
+      }
+      /** A turn that does this, and is stopped or gets to its end. */
+      const aTurn = async (does: () => unknown, how: 'interrupted' | 'completed') => {
+        const before = ends().length
+        runtime.latest().holdNextTurn()
+        await send('the words that asked for it')
+        await does()
+        if (how === 'completed') runtime.latest()['machine'].completeTurn(how)
+        else await executeRuntimeCommand(host, window, { kind: 'interrupt', sessionId: chosen })
+        await waitFor(() => ends().length > before, 'its turn to end')
+        expect(ends().at(-1)).toBe(how)
+      }
+      const isCut = (does: () => unknown) => aTurn(does, 'interrupted')
+      return { call, isTold, isCut, aTurn }
+    }
+
+    it('its next input says once what became of all it was passing on', async () => {
+      const became: Partial<Record<AskedOfWindow['kind'], WindowDid>> = {
+        start: { done: true, says: SENT },
+        write: { done: true, says: 'It waits in line in The menu.' },
+        answer: { done: false, says: 'It is not known whether it was done.' },
+        'to-do': { done: false, says: 'That to-do is not waiting for the person any more.' },
+        'create-workspace': { done: true, says: 'Harbour is open.' },
+        archive: { done: true, says: 'The menu is archived.' },
+        model: { done: false, says: 'It is not known whether it was changed.' },
+      }
+      const { call, isTold, isCut } = await anAssistant(async ({ kind }) => became[kind]!)
+      await isCut(() => {
+        void call('write_for_person', { to: 'new', agent: 'Ada', message: 'read\nthe menu' })
+        void call('write_for_person', { to: 'W1.2', message: 'a'.repeat(200) })
+        void call('answer_for_person', { question: 'req_a', answer: 'the canal one' })
+        void call('answer_for_person', { question: 'req_b', done: true })
+        void call('change_for_person', { change: 'create-workspace', name: 'Harbour' })
+        void call('press_for_person', { press: 'archive', target: 'W1.2' })
+        void call('control_for_person', { do: 'model', conversation: 'W1.2', effort: 'high' })
+      })
+      const told = await isTold('and one more thing')
+      expect(told).toContain('does not stop what you do for the person')
+      expect(told).toContain(`- New conversation with Ada, “read the menu”: ${SENT}\n`)
+      expect(told).toMatch(/- Message to W1\.2, “a{79}…”: It waits in line in The menu\.\n/)
+      expect(told).toContain('- Answer to req_a, “the canal one”: It is not known whether it was')
+      expect(told).toContain('- To-do req_b: That to-do is not waiting for the person any more.')
+      expect(told).toContain('- create-workspace, “Harbour”: Harbour is open.')
+      expect(told).toContain('- archive W1.2: The menu is archived.')
+      expect(told).toContain('- model W1.2, “high”: It is not known whether it was changed.')
+      expect(await isTold('thank you')).not.toContain('Ada')
+    })
+
+    it('says so while it is still being done, and then how it ended', async () => {
+      let end!: (did: WindowDid) => void
+      const sending = new Promise<WindowDid>((did) => (end = did))
+      const { call, isTold, isCut } = await anAssistant(() => sending)
+      await isCut(() => {
+        void call('write_for_person', { to: 'new', agent: 'Ada', message: 'read' })
+      })
+      expect(await isTold('the first line')).toContain(
+        'New conversation with Ada, “read”: Still being done.',
+      )
+      await isCut(() => {})
+      expect(await isTold('the second line')).toContain('Still being done.')
+      end({ done: true, says: SENT })
+      await sending
+      expect(await isTold('the third line')).toContain(SENT)
+      expect(await isTold('the fourth line')).not.toContain('Ada')
+    })
+
+    it('says so too of a call that comes in just after the stop, with the next turn begun', async () => {
+      const { call, isTold, isCut, aTurn } = await anAssistant(async () => OPEN)
+      await isCut(() => {})
+      await aTurn(() => call('write_for_person', { to: 'W1.2', message: 'read' }), 'completed')
+      expect(await isTold('the first line')).toContain('Message to W1.2, “read”')
+      expect(await isTold('the second line')).not.toContain('W1.2')
+    })
+
+    it('says nothing where nothing was passed on, and where its calls were answered', async () => {
+      const { call, isTold, isCut, aTurn } = await anAssistant(async () => OPEN)
+      await isCut(() => {
+        void call('open_in_window', ASKED)
+        void call('waiting_for_person', {})
+      })
+      expect(await isTold('the first line')).not.toContain('cut short')
+      await aTurn(() => call('write_for_person', { to: 'W1.2', message: 'read' }), 'completed')
+      expect(await isTold('the second line')).not.toContain('cut short')
+      await isCut(() => {})
+      expect(await isTold('the third line')).not.toContain('cut short')
+    })
+  },
+)
 
 it('ends a program at work once it has nothing left to do, not before', () => {
   let idle = false

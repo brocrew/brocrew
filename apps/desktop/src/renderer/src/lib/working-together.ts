@@ -78,7 +78,7 @@ export interface CastWork {
   readonly piece: string
   /**
    * ⛔ **The words, from {@link workReading}** — the label, the state word or its cause, the
-   * outcome, and the mark. ⚑ The SAME reading the transcript's work-report row and the Work tab
+   * outcome, and the mark. ⚑ The SAME reading the transcript's work-report row and a row in Tasks
    * draw, so three surfaces cannot describe one fold differently (`169` §1, `222` §4).
    */
   readonly reading: WorkReading

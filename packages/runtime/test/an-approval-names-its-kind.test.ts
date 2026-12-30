@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { codexToolApproval } from '../src/codex/external-mcp'
+import { beyondTheCard, codexToolApproval } from '../src/codex/external-mcp'
 import { approvalDetails } from '../src/codex/runtime-parts/request-cards'
 import { permissionCard } from '../src/opencode/requests'
 import { firstOfType, has, init, sdkToolCall, startFake, toolOpts } from './fake-claude-query'
@@ -60,16 +60,16 @@ describe('Codex', () => {
 })
 
 describe('Codex says which parameters of a tool to show', () => {
-  const read = (sent: unknown, listed: unknown) =>
+  const read = (sent: unknown, listed: unknown, serverName = 'mail') =>
     codexToolApproval({
-      serverName: 'mail',
+      serverName,
       mode: 'form',
       message: 'Allow it?',
       requestedSchema: { type: 'object', properties: {} },
       _meta: {
         codex_approval_kind: 'mcp_tool_call',
         tool_name: 'send',
-        tool_params: sent,
+        ...(sent === undefined ? {} : { tool_params: sent }),
         tool_params_display: listed,
       },
     })
@@ -108,6 +108,21 @@ describe('Codex says which parameters of a tool to show', () => {
     })
     // Another line break than the one that is sent is not the same call.
     expect(whole({ script }, [{ name: 'script', value: 'echo ok # note rm -rf x' }])).toBe(false)
+  })
+
+  it.each([
+    ['a call shown in rows', { to: 'Ines' }, [to], 'mail', { underDisclosed: false }],
+    ['a call shown as it was sent', { to: 'Ines' }, [], 'mail', { underDisclosed: false }],
+    ['a call without its contents', undefined, undefined, 'mail', { underDisclosed: true }],
+    [
+      'a call to an app of ChatGPT, for which Codex uploads the files it names',
+      { to: 'Ines' },
+      [to],
+      'codex_apps',
+      { underDisclosed: true, uploadsFilesTo: 'OpenAI' },
+    ],
+  ])('what a yes covers beyond the card: %s', (_, sent, listed, server, covers) => {
+    expect(beyondTheCard(read(sent, listed, server)!)).toEqual(covers)
   })
 })
 

@@ -2,75 +2,23 @@ import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { LEDGER_WALK_KINDS } from '../src/shared/question-contracts'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PieceRow, WorkGivenOut } from '../src/shared/task-contracts'
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { WALK_COVERS } from '../src/shared/questions'
-import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { workGivenOut } from '../src/shared/piece-called'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { DEFAULT_PROFILE_LABEL } from '../src/shared/runtime-ipc'
 import { WORK_STATE_WORD, workReading } from '../src/renderer/src/lib/work-report'
-import {
-  NOTHING_GIVEN_OUT,
-  WORK_DOUBT_WORDS,
-  workGivenOutView,
-  type WorkGivenOutReading,
-} from '../src/renderer/src/lib/work-given-out'
-import { createSessionStore as createRendererStore } from '../src/renderer/src/lib/session-store'
-import type { RuntimeBridge } from '../src/shared/runtime-ipc'
-import { everythingOverTheWire } from './lib/the-wire'
-import { visibleCopy } from './lib/visible-copy'
+import { givenWorkRow } from '../src/renderer/src/lib/work-given-out'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { callOn } from './helpers/call-tool'
-import { emptyStateReads } from './lib/listing-of'
 
 /**
- * ⚑ **A bridge that answers exactly one verb**, with the two subscriptions `createSessionStore`
- * wires at construction. ⛔ Nothing else is stubbed: a call this double does not have is a
- * `TypeError`, which is the honest answer for a test that is about ONE door.
- *
- * 🔴 **And it goes OVER THE WIRE** — `361` §2's rail, and this file is in the derived roster
- * `the-bridge-that-clones-nothing.test.ts` §6 pins. ⛔ *"Every one of them injects an in-process
- * bridge that clones nothing"* is how a payload that would throw at `ipcRenderer.invoke` stayed
- * invisible three times; `everythingOverTheWire` performs the structured clone the shipped app
- * performs, so `{ sessionId }` is measured rather than assumed cloneable.
+ * The work a conversation gave out, with a real host, database and tools: what the store reads, that
+ * the host answers the same, and the words a row says it in.
  */
-const bridgeThat = (over: Record<string, unknown>): RuntimeBridge =>
-  everythingOverTheWire({
-    ...emptyStateReads(),
-    onEvent: () => () => {},
-    onLiveness: () => () => {},
-    ...over,
-  }) as unknown as RuntimeBridge
-
-/**
- * The right panel, where the agent's avatar is, lists the tasks the agent has given out and their
- * live status.
- *
- * ## ⚠️ Where the readings diverge, which is where every section is written
- *
- *  - **§1** the store — a REAL ledger, and the two facts `piecesGivenBy` cannot state: how many
- *    ledgers were opened, and how many of their rows could not be read. ⛔ A test that never plants
- *    an unreadable row passes under both readings.
- *  - **§2** the wire — the host carries the walk rather than recomputing it, and the renderer's
- *    store turns a refusal into `null` and never into an empty list.
- *  - **§3** the fold — the words are `work-report.ts`'s, proved by a census that reads the code
- *    with its prose stripped, and by driving every {@link TASK_STATES} member through both.
- *  - **§4** the panel — the fifth sentence, and the precedence that decides which one it gets.
- *  - **§5** the derivations — the cadence, the age threshold, and the walk word.
- *
- * ⚑ **Real host, real SQLite, real migrations, real tools** — the work has to be given through the
- * door that gives work, because the fold reads a ledger and nothing else.
- */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const rendererLib = join(here, '../src/renderer/src/lib')
-
-const libSource = (name: string): string => readFileSync(join(rendererLib, name), 'utf8')
 
 describe('508 · the work this conversation gave out', () => {
   const world = aToolWatchingWorld({
@@ -131,7 +79,7 @@ describe('508 · the work this conversation gave out', () => {
     it('🔴 a parent reads back the work it gave, with the holder’s identity resolved', async () => {
       const { pm, worker } = await aPmAndItsWorker('read the brief and report')
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       expect(walked.walk).toBe('every-conversation-this-one-gave-work-to')
       // ⛔ **One LEDGER was opened, and it is counted off the candidate query rather than off the
       // rows** — `ledgers: 1, rows: 0` and `ledgers: 0, rows: 0` are different facts.
@@ -150,16 +98,14 @@ describe('508 · the work this conversation gave out', () => {
       // 🔴 **The identity, resolved where the BINDING lives.** This is the field `agentName` joins
       // on, and resolving it in main is what stops a conversation created since the window mounted
       // from reading as nothing — `472` F3.
-      expect(row?.givenToProfile).toBe('worker')
-      // ⛔ **Absences, not nulls** — the wire's own spelling, and what lets `workReading` word it.
+      expect(row?.toIdentity).toBe('worker')
+      // ⛔ **Absent, not null** — the wire's own spelling.
       expect(row).not.toHaveProperty('outcome')
-      expect(row).not.toHaveProperty('stalledBecause')
-      expect(row).not.toHaveProperty('needsUserAction')
     })
 
     it('⛔ …and a conversation that gave nobody work opens NO ledger, which is not the same as none', async () => {
       const quiet = await personOpens('pm')
-      const walked = world.store.workGivenOutBy(quiet)
+      const walked = world.store.workThisOneGaveOut(quiet)
       expect(walked.rows).toEqual([])
       // ⚑ **`ledgers: 0` under the giver's own word**, which is *this conversation handed nobody
       // work* — and is a different sentence from `no-ledger`, which is *this app has no database*.
@@ -189,7 +135,7 @@ describe('508 · the work this conversation gave out', () => {
         )
         .run('evt_unreadable', worker, worker, ordinal, '{not json at all', world.clock)
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       expect(walked.rowsUnread).toBe(1)
       // ⚑ **The rows are still there** — an unread ledger row usually folds into no row at all, so
       // this number and the rows do not add up to anything, which is exactly why it is its own field.
@@ -208,11 +154,11 @@ describe('508 · the work this conversation gave out', () => {
       await bringIdentityIntoBeing('other')
       await givesWork(pmTools, 'other', 'second, to the second worker')
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       // ⛔ **Two ledgers opened, counted off the candidate query** — the work lives in the CHILDREN's
       // ledgers, one each, and neither of them is this conversation's own.
       expect(walked.ledgers).toBe(2)
-      expect(walked.rows.map((row) => row.givenToProfile)).toEqual(['worker', 'other'])
+      expect(walked.rows.map((row) => row.toIdentity)).toEqual(['worker', 'other'])
 
       // 🔴 **Ordered by when the work was handed out, and the order is TOTAL.** ⛔ `walkLedgers`
       // concatenates in candidate order and `SELECT DISTINCT` states no ordering, so without this
@@ -284,8 +230,8 @@ describe('508 · the work this conversation gave out', () => {
         tick(),
       )
 
-      const mine = world.store.workGivenOutBy(pm)
-      const theirsWalked = world.store.workGivenOutBy(rival)
+      const mine = world.store.workThisOneGaveOut(pm)
+      const theirsWalked = world.store.workThisOneGaveOut(rival)
       // 🔴 **Each parent reads ONLY its own**, out of a ledger that holds both.
       expect(mine.rows.map((row) => row.title)).toEqual(['from the first parent'])
       expect(mine.rows.map((row) => row.state)).toEqual(['withdrawn'])
@@ -320,7 +266,7 @@ describe('508 · the work this conversation gave out', () => {
       // asserted `[1, 1]` and `[2, 2]`, and a mutation deriving `ledgers` from `rows.length`
       // survived it.
       const { pm, worker } = await aPmAndItsWorker('work that a rebuild left behind')
-      expect(world.store.workGivenOutBy(pm).rows).toHaveLength(1)
+      expect(world.store.workThisOneGaveOut(pm).rows).toHaveLength(1)
 
       // ⚠️ **INSERT, not UPDATE — the row is written lazily.** `activeGeneration` answers `0` for a
       // conversation with no `derived_generation` row at all, so an `UPDATE` matches nothing and the
@@ -334,7 +280,7 @@ describe('508 · the work this conversation gave out', () => {
         )
         .run(worker, world.clock)
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       // ⛔ **One ledger opened, no rows read** — and `rows.length` is `0` for this, for a parent that
       // gave nobody work, and for a store with no database at all. ⚑ Only `ledgers` and the walk
       // word tell the three apart, which is `LEDGER_WALK_KINDS`' whole reason for existing.
@@ -354,16 +300,16 @@ describe('508 · the work this conversation gave out', () => {
         .prepare('UPDATE provider_session SET agent_identity_id = NULL WHERE id = ?')
         .run(worker)
 
-      const walked = world.store.workGivenOutBy(pm)
+      const walked = world.store.workThisOneGaveOut(pm)
       expect(walked.rows).toHaveLength(1)
-      expect(walked.rows[0]?.givenToProfile).toBeNull()
+      expect(walked.rows[0]?.toIdentity).toBeNull()
       // ⚠️ The paired positive, in the same shape: with the identity back, the slug is back.
       world.db
         .prepare(
           `UPDATE provider_session SET agent_identity_id = (SELECT id FROM agent_identity WHERE slug = 'worker') WHERE id = ?`,
         )
         .run(worker)
-      expect(world.store.workGivenOutBy(pm).rows[0]?.givenToProfile).toBe('worker')
+      expect(world.store.workThisOneGaveOut(pm).rows[0]?.toIdentity).toBe('worker')
     })
   })
 
@@ -375,12 +321,13 @@ describe('508 · the work this conversation gave out', () => {
     it('🔴 the host answers the store’s walk, field for field', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
 
-      const fromHost = await world.host.workGivenBy(pm)
-      const fromStore = world.store.workGivenOutBy(pm)
+      const fromHost = (await world.host.whoCalledWhom(pm)).workGivenOut
+      const fromStore = world.store.workThisOneGaveOut(pm)
       // ⛔ **Equality against the store, not a re-derivation** — `453`'s rule: the party that WALKED
       // is the only one that can say what it walked, and a second derivation one layer up could
       // answer a number the walk never used.
-      expect(fromHost).toEqual(fromStore)
+      // It adds what a person may do with each piece, and nothing else.
+      expect(fromHost).toMatchObject(fromStore)
     })
 
     it('🔴 …including the count only the walk can state', async () => {
@@ -402,63 +349,26 @@ describe('508 · the work this conversation gave out', () => {
 
       // ⛔ **The host carries it.** A host that answered `rowsUnread: 0` would be telling a window
       // the list is whole over a walk that said it is short — `453`'s rule with the sign flipped.
-      expect((await world.host.workGivenBy(pm)).rowsUnread).toBe(1)
-      expect(await world.host.workGivenBy(pm)).toEqual(world.store.workGivenOutBy(pm))
+      expect((await world.host.whoCalledWhom(pm)).workGivenOut.rowsUnread).toBe(1)
     })
 
     it('⛔ …and it is the same data `list_tasks` reads, through a different door', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
 
-      // ⚑ **The honest census for this verb is *two doors, one derivation*** — a test asserting
-      // that no toolset publishes `workGivenBy` would be false, and saying so is the point.
       const gave = world.host.pieceBoard(pm).gave
       expect(gave.map((piece) => piece.piece)).toEqual(
-        (await world.host.workGivenBy(pm)).rows.map((row) => row.piece),
+        (await world.host.whoCalledWhom(pm)).workGivenOut.rows.map((row) => row.piece),
       )
-    })
-
-    it('🔴 the renderer’s store turns a refusal into `null`, and never into an empty walk', async () => {
-      // ⛔ **The fifth read in that store with this shape.** Every empty this reader can answer is a
-      // STATEMENT — this conversation gave nobody work, this app has no ledger — and each is drawn
-      // as its own sentence. A failed call is none of those and must not borrow one of their words.
-      const asked: string[] = []
-      const refusing = createRendererStore(
-        bridgeThat({
-          workGivenBy: async (input: { sessionId: string }) => {
-            asked.push(input.sessionId)
-            throw new Error('the bridge is gone')
-          },
-        }),
-      )
-      await expect(refusing.workGivenBy('sess_pm')).resolves.toBeNull()
-      // ⚠️ Non-vacuity: the door really was knocked on, so `null` is the catch and not a stub.
-      expect(asked).toEqual(['sess_pm'])
-
-      // ⚑ **The paired positive**: an answering bridge's walk reaches the caller, so the `null`
-      // above is a refusal rather than this reader's only answer.
-      const walk = {
-        rows: [],
-        walk: 'every-conversation-this-one-gave-work-to' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-      const answering = createRendererStore(bridgeThat({ workGivenBy: async () => walk }))
-      // ⛔ **`toEqual` and never `toBe`, and the difference is the wire.** `ipcRenderer.invoke`
-      // structured-clones the ANSWER as well as the arguments, so the object the shipped renderer
-      // holds is never the one main built. ⚠️ An identity assertion here would pass against this
-      // double and describe something the app never does.
-      await expect(answering.workGivenBy('sess_pm')).resolves.toEqual(walk)
     })
 
     it('⚠️ every field of the narrowed row is one a surface reads, and no field of `PieceRow` leaks', async () => {
       const { pm } = await aPmAndItsWorker('something to do')
-      const [row] = (await world.host.workGivenBy(pm)).rows
-      expect(row).toBeDefined()
+      const row = workGivenOut(world.store.piecesGivenBy(pm)[0]!, 'worker')
       // ⛔ **`WorkReport`'s rule, applied**: *"A dead field on a DURABLE wire contract is worse than
       // dead code."* Every key here is drawn or folded by `work-given-out.ts`; the `PieceRow`
       // fields that are not are absent by construction rather than by omission.
-      expect(row?.definitionOfDone).toBe('The requested result and its checks are recorded.')
-      expect(Object.keys(row as WorkGivenOut).sort()).toEqual([
+      expect(row.definitionOfDone).toBe('The requested result and its checks are recorded.')
+      expect(Object.keys(row).sort()).toEqual([
         'definitionOfDone',
         'givenAt',
         'givenToProfile',
@@ -502,176 +412,47 @@ describe('508 · the work this conversation gave out', () => {
       givenAt: AT - 60_000,
       ...over,
     })
-    const readingOf = (
-      rows: readonly WorkGivenOut[],
-      over: Partial<WorkGivenOutReading> = {},
-    ): WorkGivenOutReading => ({
-      conversation: 'sess_pm',
-      walk: {
-        rows,
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: rows.length,
-        rowsUnread: 0,
-      },
-      answered: true,
-      at: AT,
-      ...over,
-    })
-    const view = (
-      rows: readonly WorkGivenOut[],
-      over: Partial<WorkGivenOutReading> = {},
-      now = AT,
-    ) =>
-      workGivenOutView({
-        reading: readingOf(rows, over),
-        forConversation: 'sess_pm',
-        identities: null,
-        now,
-      })
+    const drawn = (over: Partial<WorkGivenOut> = {}) =>
+      givenWorkRow(rowOf(over), { identities: null, now: AT })
 
     it('🔴 every TaskState reads exactly what `work-report.ts` says it reads', () => {
       // ⛔ **Driven over `TASK_STATES` rather than over a list in this file** —
       // `a-loop-over-a-literal-variant-list-is-not-exhaustive`, which is what §2.1 of the dispatch
       // asked for. A sixth state gains a word in one table and this assertion picks it up.
       for (const state of TASK_STATES) {
-        const drawn = view([rowOf({ state })])?.rows[0]
-        expect(drawn?.word, state).toBe(WORK_STATE_WORD[state])
-        expect(drawn?.open, state).toBe(TASK_IS_OPEN[state])
+        expect(drawn({ state }).word, state).toBe(WORK_STATE_WORD[state])
       }
       // ⚑ The control: the vocabulary is not all one string, so the loop above compared something.
       expect(new Set(Object.values(WORK_STATE_WORD)).size).toBe(TASK_STATES.length)
     })
 
     it('⛔ …and a stalled row reads the CAUSE, which is `shared/tasks.ts`’ table and not this one', () => {
-      const drawn = view([rowOf({ state: 'stalled', stalledBecause: 'app_restarted' })])?.rows[0]
-      expect(drawn?.word).toBe(UNDRIVEN_SENTENCES.app_restarted.replace(/\.$/, ''))
+      const { word } = drawn({ state: 'stalled', stalledBecause: 'app_restarted' })
+      expect(word).toBe(UNDRIVEN_SENTENCES.app_restarted.replace(/\.$/, ''))
       // ⚠️ The paired negative: the state word is what a row WITHOUT a cause gets, so the line above
       // is a choice rather than the only thing the fold can say.
-      expect(view([rowOf({ state: 'stalled' })])?.rows[0]?.word).toBe(WORK_STATE_WORD.stalled)
-    })
-
-    it('⛔ the fold spells none of the ten sentences it draws — the census, with two controls', () => {
-      // 🔴 **`222` §4's one-vocabulary rule, enforced rather than promised.** If this file ever
-      // writes one of these strings, two surfaces have begun describing one fold differently.
-      //
-      // ⛔ **It reads STRING LITERALS and not the raw text, and the difference is the whole
-      // instrument.** `WORK_STATE_WORD.answered` is the single word *answered*, which is also a
-      // FIELD name on the reading this file folds — a `toContain` over the source fails on
-      // `reading.answered` and says nothing about the vocabulary. ⚑ What the rule is actually
-      // about is a surface WRITING one of these sentences, and a written sentence is a literal.
-      //
-      // ⛔ **542 · read off the AST rather than a quote regex** (`536` F3). The extractor here used
-      // to be `/'…'|`…`/`, which cannot see a string prettier double-quoted because it contains a
-      // straight `'` — and `WORK_STATE_WORD` is a vocabulary of SENTENCES, which is where
-      // apostrophes live. ⚠️ **Latent rather than live at `542`**: `work-given-out.ts` carries no
-      // double-quoted literal today, so nothing was passing that should have failed. ⚑ It is
-      // repaired anyway, because the day one of these sentences gains an apostrophe is the day the
-      // census would go quiet without saying so (standing rule 27).
-      const path = join(rendererLib, 'work-given-out.ts')
-      const source = libSource('work-given-out.ts')
-      const literals = new Set(visibleCopy(path, source).map((one) => one.text))
-      const owned = [...Object.values(WORK_STATE_WORD), ...Object.values(UNDRIVEN_SENTENCES)]
-      expect(owned.length).toBe(TASK_STATES.length + Object.keys(UNDRIVEN_SENTENCES).length)
-      for (const sentence of owned) {
-        expect([...literals], `work-given-out.ts spells ${sentence}`).not.toContain(sentence)
-      }
-      // ⚠️ **Control 1, in two halves, because the rewrite at `542` split them.** The first line
-      // controls the READ — `libSource` really opened a file with the constant in it — and the
-      // second controls the READER, which is the only one of the two that used to be a regex. ⛔ A
-      // `visibleCopy` that returned nothing passes every line above and fails the second of these.
-      expect(source).toContain('export const NOTHING_GIVEN_OUT')
-      expect(literals).toContain(NOTHING_GIVEN_OUT)
-      // ⚠️ **Control 2, on the EXTRACTOR, now once PER SPELLING** (542, standing rule 12): the same
-      // owned sentence is planted single-quoted and double-quoted, and found both times. ⛔ The
-      // second of these is the one the old extractor could not see.
-      for (const quoted of [
-        `const x = '${WORK_STATE_WORD.stalled}'`,
-        `const x = "${WORK_STATE_WORD.stalled}"`,
-      ]) {
-        expect(visibleCopy('planted.ts', quoted).map((one) => one.text)).toContain(
-          WORK_STATE_WORD.stalled,
-        )
-      }
-    })
-
-    it('🔴 the empty sentence is withheld whenever the reading is in doubt', () => {
-      expect(view([])?.empty).toBe(NOTHING_GIVEN_OUT)
-      // ⛔ *This conversation has given nobody work* and *this list did not answer just now* are two
-      // sentences that deny each other, and both are reachable at once.
-      const refused = view([], { answered: false })
-      expect(refused?.empty).toBeNull()
-      expect(refused?.doubt).toBe('the-read-did-not-answer')
-      expect(WORK_DOUBT_WORDS[refused!.doubt!]).toContain("Couldn't refresh")
-    })
-
-    it('⛔ the tally is absent at zero and counts only OPEN work', () => {
-      expect(view([])?.openCount).toBeNull()
-      expect(view([rowOf({ state: 'answered' })])?.openCount).toBeNull()
-      expect(
-        view([rowOf({ state: 'answered' }), rowOf({ piece: 'work_b', state: 'stalled' })])
-          ?.openCount,
-      ).toBe(1)
+      expect(drawn({ state: 'stalled' }).word).toBe(WORK_STATE_WORD.stalled)
     })
 
     it('⚑ the name is `agentName`’s, and a roster that has never heard of the identity says its slug', () => {
-      expect(view([rowOf({ givenToProfile: 'ops' })])?.rows[0]?.who).toBe('ops')
+      expect(drawn({ givenToProfile: 'ops' }).who).toBe('ops')
       // ⛔ **`null` is *this app has no binding for that conversation*** and folds into the same
       // label `agentName` already gives a null profile.
-      expect(view([rowOf({ givenToProfile: null })])?.rows[0]?.who).toBe(DEFAULT_PROFILE_LABEL)
-    })
-
-    it('⚠️ an answered list says no age, however old; rows kept after a refusal do', () => {
-      // ⚑ D-033 · the list is read again on every move of its work, so an answered reading is the
-      // current one; only a kept one may be behind.
-      expect(view([rowOf()], {}, AT + 3_600_000)?.asOf).toBeNull()
-      expect(view([rowOf()], { answered: false }, AT + 120_000)?.asOf).not.toBeNull()
-    })
-
-    it('⛔ a reading about ANOTHER conversation draws nothing at all', () => {
-      // 🔴 A person can open conversation A and then B inside one round trip; without this guard the
-      // kept-last-good list would draw A's work under B's drawer.
-      expect(
-        workGivenOutView({
-          reading: readingOf([rowOf()]),
-          forConversation: 'sess_someone_else',
-          identities: null,
-          now: AT,
-        }),
-      ).toBeNull()
-    })
-
-    it('⚑ an omitted reading is the same as none — the shape seventeen render files pass', () => {
-      // ⛔ `SessionDrawer` declares `work` as `… | null`, so a mount that OMITS it type-checks and
-      // passes `undefined`. Before this guard the computed THREW and took every such mount down.
-      expect(
-        workGivenOutView({
-          reading: undefined as never,
-          forConversation: 'sess_pm',
-          identities: null,
-          now: AT,
-        }),
-      ).toBeNull()
+      expect(drawn({ givenToProfile: null }).who).toBe(DEFAULT_PROFILE_LABEL)
     })
 
     it('🔴 the row is worded by the SAME function the transcript’s work-report row is', () => {
       // ⛔ Not a claim about two tables agreeing — the same call, over the same fields.
       const row = rowOf({ state: 'answered', outcome: 'done', needsUserAction: true })
-      const drawn = view([row])?.rows[0]
-      const { heading, word, outcome, mark } = workReading(row)
-      expect({
-        heading: drawn?.heading,
-        word: drawn?.word,
-        outcome: drawn?.outcome,
-        mark: drawn?.mark,
-      }).toEqual({ heading, word, outcome, mark })
-      expect(mark).toBe('a person has to act')
+      expect(drawn(row)).toMatchObject(workReading(row))
+      expect(drawn(row).mark).toBe('a person has to act')
     })
 
     it('⚠️ the piece’s TITLE is drawn whole, and an empty title draws nothing', () => {
       // ⚑ **D-016 · a piece has a title**, one line bounded where it is given, so the row draws it
       // verbatim — where it once cut a work message down to its first line.
-      expect(view([rowOf()])?.rows[0]?.said).toBe('the piece’s title')
-      expect(view([rowOf({ title: '' })])?.rows[0]?.said).toBe('')
+      expect(drawn().said).toBe('the piece’s title')
+      expect(drawn({ title: '' }).said).toBe('')
     })
   })
 
@@ -687,23 +468,6 @@ describe('508 · the work this conversation gave out', () => {
       // project out of both the sentence and the walk, so the no-narrowing half is what is left.
       expect(says).toContain('no window, no page and no limit narrowed it')
       expect(says).toContain('live projection')
-    })
-
-    it('⚑ the store’s narrowing and the shared builder agree, field for field', async () => {
-      const { pm } = await aPmAndItsWorker('a piece of work')
-      const [piece] = world.store.piecesGivenBy(pm)
-      expect(piece).toBeDefined()
-      // ⛔ **One builder, two readers** — the store maps through `workGivenOut`, so a field added to
-      // the narrowed shape cannot reach one of them and not the other.
-      //
-      // ⚠️ **609 · the walk COMPOSES before it maps, so the raw row is fed through the same
-      // composition here rather than the assertion being loosened.** ⛔ Stripping `state` from the
-      // comparison would have left this passing over a shape that had stopped agreeing —
-      // `a-mutation-on-a-census-is-invisible-to-that-census`. ⚑ What it pins is unchanged: ONE
-      // builder words both readers, field for field.
-      expect(world.store.workGivenOutBy(pm).rows[0]).toEqual(
-        workGivenOut({ ...piece!, state: 'waiting-on-a-person' }, 'worker'),
-      )
     })
   })
 })

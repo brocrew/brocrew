@@ -210,6 +210,7 @@ export function registerPluginSettings(
               'id',
               'name',
               'description',
+              'kinds',
               'state',
               'installed',
               'priorityClamped',
@@ -228,6 +229,8 @@ export function registerPluginSettings(
               'startupDiagnostic',
             ].includes(key),
           ) &&
+          (card.kinds === undefined ||
+            (Array.isArray(card.kinds) && card.kinds.every((one) => typeof one === 'string'))) &&
           (card.unavailableReason === undefined ||
             (card.state === 'Unavailable' &&
               PLUGIN_UNAVAILABLE_REASONS.includes(card.unavailableReason))) &&

@@ -15,6 +15,7 @@ import {
   type VoiceState,
 } from '../../src/shared/voice'
 import { desktopClient } from '../lib/desktop-client'
+import { aMadeUpVoice } from './a-made-up-voice'
 import { mount, permission, record, unmountAll } from './harness'
 
 afterEach(() => {
@@ -189,6 +190,77 @@ it('leaves spoken words in the box while a card waits', async () => {
   await f.finish({ ok: true, text: 'Go on' })
   expect(f.assistant.send).not.toHaveBeenCalled()
   expect(f.box().value).toBe('Go on')
+})
+
+/** Holds the button, says it and lets go. */
+async function says(f: ReturnType<typeof floating>, text: string) {
+  const before = f.voice.start.mock.calls.length
+  f.down()
+  await expect.poll(() => f.voice.start.mock.calls.length).toBe(before + 1)
+  await f.tell({ phase: 'listening' })
+  f.up()
+  await f.finish({ ok: true, text })
+}
+
+it('sends spoken words that waited for a card with the next sentence, as one message', async () => {
+  const f = floating()
+  const card = f.assistant.record.value.transcript.items
+  f.assistant.cards.value = card
+  await says(f, 'Read me the menu.')
+  await says(f, 'Only the soups.')
+  f.assistant.cards.value = []
+  await nextTick()
+  f.assistant.cards.value = [...card]
+  await says(f, 'And the prices.')
+  expect(f.box().value).toBe('Read me the menu. Only the soups. And the prices.')
+  f.assistant.cards.value = []
+  await nextTick()
+  expect(f.assistant.send, 'an answered card sends nothing').not.toHaveBeenCalled()
+
+  await says(f, 'Thank you.')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'Read me the menu. Only the soups. And the prices. Thank you.',
+    expect.any(Number),
+  )
+  expect(f.box().value).toBe('')
+  await says(f, 'What is on tomorrow?')
+  expect(f.assistant.send).toHaveBeenLastCalledWith('What is on tomorrow?', expect.any(Number))
+})
+
+it('lets spoken words wait on when the person writes an answer on the card', async () => {
+  const f = floating()
+  const questions = [{ id: 'size', prompt: 'How many?', options: [] }]
+  f.assistant.cards.value = record([
+    { type: 'user_input_request', id: 'req_size', prompt: 'A table', questions },
+  ]).transcript.items
+  await says(f, 'By the window.')
+  await userEvent.fill(f.m.q('assistant').querySelector('[data-cy="user-input-card"] input')!, '4')
+  f.assistant.cards.value = []
+  await says(f, 'Thank you.')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith(
+    'By the window. Thank you.',
+    expect.any(Number),
+  )
+})
+
+it('sends nothing by itself once the person typed in the box, also the very words it held', async () => {
+  const f = floating()
+  f.assistant.cards.value = f.assistant.record.value.transcript.items
+  await says(f, 'Tell the kitchen')
+  await userEvent.fill(f.box(), 'Tell the kitchen now')
+  await userEvent.fill(f.box(), 'Tell the kitchen')
+  f.assistant.cards.value = []
+  await says(f, 'that we are late')
+  expect(f.box().value).toBe('Tell the kitchen that we are late')
+  expect(f.assistant.send).not.toHaveBeenCalled()
+
+  await userEvent.fill(f.box(), '')
+  await says(f, 'No')
+  expect(f.assistant.send).toHaveBeenCalledExactlyOnceWith('No', expect.any(Number))
+  await userEvent.fill(f.box(), 'No')
+  await says(f, 'soup today')
+  expect(f.box().value).toBe('No soup today')
+  expect(f.assistant.send).toHaveBeenCalledOnce()
 })
 
 it('forgets a hold that ended before it listened, and says when it heard nothing', async () => {
@@ -403,21 +475,13 @@ it('keeps what is being written down when it is closed, and sends it', async () 
 
 /** The window's own microphone; a plugin writes it down once `answer` is called. */
 async function openWithAPlugin() {
-  const audio = new AudioContext()
-  onTestFinished(() => audio.close())
-  const tone = audio.createOscillator()
-  tone.start()
-  // Each recording closes the microphone it was given.
-  vi.spyOn(navigator.mediaDevices, 'getUserMedia').mockImplementation(async () => {
-    const out = audio.createMediaStreamDestination()
-    tone.connect(out)
-    return out.stream
-  })
+  const audio = aMadeUpVoice()
   const chosen = { id: 'fictional-speech', name: 'Fictional Speech', note: 'Goes nowhere.' }
   let answer!: (result: DictationResult) => void
-  const transcribe = vi.fn<DictationClient['transcribe']>(
-    () => new Promise((resolve) => (answer = resolve)),
-  )
+  const asked = () =>
+    vi.fn<DictationClient['transcribe']>(() => new Promise((resolve) => (answer = resolve)))
+  /** The whole recording, and the words so far, which go before it where a machine is slow. */
+  const [transcribe, soFar] = [asked(), asked()]
   const cancel = vi.fn(async () => {})
   let state: DictationState = { chosen, plugins: [chosen] }
   let changed = (): void => {}
@@ -429,7 +493,7 @@ async function openWithAPlugin() {
       return () => {}
     },
     microphone: async () => true,
-    transcribe,
+    transcribe: (...all) => (all[3] ? soFar : transcribe)(...all),
     cancel,
   })
   await userEvent.click(f.button())
@@ -438,6 +502,7 @@ async function openWithAPlugin() {
   return {
     f,
     transcribe,
+    soFar,
     cancel,
     answer: (result: DictationResult) => answer(result),
     /** A whole list of the plugins came, and the chosen one is not among them. */
@@ -464,8 +529,8 @@ async function spokenToAPlugin() {
 }
 
 it('shows what a plugin has heard so far, and sends nothing of it yet', async () => {
-  const { f, transcribe, answer } = await speakingToAPlugin()
-  await expect.poll(() => transcribe.mock.calls.length, { timeout: 4_000 }).toBe(1)
+  const { f, soFar, answer } = await speakingToAPlugin()
+  await expect.poll(() => soFar.mock.calls.length, { timeout: 4_000 }).toBe(1)
   answer({ ok: true, text: 'What is on' })
   await expect.poll(() => f.m.q('assistant-heard').textContent).toContain('What is on')
   expect(f.look()).toBe('listening')
@@ -474,7 +539,7 @@ it('shows what a plugin has heard so far, and sends nothing of it yet', async ()
 })
 
 it('keeps what a plugin is still writing down when it is closed, and sends it', async () => {
-  const { f, cancel, answer } = await spokenToAPlugin()
+  const { f, transcribe, cancel, answer } = await spokenToAPlugin()
   await userEvent.click(f.m.q('assistant-close'))
   expect(f.isOpen()).toBe(false)
   answer({ ok: true, text: 'What is on the menu?' })
@@ -482,7 +547,7 @@ it('keeps what a plugin is still writing down when it is closed, and sends it', 
   await expect
     .poll(() => f.assistant.send.mock.calls)
     .toEqual([['What is on the menu?', undefined]])
-  expect(cancel).not.toHaveBeenCalled()
+  expect(cancel).not.toHaveBeenCalledWith(transcribe.mock.calls[0]![0])
 })
 
 it('says that a plugin heard nothing, and is ready for the next word', async () => {

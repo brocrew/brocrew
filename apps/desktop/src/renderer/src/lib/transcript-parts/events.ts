@@ -17,7 +17,7 @@ import { askedToStopSays, stopUnansweredSays } from '../stop-unanswered'
 import type { AskedToStop, StopUnanswered } from '../stop-unanswered'
 import { copyInventory } from '../tool-inventory'
 import { nextId, itemById } from './items'
-import { asAHeading, undoneSays } from '../own-call'
+import { asAHeading, mayBeDone, undoneSays } from '../own-call'
 import {
   awaitItsReceipt,
   endLimitWarnings,
@@ -310,7 +310,7 @@ export function foldEvent(
 
     /**
      * 🔴 **UI-003 · a status line set on a piece taken on for the person** lands on its take-on's
-     * card — ⚠️ the Work tab lists no such piece, so this card is the one place a person reads it.
+     * card.
      * The newest stands. ⛔ No item: a status line on any other piece draws nothing here.
      */
     case 'work_status_set': {
@@ -326,7 +326,7 @@ export function foldEvent(
      * ⚠️ **A take-back and a close already reach this conversation as words**: the app tells the
      * owner with a notice turn (`a-piece-taken-back`, `a-piece-closed`), which draws as this app's
      * own report. A new brief reaches it as its giver's words — see the arm above. A title set on a
-     * piece is the Work tab's and `list_tasks`' to show; a status line lands on a take-on's card
+     * piece is for Tasks and `list_tasks` to show; a status line lands on a take-on's card
      * (the arm above).
      */
     // A conversation's title, like a piece's, is the header's and the lists' to show.
@@ -580,14 +580,13 @@ export function foldEvent(
 
     // Keep the reason and concrete fix; classification belongs to the agent's answer.
     // Wait for the matching call receipt to quote what the agent was told; never guess a join.
-    case 'tool_refused':
-      notice(
-        state,
-        'warn',
-        `${asAHeading(undoneSays(event.tool, 'not-done'))}${remedyClause(event.remedy)}`,
-      )
+    case 'tool_refused': {
+      const how = mayBeDone(event.rail) ? 'not-known' : 'not-done'
+      const says = asAHeading(undoneSays(event.tool, how))
+      notice(state, 'warn', `${says}${remedyClause(event.remedy)}`)
       awaitItsReceipt(state, event.tool, event.rail, event.told ?? null)
       return
+    }
 
     // Background frames restate a level, not a conversation item. Retain command identity
     // from the previous level before replacing it, and apply endings to the matching tool row.

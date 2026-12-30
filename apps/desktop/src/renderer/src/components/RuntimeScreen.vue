@@ -417,7 +417,6 @@ const {
   theForestView,
   conversationsHeld,
   titleRevision,
-  work,
   workRevision,
 } = readings
 const { decideFromOverview, openRequest, heldHere, goToCard, goToTheWork } = useRuntimeQueueActions(
@@ -553,11 +552,11 @@ const doInWindow = useAskedOfWindow({
   }),
   agents: () => agentStore.identities.value?.identities ?? null,
   queueMessage: (input) => client.sessions.queueMessage(input),
-  startAs: async (profileId, words) => {
+  startAs: async (profileId, words, passedOnBy) => {
     const form = await theUntouchedForm(modelLists, profileId, frontDoorApproval.value)
     return 'why' in form
       ? { is: 'not-started', why: form.why }
-      : startForThePerson(form.starts, words)
+      : startForThePerson({ ...form.starts, passedOnBy }, words)
   },
   conversations: {
     archive,
@@ -809,7 +808,6 @@ onUnmounted(() => {
             :pick-model="pickModelForActive"
             :first-model-picker="firstChoice.picker.value"
             :capabilities="capabilities"
-            :work="work"
             :waiting="theWaitIn(conversationWaits, active.sessionId)"
             :held-work="theWorkIn(conversationWaits, active.sessionId)"
             :listed-state="listedStateOfActive"

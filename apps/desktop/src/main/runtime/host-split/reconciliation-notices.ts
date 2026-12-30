@@ -1,5 +1,7 @@
 import type { ProviderFailureAt, WorkRow, SessionStore } from '../../db/session-store'
 import type { WindowIncidentReads } from '../../database/index'
+import type { StopsRead } from '../../../shared/how-work-stopped'
+import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { WaitOn } from '../../../shared/task-events'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -117,15 +119,26 @@ export function aPersonsStopStands(
 
 /**
  * Whether a person asked this conversation to stop and no words have reached it since, anyone's. A
- * turn its provider starts by itself brings none.
+ * turn its provider starts by itself brings none, nor does a cut turn that goes on by itself after a
+ * sign-in change. `stops` names which asks to stop count, `written` the place in its record of the
+ * newest words that wait for it.
  */
 export function noWordsSinceAPersonsStop(
   store: Pick<SessionStore, 'lastAskToStop' | 'newestOfType'>,
   target: string,
+  stops?: StopsRead,
+  written = -1,
 ): boolean {
-  const stop = store.lastAskToStop(target)
-  return stop?.by === 'a-person' && (store.newestOfType?.(target, 'user_turn')?.at ?? -1) <= stop.at
+  const stop = store.lastAskToStop(target, undefined, stops)
+  if (stop?.by !== 'a-person') return false
+  let reached = store.newestOfType?.(target, 'user_turn')
+  while (reached?.event.type === 'user_turn' && itGoesOnByItself(reached.event))
+    reached = store.newestOfType?.(target, 'user_turn', reached.ordinal)
+  return Math.max(reached?.ordinal ?? -1, written) < stop.ordinal
 }
+
+const itGoesOnByItself = (turn: UserTurnEvent): boolean =>
+  turn.carriesOn === true || turn.appNotice === 'a-turn-continued-after-sign-in'
 
 /** Reconciliation reads and the notices they drive. */
 export class ReconciliationNotices {

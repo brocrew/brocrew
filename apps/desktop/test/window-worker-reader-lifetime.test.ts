@@ -216,7 +216,7 @@ describe('window reader owns its native connection until confirmed exit', () => 
     await reader.close()
   })
 
-  const givenQuery = { kind: 'work-given' as const, sessionId: 'fictional' }
+  const givenQuery = { kind: 'work-given-edges' as const, sessionId: 'fictional' }
 
   it('an abort before ready sends no native job and releases its queued permit', async () => {
     const worker = new ReadWorker()

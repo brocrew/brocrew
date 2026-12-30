@@ -14,6 +14,7 @@ import { PluginListError } from './catalogue/list-error'
 import type { PluginSettingsController } from './settings'
 import type { PluginInstructionSource, PluginInstructionEntry } from './instructions'
 import { loadRepoPluginList, savedRepoPluginList } from './catalogue/repo-list'
+import { kindsBeforeInstalling } from './plugin-kinds'
 import { devPluginSource, type DevPluginSource } from './catalogue/dev-source'
 import { pluginPersonCapability } from './catalogue/capability'
 import { connectPluginSettings } from './lifecycle/settings-client'
@@ -130,9 +131,18 @@ export function productionPluginController() {
   }
   const descriptionOf = (id: string) =>
     catalogueEntries?.entries.find((one) => one.id === id)?.description
+  let beforeInstalling: ReturnType<typeof kindsBeforeInstalling> | undefined
   const described = (card: PluginCard): PluginCard => {
     const description = descriptionOf(card.id)
-    return description ? { ...card, description } : card
+    const kinds =
+      card.installed === false && catalogueEntries
+        ? beforeInstalling?.of(catalogueEntries, card.id)
+        : card.kinds
+    return {
+      ...card,
+      ...(description ? { description } : {}),
+      ...(kinds?.length ? { kinds } : {}),
+    }
   }
   const unavailable = async () => {
     const evidence = await observeSaved()
@@ -331,6 +341,11 @@ export function productionPluginController() {
         ...(card.toolsCause ? { toolsCause: card.toolsCause } : {}),
         service: card.state === 'Running' ? (names[card.id] ?? card.id) : null,
       }))
+      // Not waited for: the words are there the next time the cards are read.
+      void beforeInstalling?.read(
+        catalogueEntries,
+        cards.filter((card) => card.installed === false).map((card) => card.id),
+      )
       return cards.map(described)
     } catch (error) {
       if (ended || connected !== connection) return fail()
@@ -588,6 +603,8 @@ export function productionPluginController() {
             target: options.target ?? thisMachine(),
             signal: lifetime.signal,
           }
+          if (!source.fixtureSource && !devSource)
+            beforeInstalling ??= kindsBeforeInstalling(lifetime.signal)
           loadCatalogue = async () => {
             const next = await loadRepoPluginList(source)
             catalogueLoadedAt = performance.now()

@@ -120,11 +120,12 @@ function pluginsOver(client: PluginsClient | undefined) {
     section = ref<HTMLElement | null>(null),
     stage = ref<HTMLElement | null>(null),
     configurationState = ref<'loading' | 'ready' | 'error'>('loading')
-  const shown = computed(() =>
-    cards.value.filter((card) =>
-      card.name.toLowerCase().includes(query.value.trim().toLowerCase()),
-    ),
-  )
+  const shown = computed(() => {
+    const words = query.value.trim().toLowerCase()
+    return cards.value.filter((card) =>
+      [card.name, ...(card.kinds ?? [])].some((one) => one.toLowerCase().includes(words)),
+    )
+  })
   let screenId: string | null = null
   let configurationAbort: AbortController | undefined
   let alive = true,

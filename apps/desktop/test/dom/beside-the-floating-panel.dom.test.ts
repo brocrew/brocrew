@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { ResourceReading } from '../../src/shared/runtime-ipc'
 import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
 
@@ -15,14 +16,14 @@ afterEach(async () => {
   await page.viewport(1200, 808)
 })
 
-async function paneAt(width: number, state: 'idle' | 'working') {
+async function paneAt(width: number, state: 'idle' | 'working', said: TranscriptEvent[] = []) {
   await page.viewport(width, 808)
   const stop = vi.fn()
   const send = vi.fn()
   const open = ref(true)
   const draft = ref('')
   const props = paneProps({
-    record: record([{ type: 'status', state } as never]),
+    record: record([{ type: 'status', state } as never, ...said]),
     onReadResource: async (resourceId: string): Promise<ResourceReading> => ({
       ok: true,
       form: 'markdown',
@@ -174,6 +175,55 @@ describe('Escape with a file open beside the conversation', () => {
     await expect.poll(() => m.all('panel-preview').length).toBe(0)
     await expect.poll(() => document.activeElement).toBe(m.q('attach-path'))
   })
+})
+
+it('gives the conversation its room back when the wide file is closed', async () => {
+  const { m, openAFile } = await paneAt(1200, 'idle')
+  const before = m.q('session-drawer').getBoundingClientRect().width
+  await openAFile()
+  m.q('drawer-whole').click()
+  await expect.poll(() => m.q('session-drawer').getBoundingClientRect().width).toBe(1200)
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => m.all('panel-preview').length).toBe(0)
+  await expect.poll(() => m.q('session-drawer').getBoundingClientRect().width).toBe(before)
+  expect(m.q('session-drawer').dataset.fit).toBe('docked')
+})
+
+it('brings the conversation back when a row in the wide panel shows something there', async () => {
+  const asked = {
+    type: 'permission_request',
+    id: 'req_1',
+    kind: 'command',
+    action: 'Run a command',
+    detail: 'bake --rye',
+    scope: {
+      cwd: '/fictional/bakery',
+      paths: [],
+      networkHosts: [],
+      persistence: 'session',
+      amendments: [],
+      availableDecisions: ['allow', 'deny', 'cancel'],
+      underDisclosed: false,
+    },
+  }
+  const later = Array.from({ length: 40 }, (_, at) => ({
+    type: 'assistant_message',
+    text: `Loaf ${String(at)} is in the oven.`,
+  }))
+  const { m } = await paneAt(1200, 'working', [asked, ...later] as never)
+  const before = m.q('session-drawer').getBoundingClientRect().width
+  m.q('drawer-whole').click()
+  await expect.poll(() => m.q('session-drawer').getBoundingClientRect().width).toBe(1200)
+  const row = m.q('panel-permissions').querySelector<HTMLElement>('[data-cy="panel-row"]')!
+  await userEvent.click(row)
+  await expect.poll(() => m.q('session-drawer').getBoundingClientRect().width).toBe(before)
+  const card = m.q('transcript').querySelector<HTMLElement>(`[data-item="${row.dataset.item!}"]`)!
+  await expect
+    .poll(() => {
+      const box = card.getBoundingClientRect()
+      return card.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 5))
+    })
+    .toBe(true)
 })
 
 describe('Escape with an agent at work', () => {

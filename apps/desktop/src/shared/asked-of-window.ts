@@ -6,7 +6,7 @@ export const WINDOW_DID_CHANNEL = 'app:window-did'
 
 export const OPENS_IN_WINDOW = ['conversation', 'question', 'page', 'agent', 'file'] as const
 /** The parts of a conversation's side panel. */
-export const SIDE_PANELS = ['agent', 'work', 'files', 'info'] as const
+export const SIDE_PANELS = ['agent', 'files', 'info'] as const
 
 /** What the assistant can do for the person as their own press in the window does it. */
 export const PRESSES = [
@@ -71,6 +71,13 @@ export const CONTROLS = [
   'setting',
 ] as const
 
+interface PassedOnWords {
+  readonly target: string
+  readonly words: string
+  /** The assistant that passes them on. Another may be chosen before they have gone. */
+  readonly by: string
+}
+
 export type AskedOfWindow =
   /** Everything that waits for the person, with the ids the others take. */
   | { readonly kind: 'waiting' }
@@ -98,8 +105,8 @@ export type AskedOfWindow =
       readonly words: string
     }
   /** What the person says to an agent: in a conversation, or in a new one with the agent named. */
-  | { readonly kind: 'write'; readonly target: string; readonly words: string }
-  | { readonly kind: 'start'; readonly target: string; readonly words: string }
+  | ({ readonly kind: 'write' } & PassedOnWords)
+  | ({ readonly kind: 'start' } & PassedOnWords)
   | {
       readonly kind: (typeof PRESSES)[number]
       /** The id of something scheduled or of one due time of a reminder, or a conversation. */
@@ -135,6 +142,8 @@ export type AskedOfWindow =
 
 export interface WindowDid {
   readonly done: boolean
+  /** `false` where nobody knows whether it was done. */
+  readonly known?: false
   /** What was done, or why it wasn't; for `waiting`, the list. */
   readonly says: string
 }

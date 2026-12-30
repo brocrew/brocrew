@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import type { PermissionDecision, UserInputResponse } from '../../../shared/runtime-ipc'
+import { appendDictation } from '../../../shared/voice'
 import type { AssistantConversation } from '../composables/useAssistantConversation'
 import { useDraggedPlace } from '../composables/useDraggedPlace'
 import { useEscapeClosesFirst } from '../composables/useEscapeClosesFirst'
@@ -81,6 +82,7 @@ const phase = computed(() => (isEarly.value ? 'idle' : (hearing.value?.phase ?? 
 const paths = useClientMessagePaths(() => props.assistant.sessionId.value)
 const {
   draft,
+  handing,
   isHearing: isSpokenTo,
   record,
   said,
@@ -212,15 +214,23 @@ function sendTyped(words: string): Promise<void> {
   box.value?.focus()
   return props.assistant.send(words)
 }
-/** Spoken words go by themselves, unless something else stood in the box or a card waits first. */
+/** What the box held after the last sentence, if every word of it was spoken. */
+let spokenOnly = ''
+/**
+ * Spoken words go by themselves, with spoken ones that still stand in the box. Beside anything
+ * typed, or while a card waits, they stay there.
+ */
 function spoken(words: string): void {
-  if (draft.value.trim() === words && cards.value.length === 0)
-    void props.assistant.send(words, letGoAt)
+  const all = draft.value.trim()
+  if (all !== words && all !== appendDictation(spokenOnly, words)) return
+  spokenOnly = all
+  if (cards.value.length === 0) void props.assistant.send(all, letGoAt)
 }
-/** Whoever begins to type has stopped speaking. */
+/** Whoever begins to type has stopped speaking, and sends what is in the box themselves. */
 function typed(event: Event): void {
-  if (isHearing.value && (event.target as Element).matches('[data-cy="prompt-input"]'))
-    shutMicrophone()
+  if (!(event.target as Element).matches('[data-cy="prompt-input"]')) return
+  spokenOnly = ''
+  if (isHearing.value) shutMicrophone()
 }
 /** The pressed button goes away with its card, so the keyboard returns to the field. */
 function answered(tell: () => void): void {
@@ -355,6 +365,7 @@ const chord = chordSaid(platformHere(), 'J')
       <PromptComposer
         ref="box"
         v-model:draft="draft"
+        :handing="handing"
         :state="cards.length > 0 ? 'frozen' : 'idle'"
         :placeholder="hearing?.ready ? 'Hold and speak, or type' : 'Type here'"
         aside

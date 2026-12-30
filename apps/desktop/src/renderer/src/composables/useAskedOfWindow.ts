@@ -43,7 +43,6 @@ const NOT_YET = 'This can’t be passed on yet. Open it for the person.'
 
 const PANEL_TABS: Readonly<Record<(typeof SIDE_PANELS)[number], DrawerTab>> = {
   agent: 'open',
-  work: 'work',
   files: 'changes',
   info: 'info',
 }
@@ -108,7 +107,7 @@ export function useAskedOfWindow({
   /** The person's words to a conversation: now where it is free, else as its next. */
   queueMessage: (input: SendInput) => Promise<QueueOutcome>
   /** A new conversation with this agent, as its own form starts it. */
-  startAs: (profileId: string, words: string) => Promise<StartEnded>
+  startAs: (profileId: string, words: string, by: string) => Promise<StartEnded>
   conversations: ConversationPresses
   /** Reads All conversations again where it is open. */
   rereadLibrary: () => Promise<void>
@@ -247,7 +246,7 @@ export function useAskedOfWindow({
     return async () => {
       if (!(await pressLink()(answer))) return not('The window could not open that conversation.')
       if (panel === undefined || showPanel(PANEL_TABS[panel])) return did(`${name} is open.`)
-      return not(`${name} is open, but without a side panel: it is only shown to read.`)
+      return did(`${name} is open, but without a side panel: it is only shown to read.`)
     }
   }
 
@@ -315,22 +314,22 @@ export function useAskedOfWindow({
     return not(after?.said ?? 'That to-do is not waiting for the person any more.')
   }
 
-  async function write({ kind, target, words }: ToWrite): Promise<WindowDid> {
+  async function write({ kind, target, words, by }: ToWrite): Promise<WindowDid> {
     // Anything after a command's name is an argument to it.
     const named = theCommandItNames(words)
     const isCommand = named !== null && LOOKS_LIKE_A_COMMAND.test(named.base)
     const said = isCommand ? words : `${words}\n\n${VIA_ASSISTANT}`
-    return kind === 'write' ? writeInto(target, said) : startWith(target, said)
+    return kind === 'write' ? writeInto(target, said, by) : startWith(target, said, by)
   }
 
-  async function writeInto(target: string, text: string): Promise<WindowDid> {
+  async function writeInto(target: string, text: string, passedOnBy: string): Promise<WindowDid> {
     const found = await conversationCalled(resolveLink, target)
     if ('done' in found) return agentsCalled(target, agents() ?? []).length ? not(AN_AGENT) : found
     if (!('sessionId' in found.opens)) return not(AN_AGENT)
     const { sessionId } = found.opens
     const name = found.title ?? target
     try {
-      const { outcome } = await queueMessage({ sessionId, text, viaAssistant: true })
+      const { outcome } = await queueMessage({ sessionId, text, passedOnBy })
       if (outcome === 'sent') return did(`Sent to ${name}.`)
     } catch (cause) {
       return not(readableError(cause))
@@ -346,11 +345,11 @@ export function useAskedOfWindow({
     )
   }
 
-  async function startWith(called: string, text: string): Promise<WindowDid> {
+  async function startWith(called: string, text: string, by: string): Promise<WindowDid> {
     const agent = agentCalled(called, agents())
     if ('done' in agent) return agent
     await leaveEverySheet()
-    const ended = await keepingTheKeyboard(() => startAs(agent.slug, text))
+    const ended = await keepingTheKeyboard(() => startAs(agent.slug, text, by))
     const why = 'why' in ended && ended.why !== null ? ` ${ended.why}` : ''
     if (ended.is === 'sent')
       return did(`A new conversation with ${agent.name} is open, and it is sent.`)

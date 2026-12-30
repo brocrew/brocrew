@@ -55,8 +55,8 @@ export function listedOf<Row>(
 }
 
 /**
- * The order given work is shown in, in the Work tab and on every level of the Tasks tab: what is
- * open as it was given, then what is over, newest first. `given` is in the order it was given.
+ * The order given work is shown in, on every level of the Tasks tab: what is open as it was given,
+ * then what is over, newest first. `given` is in the order it was given.
  */
 export function openThenEnded<Row>(
   given: readonly Row[],

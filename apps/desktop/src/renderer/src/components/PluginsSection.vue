@@ -156,7 +156,12 @@ const {
         data-cy="plugin-card"
       >
         <div class="plugin-card-copy">
-          <h2>{{ card.name }}</h2>
+          <div class="plugin-name">
+            <h2>{{ card.name }}</h2>
+            <span v-if="card.kinds?.length" data-cy="plugin-kinds">{{
+              card.kinds.join(' · ')
+            }}</span>
+          </div>
           <p v-if="card.description" data-cy="plugin-description">{{ card.description }}</p>
           <span v-if="!updating(card)" class="plugin-state"
             ><span data-cy="plugin-state">{{ card.state }}</span
@@ -429,6 +434,16 @@ h2 {
 }
 .plugin-card-copy {
   min-width: 0;
+}
+.plugin-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+.plugin-name span {
+  color: var(--muted);
+  font-size: var(--type-small);
 }
 .plugin-state {
   display: inline-block;

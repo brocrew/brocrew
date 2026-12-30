@@ -620,6 +620,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           attachments: attachmentsStoredOn(row.payload).attachments ?? [],
           authorship: authorshipStoredOn(row.payload),
           at: row.created_at,
+          ordinal: row.ordinal,
           ...(stored.sendInProgress === false ? { sendInProgress: false as const } : {}),
           ...(piece === null ? {} : { piece }),
           ...(label === null ? {} : { label }),

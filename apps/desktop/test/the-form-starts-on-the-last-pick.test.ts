@@ -421,7 +421,7 @@ describe('the form starts on the last pick', () => {
     provider: 'claude' | 'codex',
     connectionId: string,
     pair: typeof KEY,
-    by: { viaAssistant?: true } = {},
+    by: { passedOnBy?: string } = {},
   ) =>
     executeRuntimeCommand(host, aPersonsWindow, {
       kind: 'createSession',
@@ -443,7 +443,7 @@ describe('the form starts on the last pick', () => {
     const told = vi.spyOn(host, 'afterALaunch')
     const fresh = () => host.resolveProviderLaunch({ askedProvider: null, providers: [] })
 
-    await startOn('codex', codexKey.id, KEY, { viaAssistant: true })
+    await startOn('codex', codexKey.id, KEY, { passedOnBy: 'sess_assistant' })
     await Promise.all(told.mock.results.map(({ value }) => value))
     expect(store.lastPicked('codex', codexKey.id)).toBeNull()
     expect(fresh()).toMatchObject({ provider: 'claude', connectionId: 'claude:sign-in' })
