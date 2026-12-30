@@ -180,6 +180,7 @@ it('shows the replacement package after refusing the old review without installi
   f.review.details = { ...f.review.details, version: '1.0.3', digest: 'e'.repeat(64) }
   m.q('plugin-review-confirm').click()
   await vi.waitFor(() => expect(m.q('plugin-review-details').textContent).toContain('1.0.3'))
+  expect(m.q('plugins-error').textContent).toContain("This change couldn't be confirmed")
   expect(
     f.request.mock.calls.filter(([x]) => (x as { kind: string }).kind === 'install'),
   ).toHaveLength(1)

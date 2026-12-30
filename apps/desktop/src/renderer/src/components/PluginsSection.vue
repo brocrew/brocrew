@@ -172,7 +172,10 @@ function actionFailure(action: string, answer: PluginSettingsReply, consent = fa
 const current = (turn: number) => alive && turn === generation
 const failedRetries = ref(new Set<string>())
 const updating = (card: PluginCard) => card.unavailableReason === 'updating'
-const cannotStart = (card: PluginCard) => card.state === 'Unavailable' && !updating(card)
+const cannotStart = (card: PluginCard) =>
+  card.state === 'Unavailable' &&
+  !updating(card) &&
+  !(card.installed === false && card.mutationBlocked === 'owner-incompatible')
 /** Whether installing or updating it is shown for a yes first. */
 const needsReview = (card: PluginCard) => !!card.preparationRequired && !card.mutationBlocked
 const retryable = (card: PluginCard) =>
@@ -400,7 +403,7 @@ async function preview(
     await request({ kind: 'close' })
     return
   }
-  error.value = ''
+  if (!rejected) error.value = ''
   reviews.value.set(card.id, parsed.data)
   // An update that asks for nothing new installs on the same click.
   const { installed, changes } = parsed.data

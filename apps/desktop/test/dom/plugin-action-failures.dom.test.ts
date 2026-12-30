@@ -78,6 +78,19 @@ const actionRefused: PluginSettingsReply = {
   stack: 'fictional-private-stack',
 }
 
+it('only explains the upgrade needed for an uninstalled plugin the service cannot offer', async () => {
+  const f = actionFailures({
+    installed: false,
+    state: 'Unavailable',
+    mutationBlocked: 'owner-incompatible',
+  })
+  const m = mount(PluginsSection, { client: f.client })
+  await vi.waitFor(() => expect(m.q('plugin-card').textContent).toContain('every BroCrew'))
+  expect(m.all('plugin-start-error')).toHaveLength(0)
+  expect(m.all('plugin-retry')).toHaveLength(0)
+  expect(m.q('plugin-install').hasAttribute('disabled')).toBe(true)
+})
+
 it.each([
   'review-install',
   'review-update',

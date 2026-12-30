@@ -464,6 +464,7 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
     configured: true,
     removed: true,
     nativeDetailsMatched: true,
+    installedDigestMatched: true,
     bridgeObserved: true,
   }
   const s = {
@@ -509,6 +510,7 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
     { ...s, service: { ...s.service, stoppedBy: 'expired' } },
     { ...s, service: { ...s.service, stoppedBy: undefined } },
     { ...s, plugins: { ...s.plugins, chrome: { ...p, confirmed: false } } },
+    { ...s, plugins: { ...s.plugins, chrome: { ...p, installedDigestMatched: false } } },
     { ...s, plugins: { ...s.plugins, whatsapp: { ...p, bridgeObserved: false } } },
     { ...s, unmodifiedNetwork: { ...s.unmodifiedNetwork, hops: [] } },
     {
