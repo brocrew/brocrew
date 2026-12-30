@@ -13,7 +13,7 @@ import {
   ownStandingOf,
 } from '../src/main/connections'
 import { KeyRefusals } from '../src/main/connections/key-refusals'
-import { registeredKinds } from '../src/main/connections/kinds'
+import { kindViews, registeredKinds } from '../src/main/connections/kinds'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { API_KEYS_FILE, ApiKeys } from '../src/main/connections/secrets'
 import { openDatabase } from '../src/main/db/connection'
@@ -69,6 +69,25 @@ async function added(
   if ('refused' in reply) throw new Error(reply.refused)
   return reply.connection
 }
+
+it('names who supplies the paid endpoint address', () => {
+  const kinds = registeredKinds({ claude: {}, codex: { paths: {} as never } })
+  const paid = kindViews(kinds, provider).find(({ id }) => id === keyKind)!
+  expect(paid.fields.find(({ name }) => name === 'baseUrl')).toMatchObject({
+    label: 'Address from your provider',
+    placeholder: 'https://api.deepseek.com',
+  })
+})
+
+it('leaves a paid endpoint check cost unstated without changing other kinds', () => {
+  const kinds = registeredKinds({ claude: {}, codex: { paths: {} as never } })
+  const endpoints = kindViews(kinds, provider)
+  expect(endpoints.find(({ id }) => id === keyKind)).toHaveProperty('checkCostUnsaid', true)
+  expect(endpoints.find(({ id }) => id === localKind)).not.toHaveProperty('checkCostUnsaid')
+  expect(kindViews(kinds, 'codex').find(({ id }) => id === 'codex-api-key')).not.toHaveProperty(
+    'checkCostUnsaid',
+  )
+})
 
 it('offers a local endpoint with no key and picks it without a subscription', async () => {
   const { face, resolve } = await connections()

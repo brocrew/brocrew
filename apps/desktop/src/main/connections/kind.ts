@@ -23,6 +23,8 @@ export interface ConnectionKind<Start> {
   readonly note?: string
   /** A link its add form offers beside the note. */
   readonly help?: { readonly label: string; readonly url: string }
+  /** Its keys are for any company's endpoint, so what a check costs is not known here. */
+  readonly checkCostUnsaid?: true
   /** Its connections run on an SSH host, not on this Mac. */
   readonly onAServer?: true
   /** Parses the kind's public baseUrl field when it adds or edits a model endpoint. */
