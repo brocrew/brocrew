@@ -257,25 +257,6 @@ describe('734 · the queue names agents, not folders', () => {
     }
   }
 
-  /**
-   * ⚑ A parent gives a child of `profile` a piece, and the child reports it done — two digest rows.
-   * ⚑ D-016: the give is what starts the child, so it is named by its profile.
-   */
-  const workDoneBy = async (
-    parent: string,
-    profile: string,
-    text: string,
-  ): Promise<{ child: string; label: string }> => {
-    const { child, piece, label } = await gives(parent, profile, text)
-    const replied = await callOn(child, 'reply_to_parent', {
-      piece,
-      outcome: 'done',
-      summary: `${text}: done`,
-    })
-    expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
-    return { child, label }
-  }
-
   // ─────────────────────────────────────────────────────────────────────────────────────────────
   // §1 · `732` F-1 — a person's queue names the conversation's AGENT
   // ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -315,30 +296,6 @@ describe('734 · the queue names agents, not folders', () => {
       const [row] = host.decisionsForAPerson().rows.filter((one) => one.request.askedBy === worker)
       expect(row?.sentence).toBe('Bob waiting on you')
       expect(row?.reading.hops).toEqual([{ waiting: 'Bob', on: null }])
-    })
-
-    it('🔴 §1.4 the digest — the work went to Bob, and Bob reported it', async () => {
-      const { pm } = await graceAndAda()
-      // ⚑ D-016 · the give hands Bob the work — the digest's `work_given` row.
-      const { child: worker, piece, label } = await gives(pm, 'worker-g', 'count the moons')
-      const replied = await callOn(worker, 'reply_to_parent', {
-        piece,
-        outcome: 'done',
-        summary: 'four of them',
-      })
-      expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
-      const { answer: digest, reads } = rosterReadsIn(() => host.digest(7_340_000, clock + 1))
-      const said = digest.digest.lines.map((line) => line.text)
-      // ⚑ **One roster read for the whole digest** — the agents it names come from one read, as its
-      // docblock says (D-016 took the proposer's name, `distil`'s `agentCalled`, with proposals).
-      // ⚠️ Green on `main` too (its namer read no roster): a pin for `734 M12`, and not part of this
-      // test's RED.
-      expect(reads).toBe(1)
-      // 🔴 **RED on `main`**: the folder's name, *"…to <folder>"* and *"<folder> reported…"*.
-      // ⚑ D-016 · a piece reads by its label and title, where it was *Task #N*.
-      expect(said.join('\n')).toContain(`${label} · count the moons, to Bob`)
-      expect(said).toContain(`Bob reported ${label} · count the moons done — four of them`)
-      expect(said.join('\n')).not.toContain('worker-g')
     })
 
     it('⚑ §1.5 control · a conversation with NO identity still reads its folder, as it did', async () => {
@@ -430,37 +387,6 @@ describe('734 · the queue names agents, not folders', () => {
         .rows.filter((one) => [gracesBob, adasBob].includes(one.request.askedBy))
       expect(rows.map((one) => one.sentence)).toEqual(['Bob waiting on you', 'Bob waiting on you'])
       expect(rows.map((one) => one.request.askedBy).sort()).toEqual([gracesBob, adasBob].sort())
-    })
-
-    it('⚑ §1.7b …and the digest names an ended Bob beside its successor, each line keeping its own', async () => {
-      // ⚑ **Over a window**: Bob, closed, then a new Bob — the piece's label and each claim line's
-      // conversation tell them apart.
-      const { boss, pm } = await graceAndAda()
-      const { child: first, label: one } = await workDoneBy(pm, 'worker-g', 'count the moons')
-      // ⚑ **A person closes the first** — its turn is parked on a card, which an agent may not end.
-      host.claimSession(first, window)
-      await host.close(first, window)
-      // ⛔ **D-017 · R15 — a close is a STOP, and a stopped Bob is still Ada's Bob**: ⚑ D-016 · a give
-      // from Ada reaches the conversation Ada already has with Bob, and starts it again. The new Bob
-      // is therefore GRACE's — another giver — and the digest still reads one name for two
-      // conversations of one identity across the window.
-      const { child: second, label: two } = await workDoneBy(boss, 'worker-g', 'count the rings')
-      expect(second).not.toBe(first)
-      expect(store.identityOf(second)?.profileSlug).toBe(store.identityOf(first)?.profileSlug)
-      const claims = host
-        .digest(7_340_000, clock + 1)
-        .digest.lines.filter((line) => line.register === 'claimed')
-      // ⚠️ **One name for both** — and the label and the line's conversation tell them apart.
-      expect(claims.map((line) => line.text).sort()).toEqual(
-        [
-          `Bob reported ${one} · count the moons done — count the moons: done`,
-          `Bob reported ${two} · count the rings done — count the rings: done`,
-        ].sort(),
-      )
-      const said = (text: string): string | undefined =>
-        claims.find((line) => line.text.includes(text))?.id
-      expect(said('count the moons')).toContain(first)
-      expect(said('count the rings')).toContain(second)
     })
 
     it('⚑ §1.8 the roster is read ONCE per answer, however many agents it names — and again once a rename moves it', async () => {

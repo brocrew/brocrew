@@ -1,4 +1,3 @@
-import type { LedgerWalk } from '../src/shared/question-contracts'
 import { describe, expect, it } from 'vitest'
 import {
   rowsUnreadSays,
@@ -8,15 +7,11 @@ import {
 } from '../src/renderer/src/lib/rows-unread'
 import { activitySays } from '../src/renderer/src/lib/recent-activity'
 import type { RecentActivityReading } from '../src/shared/recent-activity'
-import { distil, distilSkipping } from '../src/main/runtime/digest'
-import type { DigestRow } from '../src/main/db/session-store'
 
 import { forestView } from '../src/renderer/src/lib/the-forest'
 import type { ForestNode } from '../src/shared/the-whole-forest'
 import { NOTHING_IT_WAITS_ON } from '../src/shared/task-wait-vocabulary'
 import { forestOf, workerConversation } from './lib/forest-fixture'
-
-const NOW = 1_800_000_000_000
 
 describe('`rows-unread.ts` composes the rows-unread and skipped-ledger sentences', () => {
   it('unreadSays composes the rows-unread sentence and the skipped-ledger sentence, and neither survives alone at zero', () => {
@@ -77,44 +72,6 @@ const oneLine: RecentActivityReading['lines'] = [
 ]
 
 describe('Recent activity reads a record skipped whole', () => {
-  function twoLedgers() {
-    const rowGood: DigestRow = {
-      sessionId: 'sess_good',
-      ordinal: 0,
-      at: NOW,
-      event: {
-        type: 'work_given',
-        piece: 'work_1',
-        label: 'W1.1',
-        parent: 'work_root',
-        givenBy: 'sess_pm',
-        title: 'x',
-        brief: 'x',
-      },
-    }
-    const rowBad: DigestRow = {
-      sessionId: 'sess_bad',
-      ordinal: 0,
-      at: NOW + 1,
-      event: {
-        type: 'work_given',
-        piece: 'work_2',
-        label: 'W1.2',
-        parent: 'work_root',
-        givenBy: 'sess_pm',
-        title: 'x',
-        brief: 'x',
-      },
-    }
-    const read: LedgerWalk<DigestRow> = {
-      walk: 'one-window-over-every-agents-conversation',
-      ledgers: 2,
-      rowsUnread: 0,
-      rows: [rowGood, rowBad],
-    }
-    return { rowGood, read }
-  }
-
   it('a reading is read in part when a whole ledger was skipped, even with zero unread rows', () => {
     const skipped = {
       walk: 'one-window-over-every-agents-conversation',
@@ -132,103 +89,6 @@ describe('Recent activity reads a record skipped whole', () => {
     } as const
     expect(activitySays(activity(whole, oneLine))).toBe('lines')
     expect(activitySays(activity(whole))).toBe('nothing-recorded')
-  })
-
-  it('the digest’s own gap for a record skipped whole is counted and worded apart from an unread row', () => {
-    const name = (id: string): string => id
-
-    const skippedTwo: LedgerWalk<DigestRow> = {
-      walk: 'one-window-over-every-agents-conversation',
-      ledgers: 2,
-      rowsUnread: 0,
-      rows: [],
-      ledgersSkipped: 2,
-    }
-    expect(distil(skippedTwo, name).gaps).toEqual([
-      {
-        kind: 'source-skipped',
-        count: 2,
-        says: '2 conversations’ records could not be read, so part of what happened here is missing from every line above. ⚠️ Nothing records why.',
-      },
-    ])
-
-    const skippedOne: LedgerWalk<DigestRow> = { ...skippedTwo, ledgersSkipped: 1 }
-    const saidOne = distil(skippedOne, name).gaps.find((gap) => gap.kind === 'source-skipped')
-    expect(saidOne?.says.startsWith('1 conversation’s record could not be read')).toBe(true)
-
-    const unreadTwo: LedgerWalk<DigestRow> = {
-      walk: 'one-window-over-every-agents-conversation',
-      ledgers: 2,
-      rowsUnread: 2,
-      rows: [],
-      ledgersSkipped: 0,
-    }
-    const unreadGaps = distil(unreadTwo, name).gaps
-    expect(unreadGaps.find((gap) => gap.kind === 'source-unreadable')?.count).toBe(2)
-    expect(unreadGaps.map((gap) => gap.kind)).not.toContain('source-skipped')
-  })
-
-  it('distilSkipping folds around the one conversation whose ledger the fold cannot read, and counts it whole', () => {
-    const { rowGood, read } = twoLedgers()
-    const name = (id: string): string => {
-      if (id === 'sess_bad') throw new Error('boom')
-      return id.replace('sess_', '')
-    }
-    expect(() => distil(read, name)).toThrow()
-
-    const warn = console.warn
-    console.warn = (): void => {}
-    let result: ReturnType<typeof distilSkipping>
-    try {
-      result = distilSkipping(read, name)
-    } finally {
-      console.warn = warn
-    }
-
-    expect(result.read.rows).toEqual([rowGood])
-    expect(result.read.ledgersSkipped).toBe(1)
-    expect(result.read.rowsUnread).toBe(0)
-    const line = result.distilled.lines.find((one) => one.kind === 'work-handed-out')
-    expect(line).toBeDefined()
-    expect(line?.text).toContain('good')
-    expect(line?.text).not.toContain('bad')
-    expect(result.distilled.gaps).toContainEqual(
-      expect.objectContaining({ kind: 'source-skipped', count: 1 }),
-    )
-    expect(result.distilled.gaps.map((gap) => gap.kind)).not.toContain('source-unreadable')
-
-    const neverThrows = (id: string): string => id.replace('sess_', '')
-    expect(distilSkipping(read, neverThrows)).toEqual({
-      read,
-      distilled: distil(read, neverThrows),
-    })
-  })
-
-  it('when even an isolated ledger cannot save the fold, distilSkipping gives up on every conversation in the read rather than guessing which one is bad', () => {
-    const { read } = twoLedgers()
-    // The whole read and final retry fail; individual ledger retries succeed.
-    let calls = 0
-    const name = (id: string): string => {
-      calls += 1
-      if (calls === 2 || calls === 6) throw new Error(`boom#${String(calls)}`)
-      return id.replace('sess_', '')
-    }
-
-    const warn = console.warn
-    console.warn = (): void => {}
-    let result: ReturnType<typeof distilSkipping>
-    try {
-      result = distilSkipping(read, name)
-    } finally {
-      console.warn = warn
-    }
-
-    expect(result.read.rows).toEqual([])
-    expect(result.read.ledgersSkipped).toBe(2)
-    expect(result.distilled.lines).toEqual([])
-    expect(result.distilled.gaps).toEqual([
-      expect.objectContaining({ kind: 'source-skipped', count: 2 }),
-    ])
   })
 })
 

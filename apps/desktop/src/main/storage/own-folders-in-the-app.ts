@@ -111,18 +111,19 @@ export class OwnFoldersInTheApp {
     unsaved: KeptWhy | null | undefined,
     ask: Ask,
   ): Promise<FolderStayed | null> {
-    const { path, inTheBin } = folder
+    const { path } = folder
     if (unsaved === undefined) return 'changed'
     const now = await ask({
-      kind: 'why-it-stays',
+      kind: 'check-own-folder-for-trash',
       folder,
       unsaved,
       conversations: this.actions.conversations(),
     })
     // Nobody could say that it is not in use, so it stays, as it does in the temp folder.
     if (!now.ok) return 'in-use'
-    if (now.value !== null) return now.value as FolderStayed
-    if ((await this.actions.roomInTheTrash(path)) < inTheBin) return 'no-room'
+    if (typeof now.value === 'string') return now.value
+    if (now.value === null || !('inTheBin' in now.value)) return 'in-use'
+    if ((await this.actions.roomInTheTrash(path)) < now.value.inTheBin) return 'no-room'
     // The looks took a while, and a conversation may have started in it since.
     if (isWorkedIn(path, this.actions.conversations())) return 'in-use'
     try {

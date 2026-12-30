@@ -1,4 +1,9 @@
-import type { DigestRead } from './digest'
+import type { LedgerWalk } from './question-contracts'
+
+/** Maximum span of a requested activity window. */
+export const MAX_ACTIVITY_SPAN_MS = 31 * 24 * 3_600_000
+
+type ActivityRead = Omit<LedgerWalk<never>, 'rows'>
 
 export const RECENT_ACTIVITY_LINES = 200
 
@@ -35,7 +40,7 @@ export interface ActivityLine {
 export interface RecentActivityReading {
   readonly skillImports?: readonly SkillImportNotice[]
   readonly window: { readonly from: number; readonly to: number }
-  readonly read: DigestRead
+  readonly read: ActivityRead
   readonly lines: readonly ActivityLine[]
   /** More matching lines exist in the bounded reading than are displayed. */
   readonly capped: boolean
