@@ -19,6 +19,8 @@ it('offers exactly three tools and keeps the settings route private', async () =
     'transcribe',
   ])
   expect(tools.every(({ inputSchema }) => inputSchema.additionalProperties === false)).toBe(true)
+  // An agent on a server has its recording brought to this computer.
+  expect(tools.at(-1)!._meta).toEqual({ brocrewFileFields: ['file'] })
   expect((await f.request('/v1/configuration')).status).toBe(401)
   expect((await f.view()).keySaved).toBe(false)
   expect((await f.apply({ action: 'save-key', key: KEY })).body).toEqual({ applied: true })
