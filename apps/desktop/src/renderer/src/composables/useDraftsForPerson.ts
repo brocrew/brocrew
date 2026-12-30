@@ -186,12 +186,17 @@ export function useDraftsForPerson({
       },
       true,
     )
-    // The words stand there again, and the assistant's are still its own.
-    if (!became.done) drafts.write(writtenDraftSlot(found.sessionId), mine)
-    if (!became.done || mine === '') return became
-    // It would tell the person which words went. Theirs may have stood above its own all along.
-    const asItWrote = words === mine || words.endsWith(APART + mine)
-    return asItWrote ? became : did(`${became.says} The person had changed it to: “${words}”`)
+    if (!became.done) {
+      // The words stand there again, and the assistant's are still its own.
+      drafts.write(writtenDraftSlot(found.sessionId), mine)
+      return became
+    }
+    // It would tell the person which words went.
+    if (mine === '') return did(`${became.says} This stood there: “${words}”`)
+    const theirs = without(words, mine)?.rest
+    if (theirs === undefined) return did(`${became.says} The person had changed it to: “${words}”`)
+    if (theirs.trim() === '') return became
+    return did(`${became.says} The person’s own words go with it: “${theirs}”`)
   }
 
   return (asked) => {

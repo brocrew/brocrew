@@ -139,11 +139,14 @@ it('sends after a quit what stands there, once', async () => {
   expect(send).toHaveBeenCalledOnce()
 })
 
-it('sends what the person wrote there too, and says they changed its words only where they did', async () => {
+it('says which words of the person’s went too, and that they changed its own only where they did', async () => {
   const { drafts, send, write, press } = window()
   drafts.write(HERE, 'come at six')
   await write('read the menu')
-  await expect(press('send-draft')).resolves.toEqual({ done: true, says: 'Sent to Market.' })
+  await expect(press('send-draft')).resolves.toEqual({
+    done: true,
+    says: 'Sent to Market. The person’s own words go with it: “come at six”',
+  })
   expect(send.mock.lastCall).toContain('come at six\n\nread the menu')
   expect(drafts.read(HERE)).toBe('')
 
@@ -155,6 +158,16 @@ it('sends what the person wrote there too, and says they changed its words only 
     done: true,
     says: `Sent to Market. The person had changed it to: “${changed}”`,
   })
+})
+
+it('says what went where it wrote none of it', async () => {
+  const { drafts, send, press } = window()
+  drafts.write(HERE, 'come at six')
+  await expect(press('send-draft')).resolves.toEqual({
+    done: true,
+    says: 'Sent to Market. This stood there: “come at six”',
+  })
+  expect(send.mock.lastCall).toContain('come at six')
 })
 
 it('takes out its own paragraph and no other that only holds its words', async () => {
