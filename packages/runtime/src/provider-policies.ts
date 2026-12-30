@@ -216,6 +216,8 @@ export interface KeptRule {
         readonly tool: string
         readonly content?: string
         readonly server?: string
+        /** A server's whole tool as a person reads it. */
+        readonly said?: string
       }
     | { readonly kind: 'command-prefix'; readonly prefix: string[] }
 }

@@ -157,16 +157,14 @@ describe('a workspace on this build’s schema, and its checkpoints', () => {
         'manifest.json',
       ])
 
-      const drafts = manifest.files.find((file) => file.name === 'drafts.json')
-      expect(drafts).toEqual({
-        name: 'drafts.json',
-        present: true,
-        bytes: statSync(join(checkpoint.dir, 'drafts.json')).size,
-        sha256: await sha256Of(join(checkpoint.dir, 'drafts.json')),
-      })
-      const others = manifest.files.filter((file) => file.name !== 'drafts.json')
-      expect(others.length).toBeGreaterThan(0)
-      for (const file of others) expect(file).toEqual({ name: file.name, present: false })
+      expect(manifest.files).toEqual([
+        {
+          name: 'drafts.json',
+          present: true,
+          bytes: statSync(join(checkpoint.dir, 'drafts.json')).size,
+          sha256: await sha256Of(join(checkpoint.dir, 'drafts.json')),
+        },
+      ])
 
       expect(contentsOf(checkpoint.database, scratch)).toEqual({
         conversations: fixture.conversations.slice(0, index + 1),
