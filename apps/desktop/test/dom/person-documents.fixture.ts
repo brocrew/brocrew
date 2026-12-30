@@ -49,7 +49,7 @@ export function withDocuments(
   props: () => Record<string, unknown>,
   read: () => Promise<readonly PersonDocument[]>,
   listed: () => readonly ListedConversation[] | null = () => LISTED,
-  now: (id: string) => Promise<DocumentNow> = async () => ({ ok: false, reason: 'gone', at: 0 }),
+  now: (id: string) => Promise<DocumentNow> = async () => ({ ok: false, reason: 'gone' }),
 ): { Host: Component; documents: () => PersonDocuments } {
   let documents!: PersonDocuments
   const Host = defineComponent({
