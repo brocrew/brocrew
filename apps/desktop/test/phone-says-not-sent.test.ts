@@ -471,7 +471,12 @@ withBrowser(
       { type: 'user_turn', text: 'Plan the garden.' },
       { type: 'status', state: 'working' },
     ]
-    const waiting = { type: 'message_queued', messageId: 'msg_fictional', kind: 'work', text: 'Water the beds.' }
+    const waiting = {
+      type: 'message_queued',
+      messageId: 'msg_fictional',
+      kind: 'work',
+      text: 'Water the beds.',
+    }
     const opened = (events: readonly object[]) =>
       handover(
         events.map((event, index) => ({ ordinal: index + 1, at: 1, event })) as Parameters<

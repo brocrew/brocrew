@@ -806,7 +806,9 @@ defineExpose({
               ? `Stop instead of answering — ${A_STOP_ASKS_THE_TURN}${stopKey}`
               : props.stopUnanswered !== null
                 ? `${props.stopUnanswered}${stopKey}`
-                : `Stop — ${A_STOP_ASKS_THE_TURN}${stopKey}`
+                : busyChoices && !touch
+                  ? 'Stop'
+                  : `Stop — ${A_STOP_ASKS_THE_TURN}${stopKey}`
           "
           data-cy="interrupt-session"
           @click="emit('interrupt')"
@@ -866,16 +868,13 @@ defineExpose({
         <template v-else-if="voiceActive"
           >Finish dictating and review the text before sending.</template
         >
-        <!-- The frozen hint names answering and, when available, Stop. -->
-        <template v-else-if="state === 'frozen'">
-          <template v-if="text.trim()">Not sent yet · Answer above first. </template>
+        <template v-else-if="busyChoices || state === 'frozen'">
+          <template v-if="busyChoices"
+            >Not sent yet · Queue sends it when {{ who }} finishes.
+          </template>
+          <template v-else-if="text.trim()">Not sent yet · Answer above first. </template>
           <template v-if="canInterrupt && !touch"><strong>Esc</strong> stops the agent.</template>
         </template>
-        <!-- Words typed during a turn stay in the box until Queue or Stop and send; the keys and
-             what each press does are in the buttons' titles. -->
-        <template v-else-if="busyChoices"
-          >Not sent yet · Queue sends it when {{ who }} finishes</template
-        >
         <!-- ⚠️ **Both halves of this sentence are about a TURN** — Escape is bound by
              `ConversationPane` and nowhere else, and there has to be a turn to queue behind. 102
              found it lit on the launcher and gated it on a descriptor; `starting` is now a state of
