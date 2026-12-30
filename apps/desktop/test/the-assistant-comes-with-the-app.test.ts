@@ -65,8 +65,8 @@ function aHost({
     assistantText: text,
     records,
     apiKeys: {
-      status: (provider: Provider) => {
-        const set = keyOn.includes(provider)
+      status: (provider: Provider, connection = `${provider}:api-key`) => {
+        const set = keyOn.includes(provider) && connection === `${provider}:api-key`
         return { provider, set, inUse: set, setAt: set ? 1 : null }
       },
     },
@@ -93,6 +93,30 @@ function aHost({
 }
 
 const window = () => new RecordingSink('webContents:1')
+/** One more of Claude, which a person added. */
+function aSecondSignIn(): ProviderConnection {
+  const second = { ...aSignInRecord('claude'), id: 'second', name: 'Second' }
+  world.db
+    .prepare(
+      'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source) VALUES(?,?,?,?,?)',
+    )
+    .run(second.id, 'claude', second.name, second.authMethod, second.credentialSource)
+  return second
+}
+/** A person's last new conversation ran on this connection of Claude. */
+async function lastStartedOn(host: RuntimeHost, connectionId: string): Promise<void> {
+  await executeRuntimeCommand(host, window(), {
+    kind: 'createSession',
+    provider: 'claude',
+    connectionId,
+    profileId: 'brobot',
+    approvalMode: 'ask',
+    cwd: world.dir,
+    model: 'fake-claude-a',
+  })
+  const usual = async () => (await host.providerLaunchChoices('claude')).defaultConnectionId
+  await expect.poll(usual).toBe(connectionId)
+}
 async function started(host: RuntimeHost): Promise<string> {
   const stands = await host.startAssistant()
   if (!('on' in stands) || stands.conversation === null) throw new Error('There is no assistant')
@@ -161,24 +185,8 @@ it('runs on what a new conversation would start with where Claude is not signed 
 })
 
 it('runs on this computer’s own sign-in, wherever a person last started a conversation', async () => {
-  const second = { ...aSignInRecord('claude'), id: 'second', name: 'Second' }
-  world.db
-    .prepare(
-      'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source) VALUES(?,?,?,?,?)',
-    )
-    .run(second.id, 'claude', second.name, second.authMethod, second.credentialSource)
-  const { host } = aHost({ records: [...BUILT_IN, second] })
-  await executeRuntimeCommand(host, window(), {
-    kind: 'createSession',
-    provider: 'claude',
-    connectionId: 'second',
-    profileId: 'brobot',
-    approvalMode: 'ask',
-    cwd: world.dir,
-    model: 'fake-claude-a',
-  })
-  const usual = async () => (await host.providerLaunchChoices('claude')).defaultConnectionId
-  await expect.poll(usual).toBe('second')
+  const { host } = aHost({ records: [...BUILT_IN, aSecondSignIn()] })
+  await lastStartedOn(host, 'second')
 
   const conversation = await started(host)
   expect(world.store.connectionOf(conversation)).toBe('claude:sign-in')
@@ -205,6 +213,24 @@ it.each([
   const { host } = aHost({ signedIn: [], keyOn: ['claude'], ...standing })
   expect(world.store.connectionOf(await started(host))).toBe(connection)
 })
+
+it.each([
+  ['another provider’s sign-in', 'codex', 'codex:sign-in'],
+  ['a sign-in a person added', 'claude', 'second'],
+] as const)(
+  'runs on %s, though the last conversation was started on a key',
+  async (_what, signedIn, connection) => {
+    const builtIn = BUILT_IN.filter(({ id }) => id !== 'claude:sign-in')
+    const { host } = aHost({
+      signedIn: [signedIn],
+      held: [],
+      keyOn: ['claude'],
+      records: [...builtIn, ...(signedIn === 'claude' ? [aSecondSignIn()] : [])],
+    })
+    await lastStartedOn(host, 'claude:api-key')
+    expect(world.store.connectionOf(await started(host))).toBe(connection)
+  },
+)
 
 it('leaves no agent behind when its text cannot be read or kept', async () => {
   const failing = [
