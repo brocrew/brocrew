@@ -17,7 +17,7 @@ The state file holds:
 - every plugin ever installed, removed ones included, with its installation identity, lifecycle sequence, revisions, release pin and phase. Removed plugins are kept so that nothing can bring one back;
 - the admitted (active) plugins;
 - the operation in progress, if any;
-- the latest operation of each plugin and of a global restore, with its status. That is all that retries and recovery read, so the file stays small: at most 200 plugins, 201 operations and 4 MiB.
+- the latest operation of each plugin, with its status. That is all that retries and recovery read, so the file stays small: at most 200 plugins, 200 operations and 4 MiB.
 
 ## Writes and crash safety
 
@@ -27,15 +27,11 @@ Each change writes the whole state to a temporary file, flushes it, renames it t
 
 ## Operations
 
-`prepare({operationId, consent, snapshot})` records the exact bounded consent before the installer may mutate anything. Consent is `{action, pluginId, at, expectedSequence, expectedInstallId, release}`, where action is `install`, `update`, `uninstall` or `global-restore`. Release references pin version, downloaded archive SHA-256, manifest SHA-256 and data schema. Restore carries the exported activation snapshot instead of a release. Unknown fields are refused. The older optional `workspaces` field is still read, from migrated operations, but no workspace receipts are kept for it. One pending operation serializes metadata changes across all plugins; stale expected sequences and mismatching retries refuse. Repeating the latest operation ID of a plugin with the identical request returns its original allocation, including after a restart or completion. An older operation ID of that plugin refuses as a conflict. Dropping the operation a new one replaces leaves recovery nothing to lose: a new operation starts only when nothing is pending, the controller settles an operation's effect before completing it, and an aborted operation leaves its plugin removed, so the next one is a fresh install with a new `installId`, which recovery never confuses with the old one.
+`prepare({operationId, consent, snapshot})` records the exact bounded consent before the installer may mutate anything. Consent is `{action, pluginId, at, expectedSequence, expectedInstallId, release}`, where action is `install`, `update` or `uninstall`. Release references pin version, downloaded archive SHA-256, manifest SHA-256 and data schema. `snapshot` is always null; versions up to 0.2.94 refuse a state file without it. Unknown fields are refused. The older optional `workspaces` field is still read, from migrated operations, but no workspace receipts are kept for it. One pending operation serializes metadata changes across all plugins; stale expected sequences and mismatching retries refuse. Repeating the latest operation ID of a plugin with the identical request returns its original allocation, including after a restart or completion. An older operation ID of that plugin refuses as a conflict. Dropping the operation a new one replaces leaves recovery nothing to lose: a new operation starts only when nothing is pending, the controller settles an operation's effect before completing it, and an aborted operation leaves its plugin removed, so the next one is a fresh install with a new `installId`, which recovery never confuses with the old one.
 
 `complete(operationId)` and `abort(operationId)` resolve the exact pending operation. They are idempotent once resolved. Abort marks the affected installation removed instead of reviving its prior state. This code proves only storage state: before calling it, the controller performs the readiness, drain, stop/exit and consent checks. A prepared allocation is never access.
 
 Every fresh Install, including reinstall after uninstall or abort, allocates a new `installId` and activation `incarnation`. Update preserves `installId` and `configRevision`, advances `releaseRevision` and lifecycle sequence, and allocates another incarnation. Changes of data schema are refused. Uninstall records the removed phase at preparation, before revocation and cleanup, and keeps it after completion. Changing bytes for the same plugin and version, against its installed release or its latest operation, refuses.
-
-## Restore
-
-Global restore is recorded as an operation before the caller drains all workspaces. Completion keeps every plugin entry and filters the supplied snapshot against the **current exact** active installation records. A removed plugin never returns. If B replaced A, an A snapshot cannot guess B's missing metadata or configuration: B remains unavailable until explicit repair. Compatible restored entries keep their installation identity and get a fresh operational epoch. Aborting a restore also rotates the epoch and admits nothing. A snapshot from a different global root is refused. Only `exportActivation()` returns backup data. Workspace restore never changes this state.
 
 ## The journal it replaced
 

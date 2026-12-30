@@ -3,6 +3,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { PLUGIN_LIST_URL } from '../src/main/plugins/catalogue/download'
 import { loadRepoPluginList } from '../src/main/plugins/catalogue/repo-list'
 import { bootstrapPluginLifecycle } from '../src/main/plugins/lifecycle/bootstrap'
+import { pluginBrokerBinding } from '../src/main/plugins/lifecycle/broker-binding'
+import { readPluginConfiguration } from '../src/main/plugins/lifecycle/configuration'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
 import type { createSupervisorLifecycle } from '../src/main/plugins/lifecycle/supervisor'
 import { createPluginNodeHost, type PluginNodeProcess } from '../src/main/plugins/node-host'
@@ -117,9 +119,8 @@ it.skipIf(process.platform === 'win32')(
     // What an agent is offered and what the plugin's settings page reads, from the running release.
     const running = async () => {
       const view = controller.agentAttachments(workspace.workspaceId)[0]!
-      const entry = controller.contributions(handle, ID)
       const broker = createPluginToolBroker({
-        ...(await entry.contributions.tools!(view)),
+        ...(await pluginBrokerBinding(view)),
         binding: { pluginId: ID, installId: view.installation.installId, epoch: view.runId },
         reservedNamespace: 'brobot',
         hostToolNames: [],
@@ -133,12 +134,11 @@ it.skipIf(process.platform === 'win32')(
       )
       const tools = broker.agent.discover(agent)
       const connection = await controller.screen(handle, ID).connection
-      const page = entry.contributions.configuration!
       const signal = AbortSignal.timeout(10_000)
       return {
         tools: tools.map((tool) => tool.name),
         answer: await broker.agent.call(agent, tools[0]!.qualifiedName, {}),
-        settings: () => page.read(connection, signal, workspace.workspaceId),
+        settings: () => readPluginConfiguration(connection, signal, workspace.workspaceId),
         // The app's own route for a settings change.
         change: async (proposal: unknown) => {
           const { installation } = controller.screen(handle, ID)
