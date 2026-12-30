@@ -2146,6 +2146,7 @@ export class RuntimeHost implements LiveHost {
     },
     currentConversation: (id) => this.deliveryAndWindow.theOneInItsPlace(id),
     name: (id) => this.whatToCallTheConversation(id),
+    conversationLine: (id) => this.nameByItsWork(id),
     named: (id) => {
       const { address, title } = this.perAnswerReads.conversationForRead(id)
       return `${address} · ${title}`
