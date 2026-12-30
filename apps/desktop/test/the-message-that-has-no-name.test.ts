@@ -13,6 +13,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/test-host'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 /**
  * 🔴 **354 · the held message has a name, and the name is what a cancel says.**
@@ -55,10 +56,11 @@ describe('354 · the message that has no name', () => {
    * after the process that wrote it is gone, and a store whose `find` returns null would let every
    * one of those assertions pass over a write that never happened (149).
    */
-  const buildHost = (over: SessionStore = store): RuntimeHost =>
+  const buildHost = (over: SessionStore = store, openedAfterMs = 0): RuntimeHost =>
     new RuntimeHost({
       store: over,
       ...neutralHostDeps(() => dir),
+      now: () => Date.now() + openedAfterMs,
       createRuntime: (provider) => new FakeRuntime(provider, { sessions: providerSessions }),
       prepareProviderHome: (provider) => join(dir, 'provider-homes', provider),
       providerHomePath: (provider) => join(dir, 'provider-homes', provider),
@@ -226,7 +228,7 @@ describe('354 · the message that has no name', () => {
       // after one, nothing is alive, and the session IS in scope for the repair. Handing the new
       // host its own store reproduces that, which is the difference between measuring the repair
       // and measuring an exclusion.
-      const next = buildHost(createSessionStore(db))
+      const next = buildHost(createSessionStore(db), MORE_THAN_A_WEEK)
       try {
         // 🔴 **THIS ASSERTION WAS FLIPPED BY `379`, and the text it replaced is kept here verbatim
         // so the change is visible rather than merely absent:**

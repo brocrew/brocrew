@@ -377,9 +377,9 @@ describe('a tree delete', () => {
 
   /**
    * A tree with history, a stopped turn and messages waiting, whose delete ends after `stopAfter`
-   * batches: because the app quits while it runs, or because it fails there.
+   * batches: because the app ends while it runs, or because it fails there.
    */
-  const aCutDelete = async ({ files, stopAfter }: (typeof cuts)[number], quits: boolean) => {
+  const aCutDelete = async ({ files, stopAfter }: (typeof cuts)[number], ends: boolean) => {
     const { pm, helper, helperLabel, piece, workerProfile } = await aGroup()
     const giver = await world.personOpens('outside-giver')
     await gives(giver, workerProfile, helperLabel, 'the index')
@@ -414,7 +414,7 @@ describe('a tree delete', () => {
     vi.spyOn(world.store, 'removeRowsBeforeTheDelete').mockImplementation((...args) => {
       if (removed >= stopAfter) {
         before = [pm, helper, giver, other].map(kindsOf)
-        if (quits) void world.host.closeAll()
+        if (ends) void world.host.closeAll()
         throw new Error('no more rows go')
       }
       const went = removing(...args)
@@ -428,8 +428,9 @@ describe('a tree delete', () => {
     return { pm, helper, giver, other, before, waiting, waitingBefore, openBefore }
   }
 
-  describe.each(cuts)('a quit after $stopAfter batches, with files kept: $files', (cut) => {
-    it('starts nothing, sends no delivered message again and tells no one anything false, and deleting again finishes', async () => {
+  // An ordinary quit waits for the delete to end.
+  describe.each(cuts)('a crash after $stopAfter batches, with files kept: $files', (cut) => {
+    it('sends what waits once and no delivered message again, tells no one anything false, and deleting again finishes', async () => {
       const { pm, helper, giver, other, before, waiting, waitingBefore, openBefore } =
         await aCutDelete(cut, true)
 
@@ -445,28 +446,31 @@ describe('a tree delete', () => {
       }
       noneNewlyWaiting()
 
-      const ledgers = [pm, helper, giver, other]
+      const said = (id: string) => world.rowsOf(id, 'user_turn').map(({ event }) => event.text)
+      const saidBefore = { pm: said(pm).length, helper: said(helper).length }
       await world.host.closeAll()
       world.store = createSessionStore(world.db, world.tick)
       world.host = world.buildHost()
-      /** What the quit and opening the app again wrote into each ledger, by kind. */
-      const written = ledgers.map((id, at) =>
+      // No message that was delivered reads as waiting again, so none can go out a second time.
+      noneNewlyWaiting()
+      for (const [id, waited, from] of [
+        [pm, waitingBefore.pm, saidBefore.pm],
+        [helper, waitingBefore.helper, saidBefore.helper],
+      ] as const) {
+        await waitFor(() => waiting(id).length === 0, `what waits in ${id} to go`)
+        const since = said(id).slice(from)
+        for (const text of new Set(waited))
+          expect(since.filter((turn) => turn.includes(text))).toHaveLength(1)
+      }
+      // What opening the app writes into a conversation nobody deleted is all it writes here.
+      const [, , inGiver, inOther] = [pm, helper, giver, other].map((id, at) =>
         Object.fromEntries(
           Object.entries(kindsOf(id)).flatMap(([type, n]) =>
             n === (before[at]![type] ?? 0) ? [] : [[type, n - (before[at]![type] ?? 0)]],
           ),
         ),
       )
-      // Nothing started by itself, nothing was sent from it, and nobody was told anything: what
-      // opening the app writes into a conversation nobody deleted is all it writes into these.
-      const [inPm, inHelper, inGiver, inOther] = written
-      expect(inPm).toEqual({})
       expect(inGiver).toEqual(inOther)
-      // The helper was stopped mid-turn holding work: opening the app only settles that, as it
-      // does for any conversation left so, and starts and sends nothing.
-      expect(inHelper).toEqual({ request_stranded: 1, work_restarted: 1 })
-      // No message that was delivered reads as waiting again, so none can go out a second time.
-      noneNewlyWaiting()
       expect(toldItsPieceEnded(giver)).toBe(false)
 
       expect(await deletes(pm)).toMatchObject({ done: true, recordsKept: null })

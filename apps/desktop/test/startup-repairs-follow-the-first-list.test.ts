@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { RecordingSink, waitFor } from './lib/host-fixture'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 const cleanups: (() => Promise<void>)[] = []
 
@@ -39,7 +40,7 @@ function waitingConversations(
   const host = aLibraryHost(world.directory, {
     store: world.store,
     deferStartupUntilFirstList: deferred,
-    now: () => 100,
+    now: () => MORE_THAN_A_WEEK,
     afterFirstWindowLoad: new Promise<void>(() => {}),
   })
   const abandoned = (id: string) =>
