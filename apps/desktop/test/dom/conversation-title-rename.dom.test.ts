@@ -18,7 +18,7 @@ import type {
   RuntimeEventMessage,
 } from '../../src/shared/runtime-ipc'
 import { listingOf } from '../lib/listing-of'
-import { META, allTasks, mount, type Mounted } from './harness'
+import { META, allTasks, mount, mousePress, type Mounted } from './harness'
 import {
   changed,
   disposeRuntimeScreenFixture,
@@ -202,7 +202,7 @@ it('a late rename receipt does not put an archived conversation back on the rail
     .poll(() => m.q(`open-session-${sessionId}`).getAttribute('aria-label'))
     .toBe(initial.title)
 
-  m.q(`open-session-${sessionId}`).click()
+  mousePress(m.q(`open-session-${sessionId}`))
   await expect.poll(() => m.q('conversation-title-rename').textContent?.trim()).toBe(initial.title)
   expect(sessions.get(sessionId)?.phase).toBe('recorded')
   m.q('conversation-title-rename').click()
@@ -217,7 +217,7 @@ it('a late rename receipt does not put an archived conversation back on the rail
     m.q('archive-conversation').click()
     expect(archive).toHaveBeenCalledExactlyOnceWith({ sessionId })
     await expect.poll(() => m.all(`open-session-${sessionId}`).length).toBe(0)
-    m.q(`open-session-${serviceId}`).click()
+    mousePress(m.q(`open-session-${serviceId}`))
     await expect.poll(() => m.q('conversation-title-rename').textContent?.trim()).toBe(other.title)
   } finally {
     release()
@@ -295,7 +295,7 @@ it('reads canonical identity on selection, refreshes on work, and rereads on reo
   read.mockReturnValueOnce(stale)
   changed({ what: 'work' })
   expect(read).toHaveBeenLastCalledWith({ sessionId })
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   await expect.poll(title).toBe('Editorial service')
   expect(read).toHaveBeenLastCalledWith({ sessionId: serviceId })
   expect(shownAddress()).toBe('Conversation fictional-service')
@@ -308,7 +308,7 @@ it('reads canonical identity on selection, refreshes on work, and rereads on reo
   m.q('rail-away').click()
   await expect.poll(() => m.all('conversation-title-rename').length).toBe(0)
   serviceReading = { ...service, title: 'Service after reopening' }
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   await expect.poll(title).toBe('Service after reopening')
   expect(read).toHaveBeenLastCalledWith({ sessionId: serviceId })
   expect(shownAddress()).toBe('Conversation fictional-service')
@@ -447,14 +447,14 @@ it('keeps a delayed saved-title reply out of the next conversation', async () =>
     author: null,
   }))
   const m = await mountWith([row(serviceId, task), row(sessionId, task)])
-  m.q(`open-session-${sessionId}`).click()
+  mousePress(m.q(`open-session-${sessionId}`))
   await expect.poll(() => m.all('conversation-linked-task').length).toBe(1)
   m.q('conversation-linked-task').click()
   await expect.poll(() => m.all('conversation-title-history').length).toBe(1)
   m.q('conversation-title-history').querySelector('summary')!.click()
   await expect.poll(() => read.mock.calls.length).toBe(1)
 
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   await expect.poll(() => m.q('conversation-pane').dataset.sessionId).toBe(serviceId)
   m.q('conversation-linked-task').click()
   await expect.poll(() => m.all('conversation-title-history').length).toBe(1)
@@ -617,7 +617,7 @@ it('ignores a former selection’s task page and refreshes the selected task on 
   const m = await mountWith([row(serviceId, null), row(sessionId, task)])
   await expect.poll(() => read.mock.calls.length).toBe(1)
   expect(read).toHaveBeenCalledExactlyOnceWith({ sessionId })
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   const currentText = () => m.all('cast-taken')[0]?.textContent
   await expect.poll(currentText).toContain('Selected service task')
   expect(read).toHaveBeenNthCalledWith(2, { sessionId: serviceId })
@@ -836,7 +836,7 @@ async function editingAGoal() {
   openTaskDrawer()
   const rows = [row(sessionId, task), row(serviceId, task)]
   const m = await mountWith(rows)
-  m.q(`open-session-${sessionId}`).click()
+  mousePress(m.q(`open-session-${sessionId}`))
   await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Keep the pace.')
   m.q('card-rules-edit').click()
   await expect.poll(() => m.all('card-rules-input').length).toBe(1)
@@ -873,10 +873,10 @@ it('keeps a half-typed goal on another tab and in another conversation, until it
   m.q('drawer-tab-open').click()
   await expect.poll(() => goalBox(m)).toBe('Finish the launch li')
 
-  m.q(`open-session-${serviceId}`).click()
+  mousePress(m.q(`open-session-${serviceId}`))
   await expect.poll(() => m.all('card-rules-text')[0]?.textContent).toBe('Answer every order.')
   expect(m.all('card-rules-input')).toHaveLength(0)
-  m.q(`open-session-${sessionId}`).click()
+  mousePress(m.q(`open-session-${sessionId}`))
   await expect.poll(() => goalBox(m)).toBe('Finish the launch li')
 
   const cancel = [...m.q('card-rules').querySelectorAll('button')].find(
@@ -900,6 +900,6 @@ it('has a half-typed goal again after a restart', async () => {
   expect(onFile.map(({ text }) => text)).toEqual(['Finish the launch li'])
   m.unmount()
   const again = await mountWith(rows, onFile)
-  again.q(`open-session-${sessionId}`).click()
+  mousePress(again.q(`open-session-${sessionId}`))
   await expect.poll(() => goalBox(again)).toBe('Finish the launch li')
 })
