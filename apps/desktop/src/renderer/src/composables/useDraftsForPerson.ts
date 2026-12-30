@@ -141,8 +141,10 @@ export function useDraftsForPerson({
     if ('done' in found) return found
     await letterIsWritten(found.sessionId)
     const mine = drafts.read(writtenDraftSlot(found.sessionId))
-    if (mine === '') return notMine(found.name)
-    const left = without(drafts.read(draftSlot(found.sessionId)), mine)
+    const now = drafts.read(draftSlot(found.sessionId))
+    // An older version of the app may have emptied the box since, and doesn't know of these words.
+    if (mine === '' || now === '') return notMine(found.name)
+    const left = without(now, mine)
     if (left === null)
       return not(`The person changed it, so it still stands in the message box of ${found.name}.`)
     await change(found.sessionId, left.rest, left.caret)

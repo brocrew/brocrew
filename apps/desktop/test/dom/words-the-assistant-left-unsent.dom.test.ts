@@ -113,6 +113,22 @@ it('takes the same words for the person’s own once they emptied the box after 
   expect(drafts.read(HERE)).toBe('read the menu')
 })
 
+it('says that nothing stands there where an older version of the app emptied the box meanwhile', async () => {
+  const before = window()
+  await before.write('read the menu')
+  const kept = draftsToSave(before.drafts)
+  const drafts = createDraftBook()
+  const { write, press } = window(drafts)
+  // That version leaves alone what it doesn't know of.
+  restoreDrafts(drafts, { drafts: kept.drafts.filter(({ slot }) => slot !== HERE) })
+  await expect(press('take-out-draft')).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('Nothing you wrote'),
+  })
+  await write('read the prices')
+  expect(drafts.read(HERE)).toBe('read the prices')
+})
+
 it('sends after a quit what stands there, once', async () => {
   const before = window()
   await before.write('read the menu')
