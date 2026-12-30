@@ -52,15 +52,17 @@ it('says of the first message of a start by the assistant who passed it on', asy
     get: () => null,
   } as unknown as SessionStore
   const passedOn = { ...input, passedOnBy: 'sess_assistant' } as const
-  expect(
-    await startConversation(store, passedOn, 'First message', [], {
-      door: 'sheet',
-      approvalChosen: true,
-      saveApproval: vi.fn(),
-      opened: vi.fn(),
-      restore: vi.fn(),
-    }),
-  ).toBe(true)
+  const picked = vi.fn()
+  // Where the window keeps the person's own pick, it does so in `lists`.
+  const hooks = {
+    door: 'sheet' as const,
+    approvalChosen: true,
+    saveApproval: vi.fn(),
+    opened: vi.fn(),
+    restore: vi.fn(),
+    lists: { picked },
+  }
+  expect(await startConversation(store, passedOn, 'First message', [], hooks)).toBe(true)
   expect(store.create).toHaveBeenCalledWith(passedOn, 'sheet', undefined)
   expect(send).toHaveBeenCalledWith(
     'opened',
@@ -70,6 +72,7 @@ it('says of the first message of a start by the assistant who passed it on', asy
     undefined,
     'sess_assistant',
   )
+  expect(picked, 'its choice is not the person’s next one').not.toHaveBeenCalled()
 })
 
 it('saves the first approval choice before showing or sending, and undoes a refused save', async () => {

@@ -443,15 +443,22 @@ describe('the form starts on the last pick', () => {
     const told = vi.spyOn(host, 'afterALaunch')
     const fresh = () => host.resolveProviderLaunch({ askedProvider: null, providers: [] })
 
-    await startOn('codex', codexKey.id, KEY, { passedOnBy: 'sess_assistant' })
+    const by = { passedOnBy: 'sess_assistant' }
+    const { sessionId } = (await startOn('codex', codexKey.id, KEY, by)) as { sessionId: string }
     await Promise.all(told.mock.results.map(({ value }) => value))
     expect(store.lastPicked('codex', codexKey.id)).toBeNull()
     expect(fresh()).toMatchObject({ provider: 'claude', connectionId: 'claude:sign-in' })
 
-    // The person's own start there is the pick.
-    await startOn('codex', codexKey.id, KEY)
-    await Promise.all(told.mock.results.map(({ value }) => value))
-    expect(fresh()).toMatchObject({ provider: 'codex', connectionId: codexKey.id })
+    // What it sets there because the person asked for it is theirs.
+    const body = { kind: 'model', value: KEY.model, effort: KEY.effort, connectionId: codexKey.id }
+    await executeRuntimeCommand(host, aPersonsWindow, {
+      kind: 'setSessionSetting',
+      sessionId,
+      body,
+    })
+    await vi.waitFor(() =>
+      expect(fresh()).toMatchObject({ provider: 'codex', connectionId: codexKey.id }),
+    )
   })
 
   it.each([
