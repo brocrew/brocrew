@@ -17,6 +17,12 @@ jobs:
           persist-credentials: false
       - name: Join the pinned inputs
         run: python3 join/preview.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integration-join-receipt
+          path: ${{ runner.temp }}/join-evidence/
+          retention-days: 7
       - uses: ./.github/actions/setup-desktop
       - name: Check types and affected files
         if: success()

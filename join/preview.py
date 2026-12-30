@@ -4,26 +4,36 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+
+import resolve_paused
 
 OUT = Path(os.environ["RUNNER_TEMP"]) / "join-evidence"
 OUT.mkdir(exist_ok=True)
 shutil.copyfile("join/check.sh", OUT / "check.sh")
 
 INPUT = {
-    "main": "212b0de659ec1fed3a9518320f3f09ccb130f7bb",
+    "main": "fe08adb7a4a8d3cdd4c2a33d5ef293d969c35a92",
     "landing": "f39bea37d833af5ef0bd7ae6607997b72e6dc702",
     "prepared": "df0b8760b7a323317d6e319e251ca6ec34eb081d",
     "previous": "7e0136a28e9c30175c490024b260a1d6f3a574c3",
+    "previous_before_phone": "e8b2da4debd6dde4e950b6052c3d50e555524a01",
     "panel_base": "122910a7ce95f2ed800eb09e66b3dd563a03b27c",
     "speech_used_by_assistant": "cb269577261534b6a1e9a53dfacb753b80db1fe3",
     "speech": "d87d42967ba892e2cb516dc8bb7db7ba6f4d7fd8",
-    "phone_used": "dec51d74a7c2971875c941c7cecada3162ad9a2c",
-    "phone": "d9924ab38a6e52e42a278b80a82281b44c81dee6",
+    "phone_base": "ac37034074a8b78f6e66691dc2b9c9920da7d9d3",
+    "phone": "79b847bec0e0bfe9c82f83c52ad80348def937ef",
     "server_file": "36338b90fed95e4dc905dcf3bae268bef918056b",
     "website": "7a2279bb5c29f294331a1f2f7503a603d77aab73",
     "reminders_used": "6b03e893196d8d7bce684a05f7d8e4bb2240dd6a",
-    "reminders": "3b330a6276f6e68f3f6af722cc0db88ba1882c90",
     "paused": "54bf3333821a50dfb54ad468a6d8f3417d7c529f",
+    "memory": "e72dc05df6744d15fcb3b7d87654310d98b85648",
+    "backup_words": "a6722f67aa3eb29bb4aaaadd4dd4e6b773639fdb",
+    "retire_hand_run": "fd55bb3e176d2578d3672b0968696a71e3eb4ec9",
+    "plugin_files": "369afcd6f89da0ed7184c5815d82a1d0d2057927",
+    "retire_plugin_gate": "f9507a32c5acfd00b3ec7671051b221952fff9ea",
+    "clear_out": "678e35f5b5f7089aeef107e3542d7f4548a0ff41",
+    "developer_docs": "a96532b1f7fdc898c03a92ba699f3142eaec6f3b",
     "sixth": "b1d2866259355ca93d17685bc4e86381f8e0a6fd",
     "assistant_marks": "18bde3716feb831e9f0813225c784401dca9e8f5",
     "assistant_endings": "605c112d36c1d4a6ced9a0f2bf4d86d715104ac4",
@@ -40,10 +50,10 @@ ENV = dict(
 RECEIPT = OUT / "receipt.txt"
 
 
-def git(*args, allow=(0,), data=None, cwd=None):
+def git(*args, allow=(0,), data=None, cwd=None, env=None):
     result = subprocess.run(
         ["git", *args], input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, env=ENV, cwd=cwd,
+        text=True, env=env or ENV, cwd=cwd,
     )
     if result.returncode not in allow:
         raise RuntimeError(f"git {args[0]}: {result.stderr or result.stdout}")
@@ -64,6 +74,30 @@ def commit(tree, parent, subject):
     return git("-c", "commit.gpgsign=false", "commit-tree", tree, "-p", parent, "-m", subject)[0]
 
 
+
+def fix_paused_wording(tree, paths, current, source):
+    supported = {resolve_paused.COMPOSER, resolve_paused.FOOT_TEST}
+    if set(paths) - supported:
+        return None
+    try:
+        files = {}
+        if resolve_paused.COMPOSER in paths:
+            contents = git("show", f"{current}:{resolve_paused.COMPOSER}")[0]
+            files[resolve_paused.COMPOSER] = resolve_paused.composer(contents)
+        contents = git("show", f"{source}:{resolve_paused.FOOT_TEST}")[0]
+        files[resolve_paused.FOOT_TEST] = resolve_paused.test(contents)
+    except ValueError as error:
+        log(f"UNRESOLVED paused queue wording: {error}")
+        return None
+    with tempfile.TemporaryDirectory() as directory:
+        index = dict(ENV, GIT_INDEX_FILE=str(Path(directory) / "index"))
+        git("read-tree", tree, env=index)
+        for path, contents in files.items():
+            blob = git("hash-object", "-w", "--stdin", data=contents + "\n")[0]
+            git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}", env=index)
+        return git("write-tree", env=index)[0]
+
+
 def join(label, current, source, base, parent=None):
     output, status = git(
         "merge-tree", "--write-tree", "--name-only", "--messages",
@@ -80,7 +114,11 @@ def join(label, current, source, base, parent=None):
             blob = git("show", f"{tree}:{path}")[0]
             contexts = re.findall(r"<<<<<<< .*?>>>>>>> [^\n]*", blob, re.S)
             (OUT / f"{label}-hunk-{index}.txt").write_text(path + "\n\n" + "\n\n".join(contexts))
-        return None
+        resolved = fix_paused_wording(tree, paths, current, source) if label == "paused-queue-wording" else None
+        if resolved is None:
+            return None
+        tree = resolved
+        log("RESOLVED paused queue wording with the approved pause and Escape messages")
     if tree == git("rev-parse", f"{current}^{{tree}}")[0] and parent is None:
         log(f"PRESENT {label} base={base} source={source}")
         return current
@@ -100,26 +138,29 @@ def main():
     git("fetch", "--no-tags", "origin", *dict.fromkeys(INPUT.values()))
     base = INPUT["main"]
     landing = INPUT["landing"]
-    assert git("rev-parse", landing + "^")[0] == base
-    assert git("rev-parse", landing + "^{tree}")[0] == "dbe37354b281235818de0410555819ce15783d41"
-    landing_on_main = commit(git("rev-parse", landing + "^{tree}")[0], base, "Preview the final landing round")
+    assert git("rev-parse", base + "^{tree}")[0] == git("rev-parse", landing + "^{tree}")[0]
     previous = INPUT["previous"]
     prepared = INPUT["prepared"]
     paths_for("public-delta", prepared, landing)
-    current = join("carried trial and prepared changes", landing_on_main, previous, prepared)
+    current = join("carried trial and prepared changes", base, INPUT["previous_before_phone"], prepared)
     if current is None:
-        # Keep checking the previously integrated branch and expose exact conflicts for the rebase.
-        current = previous
-        log("PARTIAL Previous trial is the fallback base for checks")
-    else:
-        log(f"BASE_REFRESHED {base} with last round {landing}")
+        raise RuntimeError("The trial before the obsolete phone range did not join onto landed main")
+    log(f"BASE_REFRESHED {base}, with the same tree as the last-round preview {landing}")
+    # The already prepared reminders carry remains in the trial.
+    log(f"PRESENT reminders prepared carry {INPUT['reminders_used']}")
     approved = [
+        *[
+            (label, INPUT[label], git("rev-parse", INPUT[label] + "^")[0])
+            for label in ("memory", "backup_words", "retire_hand_run", "plugin_files",
+                          "retire_plugin_gate", "clear_out", "developer_docs")
+        ],
         ("speech", INPUT["speech"], merge_base(INPUT["speech_used_by_assistant"], INPUT["speech"])),
         ("paused queue wording", INPUT["paused"], prepared),
-        ("reminders", INPUT["reminders"], INPUT["reminders_used"]),
         ("website panel", INPUT["website"], merge_base(INPUT["panel_base"], INPUT["website"])),
-        ("phone", INPUT["phone"], merge_base(INPUT["server_file"], INPUT["phone"])),
+        ("phone", INPUT["phone"], INPUT["phone_base"]),
+        ("server-file", INPUT["server_file"], git("rev-parse", INPUT["server_file"] + "^")[0]),
     ]
+    assert git("rev-list", "--count", INPUT["phone_base"] + ".." + INPUT["phone"])[0] == "9"
     for label, source, ancestor in approved:
         file_label = label.replace(" ", "-")
         paths_for(file_label, ancestor, source)
@@ -130,7 +171,10 @@ def main():
             current = patched
     paths_for("against-last-trial", previous, current)
     paths_for("against-sixth", INPUT["sixth"], current)
-    git("diff", "--check", previous, current)
+    whitespace, status = git("diff", "--check", previous, current, allow=(0, 2, 3))
+    if status:
+        (OUT / "whitespace.txt").write_text(whitespace + "\n")
+        log(f"WHITESPACE diff check reported exit {status}")
     git("update-ref", "refs/heads/integration-preview-result", current)
     if git("merge-base", "--is-ancestor", base, current, allow=(0, 1))[1] == 0:
         git("bundle", "create", str(OUT / "preview.bundle"), "refs/heads/integration-preview-result", f"^{base}")

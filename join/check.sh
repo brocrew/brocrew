@@ -16,8 +16,18 @@ if [ "$1" = types ]; then
   exit $((types != 0 || lint != 0))
 fi
 
-mapfile -t desktop < <(git ls-files apps/desktop/test | grep -E '(restarted|restart-cut|cut-turn|queued-delivery|queued-message|^.*(the-assistant-comes-with-the-app|assistant.*ending|private-page|upgrade-evidence|reminder.*giver)).*test\.ts$' | grep -v '\.dom\.test\.ts$')
-mapfile -t dom < <(git ls-files apps/desktop/test/dom | grep -E '(prompt-composer|queue|agent-page|phone.*(file|path)|read-aloud|assistant.*(words|pass)).*\.test\.ts$')
+changed() {
+  awk -F '\t' '$1 ~ /^[AMR]/ { print $NF }' "$evidence/against-last-trial-paths.tsv" |
+    grep -E '^apps/desktop/test/.*\.test\.ts$' || true
+}
+mapfile -t desktop < <(
+  { changed; git ls-files apps/desktop/test | grep -E '(restarted|restart-cut|cut-turn|queued-delivery|queued-message|the-assistant-comes-with-the-app|assistant.*ending|private-page|upgrade-evidence|reminder.*giver).*test\.ts$'; } |
+    grep -v '/dom/' | sort -u
+)
+mapfile -t dom < <(
+  { changed; git ls-files apps/desktop/test/dom | grep -E '(prompt-composer|queue|agent-page|phone.*(file|path)|read-aloud|assistant.*(words|pass)|words-typed-during-a-turn|a-message-in-a-record-says-paused).*\.test\.ts$'; } |
+    grep '/dom/' | sort -u
+)
 printf 'Desktop files: %s\nWindow files: %s\n' "${#desktop[@]}" "${#dom[@]}"
 printf '%s\n' "${desktop[@]}" > "$evidence/desktop-files.txt"
 printf '%s\n' "${dom[@]}" > "$evidence/dom-files.txt"
