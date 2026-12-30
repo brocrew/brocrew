@@ -335,7 +335,9 @@ export function usePathsIn(
     mark,
     markText(text) {
       if (!paths()) return null
-      const html = escaped(text)
+      // When a path becomes a link, keep the same text-node breaks as PathsInText.
+      // Mark the whole message at once so the limit on paths still applies across lines.
+      const html = escaped(text).replaceAll('\n', '\n<!---->')
       const marked = mark(html)
       return marked === html ? null : marked
     },
