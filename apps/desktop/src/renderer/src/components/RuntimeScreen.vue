@@ -293,7 +293,6 @@ const {
   stopIt,
   submitTo,
   cancelQueued,
-  stopQueued,
   sendAnswer,
 } = useRuntimeConversations({
   store,
@@ -828,7 +827,6 @@ onUnmounted(() => {
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
-            @stop-queued="stopQueued"
             @hand-back="activeId && handBack(activeId)"
             @check-status="activeId && checkStatus(activeId)"
             @delete="activeId && overlays.open({ kind: 'deleteConversation', sessionId: activeId })"

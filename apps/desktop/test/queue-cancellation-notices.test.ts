@@ -61,49 +61,41 @@ describe('cancelling a held message', () => {
     return result.messageId
   }
 
-  it.each(['cancelQueuedMessage', 'takeBackAndStop'] as const)(
-    '%s cancels for the parent, another conversation and the sender without settling approval',
-    async (verb) => {
-      const sender = await world.open(host, 'claude', 'sender')
-      const parent = await world.open(host, 'claude', 'parent')
-      const observer = await world.open(host, 'claude', 'observer')
-      const senderProvider = world.end.handed[0]!
+  it('cancels for the parent, another conversation and the sender without settling approval', async () => {
+    const sender = await world.open(host, 'claude', 'sender')
+    const parent = await world.open(host, 'claude', 'parent')
+    const observer = await world.open(host, 'claude', 'observer')
+    const senderProvider = world.end.handed[0]!
 
-      for (const actor of [observer, parent, sender]) {
-        const target = await parkedTarget(parent)
-        const messageId = await queue(target, speakingAs(sender))
-        const takeBack = host[verb](target, messageId, speakingAs(actor))
-        if (verb === 'takeBackAndStop') {
-          await expect(takeBack).rejects.toThrow(/Message cancelled.*waiting for a person/)
-        } else {
-          await takeBack
-        }
-        expectCancellation(target, messageId)
-        const events = world.ledger(target).map((event) => event.type)
-        expect(events).not.toContain('work_interrupted')
-        expect(events).not.toContain('request_interrupted')
-        expect(world.end.newest().handle.status()).toBe('waiting_permission')
-        expect(notices(sender).at(-1)).toContain(
-          `${host.whatToCallTheConversation(actor)}, ${host.nameByItsWork(actor)}, cancelled`,
-        )
-      }
+    for (const actor of [observer, parent, sender]) {
+      const target = await parkedTarget(parent)
+      const messageId = await queue(target, speakingAs(sender))
+      await host.cancelQueuedMessage(target, messageId, speakingAs(actor))
+      expectCancellation(target, messageId)
+      const events = world.ledger(target).map((event) => event.type)
+      expect(events).not.toContain('work_interrupted')
+      expect(events).not.toContain('request_interrupted')
+      expect(world.end.newest().handle.status()).toBe('waiting_permission')
+      expect(notices(sender).at(-1)).toContain(
+        `${host.whatToCallTheConversation(actor)}, ${host.nameByItsWork(actor)}, cancelled`,
+      )
+    }
 
-      const expected = notices(sender)
-      expect(expected).toHaveLength(3)
-      expect(expected.every((text) => text.endsWith('Reason: no reason given.'))).toBe(true)
-      expect(senderProvider.sends).toHaveLength(0)
-      expect(world.launchesOf(sender)).toHaveLength(1)
+    const expected = notices(sender)
+    expect(expected).toHaveLength(3)
+    expect(expected.every((text) => text.endsWith('Reason: no reason given.'))).toBe(true)
+    expect(senderProvider.sends).toHaveLength(0)
+    expect(world.launchesOf(sender)).toHaveLength(1)
 
-      await host.send(sender, 'Ordinary input.', world.window)
-      await waitFor(() => senderProvider.handle.status() === 'idle', 'the sender’s next turn')
-      await host.send(sender, 'Another input.', world.window)
-      expect(senderProvider.sends).toHaveLength(2)
-      for (const text of expected) {
-        expect(senderProvider.sends[0]).toContain(text)
-        expect(senderProvider.sends[1]).not.toContain(text)
-      }
-    },
-  )
+    await host.send(sender, 'Ordinary input.', world.window)
+    await waitFor(() => senderProvider.handle.status() === 'idle', 'the sender’s next turn')
+    await host.send(sender, 'Another input.', world.window)
+    expect(senderProvider.sends).toHaveLength(2)
+    for (const text of expected) {
+      expect(senderProvider.sends[0]).toContain(text)
+      expect(senderProvider.sends[1]).not.toContain(text)
+    }
+  })
 
   it('the person can cancel from another window without waking a stopped sender', async () => {
     const sender = await world.open(host, 'claude', 'sender')

@@ -240,8 +240,6 @@ export interface SessionStore {
    * back.
    */
   cancelQueuedMessage(sessionId: string, messageId: string): Promise<void>
-  /** Takes a held message back and stops the turn in one host call. */
-  takeBackAndStop(sessionId: string, messageId: string): Promise<void>
   /**
    * Resolves to the words to show for the answer, or `null`. The host is asked even with no record
    * here.
