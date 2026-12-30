@@ -155,8 +155,9 @@ export function useAssistantConversation(options: {
     isOn.value = stands.on
     isKnown.value = true
     if (now === sessionId.value) return
+    // What was said before there was one is said to this one, and stands there as it starts.
+    said.value = words ?? (sessionId.value === null ? said.value : null)
     sessionId.value = now
-    said.value = words
     isRead.value = false
     await run()
   }

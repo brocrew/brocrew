@@ -302,24 +302,34 @@ export function installRuntimeScreenFixture(): void {
   agentStore = createAgentStore(window.api.runtime)
 }
 
-/** The person's assistant, whose program starts as the window opens. Answers how its events come. */
-export function anAssistant(sessionId: string, before: readonly TranscriptEvent[] = []) {
+/**
+ * The person's assistant, whose program starts as the window opens and runs once `started`.
+ * Answers how its events come.
+ */
+export function anAssistant(
+  sessionId: string,
+  before: readonly TranscriptEvent[] = [],
+  started?: Promise<void>,
+) {
   runtime.assistant.mockResolvedValue({ on: true, conversation: sessionId })
   runtime.switchAssistant.mockImplementation(async ({ on }) => ({
     on,
     conversation: on ? sessionId : null,
   }))
-  runtime.resume.mockImplementationOnce(async () => ({
-    ...META,
-    sessionId,
-    handover: 'resumed',
-    history: {
-      entries: before.map((event, at) => ({ ordinal: at + 1, at: at + 1, event })),
-      from: 0,
-      hasOlder: false,
-      turnAligned: true,
-    },
-  }))
+  runtime.resume.mockImplementationOnce(async () => {
+    await started
+    return {
+      ...META,
+      sessionId,
+      handover: 'resumed',
+      history: {
+        entries: before.map((event, at) => ({ ordinal: at + 1, at: at + 1, event })),
+        from: 0,
+        hasOlder: false,
+        turnAligned: true,
+      },
+    }
+  })
   const [hear] = runtime.onEvent.mock.lastCall as unknown as [
     (message: RuntimeEventMessage) => void,
   ]
