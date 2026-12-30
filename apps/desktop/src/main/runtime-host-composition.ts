@@ -22,7 +22,9 @@ import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
-import { app, BrowserWindow, shell } from 'electron'
+import { app, BrowserWindow, shell, type WebContents } from 'electron'
+import { ipcMain } from './app-ipc'
+import { asksTheWindow } from './ask-the-window'
 import { onAServer, providerRecord, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
 import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
@@ -124,12 +126,21 @@ import { agentFolder, dropUnusedFolder, resolveSessionCwd } from './runtime/scra
 import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
-import { leftOnServersKeptIn, pauseKeptIn } from './update-settings'
+import {
+  assistantKeptIn,
+  assistantTextIn,
+  leftOnServersKeptIn,
+  pauseKeptIn,
+  updateSettingsOf,
+} from './update-settings'
+import { HIDDEN_LAUNCH_SWITCH } from './launch-presentation'
 import { askingAs } from './window-read-askers'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
   firstWindowLoad: Promise<void>
+  /** Whether it is the app's own window, and not one that recovers a workspace. */
+  isSetupWindow?: (contents: WebContents) => boolean
   /** What the app was doing over the last so many ms, for a slow read's line. */
   appOverTheLast?: Parameters<typeof startWindowReader>[1]
   firstListAccepted: Promise<void>
@@ -167,10 +178,11 @@ function agentHostFile(): string {
   )
 }
 
-function builtInSkillsResources(): string {
+/** A file or folder this build ships beside its code. */
+function shippedFile(name: string): string {
   return app.isPackaged
-    ? join(process.resourcesPath, 'built-in-skills')
-    : join(app.getAppPath(), 'resources', 'built-in-skills')
+    ? join(process.resourcesPath, name)
+    : join(app.getAppPath(), 'resources', name)
 }
 
 export async function composeRuntimeHost(
@@ -193,7 +205,7 @@ export async function composeRuntimeHost(
     databaseClosed,
     keepDraftLookups,
   } = wiring
-  const shippedSkills = keptShippedSkills(builtInSkillsResources())
+  const shippedSkills = keptShippedSkills(shippedFile('built-in-skills'))
   const shippedVersion = (): string | null => {
     try {
       return shippedSkills().catalogue.version
@@ -202,6 +214,11 @@ export async function composeRuntimeHost(
     }
   }
   const userData = app.getPath('userData')
+  const settings = updateSettingsOf({
+    appData: app.getPath('appData'),
+    userData,
+    hidden: app.commandLine.hasSwitch(HIDDEN_LAUNCH_SWITCH),
+  })
   const providerHomePaths: Pick<RuntimeHostDeps, 'providerHomePath'> = {
     providerHomePath: (provider, profileId) =>
       deriveProviderHome(userData, { profileId, provider }),
@@ -562,6 +579,12 @@ export async function composeRuntimeHost(
       )
       wiring.phoneNotices?.providersMoved(message)
     },
+    askWindow: asksTheWindow(
+      () => BrowserWindow.getAllWindows().find((one) => wiring.isSetupWindow?.(one.webContents)),
+      ipcMain,
+    ),
+    assistant: assistantKeptIn(userData),
+    assistantText: () => assistantTextIn(settings.file, shippedFile('assistant.md')),
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
     openPath: (path) => shell.openPath(path),

@@ -313,7 +313,12 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ openResource, focus, uncover, focusComposer: () => composer.value?.focus() })
+defineExpose({
+  openResource,
+  focus,
+  uncover,
+  focusComposer: () => composer.value?.focus(),
+})
 
 const { dragIsOverTheConversation, dragsOnTheConversation } = useConversationDrop(composer)
 

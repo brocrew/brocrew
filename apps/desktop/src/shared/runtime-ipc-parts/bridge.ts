@@ -11,6 +11,7 @@ import type {
 } from '../agent-memory'
 import type { AgentRemoved } from '../agent-roster'
 import type { RulesBaseline } from '../agent-rules'
+import type { AssistantStands, AssistantStarted } from '../assistant'
 import type { ArchiveOutcome, DeleteOutcome, DeleteVerdict } from '../conversation-archive'
 import type {
   AllConversationTasksInput,
@@ -179,6 +180,10 @@ export interface RuntimeBridge extends ProviderBridge {
   decideMoveRequest(input: DecideMoveRequestInput): Promise<MoveRequestAck>
   interrupt(input: SessionInput): Promise<void>
   pause(act: PauseAct): Promise<boolean>
+  assistant(): Promise<AssistantStands>
+  switchAssistant(input: { on: boolean }): Promise<AssistantStands>
+  /** Makes the assistant and its conversation where there is none yet. Its program starts later. */
+  startAssistant(): Promise<AssistantStarted>
   /**
    * Asks one background command to stop, leaving the turn running; `true` means the ask went out.
    */

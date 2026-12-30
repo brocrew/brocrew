@@ -7,6 +7,7 @@ import type {
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type { AgentMemoryAmended, AgentMemoryReading, MemoryChecked } from '../agent-memory'
 import type { AgentRemoved } from '../agent-roster'
+import type { AssistantStands, AssistantStarted } from '../assistant'
 import type { ArchiveOutcome, DeleteOutcome, DeleteVerdict } from '../conversation-archive'
 import type {
   AllConversationTasksResult,
@@ -147,6 +148,10 @@ export interface RuntimeCommandResults {
   interrupt: void
   /** Whether the pause is on after the act. */
   pause: boolean
+  assistant: AssistantStands
+  /** What stands after it. */
+  switchAssistant: AssistantStands
+  startAssistant: AssistantStarted
   /**
    * True when the stop request went out, not when the work ended: that arrives as
    * `background_work.ended`. `false`, not a rejection, when the adapter has no stop or cannot send

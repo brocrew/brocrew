@@ -83,6 +83,8 @@ export const conversationCommands = [
     ultracode: z.boolean().optional(),
     /** What this window calls this launch, so it can cancel it before the id exists. */
     launchKey: launchKey.optional(),
+    /** Only the rule for the last pick reads it: the assistant's start is none. */
+    passedOnBy: sessionId.optional(),
     /**
      * `true` answers a launch refusal that has a reason as a `RefusedLaunch` instead of throwing.
      */
@@ -131,6 +133,9 @@ export const conversationCommands = [
     kind: z.literal('pause'),
     act: z.enum(['read', 'pause', 'resume', 'stopTurns', 'endProcesses']),
   }),
+  z.object({ kind: z.literal('assistant') }),
+  z.object({ kind: z.literal('switchAssistant'), on: z.boolean() }),
+  z.object({ kind: z.literal('startAssistant') }),
   // The provider's own id, bounded by `MAX_BACKGROUND_ID`, the bound the background-work events
   // that carry it use.
   z.object({

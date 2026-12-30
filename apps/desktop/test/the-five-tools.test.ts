@@ -967,7 +967,7 @@ describe('347 · the five tools', () => {
       // correction: it said *"a ninth"* while ten were published, which reads as though something
       // checked it.
       const SUBJECT: Record<
-        ToolName,
+        (typeof TOOL_NAMES)[number],
         | 'the agent'
         | 'the conversation'
         // ⚑ **D-016 · `give_work` names its agent by PROFILE** — the one conversation per helper per
@@ -1103,7 +1103,7 @@ describe('347 · the five tools', () => {
       const offered = starts.at(-1)!.agentTools!
       for (const tool of offered.tools) {
         const shape = Object.keys(tool.input)
-        const names = SUBJECT[tool.name as ToolName]
+        const names = SUBJECT[tool.name as (typeof TOOL_NAMES)[number]]
         if (names === 'a theme') {
           expect(shape, tool.name).toContain(tool.name === 'save_theme' ? 'theme' : 'id')
           for (const aimed of REPLY_ADDRESSING_KEYS)

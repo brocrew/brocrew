@@ -22,11 +22,15 @@ export const WINDOW_PLACES = {
   files: { name: 'Files', page: 'files', menuIcon: 'file' },
   // Team is all agents, also those never run; one of them is an agent.
   team: { name: 'Team', page: 'team', menuIcon: 'bot' },
-  // Plugins, Tools and Providers are Settings tabs, reached by their own words too.
+  // The parts of Settings are reached by their own words too.
   plugins: { name: 'Plugins', page: 'settings', menuIcon: 'tool' },
   settings: { name: 'Settings', page: 'settings', menuIcon: 'gear' },
   tools: { name: 'Tools', page: 'settings' },
   providers: { name: 'Providers', page: 'settings' },
+  skills: { name: 'Skills', page: 'settings' },
+  themes: { name: 'Themes', page: 'settings' },
+  general: { name: 'General', page: 'settings' },
+  storage: { name: 'Storage', page: 'settings' },
 } as const satisfies Readonly<Record<string, WindowPlaceEntry>>
 
 export type PlaceWord = keyof typeof WINDOW_PLACES

@@ -52,6 +52,7 @@ import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import { RecordWriteFailed } from '../record-write'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './ask-handoffs'
 import type { DeliveryAndWindow } from './delivery-and-window'
+import type { TheAssistant } from '../the-assistant'
 import type { TurnGate } from './turn-gate'
 import type { TurnHandover } from './turn-handover'
 
@@ -63,6 +64,8 @@ export interface CaughtSendHold {
 /** Live state and operations borrowed from RuntimeHost for sends and their ledger rows. */
 interface SendBlockHost {
   cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void>
+  aTurnTook: TheAssistant['aTurnTook']
+  theScreenWasTold(sessionId: string, onScreen: string): void
   takesADeliveryNow(sessionId: string): boolean
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   sendAs: SendBlock['sendAs']
@@ -728,6 +731,10 @@ export class SendBlock {
       session.itsTurnDrives =
         event.askedForTheStop === true && session.itsTurnDrives !== drives ? null : drives
       session.aPersonsWordsOpenedIt = theMessagesOf(event).some(aPersonsOwnWords)
+      this.host.aTurnTook(
+        session.id,
+        theMessagesOf(event).flatMap((one) => one.passedOnBy ?? []),
+      )
       if (session.aPersonsWordsOpenedIt) session.aPersonLastWroteAt = this.host.now()
     }
     if (event.type === 'user_turn') {
@@ -736,11 +743,12 @@ export class SendBlock {
         theMessagesOf(event).map((one) => one.text),
       )
       if (sent !== undefined && session.pendingTurnBlock?.words === sent) {
-        const { next } = session.pendingTurnBlock
+        const { next, onScreen } = session.pendingTurnBlock
         // Saved only when it changed: `promptUpdatesFor` looks further back past a turn without it.
         if (next.promptUpdates !== session.turnBlockSnapshot.promptUpdates)
           event.promptUpdates = next.promptUpdates
         session.turnBlockSnapshot = next
+        if (onScreen !== null) this.host.theScreenWasTold(session.id, onScreen)
         session.pendingTurnBlock = null
       }
       if (sent !== undefined && event.sent === undefined) {

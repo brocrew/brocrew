@@ -219,6 +219,51 @@ it('treats every plugin that offers this alike, by what it brings itself', async
   }
 })
 
+it('gives a piece the plugin could not hear a sentence, so that no more go, and a whole recording none', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const s = service({
+    transcribe: async () => {
+      throw new Error('The fictional plugin is not running.')
+    },
+  })
+  expect(await s.service.transcribe('fictional-piece-one', SPEECH.id, sound, true)).toEqual({
+    ok: false,
+    error: expect.any(String),
+  })
+  expect(await s.service.transcribe('fictional-whole-one', SPEECH.id, sound)).toEqual({
+    ok: false,
+    error: null,
+  })
+})
+
+it('lets a piece of a recording going on go only alone, as a WAV file, and gives its place to every whole one', async () => {
+  const s = service({
+    transcribe: (_id, _file, signal) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))),
+  })
+  const early = s.service.transcribe('early', SPEECH.id, sound, true)
+  await vi.waitFor(() => expect(s.transcribe).toHaveBeenCalledTimes(1))
+  expect(await s.service.transcribe('second-early', SPEECH.id, sound, true)).toEqual({
+    ok: false,
+    error: null,
+  })
+  const [, piece, soFar] = s.transcribe.mock.calls[0]!
+  expect(piece).toMatch(/recording\.wav$/)
+  const whole = ['a', 'b', 'c', 'd'].map((id) => s.service.transcribe(id, SPEECH.id, sound))
+  expect(soFar.aborted).toBe(true)
+  expect(await early).toEqual({ ok: false, error: null })
+  await vi.waitFor(() => expect(s.transcribe).toHaveBeenCalledTimes(5))
+  for (const [, file] of s.transcribe.mock.calls.slice(1)) expect(file).toMatch(/recording\.webm$/)
+  expect(await s.service.transcribe('late-early', SPEECH.id, sound, true)).toEqual({
+    ok: false,
+    error: null,
+  })
+  expect(s.transcribe).toHaveBeenCalledTimes(5)
+  s.service.close()
+  await Promise.all(whole)
+  expect(left(s.folder)).toEqual([])
+})
+
 it('hands the plugin a file and leaves nothing of it behind', async () => {
   let seen = ''
   const s = service({
@@ -302,7 +347,7 @@ it('clears at the start what a crash left behind', () => {
 })
 
 /** The app's windows on one side, plugins that never answer on the other. */
-function overTheBridge() {
+function overTheBridge(microphone: (ask: boolean) => Promise<boolean> = async () => true) {
   const s = service({
     transcribe: (_id, _file, signal) =>
       new Promise((_resolve, reject) =>
@@ -318,13 +363,13 @@ function overTheBridge() {
       removeHandler: (name: string) => handlers.delete(name),
     } as unknown as IpcMain,
     s.service,
-    async () => true,
+    microphone,
     (candidate) => candidate === event,
   )
   const bytes = sound.buffer.slice(0) as ArrayBuffer
   const ask = (channel: string, ...args: unknown[]) => handlers.get(channel)!(event, ...args)
   const send = (id: string) => ask(DICTATION_CHANNELS.transcribe, id, SPEECH.id, bytes)
-  return { ...s, bytes, handlers, window, stop, ask, send }
+  return { ...s, handlers, window, stop, ask, send, bytes }
 }
 
 it('ends a recording’s way when the person cancels, and only for the app’s own windows', async () => {
@@ -351,6 +396,32 @@ it('takes a recording for this computer’s own way only when the window says so
     error: null,
   })
   expect(s.transcribe).not.toHaveBeenCalled()
+})
+
+it('asks about the microphone unless the window says plainly not to', async () => {
+  const microphone = vi.fn(async (ask: boolean) => ask)
+  const s = overTheBridge(microphone)
+  expect(await s.ask(DICTATION_CHANNELS.microphone)).toBe(true)
+  expect(await s.ask(DICTATION_CHANNELS.microphone, 'no')).toBe(true)
+  expect(await s.ask(DICTATION_CHANNELS.microphone, false)).toBe(false)
+  expect(microphone.mock.calls).toEqual([[true], [true], [false]])
+})
+
+it('tells a piece of a recording going on from a whole one only by a plain yes', async () => {
+  const s = overTheBridge()
+  const early = s.ask(
+    DICTATION_CHANNELS.transcribe,
+    'fictional-early-one',
+    SPEECH.id,
+    s.bytes,
+    true,
+  )
+  await vi.waitFor(() => expect(s.transcribe).toHaveBeenCalledTimes(1))
+  const whole = s.ask(DICTATION_CHANNELS.transcribe, ONE, SPEECH.id, s.bytes, 'yes')
+  expect(await early).toEqual({ ok: false, error: null })
+  await vi.waitFor(() => expect(s.transcribe).toHaveBeenCalledTimes(2))
+  s.stop()
+  expect(await whole).toEqual({ ok: false, error: null })
 })
 
 it.each(['did-navigate', 'render-process-gone', 'destroyed'])(

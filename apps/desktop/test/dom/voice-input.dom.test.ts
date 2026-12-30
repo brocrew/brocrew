@@ -67,6 +67,7 @@ function composer(supported = true) {
   const blocked = ref<{ words: string }[]>([])
   const book = createAttachmentBook()
   const send = vi.fn()
+  const dictated = vi.fn()
   const Host = defineComponent({
     setup() {
       provide(CLIENT_PROVIDERS, api)
@@ -82,6 +83,7 @@ function composer(supported = true) {
             draft.value = value
           },
           onSend: send,
+          onDictated: dictated,
         })
     },
   })
@@ -95,6 +97,7 @@ function composer(supported = true) {
     identity,
     blocked,
     send,
+    dictated,
     handing: book.handing('first'),
     phase: async (phase: VoiceState['phase']) => {
       listener?.({ id, phase })
@@ -111,6 +114,17 @@ async function click(el: HTMLElement) {
   el.click()
   await nextTick()
 }
+
+it('says that words were spoken once they stand in the box, not when none came', async () => {
+  const c = composer()
+  await click(c.m.q('voice-mic'))
+  await c.finish({ ok: false, error: 'empty' })
+  expect(c.dictated).not.toHaveBeenCalled()
+  await click(c.m.q('voice-mic'))
+  await c.finish({ ok: true, text: 'and more' })
+  expect(c.dictated).toHaveBeenCalledExactlyOnceWith('and more')
+  expect(c.draft.value).toBe('Keep my draft and more')
+})
 
 it('records, preserves live edits and requires a fresh Send', async () => {
   const c = composer()

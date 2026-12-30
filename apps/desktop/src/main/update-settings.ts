@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import type { SpeechPlugin } from '../shared/speech-choice'
-import type { LeftOnServersKept, PauseKept } from './runtime/host-dependencies'
+import type { AssistantKept, LeftOnServersKept, PauseKept } from './runtime/host-dependencies'
 
 /**
  * Update settings are per computer (`<appData>/@brobot2/settings.json`), not per workspace.
@@ -103,6 +103,43 @@ export function pauseKeptIn(userData: string): PauseKept {
     },
     write: (now) => writeSettingsObject(file, { ...now }),
   }
+}
+
+/** Whether a workspace has its assistant before anybody switched it on or off. */
+const HAS_AN_ASSISTANT_FROM_THE_START = true
+
+/**
+ * The person's assistant, one for each workspace. An older build reads `sessionId` alone, which is
+ * null while the assistant is off, and keeps nothing else as it writes.
+ */
+export function assistantKeptIn(userData: string): AssistantKept {
+  const file = join(userData, 'assistant.json')
+  const idOr = (said: unknown) => (typeof said === 'string' ? said : null)
+  return {
+    read: () => {
+      const { on, sessionId, last } = readSettingsObject(file)
+      const never = sessionId === undefined ? HAS_AN_ASSISTANT_FROM_THE_START : sessionId !== null
+      return {
+        on: typeof on === 'boolean' ? on : never,
+        conversation: idOr(sessionId) ?? idOr(last),
+      }
+    },
+    write: ({ on, conversation }) =>
+      writeSettingsObject(file, {
+        sessionId: on ? conversation : null,
+        on,
+        ...(on || conversation === null ? {} : { last: conversation }),
+      }),
+  }
+}
+
+/**
+ * The assistant's standing rules: the file beside the settings every workspace on this computer
+ * shares, where there is one, else the ones this build ships.
+ */
+export function assistantTextIn(settingsFile: string, shipped: string): string {
+  const own = readSettingsText(join(dirname(settingsFile), 'assistant.md'))?.trim()
+  return own ? own : readFileSync(shipped, 'utf8').trim()
 }
 
 /** Where deleted conversations may still run. A file that does not read as that is empty. */

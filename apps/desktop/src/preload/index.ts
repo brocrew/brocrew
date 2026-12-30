@@ -4,6 +4,7 @@ import type {
   UpdatedProviderConnection,
   UpdateProviderConnectionInput,
 } from '../shared/provider-connection-edit'
+import type { AssistantStands, AssistantStarted } from '../shared/assistant'
 import { loggingClient } from '../shared/logging'
 import type { DocumentNow, DocumentOpened, PersonDocument } from '../shared/person-documents'
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
@@ -93,6 +94,8 @@ import type { WorkspaceReading } from '../shared/workspace-reading'
 import type { WhatIsBeingDone } from '../shared/what-is-being-done'
 
 import { forestBridge } from './forest'
+import { onAskedOfWindow } from './asked-of-window'
+import type { AsksWindow } from '../shared/asked-of-window'
 import type { DigestReading } from '../shared/digest'
 import type { RecentActivityReading } from '../shared/recent-activity'
 import { LAST_DRAFT_SAVE_CHANNEL, type SavedDrafts } from '../shared/saved-drafts'
@@ -242,6 +245,10 @@ const runtime: RuntimeBridge = Object.freeze({
 
   interrupt: (input: SessionInput): Promise<void> => command({ kind: 'interrupt', ...input }),
   pause: (act: PauseAct): Promise<boolean> => command({ kind: 'pause', act }),
+  assistant: (): Promise<AssistantStands> => command({ kind: 'assistant' }),
+  switchAssistant: ({ on }: { on: boolean }): Promise<AssistantStands> =>
+    command({ kind: 'switchAssistant', on }),
+  startAssistant: (): Promise<AssistantStarted> => command({ kind: 'startAssistant' }),
 
   stopBackgroundWork: (input: StopBackgroundWorkInput): Promise<boolean> =>
     command({ kind: 'stopBackgroundWork', ...input }),
@@ -764,6 +771,7 @@ const api = Object.freeze({
       ipcRenderer.off(APP_NAVIGATE_CHANNEL, forward)
     }
   },
+  onAskedOfWindow: (open: AsksWindow): (() => void) => onAskedOfWindow(ipcRenderer, open),
   /** See {@link APP_CLOSING_CHANNEL}. */
   onClosing: (listener: (toUpdate: AfterTheUpdate | false) => void): (() => void) => {
     const forward = (_event: IpcRendererEvent, toUpdate: unknown): void =>

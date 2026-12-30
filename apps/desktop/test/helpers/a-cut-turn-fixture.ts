@@ -26,6 +26,7 @@ import {
   writeKeptAccounts,
   providerAccountsFile,
 } from '../../src/main/providers/claude/account-record'
+import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
 import { usageKeptIn } from '../../src/main/provider-usage-file'
 import { turnsTheAppCutIn, type CutState } from '../../src/main/turns-the-app-cut-file'
 import { theFirstFreeName } from '../lib/the-first-free-name'
@@ -119,6 +120,12 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
             ...(stops.organization === undefined ? {} : { organization: stops.organization }),
           }
   }
+  const { signIn } = stops
+  if (signIn !== undefined) {
+    const startedOn = signIn.login
+    const moved = async (): Promise<boolean> => signIn.login !== startedOn
+    Object.assign(handle, { checkSignIn: moved, signInRenewedHere: moved })
+  }
   const gate = stops.signInGate
   if (gate !== undefined) {
     ;(handle as unknown as { checkSignIn: () => Promise<boolean> }).checkSignIn = async () => {
@@ -160,6 +167,17 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
   }
   return handle
 }
+
+const renewalOf = (signIn: NonNullable<Stops['signIn']>): LoginRenewalOperations => ({
+  launchLabel: 'a fictional renewal',
+  renew: async () => 'not-needed',
+  renewRejected: async () => {
+    const refused = signIn.login
+    await signIn.renews()
+    return signIn.login === refused ? 'not-renewed' : 'renewed'
+  },
+  prepare: async (prepare) => ({ home: await prepare(), loginRenewed: false }),
+})
 
 class ProviderOfALife extends FakeRuntime {
   constructor(
@@ -246,6 +264,7 @@ export const starts = (
           writeKeptAccounts(providerAccountsFile(folder), kept)
         },
       },
+      ...(stops.signIn === undefined ? {} : { loginRenewal: () => renewalOf(stops.signIn!) }),
       accountWaitMs: ACCOUNT_WAIT,
       startGapMs: GAP,
       aProgramStartsAgainAfterMs: stops.programWaitMs ?? PROGRAM_WAIT,
@@ -348,9 +367,56 @@ export const itsNewestLaunch = (id: string): number | undefined =>
     .map((entry) => (entry as unknown as { ordinal: number }).ordinal)
     .at(-1)
 
-/** A conversation whose turn is running when the life ends. */
-export const aTurnRunsIn = async (stops: Stops = {}): Promise<string> => {
-  starts(CUT - 60_000, { turnsStayOpen: true, ...stops })
+/** The conversation's latest provider handle. */
+export const itsHandle = (id: string): FakeSessionHandle => {
+  const ref = providerIdOf(id)
+  const found = handles.filter((one) => one.ref.sessionId === ref).at(-1)
+  if (found === undefined) throw new Error(`${id} has no provider handle`)
+  return found
+}
+/** Its provider's program stops while its turn runs, as a process that exits ends a session. */
+export const itsProgramStops = (id: string): void => {
+  itsHandle(id).simulateError('the provider process exited', true)
+}
+/** Its running turn ends on Claude's usage limit, which resets this long from now. */
+export const itsTurnMeetsTheLimit = (
+  id: string,
+  resetsInMs: number | null,
+  more: { readonly creditsRequired?: true } = {},
+): number => {
+  const resetsAt = clock + (resetsInMs ?? 0)
+  const fake = itsHandle(id) as unknown as {
+    push(event: unknown): void
+    machine: { completeTurn(outcome: string, message?: string, limit?: unknown): void }
+  }
+  // ⚑ As Claude's adapter says it first: the limit's own line, which the hold reads.
+  const resets = resetsInMs === null ? '' : `; resets ${new Date(resetsAt).toISOString()}`
+  fake.push({
+    type: 'error',
+    message: `claude is rate-limited (five_hour) — the turn may stall until it resets${resets}`,
+    fatal: false,
+  })
+  fake.machine.completeTurn('failed', 'You have reached your usage limit.', {
+    provider: 'claude',
+    window: 'five_hour',
+    ...(resetsInMs === null ? {} : { resetsAt }),
+    ...more,
+  })
+  return resetsAt
+}
+/** Its provider refuses the login it runs on, in the middle of a turn, and its program ends. */
+export const itsSignInIsRefused = (id: string): void => {
+  const fake = itsHandle(id) as unknown as {
+    push(event: unknown): void
+    machine: { fatalAfterReportedError(said: { loginRefused: boolean }): void }
+    queue: { close(): void }
+  }
+  fake.push({ type: 'error', message: 'token expired', fatal: true, cause: 'auth_stale' })
+  fake.machine.fatalAfterReportedError({ loginRefused: true })
+  fake.queue.close()
+}
+
+export const opensOne = async (stops: Stops = {}): Promise<string> => {
   const { sessionId } = await now.host.createSession(
     {
       provider: stops.provider ?? 'claude',
@@ -360,6 +426,13 @@ export const aTurnRunsIn = async (stops: Stops = {}): Promise<string> => {
     },
     window,
   )
+  return sessionId
+}
+
+/** A conversation whose turn is running when the life ends. */
+export const aTurnRunsIn = async (stops: Stops = {}): Promise<string> => {
+  starts(CUT - 60_000, { turnsStayOpen: true, ...stops })
+  const sessionId = await opensOne(stops)
   await settle()
   clock = CUT - 10_000
   await now.host.send(sessionId, 'build the thing', window)

@@ -24,6 +24,7 @@ import {
 import { isRunnableHeldMessage, type Startable } from './deliveries'
 import { type HostedSession } from './hosted-session'
 import type { LedgerWrites } from './ledger-writes'
+import type { TheAssistant } from '../the-assistant'
 import {
   A_LIMIT_IS_WAITED_FOR_AT_MOST_MS,
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
@@ -64,6 +65,8 @@ interface RestartCutsHost {
   theOpenTurnOf(session: HostedSession): OpenTurn | null
   theResetItWaitsFor(provider: Provider, account?: string | null): number | null
   wakeInRestartOrder(conversation: string, noticeId?: string): Promise<void>
+  hadInHand: TheAssistant['hadInHand']
+  whatWasPassedOnEnded: TheAssistant['whatWasPassedOnEnded']
   aProgramStartsAgainAfterMs(): number
   archived(): ArchivedConversations
   cutHoldsTheFirstBatch(): Set<string>
@@ -181,6 +184,9 @@ export class RestartCuts {
       if (isFinal(was.state) || is === undefined) continue
       if (is.noticeId === was.noticeId && typeof is.state === 'string') continue
       try {
+        // A newer turn has it in hand then, and says how it ended.
+        if (typeof is.state !== 'string' && is.state.ended !== 'overtaken')
+          this.host.whatWasPassedOnEnded(conversation)
         if (this.wasClosedBeforeTheyAnswered(conversation, is.state))
           this.host.writeIntoItsLedger(conversation, {
             type: 'error',
@@ -278,6 +284,16 @@ export class RestartCuts {
     return (
       this.host.cutsThisLaunchContinues().has(conversation) &&
       this.host.cutsKept().cuts[conversation]?.state === 'pending'
+    )
+  }
+
+  /** Whether the turn last cut there still goes on by itself. */
+  aCutStillGoesOn(conversation: string): boolean {
+    const cut = this.host.cutsKept().cuts[conversation]
+    return (
+      cut !== undefined &&
+      !isFinal(cut.state) &&
+      this.deps.store.theNewestTurn(conversation) === cut.turn
     )
   }
 
@@ -418,7 +434,9 @@ export class RestartCuts {
       const now = this.host.now()()
       const cuts: Record<string, CutRecord> = { ...this.host.cutsKept().cuts }
       const piecesOn = new Map<string, string>()
+      const judged = new Set<string>()
       const end = (conversation: string, why: NotContinuedBecause): void => {
+        judged.add(conversation)
         const record = cuts[conversation]
         if (record !== undefined) cuts[conversation] = { ...record, state: { ended: why }, at: now }
       }
@@ -469,6 +487,7 @@ export class RestartCuts {
           state: verdict.record,
           at: now,
         }
+        judged.add(left.sessionId)
       }
       for (const [conversation, record] of Object.entries(cuts)) {
         if (owners !== undefined && !owners.has(conversation)) continue
@@ -483,6 +502,7 @@ export class RestartCuts {
         if (verdict.piece !== null) piecesOn.set(conversation, verdict.piece)
         cuts[conversation] = { ...record, aPersonStartedIt: verdict.aPersonStartedIt }
         continuing.add(conversation)
+        judged.add(conversation)
       }
       if (!this.keepTheCuts({ ...this.host.cutsKept(), cuts })) return new Set()
       for (const conversation of continuing) {
@@ -492,11 +512,29 @@ export class RestartCuts {
       }
       for (const [conversation, piece] of piecesOn)
         this.host.piecesTheCutsWereOn().set(conversation, piece)
+      for (const conversation of judged) this.whatItsCutTurnHadInHand(conversation)
     } catch (error) {
       console.warn(`runtime host could not read the turns it cut: ${errorMessage(error)}`)
       return new Set()
     }
     return continuing
+  }
+
+  /** Told once this start has gone on to its wake-ups, where its turn does not go on. */
+  private whatItsCutTurnHadInHand(conversation: string): void {
+    const cut = this.host.cutsKept().cuts[conversation]
+    if (cut === undefined || this.deps.store.theNewestTurn(conversation) !== cut.turn) return
+    const newest = this.deps.store.newestOfType
+    const ended = newest?.(conversation, 'turn')
+    const began = newest?.(conversation, 'user_turn')
+    this.host.hadInHand(
+      conversation,
+      this.deps.store.whoPassedOn(conversation, cut.turn),
+      ended?.event.type === 'turn' && ended.ordinal > (began?.ordinal ?? -1)
+        ? ended.event
+        : { type: 'turn', state: 'interrupted' },
+    )
+    void this.host.restartWakes().then(() => this.host.whatWasPassedOnEnded(conversation))
   }
 
   continueTheCutTurns(continuing: ReadonlySet<string>, elsewhere: ReadonlySet<string>): void {

@@ -1,7 +1,9 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
+  assistantDraftSlot,
   conversationOfSlot,
   goalDraftSlot,
+  NEW_ASSISTANT,
   profileOfNewAgentSlot,
   type SavedDraft,
 } from '../../../shared/saved-drafts'
@@ -185,6 +187,8 @@ export interface AttachmentBook {
   keys(): string[]
   /** The slots holding a recording, which is never saved: it ends with the app. */
   recorded(): string[]
+  /** Gives a recording that failed to another draft, once that one holds none. */
+  moveRecording(from: string, to: string): void
   /**
    * ⛔ **This draft's transaction** (292 §2) — the handle a composer is given instead of owning one.
    *
@@ -353,6 +357,7 @@ export function createAttachmentBook(
 
     keys: () => [...attached.keys()],
     recorded: recordings.keys,
+    moveRecording: recordings.move,
 
     handing,
   }
@@ -389,6 +394,11 @@ export interface DraftBook {
   awaitingSend(key: string): boolean
   /** Holds this slot's sends until `settled`, for messages that were on their way at a reload. */
   holdFor(key: string, settled: Promise<unknown>): void
+  /**
+   * Sends words at once, whatever else is on its way, and leaves what is typed in the box. They are
+   * saved until they are accepted, and join the box if they did not go.
+   */
+  sendPastTheBox(key: string, text: string, send: () => Promise<boolean>): Promise<void>
   /**
    * Sends a start page's message. The page is held only until a conversation opens for it: from then
    * on the message is saved with that conversation, and the page takes the next one.
@@ -466,7 +476,12 @@ export function attachmentsNotRestored(count: number): string {
  * attachments *"survive leaving and returning"*, and this is the line that decides it.
  */
 export function liveDraftSlots(open: readonly { sessionId: string }[], onScreen: string): string[] {
-  return [NEW_CONVERSATION, onScreen, ...open.map((each) => draftKey(each.sessionId))]
+  return [
+    NEW_CONVERSATION,
+    assistantDraftSlot(NEW_ASSISTANT),
+    onScreen,
+    ...open.map((each) => draftKey(each.sessionId)),
+  ]
 }
 
 /**
@@ -594,14 +609,15 @@ export function sweepDrafts(
         ...liveDraftSlots(live, shown),
         ...[...holding, ...waiting, ...inTheList].map(draftKey),
       ])
-      // A goal being edited stays as long as its conversation's message does.
-      const goals = drafts.keys().filter((slot) => {
+      // A goal being edited stays as long as its conversation's message does, and so does what was
+      // said to it in the assistant's window.
+      const others = [...drafts.keys(), ...drafts.paths.recorded()].filter((slot) => {
         const sessionId = conversationOfSlot(slot)
         return typeof sessionId === 'string' && kept.has(draftKey(sessionId))
       })
       drafts.keepOnly([
         ...kept,
-        ...goals,
+        ...others,
         ...drafts.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.recorded().filter(isAKeptProfileSlot),
@@ -642,6 +658,8 @@ export function createDraftBook(): DraftBook {
   const onTheirWay = new Map<string, (now: string) => string>()
   /** First messages on their way to the conversation that opened for them, by its slot. */
   const starting = shallowReactive(new Map<string, FirstMessage>())
+  /** Words sent past the box that are not accepted yet, oldest first. */
+  const pastTheBox = shallowReactive(new Map<string, readonly { readonly text: string }[]>())
 
   const savedSlot = (key: string): SavedDraft => {
     const held = queued.get(key)
@@ -682,6 +700,20 @@ export function createDraftBook(): DraftBook {
       return run
     },
 
+    async sendPastTheBox(key, text, send) {
+      const sent = { text }
+      pastTheBox.set(key, [...(pastTheBox.get(key) ?? []), sent])
+      let accepted = false
+      try {
+        accepted = await send()
+      } finally {
+        const others = pastTheBox.get(key)!.filter((each) => each !== sent)
+        if (others.length === 0) pastTheBox.delete(key)
+        else pastTheBox.set(key, others)
+        if (!accepted) handRefusedBack(book, key, text, [])
+      }
+    },
+
     sendFromPage: (key, start) =>
       book.send(
         key,
@@ -701,19 +733,30 @@ export function createDraftBook(): DraftBook {
       ),
 
     saved: () =>
-      [...new Set([...drafts.keys(), ...paths.keys(), ...queued.keys(), ...starting.keys()])].map(
-        (key) => {
-          const now = savedSlot(key)
-          const first = starting.get(key)
-          return first === undefined
-            ? now
-            : {
-                ...now,
-                text: puttingItBack(first.text, now.text),
-                attached: [...first.attached, ...now.attached],
-              }
-        },
-      ),
+      [
+        ...new Set([
+          ...drafts.keys(),
+          ...paths.keys(),
+          ...queued.keys(),
+          ...starting.keys(),
+          ...pastTheBox.keys(),
+        ]),
+      ].map((key) => {
+        const inTheBox = savedSlot(key)
+        const sent = pastTheBox.get(key) ?? []
+        const now = {
+          ...inTheBox,
+          text: sent.reduce((words, { text }) => joiningTheBox(words, text), inTheBox.text),
+        }
+        const first = starting.get(key)
+        return first === undefined
+          ? now
+          : {
+              ...now,
+              text: puttingItBack(first.text, now.text),
+              attached: [...first.attached, ...now.attached],
+            }
+      }),
 
     write: (key, words) => {
       const text = onTheirWay.get(key)?.(words) ?? words
@@ -857,19 +900,6 @@ export function handRefusedBack(
 ): number {
   book.write(key, joiningTheBox(book.read(key), text))
   return book.restore(key, '', attachments)
-}
-
-/**
- * Sends a suggested answer that was pressed under a message. It goes past the box, which keeps
- * what is typed there; one that did not go joins the box, so its words are not lost.
- */
-export async function sendPastTheBox(
-  book: DraftBook,
-  key: string,
-  text: string,
-  send: () => Promise<boolean>,
-): Promise<void> {
-  if (!(await send())) handRefusedBack(book, key, text, [])
 }
 
 /**
