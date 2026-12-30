@@ -13,7 +13,7 @@ const WORDS = {
     about: 'Agents speak to you, with voices they choose.',
     uses: (memory) =>
       `Uses about ${memory} GB of memory while they speak. May be slow on smaller Macs.`,
-    ready: 'Choose who speaks in Settings, General.',
+    ready: 'Choose who speaks in a conversation, with the arrow beside Read aloud.',
     remove: 'Delete voices',
     sure: "Delete the voices? Agents and Read aloud can't use them until you download them again.",
   },
