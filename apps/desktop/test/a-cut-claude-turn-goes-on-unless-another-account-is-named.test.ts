@@ -650,8 +650,13 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
     })
 
     /** Its turn was refused and it is started again; whose the login is stays unanswered. */
-    async function asking(): Promise<string> {
+    async function asking(words?: string): Promise<string> {
       const one = await working()
+      if (words !== undefined) {
+        await host.pause('pause', person)
+        await host.queueMessage(one.id, words, person)
+        expect(store.messagesWaitingIn(one.id).map(({ text }) => text)).toEqual([words])
+      }
       login = 'second login'
       answering = new Promise<void>((resolve) => (answer = resolve))
       await refuse(one)
@@ -800,9 +805,7 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
       ['goes once', false],
       ['stays where a person stopped it', true],
     ])('after a crash while it is asked, what waits behind it %s', async (_what, stopped) => {
-      const id = await asking()
-      await host.pause('pause', person)
-      await host.queueMessage(id, WAITED, person)
+      const id = await asking(WAITED)
       const waits = () => store.messagesWaitingIn(id).map(({ text }) => text)
       expect(waits()).toEqual([WAITED])
       expect(isBeingDecided(id)).toBe(true)
