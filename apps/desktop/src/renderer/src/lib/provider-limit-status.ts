@@ -164,6 +164,7 @@ export function messageLimitDisplay(
   disclosure: QueuedMessageDisclosure | null | undefined,
   now: number,
 ): MessageLimitDisplay | null {
+  if (disclosure?.paused) return heldFor('paused')
   if (disclosure?.waitsForAPick !== undefined)
     return heldFor(waitingForAPick(disclosure.waitsForAPick))
   const signIn = disclosure?.waitsForItsSignIn

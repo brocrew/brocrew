@@ -3421,6 +3421,7 @@ export class RuntimeHost implements LiveHost {
         this.workspaceAnswers.forAPerson(name, compose, complete),
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
+      paused: () => this.everythingPaused.paused,
       whatItsSignInWaitsFor: (session) => this.waitsStaleAndLevels.whatItsSignInWaitsFor(session),
       limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
       limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
@@ -5700,8 +5701,8 @@ export class RuntimeHost implements LiveHost {
       else this.noteUserCommand(id, 'closed', by)
     },
     release: (id) => this.limitHold.deliverReleasedUsageMail(id),
-    compactBeforeTheNextInput: (session) =>
-      this.compactionRequests.compactBeforeTheNextInput(session),
+    saysWhatItsWordsWaitFor: (id) => this.providerLimitReads.publishProviderLimitFactsSoon(id),
+    compactBeforeTheNextInput: (...it) => this.compactionRequests.compactBeforeTheNextInput(...it),
     endProviderReads: () => this.launches.endWhatNoConversationHolds(),
   })
 
@@ -6023,8 +6024,7 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     quitRecorded: () => this.quitRecorded,
-    aPersonEndedItsWait: (conversation) =>
-      this.cutTurnContinuations.aPersonEndedItsWait(conversation),
+    aPersonEndedItsWait: (id) => this.cutTurnContinuations.aPersonEndedItsWait(id),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
     forgetModels: (provider, connectionId) =>
