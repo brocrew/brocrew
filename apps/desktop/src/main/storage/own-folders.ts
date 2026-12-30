@@ -225,12 +225,11 @@ export function checkOwnFolderForTrash(
   if (!isAFolder(path)) return 'changed'
   if (namesAnother(basename(path), readdirSync(dirname(path)), platform)) return 'refused'
   if (isWorkedIn(path, conversations)) return 'in-use'
-  if (isWorse(unsavedWorkInAny(folder.repositories, path), unsaved)) return 'changed'
-  // After Git, which can take long, so that it also sees what was written meanwhile.
   const now = holds(path, () => {}, platform)
   if (now === null) return 'changed'
   // Not all of it can be read, as with another disk inside: nobody can say what would go.
   if (!now.whole || !now.movable) return 'refused'
+  if (isWorse(unsavedWorkInAny(now.repositories, path), unsaved)) return 'changed'
   if (platform === 'win32') {
     if (isOpenOnWindows(path, now.programs)) return 'in-use'
   } else {
