@@ -5,6 +5,7 @@ import type { AgentToolset, StartOptions } from '@brobot2/runtime'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ProviderAuthOps } from '../src/main/connections/auth-operations'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { assistantKeptIn, assistantTextIn } from '../src/main/update-settings'
 import { agentName } from '../src/shared/runtime-ipc'
@@ -17,6 +18,17 @@ const world = hostsOverAScratchDatabase('brobot2-comes-with-', {
   idsAcrossHosts: true,
 })
 const TEXT = 'You are the person’s own assistant.'
+/** As every workspace has them, whether anything is set up on them or not. */
+const BUILT_IN = (['claude', 'codex'] as const).flatMap((provider): ProviderConnection[] => [
+  aSignInRecord(provider),
+  {
+    ...aSignInRecord(provider),
+    id: `${provider}:api-key`,
+    name: 'API key',
+    authMethod: 'api-key',
+    credentialSource: 'provider-api-key',
+  },
+])
 
 class Starts extends CapturingRuntime {
   readonly options: StartOptions[] = []
@@ -30,7 +42,7 @@ class Starts extends CapturingRuntime {
 function aHost({
   signedIn = ['claude', 'codex'] as readonly Provider[],
   text = () => TEXT,
-  records,
+  records = BUILT_IN,
 }: {
   signedIn?: readonly Provider[]
   text?: () => string
@@ -42,7 +54,7 @@ function aHost({
     askWindow: async () => ({ done: true, says: 'It is open.' }),
     assistant: assistantKeptIn(world.dir),
     assistantText: text,
-    ...(records && { records }),
+    records,
     providerAuth: {
       credentialHome: (provider: Provider) => join(world.dir, provider),
       check: async (provider: Provider) =>
@@ -129,13 +141,18 @@ it('runs on this computer’s own sign-in, wherever a person last started a conv
       'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source) VALUES(?,?,?,?,?)',
     )
     .run(second.id, 'claude', second.name, second.authMethod, second.credentialSource)
-  const { host } = aHost({ records: [aSignInRecord('claude'), aSignInRecord('codex'), second] })
-  await host.createSession(
-    { provider: 'claude', connectionId: 'second', cwd: world.dir, model: 'fake-claude-a' },
-    window(),
-  )
-  const usual = await host.providerLaunchChoices('claude')
-  expect(usual.defaultConnectionId, 'where a new conversation would start').toBe('second')
+  const { host } = aHost({ records: [...BUILT_IN, second] })
+  await executeRuntimeCommand(host, window(), {
+    kind: 'createSession',
+    provider: 'claude',
+    connectionId: 'second',
+    profileId: 'brobot',
+    approvalMode: 'ask',
+    cwd: world.dir,
+    model: 'fake-claude-a',
+  })
+  const usual = async () => (await host.providerLaunchChoices('claude')).defaultConnectionId
+  await expect.poll(usual).toBe('second')
 
   const conversation = await started(host)
   expect(world.store.connectionOf(conversation)).toBe('claude:sign-in')
