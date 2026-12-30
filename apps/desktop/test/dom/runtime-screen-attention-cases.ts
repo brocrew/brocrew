@@ -7,6 +7,9 @@ import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
 import type { PendingCard } from '../../src/shared/question-contracts'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { permissionDecisionRow, routedPermission } from '../helpers/queue-fixtures'
+import type { DesktopAttentionTarget } from '../../src/shared/desktop-attention'
+import { workerRows } from './parallel-workers-fixture'
+import { runtime as screenRuntime } from './runtime-screen-fixture'
 
 /** A card the host holds for a conversation this window has no transcript of. */
 const held: PendingCard = {
@@ -39,6 +42,86 @@ const held: PendingCard = {
  * window reads it once, takes every push, and keeps no count of its own.
  */
 export function registerRootAttentionCases(RuntimeScreen: Component) {
+  it('a settled notification returns from archived history to Waiting on you', async () => {
+    const api = window.api
+    const archive = 'fictional-archive'
+    let clicked: ((targets: readonly DesktopAttentionTarget[]) => void) | undefined
+    const subscribe = api.onDesktopAttention
+    const listResumable = api.runtime.listResumable
+    const searchWork = api.runtime.searchWork
+    api.onDesktopAttention = (listener) => {
+      clicked = listener
+      return () => {
+        clicked = undefined
+      }
+    }
+    api.runtime.listResumable = async () => [{ ...workerRows(1)[0]!, worker: undefined }]
+    api.runtime.searchWork = async () => ({
+      ok: true,
+      page: {
+        hits: [
+          {
+            conversation: archive,
+            address: 'W90',
+            title: 'Archived draft',
+            line: 'Archived draft',
+            profile: null,
+            last_active_at: 1000,
+            status: null,
+            matched_tasks: [],
+            tasks_omitted: 0,
+            metadata: { provider: 'claude', archived_at: 2000, title_author: null },
+          },
+        ],
+        searched: 1,
+        rows_unread: 0,
+        ledgers_skipped: 0,
+        complete: true,
+        next_cursor: null,
+      },
+    })
+    screenRuntime.resolveLink.mockResolvedValue({
+      state: 'archived',
+      kind: 'conversation',
+      title: 'Archived draft',
+      status: 'Archived',
+      opens: { sessionId: archive },
+    })
+    const screen = mount(RuntimeScreen, {})
+    try {
+      screen.q('rail-waiting').click()
+      await expect.poll(() => screen.all('waiting-on-you').length).toBe(1)
+      screen.q('command-palette').click()
+      const query = '[data-cy="palette-search"]'
+      await expect.poll(() => document.querySelector(query)).not.toBeNull()
+      const input = document.querySelector<HTMLInputElement>(query)!
+      input.value = 'Archived draft'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      const result = `[data-cy="palette-row-open-${archive}"]`
+      await expect.poll(() => document.querySelector(result)).not.toBeNull()
+      document
+        .querySelector<HTMLElement>(result)!
+        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+      await expect.poll(() => screen.all('linked-history').length).toBe(1)
+      expect(screen.all('waiting-on-you')).toHaveLength(0)
+      expect(clicked).toBeDefined()
+
+      clicked!([{ kind: 'question', conversation: 'settled-conversation', id: 'settled-question' }])
+
+      await expect.poll(() => screen.all('waiting-on-you').length).toBe(1)
+      expect(screen.all('linked-history')).toHaveLength(0)
+      expect(screen.all('attention-request-settled-conversation')).toHaveLength(0)
+    } finally {
+      try {
+        screen.unmount()
+      } finally {
+        api.onDesktopAttention = subscribe
+        api.runtime.listResumable = listResumable
+        api.runtime.searchWork = searchWork
+      }
+    }
+  })
+
   it('a card the host holds is on Waiting on you on connect and again after a reconnect', async () => {
     const answered = runtime.personsQueue.getMockImplementation()!
     const refusal = vi.fn(async () => ({

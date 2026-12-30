@@ -51,7 +51,10 @@ const PAST = Symbol('the limit passed')
 /** Ends a preparation whose send has gone on without it. It says nothing of any ledger. */
 class TurnBlockLimitPassed extends Error {}
 
+export type WaitReadForAnswer = (unread: RowsUnread) => (id: string) => WhatAConversationIsWaitingOn
+
 interface WorkReadSources {
+  readonly prepareWaits: (owners: readonly string[]) => Promise<WaitReadForAnswer>
   readonly currentStore: () => Pick<
     SessionStore,
     | 'turnBlockPiecesOwnedBy'
@@ -130,11 +133,15 @@ export class WorkReads {
    * One conversation's board: its root, the pieces it holds, and the pieces given by it and by
    * those it stands for. Takes a session id, not a Caller: a board shows only its own work.
    */
-  pieceBoard(sessionId: string, given?: (unread: RowsUnread) => readonly PieceRow[]): PieceBoard {
+  pieceBoard(
+    sessionId: string,
+    given?: (unread: RowsUnread) => readonly PieceRow[],
+    prepareWaits: WaitReadForAnswer = this.sources.oneWaitReadPerAnswer,
+  ): PieceBoard {
     // Both halves share one wait memo and one unread tally, so a shared owner's ledgers are read
     // once.
     const unread = rowsUnreadOnce()
-    const waiting = this.sources.oneWaitReadPerAnswer(unread)
+    const waiting = prepareWaits(unread)
     const { root, hold, gave } = boardPieces(
       this.sources.store,
       sessionId,
@@ -170,18 +177,54 @@ export class WorkReads {
    * Readable by name whoever holds or gave it. A root's record has no state,
    * questions or exchange of its own.
    */
-  pieceRecord(_sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord {
+  async pieceRecordForRead(
+    _sessionId: string,
+    spelled: string,
+    selection?: TaskRecordSelection,
+  ): Promise<PieceRecord> {
     const row = this.sources.pieceNamed(spelled)
     if (row === null) return { is: 'no-piece-by-that-name' }
+    const children = this.selectedChildren(row.piece, selection)
+    const waits = await this.sources.prepareWaits([
+      ...(row.parent === null ? [] : [row.owner]),
+      ...children.map((child) => child.owner),
+    ])
+    return this.recordFromRows(row, children, selection, waits)
+  }
+
+  pieceRecord(
+    _sessionId: string,
+    spelled: string,
+    selection?: TaskRecordSelection,
+    prepareWaits: WaitReadForAnswer = this.sources.oneWaitReadPerAnswer,
+  ): PieceRecord {
+    const row = this.sources.pieceNamed(spelled)
+    if (row === null) return { is: 'no-piece-by-that-name' }
+    return this.recordFromRows(
+      row,
+      this.selectedChildren(row.piece, selection),
+      selection,
+      prepareWaits,
+    )
+  }
+
+  private selectedChildren(piece: string, selection?: TaskRecordSelection): readonly WorkRow[] {
+    return selection === undefined
+      ? this.sources.store.childrenOf(piece)
+      : selection.children === undefined
+        ? []
+        : this.sources.store.childrenOf(piece, selection.children, selection.limit)
+  }
+
+  private recordFromRows(
+    row: WorkRow,
+    childRows: readonly WorkRow[],
+    selection: TaskRecordSelection | undefined,
+    prepareWaits: WaitReadForAnswer,
+  ): PieceRecord {
     const unread = rowsUnreadOnce()
-    const waiting = this.sources.oneWaitReadPerAnswer(unread)
+    const waiting = prepareWaits(unread)
     const { store } = this.sources
-    const childRows =
-      selection === undefined
-        ? store.childrenOf(row.piece)
-        : selection.children === undefined
-          ? []
-          : store.childrenOf(row.piece, selection.children, selection.limit)
     const children = this.foldChildren(childRows, waiting, unread)
     const resources =
       selection === undefined

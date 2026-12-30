@@ -1,10 +1,10 @@
-import { findDesktopAttentionDestinations } from '../src/main/desktop-attention-destination'
 import { combinedPersonsQueue } from './helpers/combined-persons-queue'
 import { permissionDecisionRow, routedPermission } from './helpers/queue-fixtures'
 import { routedLedgerWalk } from './helpers/routed-ledger-walk'
 import { expect, test, vi } from 'vitest'
 import { DesktopAttention } from '../src/main/desktop-attention'
 import type { DesktopAttentionTarget } from '../src/shared/desktop-attention'
+import { desktopRequestIsCurrent } from '../src/shared/desktop-attention-queue'
 
 const describe = ({ kind }: DesktopAttentionTarget) => ({
   kind,
@@ -52,7 +52,7 @@ function fixture(claim?: (target: DesktopAttentionTarget) => boolean) {
   }
 }
 
-test('ten open items produce one notice and a click skips an answered item', () => {
+test('ten open items produce one notice and a click sends its announced items to the window', () => {
   const { attention, show, open, click } = fixture()
   const all = Array.from({ length: 10 }, (_, index) => item(String(index)))
   attention.updateRequests(all)
@@ -64,7 +64,7 @@ test('ten open items produce one notice and a click skips an answered item', () 
   )
   attention.updateRequests(all.slice(1))
   click()
-  expect(open).toHaveBeenCalledExactlyOnceWith(all.slice(1))
+  expect(open).toHaveBeenCalledExactlyOnceWith(all)
 })
 
 test('the same count can contain a new approval', () => {
@@ -84,16 +84,26 @@ test('the same count can contain a new approval', () => {
   expect(open).toHaveBeenCalledExactlyOnceWith([approval])
 })
 
-test('an answered item is removed and a focus-time arrival is silent', () => {
+test('an answered notification closes but a click still opens the workspace', () => {
   const { attention, close, show, open, focus, click } = fixture()
-  attention.updateRequests([item('question')])
+  const question = item('question')
+  attention.updateRequests([question])
   attention.updateRequests([])
   expect(close).toHaveBeenCalledOnce()
   click()
-  expect(open).not.toHaveBeenCalled()
+  expect(open).toHaveBeenCalledExactlyOnceWith([question])
   focus()
   attention.updateRequests([item('todo', 'todo')])
   expect(show).toHaveBeenCalledOnce()
+})
+
+test('a click delivered after the system closes the notification still opens its item', () => {
+  const { attention, closeNative, click, open } = fixture()
+  const question = item('question')
+  attention.updateRequests([question])
+  closeNative()
+  click()
+  expect(open).toHaveBeenCalledExactlyOnceWith([question])
 })
 
 test('a reminder can arrive before the first request snapshot', () => {
@@ -213,10 +223,8 @@ test('arrivals every five seconds leave the existing notice in place', () => {
 test.each(['behind', 'partial'])(
   'a %s read cannot confirm an answered notification item',
   async (coverage) => {
-    const { attention, open, click } = fixture()
     const first = item('first', 'approval')
     const second = item('second', 'approval')
-    attention.updateRequests([first, second])
     // The first decision was answered, but the next scheduled count has not arrived.
     const decision = (target: DesktopAttentionTarget) =>
       permissionDecisionRow(
@@ -235,10 +243,9 @@ test.each(['behind', 'partial'])(
         mcpServerRequestsForAPerson: absent,
       })
     const overtaken = await queue(first)
-    const host = {
-      personsQueue: vi
-        .fn()
-        .mockResolvedValueOnce({
+    expect(
+      desktopRequestIsCurrent(
+        {
           ...overtaken,
           published: {
             ...overtaken.published,
@@ -253,14 +260,12 @@ test.each(['behind', 'partial'])(
               },
             },
           },
-        })
-        .mockImplementationOnce(() => queue(second)),
-      readScheduledWork: () => [],
-    }
-    click()
-    expect(open).toHaveBeenCalledExactlyOnceWith([first, second])
-    const candidates = open.mock.lastCall?.[0] as DesktopAttentionTarget[]
-    await expect(findDesktopAttentionDestinations(host, candidates)).resolves.toEqual([second])
-    expect(host.personsQueue).toHaveBeenCalledTimes(2)
+        },
+        first,
+      ),
+    ).toBe(false)
+    const current = await queue(second)
+    expect(desktopRequestIsCurrent(current, first)).toBe(false)
+    expect(desktopRequestIsCurrent(current, second)).toBe(true)
   },
 )

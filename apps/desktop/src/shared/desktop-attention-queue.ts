@@ -14,22 +14,15 @@ function queuePart(target: DesktopAttentionTarget): PersonsPart {
   }
 }
 
-export function desktopRequestQueueIsCurrent(
+/** Last displayed rows can be retained on a short read. Only the current answer may route a click. */
+export function desktopRequestIsCurrent(
   queue: PersonsQueueAnswer,
   target: DesktopAttentionTarget,
 ): boolean {
   if ('refused' in queue || target.kind === 'reminder') return false
   const part = queuePart(target)
   const { complete, behind } = queue.published.covers[part]
-  return complete && !behind && queue[part] !== null
-}
-
-/** Last displayed rows can be retained on a short read. Only the current answer may route a click. */
-export function desktopRequestIsCurrent(
-  queue: PersonsQueueAnswer,
-  target: DesktopAttentionTarget,
-): boolean {
-  if ('refused' in queue || !desktopRequestQueueIsCurrent(queue, target)) return false
+  if (!complete || behind || queue[part] === null) return false
   const { kind, conversation, id } = target
   if (kind === 'server')
     return (
