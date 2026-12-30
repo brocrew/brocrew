@@ -16,10 +16,8 @@ import { logInfo } from '../../logging/log'
 import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
 import { pluginNodePolicy } from '../node-policy'
 import { newerVersion } from '../../newer-version'
-import { pathExists } from '../../recovery/files'
 import { PluginProfiles, type ProfileChange } from './profiles'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import { z } from 'zod'
 import type { VerifiedPluginPackage } from '../package-verifier'
 import type { PluginRelease } from '../package-schema'
@@ -1025,16 +1023,13 @@ export class PluginLifecycleController {
       await this.options.runtime.removeData(install.pluginId)
     }
     await this.removeFiles(install, effect.operationId)
-    // The migration-day journal may still need an earlier release for an app rollback.
-    const rollbackJournal = join(this.options.root, 'state', 'lifecycle-guard')
-    if (!(await pathExists(rollbackJournal).catch(() => true))) {
-      await this.vault
-        .removeOlder(this.preparation.descriptor(install), {
-          operationId: effect.operationId,
-          installId: install.installId,
-        })
-        .catch(() => {})
-    }
+    await this.vault
+      .removeOlder(this.preparation.descriptor(install), {
+        operationId: effect.operationId,
+        installId: install.installId,
+        removeCode: (digest) => this.options.runtime.removeCode(install.pluginId, digest),
+      })
+      .catch(() => {})
     const state = this.options.state.inspect()
     // After a crash between the two, recover() still sees a prepared operation and finishes the
     // removal again.
