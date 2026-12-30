@@ -5,10 +5,12 @@ import {
   sessions,
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
+import { nextTick } from 'vue'
+import GoToTheMessage from '../../src/renderer/src/components/GoToTheMessage.vue'
 import type { LibraryEntry, ResumedSession, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { cmdK, currentRow, need } from './drive-the-palette'
-import { META, mount } from './harness'
+import { META, mount, mousePress, windowCleanup } from './harness'
 import { aDocument } from './person-documents.fixture'
 import { settleFrames as settle } from './settle-dom'
 
@@ -26,14 +28,16 @@ const { default: RuntimeScreen } =
  */
 
 beforeEach(installRuntimeScreenFixture)
-afterEach(() => {
+const cleanUp = windowCleanup()
+afterEach(async () => {
   vi.unstubAllGlobals()
   disposeRuntimeScreenFixture()
+  await cleanUp()
 })
 
 const SEEDS = 'fictional-seeds'
 
-async function screen() {
+async function screen(width = 1200) {
   const attached = (sessionId: string, title: string): ResumedSession => ({
     ...META,
     sessionId,
@@ -59,7 +63,7 @@ async function screen() {
     attached(SEEDS, 'Seed list'),
   ])
   await sessions.attachOpen()
-  const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
+  const m = mount(RuntimeScreen, {}, { width, height: 800 })
   await expect.poll(() => m.all('rail-files').length).toBe(1)
   await settle()
   const main = m.host.querySelector<HTMLElement>('main.main')!
@@ -134,15 +138,19 @@ it('leads there also before the window has been told what is on screen', async (
   expect(on()).toBe(m.q('prompt-input'))
 })
 
-it('leads there from its search too, so that one can write at once', async () => {
-  const { m, enter } = await screen()
-  await enter(m.q('rail-files'))
+async function chooseSeeds() {
   cmdK()
   await settle()
   for (let row = 0; row < 30 && !currentRow().includes(SEEDS); row++)
     await userEvent.keyboard('{ArrowDown}')
   expect(currentRow()).toContain(SEEDS)
   await userEvent.keyboard('{Enter}')
+}
+
+it('leads there from its search too, so that one can write at once', async () => {
+  const { m, enter } = await screen()
+  await enter(m.q('rail-files'))
+  await chooseSeeds()
   await expect.poll(on).toBe(m.q('prompt-input'))
   await userEvent.keyboard('Hello')
   expect((m.q('prompt-input') as HTMLTextAreaElement).value).toBe('Hello')
@@ -207,4 +215,91 @@ it('takes the keyboard from nobody who types meanwhile, while a conversation is 
   await userEvent.keyboard('et')
   expect(on()).toBe(need('palette-search'))
   expect((need('palette-search') as HTMLInputElement).value).toBe('Market')
+})
+
+it.each(['the menu', 'Go to the message'])(
+  'finds the message box uncovered by a floating panel, from %s, and sends from it',
+  async (way) => {
+    await page.viewport(800, 900)
+    const { m, enter, row } = await screen(800)
+    await enter(m.q('rail-files'))
+    // With the mouse the panel stays open over the conversation.
+    await userEvent.click(row(SEEDS))
+    await expect.poll(() => m.all('session-drawer').length).toBe(1)
+    expect(m.q('session-drawer').dataset.fit).toBe('overlay')
+    if (way === 'the menu') {
+      await enter(m.q('rail-files'))
+      await enter(row(SEEDS))
+    } else {
+      const stop = mount(GoToTheMessage, {})
+      await expect.poll(() => stop.all('go-to-message').length).toBe(1)
+      await enter(stop.q('go-to-message'))
+    }
+    await expect.poll(on).toBe(m.q('prompt-input'))
+    expect(m.all('session-drawer')).toHaveLength(0)
+    const send = vi.spyOn(sessions, 'send').mockResolvedValue(true)
+    await userEvent.keyboard('Hello')
+    await userEvent.keyboard('{Meta>}{Enter}{/Meta}')
+    await expect.poll(() => send.mock.calls.length).toBe(1)
+    expect(send.mock.calls[0]!.slice(0, 2)).toEqual([SEEDS, 'Hello'])
+  },
+)
+
+it.each(['automatic', 'closed first', 'reopened', 'reclosed'] as const)(
+  'keeps the chosen panel state when the window widens after search (%s)',
+  async (choice) => {
+    await page.viewport(1400, 900)
+    localStorage.setItem('brobot2.drawerOpen', 'true')
+    const { m, row } = await screen(1400)
+    mousePress(row('fictional-market'))
+    const active = () => m.q('conversation-pane').dataset.sessionId
+    await expect.poll(active).toBe('fictional-market')
+    const fit = () => m.all('session-drawer')[0]?.dataset.fit
+    const toggle = () => userEvent.click(m.q('toggle-session-panel'))
+    await expect.poll(fit).toBe('docked')
+    await page.viewport(1100, 900)
+    await expect.poll(() => m.q('side-rail').dataset.collapsed).toBe('true')
+    await userEvent.click(m.q('rail-fold'))
+    await expect.poll(fit).toBe('overlay')
+
+    if (choice === 'closed first') await toggle()
+    await chooseSeeds()
+    await expect.poll(active).toBe(SEEDS)
+    await expect.poll(on).toBe(m.q('prompt-input'))
+    expect(fit()).toBeUndefined()
+    await userEvent.keyboard('Half a sentence')
+    if (choice === 'reopened' || choice === 'reclosed') {
+      expect(localStorage.getItem('brobot2.drawerOpen')).toBe('true')
+      await toggle()
+      await expect.poll(fit).toBe('overlay')
+      if (choice === 'reclosed') {
+        await toggle()
+        await expect.poll(fit).toBeUndefined()
+      }
+    }
+
+    await page.viewport(1400, 900)
+    await expect
+      .poll(() => m.host.querySelector('.pane-body')?.getAttribute('data-fit'))
+      .toBe('docked')
+    const open = choice === 'automatic' || choice === 'reopened'
+    expect(fit()).toBe(open ? 'docked' : undefined)
+    expect(localStorage.getItem('brobot2.drawerOpen')).toBe(String(open))
+    expect((m.q('prompt-input') as HTMLTextAreaElement).value).toBe('Half a sentence')
+  },
+)
+
+it('leaves the panel of a conversation one has gone on to with the mouse meanwhile', async () => {
+  await page.viewport(800, 900)
+  const { m, row } = await screen(800)
+  // Pressed as by the keyboard, and gone on before that page is drawn.
+  m.q('rail-files').click()
+  await nextTick()
+  await nextTick()
+  mousePress(row(SEEDS))
+  await expect.poll(() => m.all('prompt-input').length).toBe(1)
+  await settle()
+  await settle()
+  expect(m.all('session-drawer')).toHaveLength(1)
+  expect(on()).not.toBe(m.q('prompt-input'))
 })

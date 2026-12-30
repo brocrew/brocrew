@@ -152,6 +152,30 @@ describe('a panel that covers a draft on resize', () => {
   })
 })
 
+describe('Escape with a file open beside the conversation', () => {
+  it('leaves somebody who writes a message in the message box', async () => {
+    const { m, openAFile } = await paneAt(1200, 'idle')
+    await openAFile()
+    const box = m.q('prompt-input') as HTMLTextAreaElement
+    box.focus()
+    await userEvent.keyboard('And then{Escape}')
+    await expect.poll(() => m.all('panel-preview').length).toBe(0)
+    await userEvent.keyboard(' we go on.')
+    expect(box.value).toBe('And then we go on.')
+    expect(m.all('panel-preview')).toHaveLength(0)
+  })
+
+  it('takes somebody in the file back to where it was opened from', async () => {
+    const { m, openAFile } = await paneAt(1200, 'idle')
+    m.q('attach-path').focus()
+    await openAFile()
+    expect(m.q('panel-preview').contains(document.activeElement)).toBe(true)
+    await userEvent.keyboard('{Escape}')
+    await expect.poll(() => m.all('panel-preview').length).toBe(0)
+    await expect.poll(() => document.activeElement).toBe(m.q('attach-path'))
+  })
+})
+
 describe('Escape with an agent at work', () => {
   it('closes the floating panel first, and stops the agent on the next press', async () => {
     const { m, stop } = await paneAt(800, 'working')

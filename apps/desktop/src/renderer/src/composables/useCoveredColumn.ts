@@ -1,13 +1,15 @@
-import { nextTick, watchPostEffect } from 'vue'
+import { nextTick, provide, watchPostEffect } from 'vue'
+import { uncoverTheBox } from './useMessageBoxOnScreen'
 
 /**
  * A column the floating panel covers takes no Tab, as it takes no press. A resize can leave
- * the caret where it was, but a new conversation uncovers its message box before focusing it.
+ * the caret where it was, but whoever is taken to the message box finds it uncovered.
  */
 export function useCoveredColumn(
   column: () => HTMLElement | undefined,
   covered: () => boolean,
   closePanel: () => void,
+  hideForTyping: () => void,
 ) {
   const toggle = () =>
     column()?.parentElement?.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]')
@@ -43,7 +45,7 @@ export function useCoveredColumn(
   watchPostEffect(() => keepOut())
 
   /** Closes the panel if it covers the column. A focus in the panel goes to the panel's button. */
-  function uncover(): boolean {
+  function dismiss(): boolean {
     if (!covered()) return false
     const pane = column()?.parentElement
     const within = pane?.querySelector('.session-drawer')?.contains(document.activeElement)
@@ -52,5 +54,12 @@ export function useCoveredColumn(
     return true
   }
 
-  return { keepOut, keyInColumn, uncover }
+  function uncover(): boolean {
+    if (!covered()) return false
+    hideForTyping()
+    return true
+  }
+  provide(uncoverTheBox, uncover)
+
+  return { keepOut, keyInColumn, dismiss, uncover }
 }

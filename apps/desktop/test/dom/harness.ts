@@ -65,6 +65,11 @@ function offerConnectionReads(): void {
   }
 }
 
+/** A click of the mouse. `element.click()` counts as one by the keyboard or a screen reader. */
+export function mousePress(element: HTMLElement): void {
+  element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+}
+
 /**
  * Mount a component into a real, SIZED box.
  *
