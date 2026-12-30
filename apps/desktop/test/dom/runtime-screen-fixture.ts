@@ -136,6 +136,8 @@ export const walk = () => ({
   rowsUnread: 0,
 })
 const forestWalk = () => ({ ...walk(), walk: 'every-conversation-this-app-placed' as const })
+const NO_ASSISTANT = { on: false, conversation: null } as const
+
 export const runtime = {
   personsQueue: vi.fn<RuntimeBridge['personsQueue']>((): ReturnType<typeof combinedPersonsQueue> =>
     combinedPersonsQueue(runtime),
@@ -182,8 +184,9 @@ export const runtime = {
   send: vi.fn(),
   resume: vi.fn(),
   interrupt: vi.fn<RuntimeBridge['interrupt']>(async () => {}),
-  assistantConversation: vi.fn<RuntimeBridge['assistantConversation']>(async () => null),
-  chooseAssistant: vi.fn<RuntimeBridge['chooseAssistant']>(async ({ sessionId }) => sessionId),
+  assistant: vi.fn<RuntimeBridge['assistant']>(async () => NO_ASSISTANT),
+  switchAssistant: vi.fn<RuntimeBridge['switchAssistant']>(async () => NO_ASSISTANT),
+  startAssistant: vi.fn<RuntimeBridge['startAssistant']>(async () => NO_ASSISTANT),
   listResumable: vi.fn(async () => []),
   listUnresumable: vi.fn(async () => []),
   listConversations: vi.fn<RuntimeBridge['listConversations']>(
@@ -254,7 +257,7 @@ export function installRuntimeScreenFixture(): void {
   runtime.forestReading.mockReset().mockImplementation(async (scope) => readingOf([], scope))
   runtime.forestNodes.mockReset().mockResolvedValue({ nodes: forestWalk(), gone: [], readAt: 1 })
   runtime.createSession.mockReset()
-  runtime.assistantConversation.mockReset().mockResolvedValue(null)
+  runtime.assistant.mockReset().mockResolvedValue(NO_ASSISTANT)
   runtime.cancelLaunch.mockReset().mockResolvedValue(true)
   runtime.profiles.mockReset().mockResolvedValue([DEFAULT_PROFILE_ID])
   runtime.resolveLink.mockReset()
@@ -300,7 +303,7 @@ export function installRuntimeScreenFixture(): void {
 
 /** The person's assistant, whose program starts as the window opens. Answers how its events come. */
 export function anAssistant(sessionId: string, before: readonly TranscriptEvent[] = []) {
-  runtime.assistantConversation.mockResolvedValue(sessionId)
+  runtime.assistant.mockResolvedValue({ on: true, conversation: sessionId })
   runtime.resume.mockImplementationOnce(async () => ({
     ...META,
     sessionId,

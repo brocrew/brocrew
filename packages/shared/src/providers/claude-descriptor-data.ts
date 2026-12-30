@@ -2,6 +2,7 @@ import { CLAUDE_CAPABILITIES } from './claude-capabilities'
 
 export const CLAUDE_DESCRIPTOR_DATA = {
   defaultModelByName: { model: 'default', effort: 'medium' },
+  assistantModelByName: { model: 'sonnet', effort: 'low' },
   apiKey: { spendsToken: true },
   words: {
     interruptActionSummary:

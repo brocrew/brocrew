@@ -4,6 +4,7 @@ import type {
   UpdatedProviderConnection,
   UpdateProviderConnectionInput,
 } from '../shared/provider-connection-edit'
+import type { AssistantStands, AssistantStarted } from '../shared/assistant'
 import { loggingClient } from '../shared/logging'
 import type { DocumentNow, DocumentOpened, PersonDocument } from '../shared/person-documents'
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
@@ -244,9 +245,10 @@ const runtime: RuntimeBridge = Object.freeze({
 
   interrupt: (input: SessionInput): Promise<void> => command({ kind: 'interrupt', ...input }),
   pause: (act: PauseAct): Promise<boolean> => command({ kind: 'pause', act }),
-  assistantConversation: (): Promise<string | null> => command({ kind: 'assistantConversation' }),
-  chooseAssistant: ({ sessionId }: { sessionId: string | null }): Promise<string | null> =>
-    command({ kind: 'chooseAssistant', sessionId }),
+  assistant: (): Promise<AssistantStands> => command({ kind: 'assistant' }),
+  switchAssistant: ({ on }: { on: boolean }): Promise<AssistantStands> =>
+    command({ kind: 'switchAssistant', on }),
+  startAssistant: (): Promise<AssistantStarted> => command({ kind: 'startAssistant' }),
 
   stopBackgroundWork: (input: StopBackgroundWorkInput): Promise<boolean> =>
     command({ kind: 'stopBackgroundWork', ...input }),

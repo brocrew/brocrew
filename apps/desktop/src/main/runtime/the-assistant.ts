@@ -2,11 +2,13 @@ import type { RuntimeEvent } from '@brobot2/runtime'
 import { clip, errorMessage } from '@brobot2/runtime/wire-values'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import { OPENS_IN_WINDOW, type AskedOfWindow, type AsksWindow } from '../../shared/asked-of-window'
+import type { AssistantStands } from '../../shared/assistant'
 import type { Exchange } from '../../shared/last-exchange'
+import type { AssistantKept } from './host-dependencies'
 import { wordsBlock } from './tool-families/documents'
 
 interface TheAssistantHost {
-  kept(): { read(): string | null; write(sessionId: string | null): void } | undefined
+  kept(): AssistantKept | undefined
   /** The conversation that stands for this one now, or null when it is gone or archived. */
   now(conversation: string): string | null
   /** Ends its program, if one runs, as soon as it is idle. */
@@ -42,7 +44,7 @@ const PASSES_ON: Partial<Readonly<Record<AskedOfWindow['kind'], string>>> = {
 /** A line names the first two before it quotes the rest; `by` is the assistant that reads it. */
 const NOT_QUOTED: ReadonlySet<string> = new Set(['kind', 'target', 'by'])
 
-/** Which conversation the person chose as their assistant. It alone may ask things of the window. */
+/** The person's assistant, one conversation. It alone may ask things of the window. */
 export class TheAssistant {
   /** What was on the person's screen as they last wrote to it. */
   private screen: string | null = null
@@ -52,7 +54,17 @@ export class TheAssistant {
   constructor(private readonly host: TheAssistantHost) {}
 
   conversation(): string | null {
-    const kept = this.host.kept()?.read() ?? null
+    return this.stands().conversation
+  }
+
+  stands(): AssistantStands {
+    const on = this.host.kept()?.read().on ?? false
+    return { on, conversation: on ? this.evenWhileOff() : null }
+  }
+
+  /** The same one also while it is off: it is there again once it is switched on. */
+  evenWhileOff(): string | null {
+    const kept = this.host.kept()?.read().conversation ?? null
     return kept === null ? null : this.host.now(kept)
   }
 
@@ -74,7 +86,7 @@ export class TheAssistant {
     if (this.screen === onScreen && this.isIt(conversation)) this.screen = null
   }
 
-  /** Asks the window while it is the one chosen, also from a turn that began before the choice moved. */
+  /** Asks the window while it is the assistant, also from a turn that began before that ended. */
   asking(conversation: string, askWindow: AsksWindow): AsksWindow {
     return async (asked) => {
       if (!this.isIt(conversation))
@@ -150,19 +162,24 @@ export class TheAssistant {
   /** One that is being archived is the assistant no more, also when it comes back. */
   areArchived(conversations: readonly string[]): void {
     const assistant = this.conversation()
-    if (assistant !== null && conversations.includes(assistant)) this.host.kept()?.write(null)
+    if (assistant !== null && conversations.includes(assistant))
+      this.host.kept()?.write({ on: false, conversation: assistant })
   }
 
   /** An agent is handed its tools when its program starts, so one that runs starts again with them. */
-  choose(sessionId: string | null): string | null {
+  switch(on: boolean): AssistantStands {
+    return this.isNow(on, this.evenWhileOff())
+  }
+
+  isNow(on: boolean, conversation: string | null): AssistantStands {
     const before = this.conversation()
-    this.host.kept()?.write(sessionId)
+    this.host.kept()?.write({ on, conversation })
     const now = this.conversation()
     if (now !== before) {
       this.screen = null
       for (const one of [before, now])
         if (one !== null) this.host.stopOnceIdle(one, 'its tools change')
     }
-    return now
+    return this.stands()
   }
 }
