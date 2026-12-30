@@ -198,6 +198,12 @@ it('reviewed disclosure is a clone, not caller-writable stored consent', async (
   const afterRefusal = await review(c, 'install')
   await commit(c, 'install', afterRefusal.consent)
 })
+const withoutPackages = <T extends { tree: Record<string, unknown> }>(snapshot: T) => ({
+  ...snapshot,
+  tree: Object.fromEntries(
+    Object.entries(snapshot.tree).filter(([key]) => !key.startsWith('package-vault')),
+  ),
+})
 it.each(['install', 'update'] as const)(
   'same-byte owner refresh refuses the reviewed %s once before a fresh review',
   async (action) => {
@@ -212,9 +218,12 @@ it.each(['install', 'update'] as const)(
     expect(
       wire.mock.calls.filter(([x]) => (x as { kind?: string }).kind === action + '-prepared'),
     ).toHaveLength(1)
-    expect(await f.snapshot()).toEqual(before)
+    // Only the reviewed package is kept, so the fresh review downloads none.
+    expect(withoutPackages(await f.snapshot())).toEqual(withoutPackages(before))
+    f.download.mockClear()
     const fresh = await review(c, action)
     await commit(c, action, fresh.consent)
+    expect(f.download).not.toHaveBeenCalled()
     expect((await c.catalogue())[0]).toMatchObject({ installedVersion: '1.0.2' })
   },
 )

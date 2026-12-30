@@ -21,7 +21,7 @@
     "source": "apps/desktop/src/main/plugins/lifecycle/controller.ts",
     "file": "authors-controller.ts",
     "imports": {
-      "../../../src/main/plugins/contributions": "../contributions",
+      "../plugin-contributions-parent": "../contributions",
       "../../../src/main/plugins/node-policy": "../node-policy",
       "../../../src/main/newer-version": "../catalogue/newer-version",
       "../../../src/main/plugins/catalogue/repo-list": "../catalogue/repo-list",

@@ -55,7 +55,7 @@ export class GlobalPluginState {
       if (!equalState(previous.operation.request, request)) refuseState('conflict')
       return frozen(previous.operation)
     }
-    if (request.consent.action !== 'global-restore') this.active(state)
+    this.active(state)
     const allocated = { installId: randomUUID(), incarnation: randomUUID(), epoch: randomUUID() }
     const operation = planOperation(state, request, allocated)
     const next = structuredClone(state)
@@ -102,7 +102,7 @@ export class GlobalPluginState {
     const state = this.disk.loadForAdmission()
     return {
       installed: [...state.admitted.keys()],
-      pending: state.pending?.request.consent.pluginId ?? null,
+      pending: pendingPlugin(state),
     }
   }
   /* It can go stale once the call returns. */
@@ -131,7 +131,7 @@ export class GlobalPluginState {
 
 export interface WorkspaceAdmission {
   readonly sequence: number
-  /** The plugin a pending operation is changing, '*' for one that names none, or null. */
+  /** The plugin a pending operation is changing, or null. */
   readonly pendingPlugin: string | null
   readonly pending: Readonly<Operation> | null
   readonly guardIds: readonly string[]
@@ -146,20 +146,17 @@ export function pendingOn(
   id: string,
 ): boolean {
   try {
-    const pending = state.readWorkspaceAdmission().pendingPlugin
-    return pending === id || pending === '*'
+    return state.readWorkspaceAdmission().pendingPlugin === id
   } catch {
     return true
   }
 }
 
 function pendingPlugin(state: LifecycleState): string | null {
-  return state.pending ? (state.pending.request.consent.pluginId ?? '*') : null
+  return state.pending?.request.consent.pluginId ?? null
 }
 function committed(state: LifecycleState): ActivationSnapshot {
   const changing = pendingPlugin(state)
-  const entries = [...state.admitted.values()].filter(
-    (entry) => changing === null || (changing !== '*' && entry.pluginId !== changing),
-  )
+  const entries = [...state.admitted.values()].filter((entry) => entry.pluginId !== changing)
   return { format: 1, rootId: state.rootId, epoch: state.epoch, entries }
 }
