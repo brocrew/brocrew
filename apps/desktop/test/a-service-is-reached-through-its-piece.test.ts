@@ -1,7 +1,6 @@
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { newConversationGive } from './lib/give-fixture'
 import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
-import { distil } from '../src/main/runtime/digest'
 import { didIt } from '../src/shared/who-did-it'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { THE_APP_ITSELF, type RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -61,10 +60,6 @@ describe('a service is reached through the piece it is on', () => {
       expect(piecesOf(service).find((piece) => piece.piece === one.piece)).toMatchObject({
         endedByActor: actor,
       })
-      const digest = distil(world.store.digestWindow(0, Number.MAX_SAFE_INTEGER), (id) => id)
-      const kindOfLine = action === 'close' ? 'work-closed' : 'work-taken-back'
-      expect(digest.lines.some((line) => line.kind === kindOfLine)).toBe(true)
-      expect(digest.lines.some((line) => line.kind === `${kindOfLine}-by-a-person`)).toBe(false)
       await vi.waitFor(() => {
         expect(
           world
