@@ -415,6 +415,19 @@ it('moves the current contents of a folder edited after listing', async () => {
   expect(readFileSync(join(inTrash, 'new.txt'), 'utf8')).toBe('new')
 })
 
+it('keeps a folder when a repository with unsaved work was added after confirmation', async () => {
+  const folder = path('work')
+  write(join(folder, 'a.txt'))
+  const { own, ask, trashed } = app()
+  await look({ own, ask })
+  const added = clone(join(folder, 'nested'))
+  const unsaved = write(join(added, 'new.txt'), 'only here')
+
+  expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'changed' } })
+  expect(trashed).toEqual([])
+  expect(readFileSync(unsaved, 'utf8')).toBe('only here')
+})
+
 it('keeps a folder that grew beyond the room in the Recycle Bin', async () => {
   const folder = path('work')
   const file = write(join(folder, 'a.bin'), 'x')
