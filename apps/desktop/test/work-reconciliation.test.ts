@@ -307,6 +307,26 @@ describe('the incident ladder follows observed outcomes', () => {
     expect(f.receipts.some((one) => one.step === 'person')).toBe(false)
   })
 
+  it('tells the giver after an hour when the reminded holder leaves work unresolved', async () => {
+    const f = fixture()
+    const machine = f.machine()
+    await flush(machine)
+    const reminder = f.receipts.at(-1)!
+    expect(reminder).toMatchObject({ step: 'holder', outcome: 'delivered' })
+    f.progress.set(reminder.messageId!, 'turn-ended')
+    const due = reminder.at + 60 * 60_000
+
+    f.time(due - 1_000)
+    await flush(machine)
+    expect(f.deliveries.map((one) => one.target)).toEqual(['holder'])
+    expect(f.receipts.at(-1)).toEqual(reminder)
+
+    f.time(due)
+    await flush(machine)
+    await flush(machine)
+    expect(f.deliveries.map((one) => one.target)).toEqual(['holder', 'giver'])
+  })
+
   it('lists the person only after neither holder nor giver can act, once', async () => {
     const f = fixture()
     f.accepted.set('holder', false)
