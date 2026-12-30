@@ -1,4 +1,4 @@
-import { additionalConnectionId, providerDescriptor, type Provider } from '@brobot2/shared'
+import { compatibilityConnectionId, providerDescriptor, type Provider } from '@brobot2/shared'
 import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import type { AssistantApart } from '../../shared/assistant'
 import type { ModelAndEffort } from '../../shared/model-choice-contracts'
@@ -25,10 +25,12 @@ interface AssistantMakingHost {
     >
   }
   createAgent(slug: string): Promise<unknown>
+  removeAgent(slug: string): unknown
   writeRules(said: OwnInstructionsWrite, at: number): Promise<OwnInstructionsVersion | null>
   markSeen(slug: string, version: number, by: ActedBy): Promise<unknown>
   nameIt(slug: string, name: string): Promise<unknown>
-  launchChoices(provider: Provider): Promise<ProviderLaunchChoices>
+  /** With no connection named, for the one a new conversation would start on. */
+  launchChoices(provider: Provider, connectionId?: string): Promise<ProviderLaunchChoices>
   /** The provider a new conversation would start on. */
   usualProvider(): Provider | undefined
   now(): number
@@ -66,12 +68,16 @@ export class AssistantMaking {
     return id
   }
 
-  /** Its rules as this app has them now, unless somebody else wrote the ones that stand. */
+  /**
+   * Its rules as this app has them now, unless somebody else wrote the ones that stand. Rules that
+   * were emptied come back; an agent that never had any is a person's own and gets none.
+   */
   async bringItsRulesUpToDate(conversation: string): Promise<void> {
     const slug = this.itsOwnAgent(conversation)
     if (slug === null) return
     const [stands] = this.rulesOf(slug)
-    if (stands === undefined || stands.text.trim() === '' || stands.by.who === 'the-app-itself')
+    if (stands === undefined) return
+    if (stands.text.trim() === '' || stands.by.who === 'the-app-itself')
       await this.writeItsRules(slug)
   }
 
@@ -109,8 +115,14 @@ export class AssistantMaking {
       const slug = number === 1 ? ITS_ROLE : `${ITS_ROLE}-${String(number)}`
       if (store.agentIdentityOf(slug) === null) {
         await this.host.createAgent(slug)
-        await this.host.nameIt(slug, ITS_NAME)
-        await this.writeItsRules(slug)
+        try {
+          await this.host.nameIt(slug, ITS_NAME)
+          await this.writeItsRules(slug)
+        } catch (error) {
+          // The next press makes it, not one more beside it.
+          this.host.removeAgent(slug)
+          throw error
+        }
         return slug
       }
       if (this.madeHere(slug)) return slug
@@ -141,22 +153,28 @@ export class AssistantMaking {
   }
 
   /**
-   * A provider that names a model for it goes first, then the one a new conversation would start
-   * on. One whose standing is not known is taken only where none is ready.
+   * A provider that names a model for it goes first, where it is signed in or has its key on this
+   * computer. Else it starts as a new conversation would. One whose standing is not known is taken
+   * only where none is ready.
    */
   private async whatItRunsOn(): Promise<RunsOn | null> {
     const usual = this.host.usualProvider()
-    const named = OFFERED_PROVIDERS.filter((one) => providerDescriptor(one).assistantModelByName)
+    const byName = OFFERED_PROVIDERS.flatMap((provider) => {
+      const pair = providerDescriptor(provider).assistantModelByName
+      if (pair === null) return []
+      return (['sign-in', 'api-key'] as const).map((method) => {
+        return { provider, connectionId: compatibilityConnectionId(provider, method), pair }
+      })
+    })
+    const asUsual = [...new Set([...(usual ? [usual] : []), ...OFFERED_PROVIDERS])].map(
+      (provider) => ({ provider, connectionId: undefined, pair: null }),
+    )
     let perhaps: RunsOn | null = null
-    for (const provider of new Set([...named, ...(usual ? [usual] : []), ...OFFERED_PROVIDERS])) {
+    for (const { provider, connectionId, pair: named } of [...byName, ...asUsual]) {
       const { defaultConnectionId, defaultModelToSend, list, ready } =
-        await this.host.launchChoices(provider)
+        await this.host.launchChoices(provider, connectionId)
       if (ready === false || defaultConnectionId === undefined) continue
-      const byName =
-        additionalConnectionId(provider, defaultConnectionId) === undefined
-          ? providerDescriptor(provider).assistantModelByName
-          : null
-      const pair = byName ?? defaultModelToSend ?? list.startsOn
+      const pair = named ?? defaultModelToSend ?? list.startsOn
       if (pair === null) continue
       const runsOn = { provider, connectionId: defaultConnectionId, ...pair }
       if (ready) return runsOn
