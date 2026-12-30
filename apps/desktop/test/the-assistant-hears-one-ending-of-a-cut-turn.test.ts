@@ -6,7 +6,9 @@ import {
   installCutFixture,
   itsHandle,
   itsProgramStops,
+  itsSignInIsRefused,
   itsTurnMeetsTheLimit,
+  ledger,
   now,
   opensOne,
   setClock,
@@ -18,6 +20,7 @@ import {
   waitFor,
   window,
 } from './helpers/a-cut-turn-fixture'
+import { deferredRelease } from './helpers/test-timing'
 import { whatItHeard } from './helpers/what-an-assistant-heard'
 
 const ANSWERED = expect.stringMatching(/(has answered|is done with) what you passed on\./)
@@ -154,5 +157,63 @@ describe('an assistant hears one ending of what it passed on', () => {
     expect(heard()).toEqual([])
     starts(SOON)
     await hears(ANSWERED)
+  })
+
+  describe('after its sign-in was refused', () => {
+    /** The login it starts on, renewed once `renews` lets it. */
+    const aSignIn = (renews: () => Promise<void> = async () => {}) => {
+      const signIn = {
+        login: 'the first login',
+        renews: async () => {
+          await renews()
+          signIn.login = 'the renewed login'
+        },
+      }
+      return signIn
+    }
+    const itGoesOn = () =>
+      ledger(agent).some(
+        (event) =>
+          event.type === 'user_turn' && event.appNotice === 'a-turn-continued-after-sign-in',
+      )
+    const isDecided = () =>
+      ledger(agent).some((event) => event.type === 'work_recovery' && event.phase !== 'pending')
+
+    it('and renewed, once the turn that goes on has ended', async () => {
+      await atWork({ signIn: aSignIn() })
+      itsSignInIsRefused(agent)
+      await waitFor(itGoesOn, 'the turn going on')
+      await settle()
+      expect(heard()).toEqual([])
+      itFinishes()
+      await hears(ANSWERED)
+    })
+
+    it('and could not be renewed', async () => {
+      await atWork({ signIn: { login: 'the only login', renews: async () => {} } })
+      itsSignInIsRefused(agent)
+      await hears(NOT_FINISHED)
+    })
+
+    it.each(['resume', 'stopTurns', 'a quit'] as const)(
+      'and a pause keeps the turn, until %s',
+      async (what) => {
+        const { promise, release } = deferredRelease()
+        await atWork({ signIn: aSignIn(() => promise) })
+        itsSignInIsRefused(agent)
+        await now.host.pause('pause', window)
+        release()
+        await waitFor(isDecided, 'the decision about its cut turn')
+        await settle()
+        expect(heard()).toEqual([])
+        if (what === 'a quit') await now.host.closeAll()
+        else await now.host.pause(what, window)
+        if (what !== 'resume') return hears(NOT_FINISHED)
+        await waitFor(itGoesOn, 'the turn going on')
+        expect(heard()).toEqual([])
+        itFinishes()
+        await hears(ANSWERED)
+      },
+    )
   })
 })
