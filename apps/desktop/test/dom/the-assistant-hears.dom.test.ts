@@ -1,5 +1,5 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import { userEvent } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { computed, defineComponent, h, nextTick, provide, ref, type Component } from 'vue'
 import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue'
 import AssistantMessage from '../../src/renderer/src/components/AssistantMessage.vue'
@@ -16,7 +16,9 @@ import {
 } from '../../src/shared/voice'
 import { desktopClient } from '../lib/desktop-client'
 import { aMadeUpVoice } from './a-made-up-voice'
-import { mount, permission, record, unmountAll } from './harness'
+import { mount, permission, permissionButtons, record, unmountAll } from './harness'
+import { reachable } from './persons-queue.fixture'
+import { settleFrames } from './settle-dom'
 
 afterEach(() => {
   unmountAll()
@@ -74,6 +76,7 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     hasStopped: ref(false),
     documents: ref([]),
     getReady: vi.fn(async () => {}),
+    decided: vi.fn(),
     send: vi.fn(async () => {
       draft.value = ''
     }),
@@ -760,4 +763,83 @@ it('tells its work by its colour also while it is closed', async () => {
   await nextTick()
   expect(f.isOpen()).toBe(false)
   expect(f.look()).toBe('working')
+})
+
+/** The window over cards in a low window, with what a person sees of them. */
+async function inALowWindow() {
+  const { innerWidth, innerHeight } = window
+  onTestFinished(() => page.viewport(innerWidth, innerHeight))
+  await page.viewport(1024, 400)
+  const f = floating()
+  f.assistant.said.value = 'What is on the menu today?'
+  const popup = f.m.q('assistant')
+  const above = popup.querySelector<HTMLElement>('.above')!
+  const card = () => popup.querySelector<HTMLElement>('[data-request-id]')!
+  return {
+    f,
+    popup,
+    above,
+    card,
+    cards: record([permission('req_1'), permission('req_2')]).transcript.items,
+    /** Where the first card begins, from the top of what scrolls. */
+    fromTop: () =>
+      Math.round(card().getBoundingClientRect().top - above.getBoundingClientRect().top),
+  }
+}
+
+it('keeps the message box and Stop in sight below a card too tall for the window', async () => {
+  const { f, popup, above, card, cards, fromTop } = await inALowWindow()
+  f.assistant.cards.value = cards.slice(0, 1)
+  await userEvent.click(f.button())
+  await expect.poll(fromTop).toBe(8)
+  expect(above.scrollHeight).toBeGreaterThan(above.clientHeight + 20)
+
+  const below = [f.box(), f.m.q('interrupt-session')]
+  const places = () => below.map((one) => one.getBoundingClientRect().top)
+  const before = places()
+  const answers = permissionButtons(card())
+  expect(answers.map((one) => one.dataset['permissionDecision'])).toEqual(['allow', 'deny'])
+  for (const part of [f.m.q('assistant-heard'), ...answers]) {
+    part.scrollIntoView({ block: 'nearest' })
+    expect(reachable(part), part.textContent!).toBe(true)
+    expect(below.map(reachable)).toEqual([true, true])
+    expect(places()).toEqual(before)
+  }
+  expect(popup.scrollHeight).toBeLessThanOrEqual(popup.clientHeight)
+})
+
+it('begins at the top of a card that comes while it is open, and of the next once it is answered', async () => {
+  const { f, card, cards, fromTop } = await inALowWindow()
+  await userEvent.click(f.button())
+  f.assistant.cards.value = cards
+  await expect.poll(() => f.m.all('permission-deny').length).toBe(2)
+  await expect.poll(fromTop).toBe(8)
+  await userEvent.click(f.m.all('permission-deny')[0]!)
+  expect(f.assistant.decided).toHaveBeenCalledOnce()
+  f.assistant.cards.value = cards.slice(1)
+  await expect.poll(() => card().dataset['requestId']).toBe('req_2')
+  await expect.poll(fromTop).toBe(8)
+})
+
+it.each([
+  ['settled elsewhere', false],
+  ['settled elsewhere after an answer here was refused', true],
+])('leaves the person where they read as the card before is %s', async (_, isTriedHere) => {
+  const { f, above, card, cards, fromTop } = await inALowWindow()
+  f.assistant.cards.value = cards
+  await userEvent.click(f.button())
+  await expect.poll(fromTop).toBe(8)
+  // Refused, it stays open.
+  if (isTriedHere) await userEvent.click(f.m.all('permission-deny')[0]!)
+  const last = f.m.all('permission-deny')[1]!
+  last.scrollIntoView({ block: 'nearest' })
+  f.assistant.cards.value = cards.slice(1)
+  await expect.poll(() => card().dataset['requestId']).toBe('req_2')
+  await settleFrames()
+  expect(reachable(last)).toBe(true)
+  expect(fromTop()).toBeLessThan(0)
+  const { scrollTop } = above
+  f.assistant.cards.value = [...cards.slice(1), ...record([permission('req_3')]).transcript.items]
+  await settleFrames()
+  expect(above.scrollTop, 'a further card moves nothing').toBe(scrollTop)
 })
