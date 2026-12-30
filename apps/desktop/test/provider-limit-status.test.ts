@@ -102,9 +102,13 @@ describe('Only current host facts say a conversation stopped for its limit', () 
       heldShort: 'until Resume',
       detail: 'Everyone is paused. This goes after Resume.',
     })
-    expect(messageLimitDisplay({ ...queued, paused: true }, NOW)?.detail).toBe(
-      'Everyone is paused.',
-    )
+    expect(messageLimitDisplay({ ...queued, paused: true }, NOW)).toEqual({
+      word: 'not sent · paused',
+      short: 'not sent · paused',
+      heldWord: 'paused',
+      heldShort: 'paused',
+      detail: 'Everyone is paused.',
+    })
   })
 
   it('a message held for a changed sign-in says what that waits for, before any limit', () => {
