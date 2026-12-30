@@ -70,6 +70,9 @@ export function scheduledWorkIn(db: AppDatabase) {
   const forConversation = db.prepare(`${READ}
     WHERE next_due_at IS NOT NULL AND (sender = ? OR recipient = ?)
     ORDER BY next_due_at, id`)
+  const dueForThePerson = db.prepare(`${READ}
+    WHERE sender = ? AND kind = 'reminder' AND recipient IS NULL AND reminder_occurrences <> '[]'
+    ORDER BY id`)
   const due = db.prepare(`${READ} WHERE next_due_at <= ? ORDER BY next_due_at, id`)
   const next = db.prepare(`SELECT min(next_due_at) AS at FROM scheduled_work WHERE next_due_at > ?`)
   const wake = db.prepare(`${READ} WHERE wake_message_id IS NOT NULL ORDER BY last_due_at, id`)
@@ -135,6 +138,8 @@ export function scheduledWorkIn(db: AppDatabase) {
     },
     upcoming: (conversation: string) =>
       (forConversation.all(conversation, conversation) as StoredRow[]).map(toWork),
+    standingForThePerson: (conversation: string) =>
+      (dueForThePerson.all(conversation) as StoredRow[]).map(toWork),
     due: (now: number) => (due.all(now) as StoredRow[]).map(toWork),
     nextAfter: (now: number) => (next.get(now) as { at: number | null }).at,
     needingWake: () => (wake.all() as StoredRow[]).map(toWork),

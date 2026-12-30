@@ -40,7 +40,9 @@ const fields = z.object({
   every_hours: z.number().positive().optional(),
 })
 
-const NO_SUCH_SCHEDULE = 'No upcoming schedule of yours has that id. list_schedules shows yours.'
+const NO_SUCH_SCHEDULE =
+  'No upcoming schedule or due reminder of yours has that id. list_schedules shows yours.'
+const ALREADY_DISMISSED = 'The person has already dismissed it.'
 const NOT_AN_AGENT = 'Set the schedule from an agent conversation.'
 
 const malformed = (...problems: string[]): AgentToolAnswer =>
@@ -89,6 +91,11 @@ export function createScheduleWorkTool(
   }
 }
 
+const earlierDueWords = (count: number): string =>
+  count === 1
+    ? '1 earlier due reminder is still with the person.'
+    : `${String(count)} earlier due reminders are still with the person.`
+
 const repeatsWords = (row: ScheduledWorkRow): string => scheduledRepeatWords(row) ?? 'once'
 
 export function createListSchedulesTool(
@@ -98,12 +105,14 @@ export function createListSchedulesTool(
   return {
     name: 'list_schedules',
     description:
-      'List your upcoming schedules with their ids. To change one, cancel_schedule it, then schedule_work again.',
+      "List your upcoming schedules with their ids, and your reminders that have come due and that the person hasn't dismissed. " +
+      'To change an upcoming one, cancel_schedule it, then schedule_work again.',
     input: {},
     call: async () => {
       const mine = host.schedulesOf(by)
       if (mine === null) return malformed(NOT_AN_AGENT)
       const rows = mine.list()
+      const due = mine.due()
       const to = (row: ScheduledWorkRow) =>
         row.to.kind === 'person' ? 'a-person' : host.addressOf(row.to.conversation)
       return answer(
@@ -119,15 +128,20 @@ export function createListSchedulesTool(
             daily_at: row.dailyAt,
             every_hours: row.everyHours,
           })),
+          ...(due.length === 0 ? {} : { due }),
         },
-        rows.length === 0
+        rows.length === 0 && due.length === 0
           ? 'You have no upcoming schedules.'
-          : rows
-              .map(
+          : [
+              ...rows.map(
                 (row) =>
                   `${row.id} · ${row.title} · to ${to(row)} · next ${new Date(row.nextDueAt!).toISOString()} · ${repeatsWords(row)}`,
-              )
-              .join('\n'),
+              ),
+              ...due.map(
+                (one) =>
+                  `${one.id} · ${one.title} · to a-person · due ${new Date(one.dueAt).toISOString()}, not dismissed`,
+              ),
+            ].join('\n'),
       )
     },
   }
@@ -139,9 +153,15 @@ export function createCancelScheduleTool(
 ): AgentToolDefinition & { readonly name: 'cancel_schedule' } {
   return {
     name: 'cancel_schedule',
-    description: 'Cancel one of your upcoming schedules by id.',
+    description:
+      'Cancel one of your upcoming schedules by id. A reminder that has come due stays with the person until they dismiss it. ' +
+      'If it no longer holds, take it back with its whole id, including the part after @. If they may still need it, leave it.',
     input: {
-      id: z.string().describe('The schedule, from list_schedules.'),
+      id: z
+        .string()
+        .describe(
+          'The whole id from list_schedules. Without the part after @, a repeating reminder is cancelled for good.',
+        ),
       reason: z.string().optional().describe('Why, told to whoever else it concerns.'),
     },
     call: async (args) => {
@@ -149,9 +169,25 @@ export function createCancelScheduleTool(
       if (id === '') return malformed('id: Name the schedule to cancel.')
       const mine = host.schedulesOf(by)
       if (mine === null) return malformed(NOT_AN_AGENT)
-      return mine.cancel(id, typeof args.reason === 'string' ? args.reason : undefined)
-        ? answer({ outcome: 'ok', id }, 'Cancelled.')
-        : malformed(NO_SUCH_SCHEDULE)
+      const done = mine.cancel(id, typeof args.reason === 'string' ? args.reason : undefined)
+      switch (done.outcome) {
+        case 'none':
+          return malformed(NO_SUCH_SCHEDULE)
+        case 'already-dismissed':
+          return answer({ outcome: 'ok', id }, ALREADY_DISMISSED)
+        case 'taken-back':
+          return answer(
+            { outcome: 'ok', id },
+            'Taken back: the person no longer sees it under Due.',
+          )
+        case 'cancelled':
+          return answer(
+            { outcome: 'ok', id },
+            done.stillDue === 0
+              ? 'Cancelled.'
+              : `Cancelled. ${earlierDueWords(done.stillDue)} list_schedules shows ${done.stillDue === 1 ? 'it' : 'them'}.`,
+          )
+      }
     },
   }
 }

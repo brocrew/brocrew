@@ -50,11 +50,28 @@ export type ScheduleWorkInput = Pick<ScheduledWorkRow, 'kind' | 'title' | 'text'
 
 export type ScheduleWorkResult = { id: string; dueAt: number } | { reason: string }
 
+/** One due time of a reminder for the person that nobody has dismissed; `id` names that one time. */
+export interface DueReminder {
+  readonly id: string
+  readonly title: string
+  readonly text: string
+  readonly dueAt: number
+}
+
+/** What an agent's cancel did: stopped the coming ones (due ones may stand), took one due time back. */
+export type ScheduleCancelled =
+  | { readonly outcome: 'cancelled'; readonly stillDue: number }
+  | { readonly outcome: 'taken-back' }
+  | { readonly outcome: 'already-dismissed' }
+  | { readonly outcome: 'none' }
+
 /** The schedules one agent conversation made; it sees and cancels only those. */
 export interface AgentSchedules {
   create(input: ScheduleWorkInput): ScheduleWorkResult
   list(): readonly ScheduledWorkRow[]
-  cancel(id: string, reason?: string): boolean
+  /** Its reminders for the person that came due and stand until the person dismisses them. */
+  due(): readonly DueReminder[]
+  cancel(id: string, reason?: string): ScheduleCancelled
 }
 
 interface ScheduledWorkId {
