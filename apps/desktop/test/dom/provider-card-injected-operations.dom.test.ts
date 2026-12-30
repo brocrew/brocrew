@@ -212,7 +212,7 @@ it('uses injected key operations, keeps the key in its busy field and keeps supp
   expect(out.api.checkApiKey).toHaveBeenCalledExactlyOnceWith({ provider: 'claude' })
   expect(out.m.q('provider-key-said').textContent?.trim()).toBe('Key check failed. Try again.')
   expect(
-    out.m.host.querySelector('[data-cy="provider-key"] [data-cy="error-details-text"]')
+    out.m.host.querySelector('[data-cy="provider-key-wrong"] [data-cy="error-details-text"]')
       ?.textContent,
   ).toBe('Fern supplied refusal.')
   // The host no longer lists a key once it is removed.

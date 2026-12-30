@@ -25,6 +25,7 @@ import ProviderKeyPart from './ProviderKeyPart.vue'
 import ServerConnectionPart from './ServerConnectionPart.vue'
 import ConnectionSheet from './ConnectionSheet.vue'
 import { useAddConnection } from '../composables/useAddConnection'
+import { credentialChanged } from '../lib/credential-changed'
 import { useKeyConnections } from '../composables/useKeyConnections'
 import { useServerConnections } from '../composables/useServerConnections'
 import type { useProviderKey } from '../composables/useProviderKey'
@@ -132,11 +133,6 @@ async function readOnce(): Promise<void> {
     if (open && mine === ticket) pending.value = false
   }
 }
-type Known = readonly [unknown, boolean?, (number | null)?, (boolean | null)?, string?]
-/** Whether the key or the sign-in is another one; a first answer only says which one it is. */
-const changed = (next: Known, before: Known): boolean =>
-  (before[1] !== undefined && (next[1] !== before[1] || next[2] !== before[2])) ||
-  (before[3] !== null && (next[3] !== before[3] || next[4] !== before[4]))
 let read: () => Promise<void>
 watch(
   [
@@ -151,7 +147,7 @@ watch(
       reading.value = null
       editing.value = null
       moved.value = false
-    } else if (!keeping.value && changed(next, before)) {
+    } else if (!keeping.value && credentialChanged(next, before)) {
       // A server has a sign-in of its own, so its row stays, with what a person opened in it.
       const staying = reading.value?.filter(checkedAlone) ?? []
       reading.value = staying.length > 0 ? staying : null
@@ -419,8 +415,7 @@ function title(row: { readonly name: string }): string {
 function facts(row: ConnectionView): [string, string][] {
   const said: [string, string][] = [['Kind', kindName(row)]]
   if (row.host !== undefined) return [...said, ['Server', row.host]]
-  const address = row.fields?.baseUrl
-  if (address) said.push([addressLabel(row), address])
+  if (row.fields?.baseUrl) said.push([addressOf(row)?.label ?? 'Address', row.fields.baseUrl])
   if (checkedAlone(row)) return said
   const read = props.signInAuth?.state === 'unknown' ? props.signInLastUsable : props.signInAuth
   if (!signsIn(row)) {
@@ -439,7 +434,6 @@ function serverProgram(row: ConnectionView) {
   const said = row.host === undefined ? null : servers.of(row.id).auth.value
   return said?.state === 'usable' || said?.state === 'absent' ? said.serverProgram : undefined
 }
-const addressLabel = (row: ConnectionView): string => addressOf(row)?.label ?? 'Address'
 const addressOf = (row: ConnectionView) => savedAddress(row, kindOf(row))
 /** A saved address is changed where the name is, so the button says more than Rename there. */
 const editSays = (row: ConnectionView): string => (addressOf(row) ? 'Edit' : 'Rename')
@@ -572,6 +566,12 @@ function status(row: ConnectionView): string {
               :access="servers.of(row.id)"
               half="said"
             />
+            <ProviderKeyPart
+              v-else-if="offers(row, 'replace-key') && !props.missing"
+              :api-key="keys.of(row.id).apiKey"
+              half="said"
+              @checked="emit('checkProgram', row.id)"
+            />
             <dl class="facts">
               <div v-for="[label, value] in facts(row)" :key="label">
                 <dt>{{ label }}</dt>
@@ -642,6 +642,7 @@ function status(row: ConnectionView): string {
             <ProviderKeyPart
               v-else-if="offers(row, 'replace-key') && !props.missing"
               class="key-controls"
+              half="actions"
               :name="props.name"
               :connection-name="title(row)"
               :api-key="keys.of(row.id).apiKey"
