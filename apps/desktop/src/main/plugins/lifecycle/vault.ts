@@ -85,7 +85,7 @@ export class PluginPackageVault {
     const directory = await privateChild(folder, release.archive.sha256, false)
     return this.checked(directory, release, admitted)
   }
-  private async remove(
+  async remove(
     release: Readonly<VaultRelease>,
     ownership: Retirement,
     beforeRetire?: () => Promise<void>,

@@ -128,8 +128,9 @@ describe('old plugin package retirement', () => {
     async (rootKind) => {
       const migrated = rootKind === 'migrated'
       const f = await setup(false, migrated, 'retain')
+      let offered = f.next
       f.opts.refreshCatalogue = async () => ({
-        catalogue: { bytes: f.next.bytes },
+        catalogue: { bytes: offered.bytes },
         names: f.opts.names,
       })
       let { controller, handle } = f
@@ -184,10 +185,7 @@ describe('old plugin package retirement', () => {
       expect(checkedRetirements).toEqual(retiredByUninstall)
       if (migrated) {
         // Reinstalling the journal's version can repair code while keeping the rollback archive.
-        f.opts.refreshCatalogue = async () => ({
-          catalogue: { bytes: f.old.bytes },
-          names: f.opts.names,
-        })
+        offered = f.old
         await controller.refreshCatalogue(pluginSha256(f.old.bytes))
         await controller.install(handle, 'whatsapp')
         removeCode.mockClear()
@@ -255,7 +253,8 @@ describe.skipIf(process.platform === 'win32')(
       expect(f.events.indexOf('stop')).toBeGreaterThanOrEqual(0)
       expect(f.events.indexOf('stop')).toBeLessThan(f.events.indexOf('start'))
       expect(f.starts()).toBe(2)
-      expect(f.events).not.toContain('remove-code')
+      expect(f.events.filter((event) => event === 'remove-code')).toEqual(['remove-code'])
+      expect(f.events.indexOf('remove-code')).toBeGreaterThan(f.events.lastIndexOf('ready'))
       expect(fetch).not.toHaveBeenCalled()
       expect(f.controller.admitted(f.handle, 'whatsapp', before.installId)).toBe(true)
       expect(f.controller.admitted(otherHandle, 'whatsapp', before.installId)).toBe(true)
