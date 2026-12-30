@@ -598,9 +598,8 @@ export class EventDelivery {
     if (event.type === 'turn') {
       if (!endsOnlyProviderWork(event)) {
         keepGoing(() => this.host.settleUsageRefusableInput(session, event, at), undefined)
-        for (const by of session.passedOnBy ?? [])
-          keepGoing(() => this.host.whatWasPassedOnEnded(session.id, wire, by), undefined)
-        delete session.passedOnBy
+        if (wire.type === 'turn')
+          keepGoing(() => this.host.whatWasPassedOnEnded(session.id, wire), undefined)
       }
       if (event.state === 'completed') delete session.refusedUnsent
       session.refusedOnItsServer = event.loginRefused === true && onAServer(session.connection)

@@ -4,7 +4,10 @@ import { LAST_ENDING_INDEX } from './last-ending-index'
 import { inTheSchema, preparedOnFirstUse } from './statements'
 import { QUEUED_ROWS_OF_A_MESSAGE, QUEUED_ROWS_OF_MESSAGES } from './queued-message-rows'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
+import type { AppNotice } from '../../shared/app-notice'
+import type { UserTurnEvent } from '../../shared/human-answer-contracts'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
+import { theMessagesOf } from '../../shared/runtime-ipc'
 import type { HeldMessage, HeldMessageFate } from '../../shared/held-messages'
 import {
   A_RESTART_LEFT_THE_MESSAGE_WAITING,
@@ -14,6 +17,12 @@ import {
 } from '../restart-disposition'
 
 export type { TurnAsItEnded }
+
+/** What this app says to a cut turn to have it go on. */
+const GOES_ON: ReadonlySet<AppNotice> = new Set([
+  'a-turn-the-app-cut',
+  'a-turn-continued-after-sign-in',
+])
 
 export interface OpenTurn {
   readonly id: string
@@ -237,6 +246,39 @@ export function createTurnEvidenceRead(
     }
   }
 
+  /** Who passed on the words a turn took, or took in the turn it only goes on with. */
+  function whoPassedOn(sessionId: string, turnId: string): readonly string[] {
+    const sql = cutTurnSql()
+    const by = new Set<string>()
+    const row = sql.aTurn.get(turnId, sessionId) as
+      { generation: number; ordinal: number } | undefined
+    let turn = row && { id: turnId, ordinal: row.ordinal }
+    while (row !== undefined && turn !== undefined) {
+      let goesOn = false
+      for (const one of sql.itsRows.all(sessionId, turn.id, row.generation) as {
+        type: string
+        payload: string
+      }[]) {
+        if (one.type !== 'user_turn') continue
+        let said: UserTurnEvent
+        try {
+          said = JSON.parse(one.payload) as UserTurnEvent
+        } catch {
+          continue
+        }
+        if (said.carriesOn === true) goesOn = true
+        for (const { passedOnBy, appNotice } of theMessagesOf(said)) {
+          if (passedOnBy !== undefined) by.add(passedOnBy)
+          if (appNotice !== undefined && GOES_ON.has(appNotice)) goesOn = true
+        }
+      }
+      turn = goesOn
+        ? (sql.turnBefore.get(sessionId, row.generation, turn.ordinal) as typeof turn)
+        : undefined
+    }
+    return [...by]
+  }
+
   function whatBecameOfAMessage(
     sessionId: string,
     messageId: string,
@@ -298,6 +340,7 @@ export function createTurnEvidenceRead(
     theNewestTurn,
     aLifeOpenedTheTurn,
     howATurnEnded,
+    whoPassedOn,
     whatBecameOfAMessage,
     whatBecameOfHeldMessages,
   }

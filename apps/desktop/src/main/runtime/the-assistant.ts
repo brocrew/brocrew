@@ -17,7 +17,11 @@ interface TheAssistantHost {
   named(conversation: string): string
   lastExchange(conversation: string): Exchange
   tellNow(conversation: string, words: string): Promise<void>
+  /** Whether what its last turn left undone goes on there without anybody's word. */
+  goesOnByItself(conversation: string): boolean
 }
+
+type TurnEnd = Extract<TranscriptEvent, { type: 'turn' }>
 
 /** Something it does for the person through the window, until it has heard how that ended. */
 interface PassedOn {
@@ -49,6 +53,8 @@ export class TheAssistant {
   /** What was on the person's screen as they last wrote to it. */
   private screen: string | null = null
   private passedOn: readonly PassedOn[] = []
+  /** Who passed on what each conversation has in hand, and how the last turn on it ended. */
+  private readonly inHand = new Map<string, { by: ReadonlySet<string>; ended: TurnEnd | null }>()
   private readonly lastTurnCut = new Set<string>()
 
   constructor(private readonly host: TheAssistantHost) {}
@@ -138,10 +144,41 @@ export class TheAssistant {
     })
   }
 
-  /** The turn that took what an assistant passed on has ended: that one hears how, once. */
-  whatWasPassedOnEnded(conversation: string, ending: TranscriptEvent, by: string): void {
+  /** A turn begins there, with what an assistant passed on or with what is still in hand. */
+  aTurnTook(conversation: string, passedOnBy: Iterable<string>): void {
+    const by = new Set([...(this.inHand.get(conversation)?.by ?? []), ...passedOnBy])
+    if (by.size > 0) this.inHand.set(conversation, { by, ended: null })
+  }
+
+  /**
+   * A turn on it has ended, or what would have gone on by itself does not: each that passed it on
+   * hears how it ended, once. While it still goes on by itself, nobody does.
+   */
+  whatWasPassedOnEnded(conversation: string, ending?: TurnEnd): void {
+    const held = this.inHand.get(conversation)
+    if (held === undefined) return
+    if (ending !== undefined) held.ended = ending
+    if (held.ended === null || this.host.goesOnByItself(conversation)) return
+    this.inHand.delete(conversation)
+    for (const by of held.by)
+      this.tellHowItEnded(conversation, held.ended, by).catch((error: unknown) => {
+        console.warn(`Could not tell the assistant of an answer: ${errorMessage(error)}`)
+      })
+  }
+
+  /** What a turn cut before this start still had in hand. */
+  hadInHand(conversation: string, by: readonly string[], ended: TurnEnd): void {
+    if (by.length > 0) this.inHand.set(conversation, { by: new Set(by), ended })
+  }
+
+  /** The app closes: what does not go on at its next start is over. */
+  theAppCloses(): void {
+    for (const conversation of [...this.inHand.keys()]) this.whatWasPassedOnEnded(conversation)
+  }
+
+  private async tellHowItEnded(conversation: string, ending: TurnEnd, by: string): Promise<void> {
     const assistant = this.host.now(by)
-    if (assistant === null || ending.type !== 'turn') return
+    if (assistant === null) return
     if (assistant === this.host.now(conversation)) return
     const who = this.host.named(conversation)
     const { answer } = this.host.lastExchange(conversation)
@@ -154,9 +191,7 @@ export class TheAssistant {
     }[ending.state]
     const words =
       answer === null ? 'They wrote nothing back.' : `Their last words:\n\n${wordsBlock(answer)}`
-    this.host.tellNow(assistant, `${how}\n\n${words}`).catch((error: unknown) => {
-      console.warn(`Could not tell the assistant of an answer: ${errorMessage(error)}`)
-    })
+    await this.host.tellNow(assistant, `${how}\n\n${words}`)
   }
 
   /** One that is being archived is the assistant no more, also when it comes back. */

@@ -398,6 +398,7 @@ export interface SessionStore
     life: { readonly generation: number; readonly launched: number },
   ): boolean
   howATurnEnded(sessionId: string, turnId: string): TurnAsItEnded | null
+  whoPassedOn(sessionId: string, turnId: string): readonly string[]
   whatBecameOfAMessage(
     sessionId: string,
     messageId: string,
