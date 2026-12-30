@@ -1,11 +1,28 @@
 const MATCH_JOB = 'Linux CI source'
 const SHA = /^[0-9a-f]{40}$/
 
+// These are the check names in ci.yml. A renamed or added job must be accounted for before reuse.
+const FULL_SUITE = [
+  'plugins',
+  'engine:check',
+  'notices:check',
+  'typecheck',
+  'lint',
+  'format:check',
+  'db:check',
+  ...Array.from({ length: 8 }, (_, index) => `test ${index + 1}/8`),
+  ...Array.from({ length: 4 }, (_, index) => `dom (in groups) ${index + 1}/4`),
+]
+
 // Check suite head_sha names the PR head. The checkout step names the synthetic merge commit
 // used by the tests, and the PR it came from even after GitHub deletes the head branch.
 function testedCheckout({ jobs, total_count: count }, pullNumber) {
   if (jobs.length !== count) return null
   const checks = jobs.filter(({ name }) => name !== MATCH_JOB)
+  const names = new Set(checks.map(({ name }) => name))
+  if (checks.length !== FULL_SUITE.length || FULL_SUITE.some((name) => !names.has(name))) {
+    return null
+  }
   const prefix = `Checkout for PR ${pullNumber} (`
   const revisions = new Set()
   for (const check of checks) {
@@ -53,11 +70,10 @@ export async function testedLinuxRun(github, context, workflowId) {
   const treeOf = async (commit_sha) =>
     (await github.rest.git.getCommit({ ...repo, commit_sha })).data.tree.sha
 
+  const eligibleEvents = event ? [event] : ['push', 'schedule', 'workflow_dispatch']
   let targetTree
   for (const run of data.workflow_runs) {
-    if (event ? run.event !== event : !['push', 'schedule', 'workflow_dispatch'].includes(run.event)) {
-      continue
-    }
+    if (run.conclusion !== 'success' || !eligibleEvents.includes(run.event)) continue
     const { data: jobs } = await github.rest.actions.listJobsForWorkflowRun({
       ...repo,
       run_id: run.id,

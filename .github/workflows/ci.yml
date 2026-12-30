@@ -24,10 +24,10 @@ permissions:
   contents: read
 
 # Each pushed commit has a group of its own, so a later landing never replaces the run that has to
-# check an earlier one. Runs started by hand go one per branch at a time: a new one waits, and
-# replaces any already waiting. A pull request's new head cancels its older head's run (card 1413).
+# check an earlier one. The safety run has its own slot. Runs started by hand go one per branch
+# at a time. A new one replaces any already waiting. A PR's new head cancels its older run.
 concurrency:
-  group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'schedule' || github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
