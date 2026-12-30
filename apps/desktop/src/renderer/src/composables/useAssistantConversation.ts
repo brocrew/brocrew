@@ -29,6 +29,27 @@ const ASSISTANT: InjectionKey<AssistantSwitch> = Symbol("the person's assistant"
 export const ASSISTANT_NOT_CHANGED = 'Could not change the assistant. Try again.'
 export const useAssistantSwitch = (): AssistantSwitch | null => inject(ASSISTANT, null)
 
+/** The assistant's conversation is switched off with its button, and not archived. */
+export function useSwitchInPlaceOfArchive(conversation: () => string | null) {
+  const assistant = useAssistantSwitch()
+  /** What it says where `conversation` is the assistant's; null for any other. */
+  const says = computed(() => {
+    const id = conversation()
+    if (id === null || assistant?.conversation.value !== id) return null
+    return assistant.isOn.value ? 'Switch off the assistant' : 'Switch on the assistant'
+  })
+  /** Why it could not be switched, or null. */
+  async function press(): Promise<string | null> {
+    try {
+      await assistant!.turn(assistant!.isOn.value !== true)
+      return null
+    } catch {
+      return ASSISTANT_NOT_CHANGED
+    }
+  }
+  return { says, press }
+}
+
 const sentence = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}…`
 
 type Card = (PermissionItem | UserInputItem) & Pick<TranscriptItem, 'ordinal'>
