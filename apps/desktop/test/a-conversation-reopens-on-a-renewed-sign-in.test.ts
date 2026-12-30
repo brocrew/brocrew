@@ -1,6 +1,8 @@
 import { RecordingSink } from './lib/host-fixture'
 import { FakeQuery, frame, GOES_ON, refused, REVOKED, Window } from './lib/a-window-over-a-host'
-import { sdkInit } from './lib/scripted-claude-query'
+import { sdkInit, sdkResult, sdkSays } from './lib/scripted-claude-query'
+import { THE_APP_ITSELF } from './helpers/test-host'
+import { whatItHeard } from './helpers/what-an-assistant-heard'
 import { deferredRelease, pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
@@ -189,11 +191,13 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   async function killedMidTurn(
     renew: () => void,
     how: 'revoked' | 'the-stream-ended' = 'revoked',
+    passedOn = false,
   ): Promise<{
     host: RuntimeHost
     window: Window
     record: () => SessionRecord
     sessionId: string
+    assistant: string
   }> {
     const host = buildHost()
     const window = new Window(host)
@@ -211,7 +215,17 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       'the first turn to end',
     )
 
-    await host.send(sessionId, 'run the long job', window.sink)
+    let assistant = ''
+    if (passedOn) {
+      ;({ sessionId: assistant } = await host.createSession(launch(), window.sink))
+      await host.close(assistant, THE_APP_ITSELF)
+    }
+    await executeRuntimeCommand(host, window.sink, {
+      kind: 'send',
+      sessionId,
+      text: 'run the long job',
+      ...(passedOn && { passedOnBy: assistant }),
+    })
     // ⚑ **Mid-turn**, as measured: a renewal before the send is the turn gate's refusal instead
     // (`assertSignInCurrent`, the sign-in bar) — a different path, and not this card's.
     renew()
@@ -227,6 +241,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       window,
       record: () => renderer.get(sessionId) as SessionRecord,
       sessionId,
+      assistant,
     }
   }
 
@@ -677,6 +692,58 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
             expect.objectContaining({ type: 'error', message: SEND_A_MESSAGE_TO_CARRY_ON }),
           ]),
         )
+      },
+    )
+  })
+
+  describe('the assistant that passed the words on hears one ending', () => {
+    const again = () => launches.slice(1).find(({ options }) => options.resume === 'provider-A')
+    const hears = async (assistant: string, what: string): Promise<void> => {
+      await waitFor(() => whatItHeard(ledger, assistant).length > 0, 'the assistant to hear')
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(whatItHeard(ledger, assistant)).toEqual([expect.stringContaining(what)])
+    }
+    const goesOnAndAnswers = async (assistant: string): Promise<void> => {
+      await waitFor(() => again()?.fq.sent.length === 1, 'the turn going on')
+      expect(whatItHeard(ledger, assistant)).toEqual([])
+      again()!.fq.emit(sdkSays('The long job is done.'))
+      again()!.fq.emit(sdkResult())
+      await hears(assistant, 'has answered what you passed on.')
+    }
+
+    it('that of the turn that goes on', async () => {
+      rejectedRenewer()
+      const { host, sessionId, assistant } = await killedMidTurn(() => {}, 'revoked', true)
+      await waitFor(() => again() !== undefined, 'the reopening')
+      await decided(host, sessionId)
+      await goesOnAndAnswers(assistant)
+    })
+
+    it('that it does not go on, where the sign-in could not be renewed', async () => {
+      rejectedRenewer('failure')
+      const { assistant } = await killedMidTurn(() => {}, 'revoked', true)
+      await hears(assistant, 'could not finish what you passed on')
+    })
+
+    it.each(['resume', 'stopTurns', 'a quit'] as const)(
+      'while a pause keeps it, until %s',
+      async (what) => {
+        const { entered, release } = heldRenewal()
+        const { host, window, sessionId, assistant } = await killedMidTurn(
+          () => {},
+          'revoked',
+          true,
+        )
+        await waitFor(entered, 'the pending renewal')
+        await host.pause('pause', window.sink)
+        release()
+        await decided(host, sessionId)
+        await waitFor(() => again() !== undefined, 'the reopening')
+        expect(whatItHeard(ledger, assistant)).toEqual([])
+        if (what === 'a quit') await host.closeAll()
+        else await host.pause(what, window.sink)
+        if (what === 'resume') await goesOnAndAnswers(assistant)
+        else await hears(assistant, 'could not finish what you passed on')
       },
     )
   })

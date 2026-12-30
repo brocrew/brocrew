@@ -1,7 +1,7 @@
 import { type Stops } from './helpers/cut-account-cases'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
-import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
+import { FakeRuntime } from '@brobot2/runtime/testing'
 import { THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { aTurnTheAppCutText } from '../src/main/runtime/host-split/wakes-and-restarts'
@@ -21,7 +21,6 @@ import {
   aGate,
   root,
   now,
-  handles,
   clock,
   window,
   setClock,
@@ -29,10 +28,12 @@ import {
   continuations,
   stateOf,
   ledger,
-  providerIdOf,
   askedFor,
   running,
   aTurnRunsIn,
+  itsHandle,
+  itsProgramStops,
+  itsTurnMeetsTheLimit,
 } from './helpers/a-cut-turn-fixture'
 
 /**
@@ -44,43 +45,6 @@ import {
 describe('a turn the app cut is continued once, on the account it ran on', () => {
   installCutFixture()
 
-  /** The conversation's latest provider handle. */
-  const itsHandle = (id: string): FakeSessionHandle => {
-    const ref = providerIdOf(id)
-    const found = handles.filter((one) => one.ref.sessionId === ref).at(-1)
-    if (found === undefined) throw new Error(`${id} has no provider handle`)
-    return found
-  }
-  /** Its provider's program stops while its turn runs, as a process that exits ends a session. */
-  const itsProgramStops = (id: string): void => {
-    itsHandle(id).simulateError('the provider process exited', true)
-  }
-  /** Its running turn ends on Claude's usage limit, which resets this long from now. */
-  const itsTurnMeetsTheLimit = (
-    id: string,
-    resetsInMs: number | null,
-    more: { readonly creditsRequired?: true } = {},
-  ): number => {
-    const resetsAt = clock + (resetsInMs ?? 0)
-    const fake = itsHandle(id) as unknown as {
-      push(event: unknown): void
-      machine: { completeTurn(outcome: string, message?: string, limit?: unknown): void }
-    }
-    // ⚑ As Claude's adapter says it first: the limit's own line, which the hold reads.
-    const resets = resetsInMs === null ? '' : `; resets ${new Date(resetsAt).toISOString()}`
-    fake.push({
-      type: 'error',
-      message: `claude is rate-limited (five_hour) — the turn may stall until it resets${resets}`,
-      fatal: false,
-    })
-    fake.machine.completeTurn('failed', 'You have reached your usage limit.', {
-      provider: 'claude',
-      window: 'five_hour',
-      ...(resetsInMs === null ? {} : { resetsAt }),
-      ...more,
-    })
-    return resetsAt
-  }
   /** What its conversation was told of its program's end, and whether the app goes on by itself. */
   const saysOfItsStop = (id: string): string[] =>
     ledger(id).flatMap((one) =>

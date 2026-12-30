@@ -1765,6 +1765,8 @@ export class RuntimeHost implements LiveHost {
   })
 
   private readonly restartCuts: RestartCuts = new RestartCuts(() => this.deps, {
+    hadInHand: (...args) => this.assistant.hadInHand(...args),
+    whatWasPassedOnEnded: (...args) => this.assistant.whatWasPassedOnEnded(...args),
     aProgramsWakeComes: (...args) => this.cutTurnContinuations.aProgramsWakeComes(...args),
     askItsGiversAgain: (...args) => this.startupAfterRestart.askItsGiversAgain(...args),
     continuationLife: () => this.continuationLife,
@@ -4550,6 +4552,7 @@ export class RuntimeHost implements LiveHost {
     const readHost = (): RuntimeHost => this
     return new SendBlock({
       cancelQueuedMessage: (...args) => this.cancelQueuedMessage(...args),
+      aTurnTook: (...args) => this.assistant.aTurnTook(...args),
       theScreenWasTold: (...told) => this.assistant.wasTold(...told),
       takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
       aPersonsWindowTakesIt: (...args) => this.deliveryAndWindow.aPersonsWindowTakesIt(...args),
@@ -6762,8 +6765,16 @@ export class RuntimeHost implements LiveHost {
     },
     named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
     lastExchange: (id) => this.deps.store.lastExchange(id),
-    tellNow: (conversation, words) =>
-      this.tellNow(conversation, words, { appNotice: 'what-was-passed-on-was-answered' }),
+    tellNow: async (conversation, words) => {
+      const facts = { appNotice: 'what-was-passed-on-was-answered' } as const
+      if (!this.launches.closed) return this.tellNow(conversation, words, facts)
+      await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
+    },
+    // Only a kept cut goes on once the app has been closed.
+    goesOnByItself: (id) =>
+      this.restartCuts.aCutStillGoesOn(id) ||
+      (!this.launches.closed &&
+        (this.aReopenIsBeingDecidedFor.has(id) || this.goesOnAfterResume.has(id))),
   })
 
   private agentToolsForSession(sessionId: string): AgentToolset {
@@ -7741,6 +7752,7 @@ export class RuntimeHost implements LiveHost {
       for (const result of sessionsClosed)
         if (result.status === 'rejected') failures.push(result.reason)
       confirmed = await terminated
+      this.assistant.theAppCloses()
     } catch (error) {
       failures.push(error)
     } finally {
@@ -7855,6 +7867,7 @@ export class RuntimeHost implements LiveHost {
         this.flushQueued(session)
       }
     }
+    this.assistant.whatWasPassedOnEnded(sessionId)
     this.stallNotices.tellWhoeverGaveTheWork(sessionId)
   }
 
@@ -7884,8 +7897,13 @@ export class RuntimeHost implements LiveHost {
     return this.signInReopening.doReopenOnARenewedSignIn(session)
   }
 
+  /** Where a cut turn is kept to go on by itself at Resume. */
+  private readonly goesOnAfterResume = new Set<string>()
+
   /** Says that a turn kept for Resume has had its go, whether it went on or not. */
   private itNoLongerWaitsForResume(sessionId: string): void {
+    this.goesOnAfterResume.delete(sessionId)
+    this.assistant.whatWasPassedOnEnded(sessionId)
     try {
       const recovery = this.deps.store.reconciliationRecovery(sessionId)
       if (recovery?.phase === 'sent') this.ledgerWrites.writeIntoItsLedger(sessionId, recovery)
@@ -7951,8 +7969,13 @@ export class RuntimeHost implements LiveHost {
       ends()
       return true
     }
+    const waits = (): boolean => {
+      if (!this.everythingPaused.keepsForResume(ends, again)) return false
+      this.goesOnAfterResume.add(sessionId)
+      return true
+    }
     if (stopped()) return
-    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
+    if (waits()) return 'after-resume'
     const before = itMay()
     if (before === null) return
     try {
@@ -7963,7 +7986,7 @@ export class RuntimeHost implements LiveHost {
       return
     }
     if (stopped()) return
-    if (this.everythingPaused.keepsForResume(ends, again)) return 'after-resume'
+    if (waits()) return 'after-resume'
     const session = itMay()
     if (session !== before) return
     const turn: UserTurnEvent = {
