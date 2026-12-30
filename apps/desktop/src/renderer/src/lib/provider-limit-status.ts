@@ -166,11 +166,13 @@ export function messageLimitDisplay(
 ): MessageLimitDisplay | null {
   const held = whatElseHolds(disclosure, now)
   if (!disclosure?.paused) return held
-  const paused = 'Everyone is paused.'
+  const paused = heldFor('paused', 'Everyone is paused.')
+  if (held !== null) return paused
   return {
-    ...heldFor('until Resume', held === null ? `${paused} This goes after Resume.` : paused),
-    word: 'not sent · paused',
-    short: 'not sent · paused',
+    ...paused,
+    heldWord: 'until Resume',
+    heldShort: 'until Resume',
+    detail: `${paused.detail} This goes after Resume.`,
   }
 }
 
