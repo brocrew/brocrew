@@ -30,6 +30,7 @@ import {
 } from '../src/main/storage/own-folders-in-the-app'
 import type { StorageRequest } from '../src/main/storage/service'
 import { roomFrom } from '../src/main/storage/windows-bin'
+import * as unsavedWork from '../src/main/temp-files/unsaved-work'
 import { writeWithFolders as write } from './lib/write-with-folders'
 
 let root: string
@@ -300,6 +301,7 @@ function app(over: Partial<OwnFolderActions> = {}) {
                 request.unsaved,
                 request.conversations,
                 nothingOpen,
+                actions.platform,
               )
             : null
     return { ok: true as const, value }
@@ -438,6 +440,34 @@ it('keeps a folder that grew beyond the room in the Recycle Bin', async () => {
   expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'no-room' } })
   expect(trashed).toEqual([])
   expect(readFileSync(file, 'utf8')).toBe('larger')
+})
+
+it('counts growth during the Git check against the room in the Recycle Bin', async () => {
+  const folder = path('work')
+  clone(join(folder, 'nested'))
+  const file = write(join(folder, 'export.bin'), 'x')
+  const current = checkOwnFolderForTrash(seen(folder), null, [], nothingOpen, 'win32')
+  if (typeof current === 'string') throw new Error(`Unexpected refusal: ${current}`)
+  const { own, ask, trashed } = app({
+    platform: 'win32',
+    roomInTheTrash: async () => current.inTheBin,
+  })
+  await look({ own, ask })
+
+  const check = unsavedWork.unsavedWorkInAny
+  const inspect = vi.spyOn(unsavedWork, 'unsavedWorkInAny').mockImplementation((...args) => {
+    const result = check(...args)
+    writeFileSync(file, 'the completed export')
+    return result
+  })
+  try {
+    expect(await own.trash([folder], ask)).toEqual({ ok: true, stayed: { [folder]: 'no-room' } })
+    expect(inspect).toHaveBeenCalledTimes(1)
+    expect(trashed).toEqual([])
+    expect(readFileSync(file, 'utf8')).toBe('the completed export')
+  } finally {
+    inspect.mockRestore()
+  }
 })
 
 it('reads the room in the Trash anew just before each folder goes', async () => {
