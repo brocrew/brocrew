@@ -69,9 +69,10 @@ const hook = (handed: Entry): string => {
 
 async function open(handed: Entry): Promise<void> {
   failure.value = null
-  failure.value = opener.value
+  const said = opener.value
     ? await opener.value.press(handed.path, handed.kind === 'directory' ? 'folder' : 'file')
     : 'This window can’t open attachments.'
+  if (said !== undefined) failure.value = said
 }
 </script>
 

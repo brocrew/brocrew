@@ -23,23 +23,37 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   const showing = documentView.showing
   const active = computed(() => !!(picture.value || showing.value))
   let origin: HTMLElement | null = null
+  /** The row of a shown file it was opened from, whose presses change with how a press went. */
+  let originRow: Element | null = null
+  function openedFrom(opener: HTMLElement | null): void {
+    origin = opener
+    originRow = opener?.closest('[data-cy="shown-file"]') ?? null
+  }
   let fromLibrary = false
   let pending = false
   let asked = 0
-  /** A shown file's row waits, over whatever is open. */
-  let rowWaits = false
+  /** The last press was on a file of this conversation, and what is open stays while it waits. */
+  let waitsHere = false
 
   function begin(opener?: HTMLElement | null) {
     const target = opener ?? document.activeElement
     if (target instanceof HTMLElement && !target.closest('[data-cy="panel-preview"]'))
-      origin = target
+      openedFrom(target)
     fromLibrary = opener !== undefined
     if (!fromLibrary && library?.opened.value) library.closePreview()
     documentView.close()
     picture.value = null
     pending = true
-    rowWaits = false
+    waitsHere = false
     asked++
+  }
+
+  /** A press on a file that is not read here, or not yet; says later whether it is still the last. */
+  function pressed(): () => boolean {
+    asked++
+    pending = false
+    waitsHere = true
+    return documentView.pressed()
   }
 
   async function open(resourceId: string, row: KeptFile | null, opener?: HTMLElement | null) {
@@ -57,18 +71,18 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     const opener = document.activeElement
     const back =
       opener instanceof HTMLElement && !opener.closest('[data-cy="panel-preview"]') ? opener : null
-    if (!active.value) origin = back
+    if (!active.value) openedFrom(back)
     const mine = ++asked
-    pending = rowWaits = true
+    pending = waitsHere = true
     let failed: ShownFailure | null
     try {
       failed = await documentView.openOrSay(id, title)
     } finally {
       // A later press is still waiting for its own file.
-      if (mine === asked) pending = rowWaits = false
+      if (mine === asked) pending = waitsHere = false
     }
     if (failed !== null || mine !== asked || showing.value?.resourceId !== id) return failed
-    if (back) origin = back
+    if (back) openedFrom(back)
     picture.value = null
     if (fromLibrary) {
       fromLibrary = false
@@ -83,7 +97,9 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   }
 
   watch(
-    [picture, showing],
+    // Getters: a shallow ref here would call back each time the open file is renewed, and take the
+    // cursor from somebody who is writing meanwhile.
+    [() => picture.value, () => showing.value?.press],
     () => {
       if (!active.value) return
       pending = false
@@ -97,11 +113,12 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   function close(restore = true): boolean {
     if (!active.value && !pending) return false
     const previous = origin
+    const row = originRow
     const session = props.record.sessionId
     const wasLibrary = fromLibrary
     pending = false
     fromLibrary = false
-    origin = null
+    openedFrom(null)
     picture.value = null
     documentView.close()
     if (wasLibrary && library?.opened.value) library.closePreview()
@@ -112,7 +129,8 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
         const target =
           previous?.isConnected && previous !== document.body
             ? previous
-            : (fallback ??
+            : ((row?.isConnected ? row.querySelector<HTMLElement>('.acts button') : null) ??
+              fallback ??
               pane.value.querySelector<HTMLElement>('[data-cy="toggle-session-panel"]'))
         target?.focus({ preventScroll: true })
       })
@@ -129,12 +147,26 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
   watch(
     () => props.record.sessionId,
     () => {
+      if (waitsHere) documentView.pressed()
       if (!fromLibrary) close(false)
-      else if (rowWaits) documentView.takeBack()
     },
     { flush: 'sync' },
   )
   watch(available, () => close(false))
   onScopeDispose(() => close(false))
-  return { available, active, picture, showing, library, open, openOrSay, image, close }
+  const { now, renew } = documentView
+  return {
+    available,
+    active,
+    picture,
+    showing,
+    now,
+    renew,
+    library,
+    pressed,
+    open,
+    openOrSay,
+    image,
+    close,
+  }
 }

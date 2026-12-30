@@ -688,6 +688,7 @@ function fakeBridge() {
     revealResource: async () => ({ ok: false, reason: 'no-store' }),
     documents: async () => [],
     openDocument: async () => ({ ok: false, reason: 'gone' }),
+    documentNow: async () => ({ ok: false, reason: 'no-such-resource', at: 0 }),
     resolveMessagePaths: async () => [],
     openMessagePath: async () => ({ ok: false, reason: 'no-path' }),
     revealMessagePath: async () => ({ ok: false, reason: 'no-path' }),

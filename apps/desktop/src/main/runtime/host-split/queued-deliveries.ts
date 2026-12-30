@@ -156,6 +156,7 @@ interface QueuedDeliveriesHost {
   originalAskPart(facts: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'>
   theWordsAboutItsJobsWereSent(conversation: string): Promise<void>
   theContinuationWasSent(session: HostedSession, noticeId: string): void
+  aContinuationWasNotTaken(batch: readonly QueuedMessage[]): void
   acceptedWithoutReceipt(): Map<string, Set<string>>
   askRecording(): Pick<
     AskRecording,
@@ -479,6 +480,8 @@ export class QueuedDeliveries {
         still.map(({ queued }) => queued),
         error,
       )
+      if (!(error instanceof TurnInProgress))
+        this.host.aContinuationWasNotTaken(still.map(({ queued }) => queued))
       if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
         const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
         // The end of the refused turn can arrive after the refusal and free the queue again. A

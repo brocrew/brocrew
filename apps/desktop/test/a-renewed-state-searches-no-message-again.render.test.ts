@@ -37,7 +37,7 @@ it.each(['on a server', 'on this computer'])(
           ? { away: () => record.meta.liveness.state === 'disconnected' }
           : {
               away: () => record.meta.liveness.state === 'disconnected',
-              panel: () => ({ open: vi.fn(), inSight: () => true }),
+              panel: () => ({ open: vi.fn(), pressed: () => () => true, inSight: () => true }),
             },
       )
       /** One shown message, drawn again whenever what it is drawn from is new. */

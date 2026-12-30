@@ -22,6 +22,7 @@ export type ClientSessionApi = Pick<
   | 'deleteConversation'
   | 'documents'
   | 'openDocument'
+  | 'documentNow'
   | 'drawResource'
   | 'earlierHistory'
   | 'endPlanMode'

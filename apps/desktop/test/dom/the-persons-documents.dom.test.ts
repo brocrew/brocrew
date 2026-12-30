@@ -289,8 +289,8 @@ it.each([
 
     tab()[0]!.click()
     await vi.waitFor(() => expect(answers).toHaveLength(1))
-    answers[0]!({ ok: false, reason: 'gone' })
-    await vi.waitFor(() => expect(words(tab()[0]!)).toContain('File not found.'))
+    answers[0]!({ ok: false, reason: 'unreadable' })
+    await vi.waitFor(() => expect(words(tab()[0]!)).toContain("Couldn't open this file."))
     act()
     expect(acted).toHaveBeenCalledTimes(1)
 
@@ -298,7 +298,7 @@ it.each([
     tab()[1]!.focus()
     tab()[1]!.click()
     await vi.waitFor(() => expect(answers).toHaveLength(3))
-    answers[1]!({ ok: false, reason: 'gone' })
+    answers[1]!({ ok: false, reason: 'unreadable' })
     await nextTick()
     await nextTick()
     expect(document.activeElement).toBe(tab()[1])
@@ -345,8 +345,8 @@ it('keeps the open file while the next one is read, and where that one could not
   tab()[1]!.click()
   await vi.waitFor(() => expect(answer).toBeTypeOf('function'))
   expect(words(m.q('canonical-document-title'))).toBe('Website progress')
-  answer({ ok: false, reason: 'gone' })
-  await vi.waitFor(() => expect(words(tab()[1]!)).toContain('File not found.'))
+  answer({ ok: false, reason: 'unreadable' })
+  await vi.waitFor(() => expect(words(tab()[1]!)).toContain("Couldn't open this file."))
   expect(words(m.q('canonical-document-title'))).toBe('Website progress')
 })
 

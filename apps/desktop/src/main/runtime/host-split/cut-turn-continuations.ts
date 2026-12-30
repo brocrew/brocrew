@@ -77,6 +77,7 @@ interface CutTurnContinuationsHost {
   moveTheCut(conversation: string, state: CutState): boolean
   notStalledAtTheLaunch(): Set<string>
   now(): number
+  personQueueMoved(): void
   piecesTheCutsWereOn(): Map<string, string>
   publishOurs(session: HostedSession, event: UnqueuedMessageEvent): void
   publishStateIfChanged(session: HostedSession): void
@@ -367,6 +368,14 @@ export class CutTurnContinuations {
     if (this.host.continuationLife().get(session.id) === session)
       this.host.continuationLife().delete(session.id)
     if (record.state === 'queued') this.host.moveTheCut(session.id, 'sent')
+  }
+
+  /** The first failed handover of a continuation puts its work back in the person's queue. */
+  aContinuationWasNotTaken(batch: readonly QueuedMessage[]): void {
+    const cut = batch.find(({ authorship }) => authorship.appNotice === 'a-turn-the-app-cut')
+    if (cut === undefined || cut.continuationSendFailed === true) return
+    cut.continuationSendFailed = true
+    this.host.personQueueMoved()
   }
 
   aLimitMayStillHold(

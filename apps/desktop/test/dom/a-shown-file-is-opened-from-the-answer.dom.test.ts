@@ -2,8 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import type { DocumentShownEvent } from '../../src/shared/person-documents'
-import type { ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
+import type { DocumentOpened, DocumentShownEvent } from '../../src/shared/person-documents'
+import type { ResourceDrawing, ResourceReading, ResourceReveal } from '../../src/shared/runtime-ipc'
 import { drawnReady } from './drawn'
 import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
 
@@ -33,7 +33,9 @@ const shows = (document: string, over: Partial<DocumentShownEvent> = {}): Docume
 
 const reads = vi.fn<(id: string) => Promise<ResourceReading>>()
 const reveals = vi.fn<(id: string) => Promise<ResourceReveal>>()
-const openDocument = vi.fn(async () => ({ ok: true }) as const)
+const openDocument = vi.fn<(asked: { id: string }) => Promise<DocumentOpened>>(async () => ({
+  ok: true,
+}))
 
 beforeEach(() => {
   here.platform = 'MacIntel'
@@ -158,8 +160,61 @@ it('a web address is a link for the person’s own browser, and a folder opens i
   await expect.poll(() => reveals.mock.calls).toEqual([['doc_photos']])
 })
 
+const GONE = { ok: false, reason: 'gone' } as const
+
+it('says of a page that is open when it is gone as its browser is asked for', async () => {
+  reads.mockImplementation(async (resourceId) => ({
+    ok: true,
+    form: 'page',
+    resourceId,
+    name: 'menu.html',
+    path: '/fictional/menu.html',
+    text: '<h1>Weekend menu</h1>',
+    bytes: 21,
+  }))
+  const m = await answer([shows('doc_page', { name: 'menu.html', form: 'page' })])
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('canonical-document-browser').length).toBe(1)
+  m.q('canonical-document-browser').click()
+  await expect.poll(() => openDocument.mock.calls.length).toBe(1)
+  await drawnReady()
+  expect(m.all('canonical-document-revealed')).toHaveLength(0)
+  openDocument.mockResolvedValueOnce(GONE)
+  m.q('canonical-document-browser').click()
+  await expect
+    .poll(() => m.all('canonical-document-revealed').map(said))
+    .toEqual(['File not found. Ask the agent.'])
+})
+
+it('sends to the agent at once where BroCrew knows nothing of the file', async () => {
+  reads.mockResolvedValueOnce({ ok: false, reason: 'no-such-resource' })
+  const m = await answer([shows('doc_menu')])
+  m.q('shown-file-open').click()
+  await expect
+    .poll(() => m.all('shown-file-failed').map(said))
+    .toEqual(['File not found. Ask the agent.'])
+  expect(reads).toHaveBeenCalledTimes(1)
+})
+
+it('gives the keyboard back to the row whose Try again opened the file', async () => {
+  reads.mockResolvedValueOnce({ ok: false, reason: 'unreadable' })
+  const m = await answer([shows('doc_other'), shows('doc_menu')])
+  const row = m.all('shown-file')[1]!
+  row.querySelector<HTMLElement>('[data-cy="shown-file-open"]')!.focus()
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(() => document.activeElement).toBe(m.q('shown-file-again'))
+  await userEvent.keyboard('{Enter}')
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+  await expect.poll(() => m.all('shown-file-again').length).toBe(0)
+  await userEvent.keyboard('{Escape}')
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(0)
+  await expect
+    .poll(() => document.activeElement)
+    .toBe(row.querySelector('[data-cy="shown-file-open"]'))
+})
+
 it('a file that is gone says so in its row, opens nothing, and works again once it is back', async () => {
-  reads.mockResolvedValueOnce({ ok: false, reason: 'gone' })
+  reads.mockResolvedValueOnce(GONE)
   const m = await answer([shows('doc_menu')])
   m.q('shown-file-open').focus()
   await userEvent.keyboard('{Enter}')
@@ -203,6 +258,50 @@ it('a server that is away leaves the row in place, and Try again asks it once mo
   await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
   expect(m.all('shown-file-failed')).toHaveLength(0)
   expect(reads).toHaveBeenCalledTimes(2)
+})
+
+it('a picture whose server goes away between its two reads opens nothing, and opens on Try again', async () => {
+  reads.mockImplementation(async (resourceId) => ({
+    ok: true,
+    form: 'image',
+    resourceId,
+    name: 'shop.svg',
+    path: '/fictional/shop.svg',
+    text: null,
+    bytes: 60,
+  }))
+  const draws = vi
+    .fn<(id: string) => Promise<ResourceDrawing>>()
+    .mockResolvedValueOnce({ ok: false, reason: 'server-unavailable' })
+    .mockImplementation(async (resourceId) => ({
+      ok: true,
+      resourceId,
+      name: 'shop.svg',
+      drawnAs: 'image/svg+xml',
+      bytes: new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"></svg>',
+      ),
+    }))
+  const picture = { name: 'shop.svg', form: 'image', server: 'Bakery server' } as const
+  const m = await answer([shows('doc_shop', picture)], { onDrawResource: draws })
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('shown-file-failed').map(said)).toEqual(['Server unavailable.'])
+  expect(m.all('canonical-document-viewer')).toHaveLength(0)
+  m.q('shown-file-again').click()
+  await expect.poll(() => m.all('kept-file-picture').length).toBe(1)
+  expect(m.all('shown-file-failed')).toHaveLength(0)
+})
+
+it('says the same of a file that is gone in its row and where it is open', async () => {
+  const m = await answer([shows('doc_menu')])
+  m.q('shown-file-open').click()
+  await expect.poll(() => m.all('canonical-document-viewer').length).toBe(1)
+  reveals.mockResolvedValue(GONE)
+  m.q('canonical-document-finder').click()
+  m.q('shown-file-reveal').click()
+  const gone = ['File not found. Ask the agent.']
+  await expect.poll(() => m.all('shown-file-failed').map(said)).toEqual(gone)
+  await expect.poll(() => m.all('canonical-document-revealed').map(said)).toEqual(gone)
 })
 
 it('shown again: Updated with its note, or its title alone without one', async () => {

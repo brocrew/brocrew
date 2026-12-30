@@ -5,7 +5,7 @@ import type {
   UpdateProviderConnectionInput,
 } from '../shared/provider-connection-edit'
 import { loggingClient } from '../shared/logging'
-import type { DocumentOpened, PersonDocument } from '../shared/person-documents'
+import type { DocumentNow, DocumentOpened, PersonDocument } from '../shared/person-documents'
 import type { ResolveProviderLaunchInput, ProviderModelReadInput } from '../shared/provider-launch'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../shared/question-contracts'
@@ -384,6 +384,8 @@ const runtime: RuntimeBridge = Object.freeze({
   documents: (): Promise<readonly PersonDocument[]> => command({ kind: 'documents' }),
   openDocument: (input: { id: string }): Promise<DocumentOpened> =>
     command({ kind: 'openDocument', id: input.id }),
+  documentNow: (input: { id: string }): Promise<DocumentNow> =>
+    command({ kind: 'documentNow', id: input.id }),
   // Paths a message wrote, named by their text: main resolves, opens or shows them.
   resolveMessagePaths: (input: MessagePathAsk): Promise<MessagePath[]> =>
     command({

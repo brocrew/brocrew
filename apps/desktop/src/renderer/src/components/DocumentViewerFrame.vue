@@ -1,5 +1,13 @@
 <script setup lang="ts">
 import CloseOverlayButton from './CloseOverlayButton.vue'
+
+/** A line under the head, with what can be done about it. */
+interface ViewerNote {
+  text: string
+  cy: string
+  press?: { says: string; act: () => void }
+}
+
 /**
  * The panel a document opens in over the conversation: a kept file, a workflow's output, a
  * sub-agent's record and a tool's whole answer all sit in this one frame, so they read as the same
@@ -16,7 +24,7 @@ import CloseOverlayButton from './CloseOverlayButton.vue'
  */
 withDefaults(
   defineProps<{
-    notes?: readonly { text: string; cy: string }[]
+    notes?: readonly ViewerNote[]
     refusal?: { text: string; cy: string } | null
     fill?: boolean
     fillContainer?: boolean
@@ -36,7 +44,12 @@ const emit = defineEmits<{ close: [] }>()
         <CloseOverlayButton class="icon-button panel-action" @click="emit('close')" />
       </div>
     </header>
-    <p v-for="note in notes" :key="note.cy" class="note" :data-cy="note.cy">{{ note.text }}</p>
+    <p v-for="note in notes" :key="note.cy" class="note" :data-cy="note.cy">
+      <span>{{ note.text }}</span
+      ><button v-if="note.press" type="button" class="note-press" @click="note.press.act">
+        {{ note.press.says }}
+      </button>
+    </p>
     <slot />
     <p v-if="refusal" class="refusal" :data-cy="refusal.cy">{{ refusal.text }}</p>
   </div>
@@ -117,6 +130,18 @@ const emit = defineEmits<{ close: [] }>()
   border-bottom: var(--border-width) solid var(--line);
   color: var(--muted);
   font-size: var(--type-caption);
+}
+
+.note-press {
+  margin-left: var(--space-3);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--fw-bold);
+  text-decoration: underline;
 }
 
 :slotted(.stage) {
