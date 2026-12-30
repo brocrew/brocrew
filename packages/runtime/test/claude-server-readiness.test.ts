@@ -42,7 +42,7 @@ unixIt(
     standIn('{"loggedIn": false, "authMethod": "none"}', 1)
     expect(await claudeServerReadiness({ env: environment() })).toEqual({
       state: 'not-signed-in',
-      reason: 'Not signed in on the server.',
+      reason: 'Not signed in on this server.',
       command: `${join(folder, 'claude')} auth login`,
       version: '2.1.200',
     })
@@ -67,16 +67,16 @@ unixIt(
 
 unixIt('stays ready on a key when the account signed in there was refused', async () => {
   standIn('{"loggedIn": true, "authMethod": "api_key"}')
-  expect(await claudeServerReadiness({ env: environment() }, true)).toMatchObject({
+  expect(await claudeServerReadiness({ env: environment() }, () => true)).toMatchObject({
     state: 'ready',
   })
 })
 
 unixIt('gives the sign-in command for an account sign-in that was refused', async () => {
   standIn('{"loggedIn": true, "authMethod": "claude.ai"}')
-  expect(await claudeServerReadiness({ env: environment() }, true)).toEqual({
+  expect(await claudeServerReadiness({ env: environment() }, () => true)).toEqual({
     state: 'not-signed-in',
-    reason: 'The sign-in on this server was refused. Sign in again.',
+    reason: 'The sign-in on this server was refused.',
     command: `${join(folder, 'claude')} auth login`,
     version: '2.1.200',
   })
@@ -153,7 +153,7 @@ unixIt('installs Claude when the server has none, then asks it for its sign-in',
   const { ran, install } = anInstall()
   expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
     state: 'not-signed-in',
-    reason: 'Not signed in on the server.',
+    reason: 'Not signed in on this server.',
     command: `${join(folder, 'claude')} auth login`,
     version: '2.1.200',
   })

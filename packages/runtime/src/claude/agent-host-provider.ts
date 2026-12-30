@@ -10,7 +10,7 @@ export function claudeAgentHostProvider(
   runtimeFor: (program: string) => AgentRuntime,
 ) {
   return {
-    readiness: (refused: boolean) =>
+    readiness: (refused: () => boolean) =>
       claudeServerReadiness(
         { env: process.env, installLock: join(root, 'claude-install') },
         refused,

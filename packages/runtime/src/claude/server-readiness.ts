@@ -5,6 +5,7 @@ import { withProviderHomeLock } from '../internal/provider-home'
 import {
   runServerStep,
   serverStepFailed,
+  NOT_SIGNED_IN_HERE,
   SIGN_IN_REFUSED_HERE,
   WHILE_IT_MOVES,
 } from '../internal/server-step'
@@ -110,7 +111,7 @@ async function installedIfAbsent(seams: ClaudeServerSeams): Promise<ServerState 
 /** Readiness installs Claude where the account has none, runs the account's program, and asks it. */
 export async function claudeServerReadiness(
   seams: ClaudeServerSeams = { env: process.env },
-  refused = false,
+  refused: () => boolean = () => false,
 ): Promise<ServerState> {
   const { env, timeoutMs = AGENT_HOST_STEP_LIMIT_MS } = seams
   const failed = await installedIfAbsent(seams)
@@ -128,14 +129,14 @@ export async function claudeServerReadiness(
   const status = await runClaude(['--setting-sources=', 'auth', 'status'], env, timeoutMs)
   const { held, how } = signIn(status.stdout.trim())
   // The refusal is of the account signed in there. Signing in again would not replace a key.
-  const refusedNow = refused && held === true && how === 'claude.ai'
+  const refusedNow = held === true && how === 'claude.ai' && refused()
   if (held === true && !refusedNow)
     return { state: 'ready', reason: 'Claude is signed in.', ...its }
   if (held === null) return { state: 'ready', reason: 'Claude is installed.', ...its }
   // Run in a terminal on the Mac, over `ssh -t`: the same program opens its own sign-in.
   return {
     state: 'not-signed-in',
-    reason: refusedNow ? SIGN_IN_REFUSED_HERE : 'Not signed in on the server.',
+    reason: refusedNow ? SIGN_IN_REFUSED_HERE : NOT_SIGNED_IN_HERE,
     command: `${shellQuoted(claudeOnPath(env) ?? 'claude')} auth login`,
     ...its,
   }
