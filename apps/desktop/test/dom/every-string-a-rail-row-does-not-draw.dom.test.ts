@@ -144,6 +144,8 @@ async function rail(width: number, displayName: string | null = null): Promise<M
     },
     { width, height: 1400 },
   )
+  // The app's grid gives the rail its column's width; the flex box here has to say so as well.
+  ;(m.host.firstElementChild as HTMLElement).style.flex = '1'
   // Two macrotask hops: the one list's two reads are a `Promise.all` inside a `try`, and the number
   // of microtask hops before the first painted row is not this file's to own.
   await new Promise((resolve) => setTimeout(resolve, 0))
