@@ -1,11 +1,9 @@
 import { afterEach, beforeAll, expect, it } from 'vitest'
-import { h, nextTick, reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import PausedStrip from '../../src/renderer/src/components/PausedStrip.vue'
-import { usePause } from '../../src/renderer/src/composables/usePause'
 import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import type { PauseAct } from '../../src/shared/runtime-ipc'
+import { aPauseBeside } from './a-pause-beside.fixture'
 import { answerTheCatalogue } from './answered-catalogue'
 import { META, mount, paneProps, record, unmountAll } from './harness'
 
@@ -21,18 +19,7 @@ const waits = (text: string, more: object = {}) =>
 const NEXT = 'not sent · it goes before the next message'
 
 it('says that a message in a conversation read from its record is paused, and promises no more', async () => {
-  const pause = async (act: PauseAct) => act === 'pause'
-  Object.assign(window, { api: { runtime: { pause } } })
-  let everyone!: ReturnType<typeof usePause>
-  const strip = mount(
-    {
-      setup() {
-        everyone = usePause()
-        return () => h(PausedStrip)
-      },
-    },
-    {},
-  )
+  const everyone = aPauseBeside()
   const one = reactive(record([]))
   const answered = { requestId: 'question', answeredBy: 'recipe-agent', answer: 'Use the recipe.' }
   for (const event of [
@@ -53,12 +40,12 @@ it('says that a message in a conversation read from its record is paused, and pr
   expect(said()).toEqual([NEXT])
   expect(card()).toEqual([])
 
-  await everyone.act('pause')
+  await everyone.pause()
   await expect.poll(said).toEqual(['not sent · paused'])
   expect(m.q('queued-state').title).toBe('Everyone is paused.')
   expect(card()).toEqual(['not sent · paused'])
 
-  strip.q('resume').click()
+  everyone.resume()
   await expect.poll(said).toEqual([NEXT])
   expect(card()).toEqual([])
 })

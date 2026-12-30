@@ -1,16 +1,15 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { h, nextTick, reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import PausedStrip from '../../src/renderer/src/components/PausedStrip.vue'
-import { usePause } from '../../src/renderer/src/composables/usePause'
 import {
   acceptEvent,
   createSessionRecord,
   type SessionRecord,
 } from '../../src/renderer/src/lib/session-record'
-import { agentName, type PauseAct } from '../../src/shared/runtime-ipc'
+import { agentName } from '../../src/shared/runtime-ipc'
+import { aPauseBeside } from './a-pause-beside.fixture'
 import { assertDrawn, drawnReady } from './drawn'
 import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
 
@@ -59,24 +58,13 @@ const words = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' 
 
 describe('words typed while the agent works', () => {
   it('the foot says that they go after Resume while everyone is paused', async () => {
-    const pause = async (act: PauseAct) => act === 'pause'
-    Object.assign(window, { api: { runtime: { pause } } })
-    let everyone!: ReturnType<typeof usePause>
-    const strip = mount(
-      {
-        setup() {
-          everyone = usePause()
-          return () => h(PausedStrip)
-        },
-      },
-      {},
-    )
+    const everyone = aPauseBeside()
     const m = await pane(running(), 'and then run the tests')
     const foot = () => words(m.q('composer-hint'))
     expect(foot()).toBe(NOT_SENT)
-    await everyone.act('pause')
+    await everyone.pause()
     await expect.poll(foot).toBe('Not sent yet · Queue sends it after Resume')
-    strip.q('resume').click()
+    everyone.resume()
     await expect.poll(foot).toBe(NOT_SENT)
   })
 
