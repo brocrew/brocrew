@@ -6710,8 +6710,7 @@ export class RuntimeHost implements LiveHost {
     markSeen: (...seen) => this.rulesBook.markInstructionsSeen(...seen),
     nameIt: (slug, name) => this.agentBookAndModels.setAgentDisplayName(slug, name),
     removeAgent: (slug) => this.removeAgent(slug),
-    launchChoices: (provider, connectionId) =>
-      this.agentBookAndModels.providerLaunchChoices(provider, undefined, connectionId),
+    launchChoices: (provider) => this.agentBookAndModels.providerLaunchChoices(provider),
     usualProvider: () => this.agentBookAndModels.usualProvider(),
     now: () => this.now(),
   })

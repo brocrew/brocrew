@@ -29,8 +29,8 @@ interface AssistantMakingHost {
   writeRules(said: OwnInstructionsWrite, at: number): Promise<OwnInstructionsVersion | null>
   markSeen(slug: string, version: number, by: ActedBy): Promise<unknown>
   nameIt(slug: string, name: string): Promise<unknown>
-  /** With no connection named, for the one a new conversation would start on. */
-  launchChoices(provider: Provider, connectionId?: string): Promise<ProviderLaunchChoices>
+  /** For the connection a new conversation would start on. */
+  launchChoices(provider: Provider): Promise<ProviderLaunchChoices>
   /** The provider a new conversation would start on. */
   usualProvider(): Provider | undefined
   now(): number
@@ -153,28 +153,25 @@ export class AssistantMaking {
   }
 
   /**
-   * A provider that names a model for it goes first, where it is signed in or has its key on this
-   * computer. Else it starts as a new conversation would. One whose standing is not known is taken
-   * only where none is ready.
+   * A provider that names a model for it goes first, where its sign-in is on this computer. Whether
+   * that sign-in works is not waited for: its conversation says so if not. Else it starts as a new
+   * conversation would, and one whose standing is not known is taken only where none is ready.
    */
   private async whatItRunsOn(): Promise<RunsOn | null> {
+    const { connections } = this.host.deps().door
+    for (const provider of OFFERED_PROVIDERS) {
+      const byName = providerDescriptor(provider).assistantModelByName
+      const connectionId = compatibilityConnectionId(provider, 'sign-in')
+      if (byName !== null && connections.list(provider).some(({ id }) => id === connectionId))
+        return { provider, connectionId, ...byName }
+    }
     const usual = this.host.usualProvider()
-    const byName = OFFERED_PROVIDERS.flatMap((provider) => {
-      const pair = providerDescriptor(provider).assistantModelByName
-      if (pair === null) return []
-      return (['sign-in', 'api-key'] as const).map((method) => {
-        return { provider, connectionId: compatibilityConnectionId(provider, method), pair }
-      })
-    })
-    const asUsual = [...new Set([...(usual ? [usual] : []), ...OFFERED_PROVIDERS])].map(
-      (provider) => ({ provider, connectionId: undefined, pair: null }),
-    )
     let perhaps: RunsOn | null = null
-    for (const { provider, connectionId, pair: named } of [...byName, ...asUsual]) {
+    for (const provider of new Set([...(usual ? [usual] : []), ...OFFERED_PROVIDERS])) {
       const { defaultConnectionId, defaultModelToSend, list, ready } =
-        await this.host.launchChoices(provider, connectionId)
+        await this.host.launchChoices(provider)
       if (ready === false || defaultConnectionId === undefined) continue
-      const pair = named ?? defaultModelToSend ?? list.startsOn
+      const pair = defaultModelToSend ?? list.startsOn
       if (pair === null) continue
       const runsOn = { provider, connectionId: defaultConnectionId, ...pair }
       if (ready) return runsOn
