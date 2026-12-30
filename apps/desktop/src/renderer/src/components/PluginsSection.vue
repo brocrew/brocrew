@@ -488,7 +488,6 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
           answer.mutationFailure === 'policy-refused' &&
           shown &&
           updated &&
-          kind !== 'uninstall' &&
           pluginMutationAllowed({ ...updated, preparationRequired: undefined }, kind)
         )
           await preview(kind, updated, shown)

@@ -1,8 +1,4 @@
-import {
-  PluginMutationReviewSchema,
-  PluginActionSchema,
-  type PluginMutationReview,
-} from '../../../shared/plugin-settings'
+import { PluginMutationReviewSchema, PluginActionSchema } from '../../../shared/plugin-settings'
 import {
   downloadPluginBytes,
   pluginDownloadFailure,
@@ -119,7 +115,8 @@ export async function connectPluginSettings(options: {
   let sourceFormat = admitted.format
   let generation = 0,
     switching = false,
-    ownerListBehind = false
+    ownerListBehind = false,
+    invalidLocalCatalogue = false
   let blocked: PluginMutationBlocked | null = null
   /** A pending review keeps its downloaded bytes and the installed release it compared. */
   const consents = new Map<
@@ -315,7 +312,8 @@ export async function connectPluginSettings(options: {
     const ticket = generation
     const wasSupported = supportsPrepared()
     await readFeatures(ticket, noteStage)
-    if (sourceFormat === 1) blocked = legacyBlocked()
+    if (invalidLocalCatalogue) blocked = 'owner-incompatible'
+    else if (sourceFormat === 1) blocked = legacyBlocked()
     else if (!supportsPrepared()) {
       blocked = 'owner-incompatible'
       invalidateConsent()
@@ -710,6 +708,7 @@ export async function connectPluginSettings(options: {
                 switching = true
                 try {
                   if (source) {
+                    invalidLocalCatalogue = true
                     if (pluginSha256(source.bytes) !== catalogueDigest) return failPolicy()
                     const verified = createRepoAwarePluginVerifier({
                       target: options.target,
@@ -718,10 +717,12 @@ export async function connectPluginSettings(options: {
                     catalogueProof = { bytes: source.bytes }
                     admitted = verified
                     sourceFormat = verified.format
+                    invalidLocalCatalogue = false
                   } else if (
                     sourceFormat === 2 &&
                     pluginSha256(catalogueProof.bytes) !== catalogueDigest
                   ) {
+                    invalidLocalCatalogue = true
                     return failPolicy()
                   }
                   ownerListBehind = false

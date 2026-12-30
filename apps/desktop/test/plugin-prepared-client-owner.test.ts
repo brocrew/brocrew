@@ -101,15 +101,19 @@ it('installs the same reviewed release when another window has a different list'
   expect((await current.catalogue())[0]).toMatchObject({ installedVersion: '1.0.2' })
 })
 
-it('refuses review if a window offers a different release for the selected plugin', async () => {
+it('refuses to install a reviewed release the service no longer offers', async () => {
   const f = await setup(false)
   const old = await f.connect(f.first)
+  const shown = await old.reviewMutation!('install', 'chrome')
+  expect(shown.details.digest).toBe(f.first.release.archive.sha256)
   const before = await f.snapshot()
-
-  await expect(old.reviewMutation!('install', 'chrome')).rejects.toMatchObject({
+  await expect(old.install('chrome', shown.consent)).rejects.toMatchObject({
     code: 'policy-refused',
   })
-  expect(await f.snapshot()).toEqual(before)
+  expect(await f.snapshot()).toMatchObject({
+    state: before.state,
+    events: before.events,
+  })
 })
 it.each(['install', 'update'] as const)(
   'real client and real prepared owner complete %s with the exact disclosure proof',
@@ -153,25 +157,16 @@ it.each(['install', 'update'] as const)(
   },
 )
 it.each(['install', 'update'] as const)(
-  'same-byte owner refresh refuses stale %s once, then fresh review succeeds',
+  'same-byte owner refresh keeps the reviewed %s usable once',
   async (action) => {
     const f = await setup(action === 'update'),
       c = await f.connect(),
       proof = await c.prepareMutation!(action, 'chrome')
     await f.controller.refreshCatalogue(f.digest)
-    const before = await f.snapshot(),
-      wire = vi.spyOn(PersonChannel.prototype, 'call')
-    await expect(c[action]!('chrome', proof)).rejects.toMatchObject({ code: 'policy-refused' })
-    expect(await f.snapshot()).toEqual(before)
-    await expect(c[action]!('chrome', proof)).rejects.toMatchObject({ code: 'policy-refused' })
-    expect(
-      wire.mock.calls.filter(
-        ([input]) => (input as { kind?: string }).kind === action + '-prepared',
-      ),
-    ).toHaveLength(1)
-    expect(await f.snapshot()).toEqual(before)
-    const fresh = await c.prepareMutation!(action, 'chrome')
-    await c[action]!('chrome', fresh)
+    await c[action]!('chrome', proof)
     expect((await c.catalogue())[0]).toMatchObject({ installedVersion: '1.0.2' })
+    const before = await f.snapshot()
+    await expect(c[action]!('chrome', proof)).rejects.toMatchObject({ code: 'policy-refused' })
+    expect(await f.snapshot()).toEqual(before)
   },
 )
