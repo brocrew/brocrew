@@ -1,6 +1,6 @@
 import { providerAuthPolicies } from '../../providers/index'
 import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
-import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
+import { SUPPORTED_PROVIDERS, ResumeError, type SessionRef } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Provider } from '@brobot2/shared'
 import { PROVIDER_NAME, theMessagesOf, type SignInWait } from '../../../shared/runtime-ipc'
@@ -12,6 +12,12 @@ import type { RecordedSession, SessionStore } from '../../db/session-store'
 import { THE_ROWS_A_REFUSED_TURN_IS_READ_IN } from '../../../shared/refused-turn-window'
 
 type WhatAReopenWaitsFor = 'its-turn' | 'a-person' | 'its-background-work' | 'its-planning'
+
+export interface RefusedTurnContinuation {
+  readonly text: string
+  readonly ref: SessionRef
+  readonly account?: string | null
+}
 
 const REOPEN_LOOP_GUARD_MS = 10 * 60_000
 
@@ -67,8 +73,10 @@ const A_TURN_THAT_DID_NOTHING_HOLDS: ReadonlySet<TranscriptEvent['type']> = new 
   'session',
 ])
 
+/** `error`: a program can warn about its settings as it starts, and says so each time. */
 const WHAT_A_REOPEN_ADDS: ReadonlySet<TranscriptEvent['type']> = new Set([
   'status',
+  'error',
   'provider_usage',
   'provider_limit_clear',
   'context_reading',

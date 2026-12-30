@@ -67,6 +67,8 @@ export class PreviousAccount {
   private readonly moves = new Map<string, Promise<number>>()
   /** The check each life last looked at its own sign-in for. */
   private readonly looked = new WeakMap<HostedSession, { readonly at: number }>()
+  /** Lives whose own last look found another account signed in than theirs. */
+  private readonly foundAnother = new WeakSet<HostedSession>()
 
   constructor(
     private readonly readDeps: () => Pick<RuntimeHostDeps, 'door'>,
@@ -255,11 +257,20 @@ export class PreviousAccount {
       if (check === undefined || accountOf(session)?.kind !== 'tag') continue
       if (check.at < session.lifeSince || this.looked.get(session) === check) continue
       this.looked.set(session, check)
-      void session.handle.checkSignIn!().then(
+      void this.lookForAnotherAccount(session).then(
         () => this.sayIfMoved(),
         () => {},
       )
     }
+  }
+
+  /** The same account signed in again replaces a life's sign-in too, and leaves nobody behind. */
+  private async lookForAnotherAccount(session: HostedSession): Promise<void> {
+    const { handle } = session
+    const replaced = (await handle.checkSignIn!()) === true
+    if (replaced && (await handle.signInIsTheSameAccount?.()) !== true)
+      this.foundAnother.add(session)
+    else this.foundAnother.delete(session)
   }
 
   private leftBehind(): HostedSession[] {
@@ -270,10 +281,7 @@ export class PreviousAccount {
       const said = this.startedOn.get(session)
       if (said !== undefined) return said !== this.loginIs.get(login)
       const its = accountOf(session)
-      return (
-        (its?.kind === 'tag' && session.handle.signInSuperseded === true) ||
-        isAnotherAccount(its, lives.get(login)?.on)
-      )
+      return this.foundAnother.has(session) || isAnotherAccount(its, lives.get(login)?.on)
     })
   }
 
