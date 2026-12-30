@@ -6,6 +6,7 @@ import type { AgentIdentity, QueuedMessageDisclosure } from '../../../shared/run
 import type { AnswerItem } from '../lib/answered-question'
 import type { FilesOnScreen } from '../lib/files-kept'
 import type { PathsHere } from '../composables/useMessagePaths'
+import { everyoneIsPaused } from '../composables/usePause'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 import { relayedSender } from '../lib/relayed-turn'
 import { messageLimitDisplay } from '../lib/provider-limit-status'
@@ -47,7 +48,11 @@ const sender = computed(() =>
 )
 const providerHold = computed(() =>
   props.item.kind === 'queued' && props.item.outcome === null
-    ? messageLimitDisplay(props.holdDisclosure, props.limitNow ?? Date.now())
+    ? messageLimitDisplay(
+        props.holdDisclosure,
+        props.limitNow ?? Date.now(),
+        props.recorded === true && everyoneIsPaused.value,
+      )
     : null,
 )
 const stateDetail = computed(() =>

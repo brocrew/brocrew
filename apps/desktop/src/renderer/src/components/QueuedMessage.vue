@@ -24,6 +24,7 @@ import OutsideCard from './OutsideCard.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import FileRows from './FileRows.vue'
 import type { PathsHere } from '../composables/useMessagePaths'
+import { everyoneIsPaused } from '../composables/usePause'
 import type { FilesOnScreen } from '../lib/files-kept'
 import { wordsAndTheirFiles } from '../lib/words-and-their-files'
 import { workIsWith } from '../lib/where-the-work-is'
@@ -119,7 +120,11 @@ const props = withDefaults(
 
 const providerHold = computed(() =>
   props.item.outcome === null
-    ? messageLimitDisplay(props.holdDisclosure, props.limitNow ?? Date.now())
+    ? messageLimitDisplay(
+        props.holdDisclosure,
+        props.limitNow ?? Date.now(),
+        props.recorded === true && everyoneIsPaused.value,
+      )
     : null,
 )
 

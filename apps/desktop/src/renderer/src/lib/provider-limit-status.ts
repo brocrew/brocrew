@@ -163,11 +163,13 @@ const heldFor = (
 export function messageLimitDisplay(
   disclosure: QueuedMessageDisclosure | null | undefined,
   now: number,
+  pausedInItsRecord = false,
 ): MessageLimitDisplay | null {
   const held = whatElseHolds(disclosure, now)
-  if (!disclosure?.paused) return held
+  if (!disclosure?.paused && !pausedInItsRecord) return held
   const paused = heldFor('paused', 'Everyone is paused.')
-  if (held !== null) return paused
+  // A record says neither what else holds the message nor whether it goes by itself.
+  if (held !== null || pausedInItsRecord) return paused
   return {
     ...paused,
     heldWord: 'until Resume',
