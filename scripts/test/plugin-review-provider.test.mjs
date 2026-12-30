@@ -15,7 +15,9 @@ import { requireChromeData } from '../gates/plugin-v2/journey.mjs'
 
 const scratchFolders = []
 function scratch() {
-  const folder = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-review-provider-')))
+  const folder = fs.realpathSync.native(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-review-provider-')),
+  )
   scratchFolders.push(folder)
   return folder
 }
