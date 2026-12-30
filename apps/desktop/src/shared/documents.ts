@@ -111,6 +111,13 @@ export function formOfName(name: string): DocumentForm {
   return FORM_OF_EXTENSION[name.slice(dot).toLowerCase()] ?? 'file'
 }
 
+/** Other files a window shows as text, by their name. */
+const SHOWN_AS_TEXT = /\.(txt|log|csv|tsv|jsonl?|ya?ml|toml|xml)$/i
+
+/** Whether a window has a preview of a file with this name. */
+export const hasPreview = (name: string): boolean =>
+  formOfName(name) !== 'file' || SHOWN_AS_TEXT.test(name)
+
 /** Card 483: the type of UTF-8 text other than Markdown or a page, by its name; else plain. */
 const TEXT_TYPE_OF_EXTENSION: Readonly<Record<string, string>> = {
   '.json': 'application/json',

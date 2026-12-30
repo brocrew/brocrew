@@ -5,6 +5,7 @@ import { runAgentHost, agentHostRoot, systemDeps } from './command'
 import { codexAgentHostProvider } from '@brobot2/runtime/codex'
 import { claudeAgentHostProvider } from '@brobot2/runtime/claude'
 import { agentHost } from '@brobot2/runtime/host'
+import { LOOKED_UP_DOCUMENTS } from '@brobot2/shared/remote-server'
 import { agentHostFolders } from './agent-folders'
 import { serverKeptRules } from './kept-rules'
 
@@ -17,7 +18,12 @@ process.env['PATH'] = [join(homedir(), '.local', 'bin'), process.env['PATH']]
 const deps = systemDeps(
   {
     claude: claudeAgentHostProvider(agentHostRoot(), (program) =>
-      agentHost({ claude: { program: () => program } }).runtimeFor('claude', 'default'),
+      agentHost({
+        claude: {
+          program: () => program,
+          readableFolders: [join(dirname(process.argv[1]!), LOOKED_UP_DOCUMENTS)],
+        },
+      }).runtimeFor('claude', 'default'),
     ),
     codex: codexAgentHostProvider(agentHostRoot(), dirname(process.execPath), (program) =>
       agentHost({ codex: { command: () => program } }).runtimeFor('codex', {}),

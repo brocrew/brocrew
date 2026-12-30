@@ -66,7 +66,7 @@ describe('the candidates a message names', () => {
         expect(marked).toContain(`data-message-path-copy="${shown}"`)
         // Nothing else changes: without its controls the message reads as it did.
         expect(
-          marked.replace(/<(?:span|button)[^>]*>|<\/(?:span|button)>|<svg.*?<\/svg>/g, ''),
+          marked.replace(/<(?:span|a|button)[^>]*>|<\/(?:span|a|button)>|<svg.*?<\/svg>/g, ''),
         ).toBe(html)
       }
     }
@@ -155,7 +155,7 @@ describe('the candidates a message names', () => {
         MAC,
       )
       expect(out.match(/data-cy="message-path"/g)).toHaveLength(1)
-      expect(out).toContain(`>${path}</span>`)
+      expect(out).toContain(`>${path}</a>`)
       expect(out).toContain(`</span>${after}</p>`)
       expect(pathsNamedIn(source).length).toBeLessThanOrEqual(50)
     }
@@ -343,12 +343,12 @@ describe('marking what main found', () => {
     const answers = new Map([SPACED, second].map((path) => [path, FOUND(path)]))
     const out = markPathsIn(source, (path) => answers.get(path), MAC)
     expect(out.match(/data-cy="message-path"/g)).toHaveLength(2)
-    expect(out).toContain(`>${SPACED}</span>`)
+    expect(out).toContain(`>${SPACED}</a>`)
     expect(out).toContain('</span> for details and ')
     expect(out).toContain('</span> next.</p>')
     const code = markPathsIn(renderChatMarkdown(`\`${SPACED}\``), (path) => answers.get(path), MAC)
     expect(code).toContain(`<code><span class="message-path"`)
-    expect(code).toContain(`>${SPACED}</span>`)
+    expect(code).toContain(`>${SPACED}</a>`)
   })
 
   it('resolves synthetic spaced paths through the unchanged asynchronous main resolver', async () => {
@@ -370,7 +370,7 @@ describe('marking what main found', () => {
         )
         const out = markPathsIn(source, (candidate) => answers.get(candidate), MAC)
         expect(out.match(/data-cy="message-path"/g)).toHaveLength(1)
-        expect(out).toContain(`>${path}</span>`)
+        expect(out).toContain(`>${path}</a>`)
         expect(out).toContain(' for details.')
         expect(asks.length).toBeLessThanOrEqual(50)
       }
@@ -511,13 +511,13 @@ describe('what the window reads off main', () => {
 })
 
 describe('a web link that wraps an image', () => {
-  it('draws the image as the link text, then Copy and Open, with no anchor left', () => {
+  it('draws the image as the link text, then Copy and Open, with no address the window could go to', () => {
     const html = renderChatMarkdown(
       '[![badge](https://img.example.org/b.svg)](https://site.example.org/)',
     )
     const out = markPathsIn(html, () => undefined, MAC)
-    expect(out).not.toMatch(/<a[\s>]/)
-    expect(out).toContain('alt="badge"></span>')
+    expect(out).not.toContain('<a href')
+    expect(out).toContain('alt="badge"></a>')
     expect(out).toContain('data-message-link="https://site.example.org/"')
   })
 })

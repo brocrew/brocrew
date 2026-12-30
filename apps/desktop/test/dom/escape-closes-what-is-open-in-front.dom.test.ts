@@ -105,6 +105,22 @@ it('closes the updates also after the keyboard has left them', async () => {
   expect(stop).not.toHaveBeenCalled()
 })
 
+it('held down, it closes the menu and nothing more, and the next press stops the agent', async () => {
+  const m = header()
+  const repeats: boolean[] = []
+  const hear = (event: KeyboardEvent) => void repeats.push(event.repeat)
+  window.addEventListener('keydown', hear)
+  m.q('conversation-more').click()
+  await expect.poll(() => m.all('conversation-more-menu').some(visible)).toBe(true)
+  await userEvent.keyboard('{Escape>4/}')
+  window.removeEventListener('keydown', hear)
+  expect(repeats).toEqual([false, true, true, true])
+  await expect.poll(() => m.all('conversation-more-menu').some(visible)).toBe(false)
+  expect(stop).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Escape>4/}')
+  expect(stop).toHaveBeenCalledTimes(1)
+})
+
 it('stops the agent at once where a click has just closed the menu', async () => {
   const m = header()
   m.q('conversation-more').click()
