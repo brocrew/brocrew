@@ -17,7 +17,7 @@ import {
 import { serviceHeldByApp, serviceStopsAfterQuit, closeAfterFailure } from './service-contract.mjs'
 import { assertAccessLabels } from './journey.mjs'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
-import { pressInPlugins } from '../plugin-packaged/cdp.mjs'
+import { pressInPlugins } from './cdp.mjs'
 import { stageSource } from './staging.mjs'
 import { esbuildInvocation, nativeEsbuildTarget } from './tool-entry.mjs'
 import { fileURLToPath } from 'node:url'
@@ -230,7 +230,7 @@ test('the hosted role takes a main push or a dispatch and refuses local or forei
   assert.throws(() => hosted({ ...env, GITHUB_EVENT_NAME: 'pull_request' }, 'win32', 'x64'))
   assert.throws(() => hosted(env, 'linux', 'x64'))
 })
-test('projection drops the fixture source and restores the app source exactly', () =>
+test('projection uses the staged provider, keeps the public source and restores the app source exactly', () =>
   scratch((root) => {
     for (const name of [
       'apps/desktop/src/main/index.ts',
@@ -251,6 +251,10 @@ test('projection drops the fixture source and restores the app source exactly', 
     const entry = fs.readFileSync(path.join(root, 'apps/desktop/src/main/index.ts'), 'utf8')
     assert.ok(!entry.includes('fixtureSource:'))
     assert.ok(!entry.includes('repo-fixture'))
+    const provider = path.join(root, 'scripts/gates/plugin-v2/provider-fixture.mjs')
+    assert.ok(
+      fs.readFileSync(composition, 'utf8').includes(JSON.stringify(provider.replaceAll('\\', '/'))),
+    )
     p.restore()
     assert.equal(
       fs.readFileSync(path.join(root, 'apps/desktop/src/main/index.ts'), 'utf8'),
@@ -482,7 +486,16 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
       goneBoundMs: 60000,
     },
     measurement: { platform: 'darwin', arch: 'arm64' },
-    plugins: { chrome: { ...p }, whatsapp: { ...p } },
+    plugins: {
+      chrome: {
+        ...p,
+        agentToolAnswered: true,
+        concurrentWorkspaces: true,
+        restartRetained: true,
+        reinstallRetained: true,
+      },
+      whatsapp: { ...p },
+    },
     unmodifiedNetwork: networkFixture(),
   }
   assert.doesNotThrow(() => receipt(s))
@@ -498,6 +511,9 @@ test('missing runtime/package/consent/management/drain evidence fails closed', (
   assert.throws(() => verifyOperation('b'.repeat(40), summary), /Source SHA mismatch/)
   for (const changed of [
     { ...s, packageSha256: null },
+    ...['agentToolAnswered', 'concurrentWorkspaces', 'restartRetained', 'reinstallRetained'].map(
+      (key) => ({ ...s, plugins: { ...s.plugins, chrome: { ...s.plugins.chrome, [key]: false } } }),
+    ),
     { ...s, cleanup: { directClosed: true, twoEmptySamples: false } },
     { ...s, service: undefined },
     { ...s, service: { ...s.service, heldWhileRunning: false } },
@@ -634,14 +650,12 @@ test('the actual staging body checks out the tested source as the newest publish
     fs.rmSync(temp, { recursive: true, force: true })
   }
 })
-test('Windows paths use forward import slashes and valid literal PowerShell quotes', () => {
+test('Windows process observations use valid literal PowerShell quotes', () => {
   const script = sampleScript("C:\\Gate Root\\O'Brien", 777)
   assert.ok(script.includes('("$($_.ExecutablePath) $($_.CommandLine)")'))
   assert.ok(script.includes("'c:\\gate root\\o''brien'"))
   assert.ok(!script.includes('\\"'))
   assert.ok(script.includes('$_.ProcessId -ne 777'))
-  const source = fs.readFileSync(new URL('./projection.mjs', import.meta.url), 'utf8')
-  assert.ok(source.includes("provider.replaceAll('\\\\', '/')"))
 })
 test('false Read/Write flags and extra labels cannot be accepted', () => {
   const rows = [

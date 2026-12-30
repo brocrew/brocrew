@@ -2,7 +2,7 @@ import path from 'node:path'
 import { demand, readFile } from './contract.mjs'
 import { startApp, bounded } from './processes.mjs'
 import { quitAppAndProveServiceStops, closeAfterFailure } from './service-contract.mjs'
-import { waitFor } from '../plugin-packaged/cdp.mjs'
+import { waitFor } from './cdp.mjs'
 import { assertMainAppBehavior, RELOAD_JOURNEY_WAIT_MS } from './reload-source/contract.mjs'
 
 export async function reloadJourney({ root, app, records, stopper }) {
