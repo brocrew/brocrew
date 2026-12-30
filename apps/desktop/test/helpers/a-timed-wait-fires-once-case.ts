@@ -91,8 +91,38 @@ export function registerATimedWaitFiresOnceCases(context: FiresOnceContext): voi
     const child = (given.structured as { agent: string }).agent
     const piece = context.store().piecesOwnedBy(child).at(-1)!
     await settle()
-    return { owner: child, label: piece.label, piece: piece.piece }
+    return { owner: child, label: piece.label, piece: piece.piece, giver: owner }
   }
+  it('keeps a timed wait through a follow-up and wakes the holder once at its time', async () => {
+    const child = await aChild()
+    const at = context.now() + 60_000
+    await waitUntil(child.owner, child.label, at)
+
+    const sent = await agentToolsFor(context.host(), child.giver)
+      .tools.find((one) => one.name === 'message_agent')!
+      .call({
+        agent: child.owner,
+        piece: child.piece,
+        kind: 'follow-up',
+        text: 'A note about the fictional sample.',
+      })
+    expect(sent.structured).toMatchObject({ outcome: 'ok' })
+    await settle()
+    await context.cycle()
+
+    expect(
+      context.store().piecesOwnedBy(child.owner).find((piece) => piece.piece === child.piece)
+        ?.statusLine?.on,
+    ).toEqual({ kind: 'time', at })
+    expect(theTimeHasCome(child.owner)).toBe(0)
+
+    context.advanceTo(at)
+    await context.cycle()
+    await waitFor(() => theTimeHasCome(child.owner) === 1, 'the timed wait reminder')
+    await context.cycle()
+    expect(theTimeHasCome(child.owner)).toBe(1)
+  })
+
   const aRoot = async () => {
     const { owner, work } = await context.create()
     return { owner, label: work.label, piece: work.piece }
