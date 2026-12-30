@@ -145,7 +145,7 @@ it('counts a file that has several names once', async () => {
   for (const name of ['b.bin', 'c.bin']) linkSync(file, join(ada, 'work', name))
   const folder = seen(join(ada, 'work'))
   expect(folder.bytes).toBe(3000)
-  expect(checkOwnFolderForTrash(folder, null, [], nothingOpen, 'darwin')).toEqual({
+  expect(checkOwnFolderForTrash(folder, null, [], nothingOpen)).toEqual({
     inTheBin: 9000,
   })
 })
@@ -286,7 +286,6 @@ function app(over: Partial<OwnFolderActions> = {}) {
       renameSync(path, join(root, 'Trash', basename(path)))
     },
     roomInTheTrash: async () => Infinity,
-    platform: 'darwin',
     ...over,
   }
   const ask = async (request: StorageRequest) => {
@@ -518,10 +517,8 @@ it('never deletes what the system won’t move, and says so', async () => {
   const trash = async () => {
     throw new Error('refused')
   }
-  for (const [platform, why] of [
-    ['darwin', 'refused'],
-    ['win32', 'in-use'],
-  ] as const) {
+  for (const platform of new Set<NodeJS.Platform>([process.platform, 'win32'])) {
+    const why = platform === 'win32' ? 'in-use' : 'refused'
     const { own, ask } = app({ trash, platform })
     await look({ own, ask })
     expect(await own.trash([path('one')], ask)).toEqual({
