@@ -62,10 +62,7 @@ test('the first speaking inventory may appear without replacing other workspace 
     () => statePreserved(existing, { [name]: bytes({ before: [], met: [] }) }),
     /State bytes changed/,
   )
-  assert.throws(
-    () => statePreserved({}, { 'assistant.json': bytes({}) }),
-    /State presence changed/,
-  )
+  assert.throws(() => statePreserved({}, { 'assistant.json': bytes({}) }), /State presence changed/)
 })
 
 test('the upgrade keeps every prior computer setting and accepts valid new window placement', () => {

@@ -36,7 +36,8 @@ function firstSpeakingInventory(bytes) {
     if (bytes.length > 65536) return false
     const inventory = JSON.parse(bytes.toString('utf8'))
     if (!inventory || !stringList(inventory.before) || !stringList(inventory.met)) return false
-    if (!Object.keys(inventory).every((key) => ['before', 'met', 'inUse'].includes(key))) return false
+    if (!Object.keys(inventory).every((key) => ['before', 'met', 'inUse'].includes(key)))
+      return false
     const plugin = inventory.inUse
     return (
       plugin === undefined ||
