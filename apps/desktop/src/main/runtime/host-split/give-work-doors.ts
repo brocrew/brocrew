@@ -51,7 +51,13 @@ export class GiveWorkDoors {
     return (
       held.find((one) => one.piece === piece)?.piece ??
       this.host.thePieceItIsOn(sender)?.piece ??
-      held.find((one) => one.received)?.piece
+      held.find((one) => one.received)?.piece ??
+      // Nothing open: the last task it had keeps the file, so a receiver on a server can read it.
+      this.host
+        .deps()
+        .store.piecesOwnedBy(sender)
+        .filter((one) => !held.some((waiting) => waiting.piece === one.piece))
+        .at(-1)?.piece
     )
   }
 
