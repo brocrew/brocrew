@@ -13,8 +13,8 @@ plugin's own process, a current-binding predicate, and a revocation registration
 The controller must pair the verified package with the matching release digest;
 it must not accept those authorities from page input. This host never starts or
 selects a process, handles a credential, or writes configuration. The adapter
-returns public UI snapshots and proposals only. `propose` is the BroCrew-owned
-handoff to the person-only Apply flow; its acknowledgment is not a commit.
+returns public UI snapshots and applies a proposed change: it answers `proposeConfig` only
+once the plugin has applied it, or with the plugin's error.
 
 The fixed bundled preload exposes no globals or Electron API. It accepts the
 contract's exact DOM packet on its own main frame and origin, forwards one fixed
@@ -22,10 +22,10 @@ channel, and returns bounded JSON data. The host verifies the registered sender,
 actual main-frame identity/document, generation and current installation/lease
 before dispatch and after asynchronous replies. Payloads follow the verified
 manifest's restricted schemas. Limits are 64 KiB/request, four pending calls, two
-subscriptions, 1 MiB/snapshot and one snapshot/second; calls expire after ten
-seconds. Reads are serialized and fetch fresh state only after their next snapshot
-slot opens, within that same request deadline. An immediate refresh after a committed
-Apply is paced rather than reported as unavailable.
+subscriptions, 1 MiB/snapshot and one snapshot/second. This host sets no deadline for a call;
+the line to the plugin service does. Reads are serialized and fetch fresh state only after their
+next snapshot slot opens. An immediate refresh after a committed change is paced rather than
+reported as unavailable.
 Queued readers take precedence over subscription pushes; close or revocation cancels the wait.
 Peers must honor the supplied abort signal; late results are discarded.
 
@@ -36,7 +36,7 @@ download attempts also revoke locally. Revocation immediately removes RPC
 registration and aborts calls/subscriptions, then closes the contents, waits for
 Electron's destruction event, and clears the private session. Explicit `close`
 rejects if destruction cannot be confirmed within ten seconds. Reopen creates a
-new origin and session. [Settings → Plugins](settings-plugins.md) renders it and handles Apply.
+new origin and session. [Settings → Plugins](settings-plugins.md) renders it.
 
 ## Accepted limit
 
