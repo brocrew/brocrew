@@ -2,6 +2,7 @@ import { TASK_OUTCOMES } from '../../../shared/task-contracts'
 import {
   CHANGES,
   CONTROLS,
+  DRAFT_PRESSES,
   OPENS_IN_WINDOW,
   PRESSES,
   SETTINGS,
@@ -185,7 +186,7 @@ export const SIDE_PANELS_INPUT = toolInputVocabulary(SIDE_PANELS, {
   info: "'info' has its folder, profile and memory.",
 })
 
-export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {
+export const PRESSES_INPUT = toolInputVocabulary([...PRESSES, ...DRAFT_PRESSES], {
   'cancel-scheduled':
     "'cancel-scheduled' cancels a coming reminder or scheduled work for good, whoever set it.",
   'dismiss-reminder': "'dismiss-reminder' clears one due time of a reminder.",
@@ -194,6 +195,11 @@ export const PRESSES_INPUT = toolInputVocabulary(PRESSES, {
   restore: "'restore' brings an archived one back, with those archived below it.",
   star: "'star' marks a conversation as a favourite.",
   unstar: "'unstar' takes that mark away.",
+  'take-out-draft':
+    "'take-out-draft' takes what you wrote unsent out of a conversation's message box.",
+  'bring-back-draft': "'bring-back-draft' puts it back.",
+  'send-draft':
+    "'send-draft' sends what stands there, with their changes. For any other words, use write_for_person.",
 })
 
 type Change = keyof typeof CHANGES
