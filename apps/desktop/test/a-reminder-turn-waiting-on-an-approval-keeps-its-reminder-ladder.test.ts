@@ -81,7 +81,16 @@ describe('a reminder turn waiting on an approval keeps its reminder ladder', () 
     await theCardOn(worker)
     await aPassOver(worker)
     expect(steps(worker, piece, 'resolved', 'resolved')).toBe(0)
+    const ended = world.ledger(worker).filter((event) => event.type === 'turn').length
     await allow(worker)
+    await waitFor(
+      () => world.ledger(worker).filter((event) => event.type === 'turn').length > ended,
+      'the reminder turn to end',
+    )
+    await aPassOver(worker)
+    expect(steps(worker, piece, 'giver', 'planned')).toBe(0)
+    world.clock += 60 * 60_000
+    await aPassOver(worker)
     await waitFor(() => steps(worker, piece, 'giver', 'planned') === 1, 'the giver to be told')
     expect(steps(worker, piece, 'holder', 'planned')).toBe(1)
     expect(remindersToldTo(worker)).toBe(1)

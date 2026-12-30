@@ -136,85 +136,9 @@ export class StallNotices {
   }
 
   /**
-   * 🔴 **Tell whoever gave this work that nothing is driving it** (400, HO-018 §2.1 ·
-   * criterion 4).
-   *
-   * ## ⛔ A PUSH, and the fold is what decides there is anything to push
-   *
-   * ⚠️ **HO-018: *"a turn that ends with the task still open is an observation, not a guess — mark
-   * it `stalled` immediately, no timer, and push it to the parent."*** ⛔ The marking is
-   * {@link derivePieces}, from the ledger, and it happens whether or not this method ever runs — so a
-   * missed notice costs a message and never a fact. ⚑ **The push is what this adds**, and it goes to
-   * {@link PieceRow.giver}: the conversation that gave the work, read off the row rather than
-   * looked up, so a parent that has since been rotated or ended is simply not there to tell.
-   *
-   * ## ⚠️ Once per task, and the bound is honest
-   *
-   * ⛔ **{@link HostedSession.toldAboutStall} is a de-duplicator and nothing is ever taken out of
-   * it.** *Told once per task* is a ruling (D-016c), not a property of the fold: a stalled task goes
-   * back to `working` when a turn of its owner's drives it (`drivenAgain`, D-005; per piece since
-   * D-016 · commit 6) or a message carrying it goes out, and a later drive can stall it again — and
-   * that second episode tells nobody. ⚑ The set is
-   * per-slot and in memory on purpose: it is not a record of anything, and the durable answer is the
-   * row.
-   *
-   * ⚠️ **What a parent is therefore NOT told**: that the cause moved. A task stalled by a turn's own
-   * ending and then interrupted keeps the first observation on the row and sends no second message —
-   * a notice whose frequency tracked how chatty a child is would not be a fact about the work.
-   * ⚑ **Nor that its holder stopped or started** (D-016c, `05`): a stop and a start move no piece, so
-   * there is nothing to tell and nothing to set right — *once per piece* has no exception.
-   *
-   * ## 🔴 WHERE this is called STOPPED being the rule about which causes reach a parent (404)
-   *
-   * ⛔ **This hangs off the PUMP — a provider's own `turn` and `status` — and until `404` nothing
-   * else asked the question at all.** `400` wrote the placement down as the rule, with this list:
-   *
-   *  - **`turn_ended` and `turn_interrupted`** arrive here, live, with the parent's slot in place.
-   *  - **`app_restarted`** is written by `SessionStore.settleRestartedWork` at construction, when by
-   *    definition nothing is running. There is no pump and no parent.
-   *  - **`message_never_sent`** is written by {@link handOnWhatItHeld} (a handover a stop cut) and by
-   *    `runFlush` through {@link publishOurs}, which is not the pump.
-   *
-   * ⚠️ **Two of those readings are wrong and both were measured** (`404`):
-   *
-   *  - ⛔ **The app closing a session DOES reach this method.** `close()` runs `handle.close()`, the
-   *    adapter's `turn: interrupted` and `status: ended` come back up the stream, and `deliver`
-   *    calls this on both — so a parent that is still live IS asked. `404` measured it refused, not
-   *    skipped: the parent is mid-turn on the notice the interruption just produced, and
-   *    `queueMessage` answered *cannot send: session is not active or a turn is in progress*.
-   *    ⚑ **Since `657` that arm is a lost race and is HELD** (`queueAs`, `after-a-lost-race`), so the
-   *    second notice goes out as the parent's next turn; only the *not active* half of that text
-   *    still refuses.
-   *  - ⛔ **`app_restarted` was not the only cause that never arrived.** `turn_ended` reaches nobody
-   *    either when the parent's own conversation was closed at the moment its child's turn ended —
-   *    the cause is not what decides, the parent's slot is.
-   *
-   * ⚑ **So the placement is no longer the rule.** {@link tellAboutWorkItGaveOut} asks the same
-   * question whenever a parent becomes reachable and {@link settleTheNoticesFor} asks it as a
-   * conversation ends; what a cause decides now is only the sentence, and the decision about who is
-   * owed a message is {@link tellIfNobodyHasYet}'s alone.
-   *
-   * ⚠️ **A table restating that list was written and then removed.** It was keyed by the vocabulary
-   * and read exactly right, and no mutation could kill it: every entry it would have refused is
-   * already unreachable from here, so the guard carried no rule — `a-line-no-mutation-can-kill-is-
-   * not-carrying-its-rule`, found by its own row surviving.
-   *
-   * ## 🔴 It cannot be refused, and that is why it is a third mailbox kind
-   *
-   * ⛔ **`'notice'`, never `'work'`** — see {@link MAILBOX_KINDS}. A parent that is busy holding a
-   * work message would refuse this one under criterion 13's singleton, and the parent would never be
-   * told: the criterion failing silently, exactly when the parent has the most going on. ⚠️ And
-   * never `'question'` either: nothing is blocked on the answer and there is no request id to quote.
-   *
-   * ## ⚠️ What it does NOT do
-   *
-   * ⛔ **It does not decide anything about the work.** HO-018's principle is that the parent decides
-   * — wait, interrupt, re-assign or end — and this method has no opinion; it delivers a sentence
-   * about what was observed. ⚑ **And it never throws**: it runs from the event pump, so a delivery
-   * failure escaping here would take out the stream for every session.
-   *
-   * 🔴 **D-033 · its one read decides the windows' push too** — every window hears, once, when a
-   * piece it holds moved ({@link sayWhenItsWorkMoved}).
+   * Read the holder’s folded state after a turn or status change. Use the same read to update
+   * the window and offer the giver a notice. The recorded stall stands even when delivery
+   * fails.
    */
   tellWhoeverGaveTheWork(holder: string, happened?: number): void | Promise<void> {
     if (happened !== undefined && !this.toldLateFrom.has(holder))
@@ -233,36 +157,8 @@ export class StallNotices {
   }
 
   /**
-   * 🔴 **D-033 · a piece a conversation holds moved without a verb — every window hears that the
-   * work moved** — at once, and once per change, as it does for the verbs that move a piece
-   * ({@link theWorldMoved}): a turn's end stalls it, or leaves it waiting on the person who asked; a
-   * turn drives it again; a card its provider raises or settles makes it wait on a person, or not.
-   *
-   * ⚑ **What a window draws of each open piece**: its COMPOSED state
-   * ({@link composeWhatEachPieceIsWaitingOn}) and, for a stall, its cause ({@link howItsWorkIsDrawn})
-   * — compared with the last read of that conversation ({@link heldAsLastRead}). ⚑ So a stall a wait
-   * already covers says nothing, and nor does a row that moved no piece. ⛔ A piece that ended is the
-   * verb's that ended it, and is not counted here; ⚑ a piece first seen as its give opened it —
-   * `working`, or `waiting` while its brief is held — is the give's, which announced.
-   *
-   * ⚑ **Off the read its stall notice already takes** — {@link tellWhoeverGaveTheWork}'s, after every
-   * `turn` and `status` row and at this host's own moments that stall or drive work outside one —
-   * and two of its own, each once per moment and never per row of a stream: as a conversation starts
-   * ({@link takeWhatItHolds}, which says nothing), and at the one background level that can stall
-   * held work ({@link sayWhetherALevelMovedItsWork}).
-   *
-   * ⚠️ **What it says more than once**: a verb's move, said again by the next read of its holder; a
-   * conversation's ending, by its teardown too; a held message's flush, before the turn it starts;
-   * and a conversation this app run never started — read first by a replacement or a late stall —
-   * which cannot know what a window last read, and says so whenever it holds open work.
-   *
-   * ⚠️ **What it does not see at once**: a card a person owes that opens or closes while another is
-   * already open writes no `status` row, so the next row of that conversation says it. ⚑ **A turn's
-   * start**: on Codex its words land before its provider's first `status` ({@link handToProvider}),
-   * so the read there sees the drive they name. On Claude the `status` comes first at every turn
-   * (`099`), and for as long as the turn applies a model, effort or mode change; the read there finds
-   * every open piece driven until the words name one (`derivePieces`). ⚑ So the words' own row
-   * compares again ({@link HostedSession.itsWorkWasReadBeforeItsWords}), and says what moved back.
+   * Compare the composed state and stall cause of open pieces with the last read. The give
+   * and close paths announce their own changes.
    */
   private sayWhenItsWorkMoved(holder: string, composed: readonly PieceRow[]): boolean {
     const now = howItsWorkIsDrawn(composed)
@@ -434,35 +330,8 @@ export class StallNotices {
   }
 
   /**
-   * 🔴 **The same obligation asked from the OTHER end of the edge** (404, HO-018 §2.1 ·
-   * criterion 4) — *is there work THIS conversation gave out that nothing is driving?*
-   *
-   * ## ⛔ Why a second trigger exists at all, measured
-   *
-   * ⚠️ **{@link tellWhoeverGaveTheWork} hangs off a provider's own events**, and `402` measured what
-   * that costs: F6, row 15 — `1 inbound row on the pm; "is not being worked on" ABSENT` — beside a
-   * row 14 that PASSED with `1 work_restarted` and the task `stalled` `because: app_restarted`.
-   * 🔴 **A conversation that is not running pumps nothing, and a restart is exactly the moment
-   * nothing is running**, so criterion 14's own cause could never reach a parent.
-   *
-   * ⛔ **The repair is not a call the launch forgot to make.** At construction there is no slot for
-   * anybody: `settleRestartedWork` writes into ledgers, and `queueMessage` needs a live conversation
-   * to put words into. ⚑ **So the trigger is the moment that changes** — a parent becoming
-   * reachable — and this runs from {@link register}, once, for every conversation this host takes
-   * up, whether a person opened it or an agent spawned it.
-   *
-   * ## ⚠️ It is not a poll, a clock or a surface, and each of those is a rule
-   *
-   * ⛔ **No timer.** HO-018 §2.2 withdrew criterion 5 and `400` deleted the assertions that served
-   * it; a push driven by a clock would put back exactly what was retracted. ⚑ This fires on an
-   * event — a session registering — and never on an interval.
-   *
-   * ⛔ **No surface.** A spawned parent registers with {@link NO_SURFACE} and `alive: false`, and
-   * this line sits nowhere near a sink gate: `396` §2.1's rule is that a gate answering *is anybody
-   * looking?* must not decide whether work happens.
-   *
-   * ⛔ **Not a reader.** `list_tasks` already computes the same fact on demand; what this adds is
-   * that the parent is TOLD, which is HO-018 §2.1's whole amendment.
+   * Revisit open work when the giver becomes reachable, including work given by its
+   * predecessors.
    */
   tellAboutWorkItGaveOut(session: HostedSession): void {
     this.host.itIsToldNow(session.id)

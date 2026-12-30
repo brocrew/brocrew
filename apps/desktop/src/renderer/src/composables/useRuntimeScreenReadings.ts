@@ -42,7 +42,7 @@ import { filesReadFor } from '../lib/files-kept'
 import { keptIfSame } from '../lib/kept-if-same'
 import { screenFacts, useWhoCalledWhom } from './useWhoCalledWhom'
 import { sharedAtWork, usagePanelOpen } from './useUsageDoors'
-import { MAX_DIGEST_SPAN_MS } from '../../../shared/digest'
+import { MAX_ACTIVITY_SPAN_MS } from '../../../shared/recent-activity'
 import type { RecentActivityReading } from '../../../shared/recent-activity'
 import {
   ACTIVITY_READ_EVERY_MS,
@@ -179,7 +179,7 @@ export function useRuntimeScreenReadings({
     if (since === null) return
     const to = Date.now()
     // No further back than one read may reach; the box then says the time it starts from.
-    const from = Math.max(since, to - MAX_DIGEST_SPAN_MS)
+    const from = Math.max(since, to - MAX_ACTIVITY_SPAN_MS)
     const mine = ++sinceAsked
     const reading = await store.recentActivity(from, to)
     if (mine !== sinceAsked || since !== lastSeen.since.value) return

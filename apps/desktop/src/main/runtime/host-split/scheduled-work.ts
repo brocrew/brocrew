@@ -51,6 +51,7 @@ interface ScheduleHost {
   currentConversation(id: string): string
   name(id: string): string
   named(id: string): string
+  conversationLine(id: string): string
   held(id: string): ScheduledWorkRow['held']
   canWrite(id: string): boolean
   changed(): void
@@ -433,9 +434,13 @@ export class ScheduledWork {
     if (row.kind === 'reminder') {
       if (target === null) store.atomically(() => complete(null, null))
       else {
+        const sender =
+          store.recordedOne(row.sender) === null
+            ? 'a conversation that is no longer available'
+            : `${this.host.name(row.sender)} (${this.host.conversationLine(row.sender)})`
         const itsOwn = this.host.currentConversation(row.sender) === target
         const { text, agents } = putTogether(
-          [`From ${this.host.name(row.sender)}`, itsOwn ? words : anAgents(words)],
+          [`From ${sender}`, itsOwn ? words : anAgents(words)],
           '\n\n',
         )
         const reminder = this.host

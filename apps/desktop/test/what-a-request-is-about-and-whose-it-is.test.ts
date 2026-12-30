@@ -11,7 +11,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import { distil } from '../src/main/runtime/digest'
 import { NOTHING_NAMED_THE_WORK, aboutTheWork } from '../src/shared/questions'
 import { escalationChain } from '../src/main/runtime/question-chains'
 import { derivePieces } from '../src/shared/tasks'
@@ -29,7 +28,6 @@ const MIGRATIONS = join(
 )
 
 const FROM = 1_760_000_000_000
-const TO = FROM + 12 * 60 * 60 * 1_000
 
 const COLLIDING = 'number:1'
 
@@ -176,59 +174,6 @@ describe('what a request is about, and whose it is', () => {
       expect(walked.endsWithAPerson).toBe(false)
       expect(walked.links.map((one) => one.waiting)).toEqual(['sess_a', 'sess_b'])
     })
-
-    it('one conversation’s answer does not close another conversation’s request', () => {
-      for (const id of ['sess_open', 'sess_answered']) conversation(id)
-      at('sess_open', FROM + 10, {
-        type: 'request_routed',
-        requestId: COLLIDING,
-        to: 'the-parent',
-        parent: 'sess_parent',
-      })
-      at('sess_answered', FROM + 11, {
-        type: 'request_routed',
-        requestId: COLLIDING,
-        to: 'the-parent',
-        parent: 'sess_parent',
-      })
-      at('sess_answered', FROM + 12, {
-        type: 'user_decision',
-        requestId: COLLIDING,
-        outcome: 'answered',
-      })
-      const drawn = distil(store.digestWindow(FROM, TO), (id) => id)
-      const gap = drawn.gaps.find((one) => one.kind === 'open-is-not-waiting')
-      expect(gap?.count).toBe(1)
-      const travelled = drawn.lines.find((one) => one.kind === 'question-travelled')
-      expect(travelled?.count).toBe(2)
-    })
-
-    it('one conversation’s named work does not answer another conversation’s gap', () => {
-      for (const id of ['sess_unnamed', 'sess_named']) conversation(id)
-      at('sess_unnamed', FROM + 10, {
-        type: 'request_routed',
-        requestId: COLLIDING,
-        to: 'the-parent',
-        parent: 'sess_parent',
-      })
-      at('sess_named', FROM + 11, {
-        type: 'question_asked',
-        requestId: COLLIDING,
-        piece: 'work_named',
-        label: 'W5.1',
-        prompt: 'which database?',
-        questions: [{ id: 'answer', prompt: 'which database?', options: [] }],
-      })
-      at('sess_named', FROM + 12, {
-        type: 'request_routed',
-        requestId: COLLIDING,
-        to: 'the-parent',
-        parent: 'sess_parent',
-      })
-      const drawn = distil(store.digestWindow(FROM, TO), (id) => id)
-      expect(drawn.gaps.find((one) => one.kind === 'question-without-work')?.count).toBe(1)
-      expect(drawn.lines.find((one) => one.kind === 'question-about-work')?.count).toBe(1)
-    })
   })
 
   describe('§2 · the edge, carried', () => {
@@ -301,19 +246,6 @@ describe('what a request is about, and whose it is', () => {
       ).toEqual({ is: 'nothing-recorded-it' })
       expect(asked, 'the fold looked for work nothing had named').toBe(0)
       expect(NOTHING_NAMED_THE_WORK).toEqual({ is: 'nothing-recorded-it' })
-    })
-  })
-
-  describe('§3 · why the edge reached the digest and not the person', () => {
-    it('the digest still draws the edge, and still draws no question', () => {
-      conversation('sess_worker')
-      give('sess_worker', 'work_a', 'W5.3', FROM + 10)
-      askedAboutWork('sess_worker', 'req_asked', 'work_a', 'W5.3', FROM + 20)
-      const drawn = distil(store.digestWindow(FROM, TO), (id) => id)
-      const line = drawn.lines.find((one) => one.kind === 'question-about-work')
-      expect(line?.count).toBe(1)
-      expect(line?.text).toContain('W5.3')
-      expect(JSON.stringify(drawn)).not.toContain('which database?')
     })
   })
 

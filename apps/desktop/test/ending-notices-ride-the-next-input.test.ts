@@ -21,12 +21,15 @@ describe('ending notices ride the next input', () => {
   let world: F093World
   let host: RuntimeHost
   let profiles: Set<string>
+  let hourOffset: number
 
   beforeEach(() => {
     world = new F093World()
     profiles = new Set()
+    hourOffset = 0
     host = world.buildHost(false, {
       startGapMs: 0,
+      now: () => Date.now() + hourOffset,
       ...footerCandidateReads(world.store, world.db),
     })
   })
@@ -651,7 +654,9 @@ describe('ending notices ride the next input', () => {
       expect(notices(pm)).toBe(1)
       const bossTurns = handed(boss).length
       await waitFor(() => cards(pm).length === card + 1, 'the reminded turn parked')
-      await host.respondPermission(pm, cards(pm)[card]!.id, { outcome: 'allow' }, world.window)
+      await endTheTurn(pm, card + 1)
+      hourOffset = 60 * 60_000
+      await host['workReconciler']?.run(new Set([pm]))
       await waitFor(() => handed(boss).length > bossTurns, 'the giver told')
       expect(handed(boss).at(-1)).toContain(`${plan} still needs attention`)
       expect(notices(pm)).toBe(1)

@@ -19,13 +19,10 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { distil } from '../src/main/runtime/digest'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import TranscriptView from '../src/renderer/src/components/TranscriptView.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
-import { REGISTER_WORDS } from '../src/renderer/src/lib/digest'
-import { CHANNEL_REFUSAL_SENTENCES } from '@brobot2/runtime'
 import { homeAttention } from '../src/renderer/src/lib/home-attention'
 import {
   LOOK_EVERY_MS,
@@ -44,17 +41,9 @@ import {
   whatThisAnswerDoes,
   type AttentionDecision,
 } from '../src/renderer/src/lib/user-input-offer'
-import {
-  DIGEST_REGISTERS,
-  claimedLine,
-  observedLine,
-  type DigestLine,
-  type DigestRegister,
-} from '../src/shared/digest'
-import { PERMANENCE_SAID, RAIL_PERMANENCES } from '../src/shared/refusals'
-import { pieceLine, theOwnerOf } from '../src/shared/piece-called'
+import { RAIL_PERMANENCES } from '../src/shared/refusals'
+import { theOwnerOf } from '../src/shared/piece-called'
 import { agentName, type CreatedSession } from '../src/shared/runtime-ipc'
-import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import {
   RecordingSink,
   syntheticProviderHome,
@@ -66,10 +55,8 @@ import { aRestartRow, CAUSES_A_LEDGER_WRITES } from './lib/causes-a-ledger-write
 /**
  * 🔴 **463 · a night's backlog, rehearsed from the readers** (HO-024's second exit half).
  *
- * Plant one member of every closed roster used by the person-readers and digest, then ask the
- * shipped SQLite readers, host projections, and renderer folds what a person sees. Loops use
- * exported vocabularies, so a new shape, outcome, cause, permanence, or register adds a case
- * or fails instead of silently passing.
+ * Plant a night of work and read it through the shipped SQLite readers, host projections and
+ * renderer folds for the queue and transcripts.
  *
  * ⚠️ The provider is a double and every directory is temporary. No live app or provider is run.
  */
@@ -79,58 +66,6 @@ const migrationsDir = join(here, '../src/main/db/migrations')
 const FROM = 1_800_000_000_000
 const TO = FROM + 12 * 60 * 60 * 1_000
 
-/**
- * ⚑ **The parts of the night** — the rehearsal's own partition of the backlog, one group of
- * conversations per closed roster. ⚠️ **D-016 · they were projects, and the digest was one card per
- * project.** There are no projects now and the digest is ONE card over every agent's conversation,
- * so a part is only the name this file gives a group of conversations; `plans` went with proposals.
- */
-const NIGHT_PARTS = ['reports', 'operations', 'waiting', 'tools', 'unreadable', 'rumour'] as const
-type NightPart = (typeof NIGHT_PARTS)[number]
-
-type Criterion16Verdict = 'yes' | 'no' | 'partly'
-
-/**
- * The accepted operations ceiling is the named work-without-an-ending gap. A passing criterion
- * retains that gap and its unavailable causal sentence; it does not invent a work edge.
- * The rumour oracle checks the durable agent attribution and the same grouped digest rule.
- */
-const CRITERION_16: Readonly<
-  Record<NightPart, { readonly verdict: Criterion16Verdict; readonly missing: string | null }>
-> = {
-  reports: { verdict: 'yes', missing: null },
-  operations: {
-    // ⚑ **466 closed the refusal half and the withdrawal's number; `475` closed one of the five
-    // stall causes and made the other four a NAMED gap rather than a silence.**
-    //
-    // 🔴 **The division is about what a row NAMES, not about what a read costs.**
-    // `message_never_sent` is written by `message_unqueued`, whose row names the held message —
-    // and `work_given` names the same one, so the pair says WHICH work. ⛔ The other four are
-    // written by `turn`, `turn`, `status` and `replaced_by`, and none of those rows names a piece
-    // (D-016: `work_restarted` names its pieces now): which work each stalled is `derivePieces`'
-    // answer, reached by folding a whole conversation rather than a window. ⚠️ So selecting `status` would close none of them, and
-    // the cost ruling `438` wrote about it never had to be argued with.
-    // ⚑ **483 · HO-030 §1 accepts this named `work-without-an-ending` gap as the ceiling.** The
-    // unavailable causal sentence is still pinned by the fixture's gap and transcript negatives;
-    // `missing` means what remains before the ruled criterion, not every fact the ledger lacks.
-    verdict: 'yes',
-    missing: null,
-  },
-  waiting: {
-    // 🔴 **475 · closed.** ⚑ 466 closed the five request reasons and `437`'s task edge. ⚠️ `463`'s
-    // third clause — *"three project shapes were proposed"* — went with proposals at D-016.
-    verdict: 'yes',
-    missing: null,
-  },
-  tools: { verdict: 'yes', missing: null },
-  unreadable: { verdict: 'yes', missing: null },
-  // 🔴 **480 · moved.** 477 closed 463's actual missing sentence: the durable row records
-  // `{who:'an-agent', agent:<the PM conversation>}` and the digest names the actor kind. The
-  // grouped digest does not enumerate instance ids, and no other `yes` row is held to that rule.
-  rumour: { verdict: 'yes', missing: null },
-}
-
-/** Hard-coded consequence oracle: these words are compared with, not derived from, the formatter. */
 const CRITERION_20 = {
   'a-question': {
     sessionId: 'sess_waiting_provider_question',
@@ -325,7 +260,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     return { history, html, items: transcript.items }
   }
 
-  /** The production parent-agent path that the digest later calls a person's answer. */
+  /** The production path for a parent agent to answer a worker’s question. */
   const plantAgentAnswer = async (): Promise<{
     pm: string
     worker: string
@@ -344,7 +279,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     await host.close(seeded.sessionId, window)
 
     // Auto turns finish without inventing person-owned permission cards. The question still
-    // travels to the parent; its question and reminder completions belong in the digest.
+    // travels to the parent; the worker’s decision records which agent answered.
     const opened = await host.createSession(
       {
         provider: 'claude',
@@ -395,7 +330,7 @@ describe("463 · a night's backlog, rehearsed", () => {
 
   /** Plant every reader-derived population and every task/refusal ending before the first read. */
   const plantNight = (): void => {
-    // Every task outcome — these are agent claims, and the digest must retain all three separately.
+    // Give each recorded task outcome its own conversation.
     for (const [index, outcome] of TASK_OUTCOMES.entries()) {
       const id = `sess_report_${outcome}`
       conversation(id)
@@ -417,7 +352,6 @@ describe("463 · a night's backlog, rehearsed", () => {
       // needs one: a Codex turn's end over background work stalls the work there and then.
       conversation(id, cause === 'background_stopped' ? 'claude' : 'codex')
       const messageId = cause === 'message_never_sent' ? `msg_${cause}` : undefined
-      // ⚠️ The title names no cause: the digest's lines are asserted to carry none below.
       const title = `operations work ${String(index + 1)}`
       assign(id, piece, index + 4, title, FROM + 1_000 + index * 10, messageId)
       const endingAt = FROM + 1_001 + index * 10
@@ -482,7 +416,7 @@ describe("463 · a night's backlog, rehearsed", () => {
       by: GIVER.conversation,
     })
 
-    // Every refusal permanence. The digest groups these and retains only the newest tool/rail.
+    // Plant a refusal for every permanence.
     conversation('sess_refusals')
     for (const [index, permanence] of RAIL_PERMANENCES.entries()) {
       const refusal = REFUSAL_CASE[permanence]
@@ -585,7 +519,7 @@ describe("463 · a night's backlog, rehearsed", () => {
       requestId: 'req_provider',
     })
 
-    // The part of a Codex tool answer 457 made readable. The digest reads neither row.
+    // Plant the tool call and answer as stored by Codex.
     conversation('sess_tool_answer')
     at('sess_tool_answer', FROM + 3_010, {
       type: 'tool_call',
@@ -617,7 +551,7 @@ describe("463 · a night's backlog, rehearsed", () => {
       0,
     )
 
-    // A digest-eligible row no digest reader can parse.
+    // A damaged ledger row for the transcript reader.
     conversation('sess_unreadable')
     db.prepare(
       `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, turn_id, generation)
@@ -625,274 +559,17 @@ describe("463 · a night's backlog, rehearsed", () => {
     ).run('ev_torn_digest', 'sess_unreadable', 0, 'turn', '{"type":"tur', FROM + 3_100, null, 0)
   }
 
-  it('reads digest, then queue, then attempts only the transcripts the digest could not replace', async () => {
+  it('reads the queue and the transcripts after a night of agent work', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const agentAnswer = await plantAgentAnswer()
     // Corrupt rows only after the real host path has answered; otherwise SQLite's JSON
     // extraction rejects the routing query before there is an answer to rehearse.
     plantNight()
-    const readingOrder: string[] = []
-
-    // ── First read: digest ──────────────────────────────────────────────────────────────────
-    readingOrder.push('digest')
-    const reading = host.digest(FROM, TO)
-    const digest = reading.digest
-    // 🔴 **483 · the verdicts, re-run on current main after HO-030 §1.** Every part meets the ruled
-    // ceiling; Operations still carries the named gap asserted later in this same fixture.
-    for (const name of NIGHT_PARTS) {
-      const scored = CRITERION_16[name]
-      // ⚑ **The pair, so neither half can drift**: a `yes` owes no sentence and anything else
-      // owes one. A row scored `yes` with a sentence still on it would be a closed finding that
-      // reads as open, and the reverse is a finding with nothing a reader can act on.
-      expect(scored.missing === null).toBe(scored.verdict === 'yes')
-    }
-    expect(NIGHT_PARTS.filter((one) => CRITERION_16[one].verdict === 'yes')).toEqual([
-      'reports',
-      'operations',
-      'waiting',
-      'tools',
-      'unreadable',
-      'rumour',
-    ])
-    expect(NIGHT_PARTS.filter((one) => CRITERION_16[one].verdict === 'no')).toEqual([])
-    // 🔴 **483 · the CEILING moved by ruling, not by an invented fact.** HO-030 §1 accepts the
-    // named Operations gap. The gap assertions below still fail if the digest stops disclosing it,
-    // so `[]` here cannot silently turn acceptance into erasure.
-    expect(NIGHT_PARTS.filter((one) => CRITERION_16[one].verdict === 'partly')).toEqual([])
-
-    // 🔴 **734 · each worker by its AGENT's name** (R41, `732` F-1) — read off the roster rather
-    // than typed, because the name is the one this app gave the identity. ⛔ Until `734` the digest
-    // said the conversation's folder, which each of these fixtures names after its id.
-    const agentOf = (id: string): string => {
-      const identity = store.identityOf(id)
-      expect(identity, id).not.toBeNull()
-      return agentName(identity?.profileSlug ?? null, store.agentIdentities())
-    }
-    const [failed, blocked, done] = ['failed', 'blocked', 'done'].map((one) =>
-      agentOf(`sess_report_${one}`),
-    )
-    expect(new Set([failed, blocked, done]).size).toBe(3)
-
-    // ⚑ **D-016 · ONE card over every agent's conversation.** Every part of the night is on it, so
-    // each line counts across the parts: 3 reports + 7 operations + 3 waiting + 1 tools + 2 rumour
-    // conversations spoke (`unreadable`'s only row could not be read). ⚑ **D-016c · one operations
-    // conversation fewer**: a stop is no stall cause, so the night plants one stalled piece per
-    // cause of five. ⚑ **One more since `background_stopped`**: one stalled piece per cause of six.
-    // ⚑ **And one more since F074's `provider_limited`**: one per cause of seven.
-    // ⚑ **And one more since F076's `login_refused`**: one per cause of eight.
-    // And one more each for `billing_refused` and `cut_off_in_a_row`: one per cause of ten.
-    // 🔴 **466 · the malformed `request_routed` row 463 planted for the QUEUE is in this window**,
-    // so the digest discloses it too — the same damaged row, counted by a third reader. ⛔
-    // `the-record-is-torn` outranks `it-says-what-happened` deliberately: with lines drawn it
-    // changes no sentence, and with none it is the arm that forbids the false one.
-    expect(digest).toMatchObject({ sessions: 21 })
-    expect(
-      digest.lines.map(({ register, kind, count, text, saidBy }) => ({
-        register,
-        kind,
-        count,
-        text,
-        saidBy,
-      })),
-    ).toEqual([
-      {
-        register: 'observed',
-        kind: 'work-handed-out',
-        // 3 in reports, 10 in operations (`provider_limited`, `login_refused` and `billing_refused`
-        // are one more each), 4 in waiting —
-        // and (D-016) the rumour worker's, which
-        // it is now GIVEN to start it, at the night's newest moment.
-        count: 19,
-        text: `19 pieces of work were handed out — the most recent is ${pieceLine(agentAnswer.label, 'raise the question')}, to ${agentOf(agentAnswer.worker)}.`,
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'work-taken-back',
-        count: 1,
-        text: `1 piece of work was taken back by whoever gave it — the most recent is ${pieceLine('W40.20', 'the work taken back')}.`,
-        saidBy: null,
-      },
-      // 🔴 **475 · the one stall cause a windowed row-reader can attribute.** `message_unqueued`
-      // joined the read because its row NAMES the held message and `work_given` names the same
-      // one — the only edge of the five — not because it was cheaper than `status`.
-      {
-        register: 'observed',
-        kind: 'work-not-sent',
-        count: 1,
-        text: `1 held message carrying work was not sent — the most recent carried ${pieceLine('W40.7', 'operations work 4')}.`,
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'question-travelled',
-        // ⚑ 2 in waiting, 1 in rumour.
-        count: 3,
-        text: '3 questions travelled to a parent.',
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'decision-raised',
-        // ⚑ One per channel refusal (the loop above), so the count moves with the vocabulary — `728`
-        // added `a-server-asks-the-person` and a literal 5 went stale.
-        count: CHANNEL_REFUSALS.length,
-        text:
-          `${String(CHANNEL_REFUSALS.length)} requests came up that only a person can settle: ` +
-          CHANNEL_REFUSALS.map((because) => `1 · ${CHANNEL_REFUSAL_SENTENCES[because]}`).join(
-            '; ',
-          ) +
-          '.',
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'question-escalated',
-        count: 2,
-        text: '2 questions ran past a deadline and reached a person.',
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'request-answered',
-        count: 1,
-        // 🔴 **477 · this night's answer came through the PRODUCTION agent door**
-        // (`host.answerQuestion`, with the PM's own caller), so the row records an actor and the
-        // line names its KIND. ⛔ Still `observed` and still `saidBy: null` — the line says what a
-        // durable row carries, which is `465`'s requirement and is what makes naming an actor
-        // legitimate here where it was a rumour before.
-        text: '1 request was answered. Who answered: 1 · an agent.',
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'work-restarted',
-        count: 2,
-        text: 'The app restarted while 2 conversations still held work nobody had finished; that work is stalled until somebody drives it.',
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'tool-refused',
-        count: 3,
-        text: '3 tool calls were refused — the most recent was reply_to_parent, by the rail summary-too-long.',
-        saidBy: null,
-      },
-      {
-        register: 'observed',
-        kind: 'turn-ended',
-        // ⚑ Operations' failed and interrupted turns, and (D-017 · R19) the rumour PM's own, which
-        // runs `auto` now (see `plantAgentAnswer`) and so ends instead of parking on a card.
-        // ⚑ D-016 · and two more completed: the rumour worker's BRIEF, which is a turn, and the PM's
-        // turn on the an-answer-is-still-owed reminder. The worker's answer turn stays working.
-        // ⚑ F074 · one more `failed`: the turn its provider refused for the usage limit.
-        // ⚑ F076 · and one more: the turn its provider refused on a login this Mac moved on from.
-        // And one more: the turn its provider would not bill.
-        count: 9,
-        text: '9 turns ended — 4 completed, 4 failed, 1 interrupted.',
-        saidBy: null,
-      },
-      // 🔴 **466 · 437's task edge, drawn.** The app-authored question says which work it is
-      // about and the digest threw it away; 463's missing sentence for `waiting` ends
-      // *"and 'Which database?' was about task #2"*.
-      {
-        register: 'observed',
-        kind: 'question-about-work',
-        count: 2,
-        text: `2 questions say which piece of work it is about — the most recent is ${agentAnswer.label}.`,
-        saidBy: null,
-      },
-      // ⚑ **Tools** — the answer's SHORT FORM, which is the only durable half (457).
-      {
-        register: 'observed',
-        kind: 'tool-answered',
-        count: 1,
-        text: '1 call to this app’s own tools came back — the most recent was list_agents answered: sess_child · worker · blocked: schema mismatch.',
-        saidBy: null,
-      },
-      {
-        register: 'claimed',
-        kind: 'worker-reported',
-        count: 1,
-        text: `${String(failed)} reported ${pieceLine('W40.3', 'the failed report')} failed — failed report from the night`,
-        saidBy: failed,
-      },
-      {
-        register: 'claimed',
-        kind: 'worker-reported',
-        count: 1,
-        text: `${String(blocked)} reported ${pieceLine('W40.2', 'the blocked report')} blocked — blocked report from the night`,
-        saidBy: blocked,
-      },
-      {
-        register: 'claimed',
-        kind: 'worker-reported',
-        count: 1,
-        text: `${String(done)} reported ${pieceLine('W40.1', 'the done report')} done — done report from the night`,
-        saidBy: done,
-      },
-    ])
-    expect(digest.lines.map((line) => line.text).join('\n')).not.toContain('sess_report_')
-    expect(digest.gaps).toEqual([
-      {
-        kind: 'unverified-outcome',
-        count: 3,
-        says: '3 outcomes are what a worker reported. Nothing in this app checked one.',
-      },
-      {
-        kind: 'collision-target',
-        count: 3,
-        says: '3 refusals name the rail and not what it collided with — the target is not recorded anywhere.',
-      },
-      {
-        kind: 'question-without-work',
-        // The provider's question is unbound; the agent's app question names its work.
-        count: 1,
-        says: '1 question does not say which piece of work it is about.',
-      },
-      {
-        kind: 'open-is-not-waiting',
-        // ⚑ The refusals routed above, plus the permission card and the question beside them.
-        count: CHANNEL_REFUSALS.length + 2,
-        says: `${String(CHANNEL_REFUSALS.length + 2)} requests were raised here and nothing this digest reads ended one. ⚠️ It does not read a conversation stopping, so *open* means no ending in its vocabulary — never that somebody is still waiting.`,
-      },
-      // 🔴 **475 · the other causes, NAMED rather than omitted** (HO-024 §5.3). ⛔ Fourteen pieces
-      // of work were handed out; the three reports, the withdrawal, the never-sent message and
-      // (D-016) the restart, whose row now names the pieces it stalled, are the six this card
-      // speaks for. The eight left are operations' `W40.4`, `W40.5` and `W40.8` — whose endings
-      // are `turn`, `turn` and (D-017 · R10) `replaced_by`, none of which names a piece (D-016c: a
-      // stop is no cause, so no `status` row stalls one here) — the four `waiting` handed out and
-      // nothing closed, and the rumour worker's, whose brief's turn ended — and (F074) the piece
-      // whose turn its provider refused for the usage limit, a `turn` row too — and (F076) the one
-      // whose turn failed on a login this Mac moved on from, a `turn` row too — and the one whose
-      // turn its provider would not bill, a `turn` row too. ⚑ The count moving when
-      // a line is added is the pairing: a fact the card states is not also a fact the card says it
-      // cannot state.
-      {
-        kind: 'work-without-an-ending',
-        count: 12,
-        says:
-          '12 pieces of work were handed out here and nothing this digest reads says what became of one. ' +
-          '⚠️ A turn ending, a stop and a conversation replaced because it could not be ' +
-          'reopened are what leave work undriven, and none of those rows names a piece of work — so ' +
-          'this card can count them and never tell you whose work stopped.',
-      },
-      // ⚑ **Unreadable** — the torn digest row, and the torn routing planted for the queue.
-      {
-        kind: 'source-unreadable',
-        count: 2,
-        says: '2 rows of the record this digest reads could not be read, so part of what happened here is missing from every line above. ⚠️ Nothing records why, and a row this app dropped is a row nothing else here can stand in for.',
-      },
-    ])
     for (const outcome of TASK_OUTCOMES) {
-      expect(digest.lines.some((line) => line.text.includes(`${outcome} report`))).toBe(true)
       expect(store.piecesOwnedBy(`sess_report_${outcome}`)).toEqual([
         expect.objectContaining({ state: 'answered', outcome }),
       ])
     }
-    expect(digest.lines.filter((line) => line.kind === 'worker-reported')).toHaveLength(
-      TASK_OUTCOMES.length,
-    )
     for (const cause of CAUSES_A_LEDGER_WRITES) {
       expect(store.piecesOwnedBy(`sess_stall_${cause}`)).toEqual([
         expect.objectContaining({ state: 'stalled', stalledBecause: cause }),
@@ -902,85 +579,6 @@ describe("463 · a night's backlog, rehearsed", () => {
       expect.objectContaining({ state: 'withdrawn', outcome: null }),
     ])
 
-    const refusal = digest.lines.find((line) => line.kind === 'tool-refused')
-    expect(refusal?.count).toBe(RAIL_PERMANENCES.length)
-    expect(refusal?.text).toContain(REFUSAL_CASE[RAIL_PERMANENCES.at(-1)!].rail)
-    for (const permanence of RAIL_PERMANENCES.slice(0, -1)) {
-      expect(refusal?.text).not.toContain(REFUSAL_CASE[permanence].rail)
-    }
-    for (const permanence of RAIL_PERMANENCES) {
-      expect(refusal?.text).not.toContain(PERMANENCE_SAID[permanence])
-    }
-    // ⚑ The paired positive: the withdrawal now names the work, which it never did.
-    expect(digest.lines.find((line) => line.kind === 'work-taken-back')?.text).toContain('W40.20')
-    // 🔴 **475 · one of the five moved and four did not, and the division is not about cost.**
-    // ⛔ `message_never_sent` is the ONLY cause whose event carries an edge to the work — a held
-    // message's ending names the message and `work_given` names the same one — so it is the
-    // only one a reader of a WINDOW can attribute. ⚠️ The others are written by `turn`, `turn`,
-    // `status` and `replaced_by`, and not one of those rows names a piece; which work each stalled
-    // is `derivePieces`' answer, reached by folding a whole conversation. ⚑ D-016 · `work_restarted`
-    // names its pieces now, and the digest speaks for them.
-    expect(digest.lines.find((line) => line.kind === 'work-not-sent')?.text).toContain('W40.7')
-    // ⛔ **The cause WORDS are still on no line**, because the digest names the event it watched
-    // and never the task-fold's conclusion about it — and `UNDRIVEN_SENTENCES.message_never_sent`
-    // asserts a cause two of `abandoned`'s three shapes do not have. See 475's findings.
-    const drawnWords = JSON.stringify({ lines: digest.lines, gaps: digest.gaps })
-    for (const cause of CAUSES_A_LEDGER_WRITES) {
-      expect(drawnWords).not.toContain(cause)
-      expect(drawnWords).not.toContain(UNDRIVEN_SENTENCES[cause])
-    }
-    expect(digest.lines.find((line) => line.kind === 'decision-raised')?.count).toBe(
-      CHANNEL_REFUSALS.length,
-    )
-    // 🔴 **466 · the negative is now a POSITIVE, which is the finding closed.** 463 asserted
-    // that every request reason was lost; each one's own sentence is on the card.
-    for (const because of CHANNEL_REFUSALS) {
-      expect(drawnWords).toContain(CHANNEL_REFUSAL_SENTENCES[because])
-    }
-    // ⛔ **Unqualified, and the same spelling `tool_refused` uses.** The ledger holds
-    // `brobot__list_agents` on one provider and `mcp__brobot__list_agents` on the other; `317`
-    // forbids a provider's name in user-visible text, so neither qualified form may be drawn.
-    expect(drawnWords).not.toContain('brobot__')
-
-    // ⚑ **What the read walked** — one window over every agent's conversation, and the two rows
-    // it could not read, counted. ⚑ D-016c · one stalled conversation fewer: five causes, not six.
-    // ⚑ And one more since `background_stopped`: six causes again, each its own conversation.
-    // ⚑ And one more since F074's `provider_limited`: seven. ⚑ And F076's `login_refused`: eight.
-    // And `billing_refused` and `cut_off_in_a_row`: ten.
-    expect(digest.read).toEqual({
-      walk: 'one-window-over-every-agents-conversation',
-      ledgers: 23,
-      rowsUnread: 2,
-    })
-    // ⚑ **The paired positive**: a window that really did record nothing reads whole and empty —
-    // the same host and the same readers, over a stretch this night put nothing in.
-    const silent = host.digest(TO, TO + 60_000).digest
-    expect(silent).toMatchObject({ sessions: 0, lines: [] })
-    expect(silent.read.rowsUnread).toBe(0)
-
-    // Every register is reached from the readers: observed + claimed lines, unknown gaps.
-    const registers = new Set<DigestRegister>()
-    for (const line of digest.lines) registers.add(line.register)
-    if (digest.gaps.length > 0) registers.add('unknown')
-    expect([...registers].sort()).toEqual([...DIGEST_REGISTERS].sort())
-
-    const rumour = digest.lines.find((line) => line.kind === 'request-answered')
-    expect(rumour).toMatchObject({ register: 'observed', count: 1 })
-    // 🔴 **The sentence `465` narrowed, pinned by name in the reading THIS dispatch measured it
-    // in.** ⛔ The false clause is asserted absent in both directions — the noun it used to name
-    // and the noun a lazy fix would have swapped in — because `463`'s finding says an actorless
-    // event must stay actor-unknown rather than acquire a different actor.
-    expect(rumour?.text).toBe('1 request was answered. Who answered: 1 · an agent.')
-    // ⛔ **`463`'s false sentence is still absent, and so is the noun a lazy fix would have
-    // swapped in.** ⚑ *"An agent"* is drawn here because the ROW says so, and the prose shape
-    // *"answered by …"* — which read as a claim about a party the row never named — is gone from
-    // the vocabulary rather than re-aimed.
-    const said = JSON.stringify({ lines: digest.lines, gaps: digest.gaps })
-    expect(said).not.toContain('answered by a person')
-    expect(said).not.toContain('answered by an agent')
-    // ⚠️ **And the absence clause is NOT drawn**, because every answered request in this window
-    // records who — `465`'s sentence is scoped to the rows it is true of.
-    expect(rumour?.text).not.toContain('Nobody is recorded as answering')
     const durableAnswer = store
       .events(agentAnswer.worker)
       .find(
@@ -1002,7 +600,6 @@ describe("463 · a night's backlog, rehearsed", () => {
     expect(durableAnswer).not.toHaveProperty('actor')
 
     // ── Second read: the one queue, from both readers ────────────────────────────────────────
-    readingOrder.push('queue')
     const questions = host.questionsForAPerson()
     const decisions = host.decisionsForAPerson()
     const queue = personsQueueView(questions, decisions, {
@@ -1204,15 +801,6 @@ describe("463 · a night's backlog, rehearsed", () => {
     for (const effect of CRITERION_20['a-question'].effects) {
       expect(answerableHtml).not.toContain(effect)
     }
-    // ── Only now attempt the transcripts forced by missing digest sentences ─────────────────
-    // ⛔ The digest has no transcript action. These ids are known only because this is the fixture;
-    // the manual lookup itself is a result, not a successful digest navigation path.
-    //
-    // 🔴 **480 · three of these five are no longer FORCED, and the reads are kept anyway.** Tools,
-    // unreadable and rumour are answered on the card above — asserted there — so what these
-    // reads now record is what a transcript ADDS to a digest that already spoke, which is the only
-    // way to tell a closed finding from one that merely moved. ⚠️ There is still no route from the
-    // digest to any of them; this fixture knows the ids only because it planted them.
     const transcriptQuestions = [
       {
         part: 'operations',
@@ -1235,13 +823,12 @@ describe("463 · a night's backlog, rehearsed", () => {
       },
       {
         part: 'unreadable',
-        question: 'What happened in the digest row that could not be parsed?',
+        question: 'What happened in the ledger row that could not be parsed?',
         sessions: ['sess_unreadable'],
       },
       {
         part: 'rumour',
-        question:
-          'Which exact conversation answered it, beyond the actor kind the grouped digest names?',
+        question: 'Which exact conversation answered it?',
         sessions: [agentAnswer.worker],
       },
     ]
@@ -1249,13 +836,10 @@ describe("463 · a night's backlog, rehearsed", () => {
     for (const forced of transcriptQuestions) {
       expect(forced.question.length).toBeGreaterThan(0)
       for (const sessionId of forced.sessions) {
-        readingOrder.push(`manual-transcript:${sessionId}`)
         const read = await readTranscript(sessionId)
         transcripts.set(sessionId, read)
       }
     }
-    expect(readingOrder.slice(0, 2)).toEqual(['digest', 'queue'])
-    expect(readingOrder.slice(2).every((one) => one.startsWith('manual-transcript:'))).toBe(true)
     expect(transcripts.get('sess_refusals')?.history.entries).toHaveLength(RAIL_PERMANENCES.length)
     expect(transcripts.get('sess_refusals')?.html).toContain('Work not given')
     expect(transcripts.get('sess_refusals')?.html).toContain('Reply not sent')
@@ -1414,160 +998,5 @@ describe("463 · a night's backlog, rehearsed", () => {
     // ⚠️ **…and a hole in a READ still forbids it** — `086`'s rule is about not knowing.
     expect(unreadOnly.total).toBe(0)
     expect(unreadOnly.quiet).toBe(false)
-  })
-
-  it('⛔ the public digest type refuses BOTH rumours now, not just the one the helper stopped', () => {
-    // ⚑ **`438`'s half, unchanged** — a claim with no speaker is a rumour and this signature is
-    // what stops one being built.
-    const helperStopsRumour = (): DigestLine => {
-      // @ts-expect-error — the safe helper requires the speaker this rumour omits.
-      return claimedLine('stopped-by-helper', 'worker-reported', FROM, 'the work passed')
-    }
-    expect(helperStopsRumour).toBeTypeOf('function')
-    // 🔴 **`465`'s half, and TypeScript compiling this file is the measurement.** ⛔ This dispatch
-    // found it going the other way: `observedLine` took ANY line kind, so an agent's own
-    // declaration could be built as something the engine watched, and the window drew it.
-    const observedRumour = (): DigestLine =>
-      observedLine(
-        'rumour',
-        // @ts-expect-error — `worker-reported` declares only `claimed` in `LINE_REGISTERS`.
-        'worker-reported',
-        1,
-        FROM,
-        'worker-a finished #7 and every test passed',
-      )
-    expect(observedRumour).toBeTypeOf('function')
-
-    // ⛔ **And the interface is a discriminated union now**, so a claimed line with no speaker is
-    // not a value an object literal can spell either.
-    const speakerless = (): DigestLine => {
-      // @ts-expect-error — `ClaimedLine.saidBy` is a required string, not `string | null`.
-      const line: DigestLine = {
-        id: 'speakerless',
-        register: 'claimed',
-        kind: 'worker-reported',
-        count: 1,
-        text: 'the work passed',
-        at: FROM,
-        saidBy: null,
-      }
-      return line
-    }
-    expect(speakerless).toBeTypeOf('function')
-
-    // ⚠️ **The positive controls, because three refusals prove nothing without them** — both legal
-    // constructions still compile, still draw, and still disagree about `saidBy` in the one
-    // direction that matters.
-    const observed = observedLine('observed:turn-ended', 'turn-ended', 4, FROM, '4 turns ended.')
-    const claimed = claimedLine(
-      'claim:a:1',
-      'worker-reported',
-      FROM,
-      'dev reported W1.1 done',
-      'dev',
-    )
-    expect(Object.hasOwn(REGISTER_WORDS, observed.register)).toBe(true)
-    expect(Object.hasOwn(REGISTER_WORDS, claimed.register)).toBe(true)
-    expect(observed.saidBy).toBeNull()
-    expect(claimed.saidBy).toBe('dev')
-  })
-
-  /**
-   * 🔴 **`463` F2, fixed in `474` — and this is the case that recorded it.**
-   *
-   * ⛔ **It used to assert `collided.gaps` was EMPTY**, which is what the defect produced: the fold
-   * keyed `routed`, `travelled`, `ended` and `questionsNamingWork` on a bare request id while
-   * reading every conversation in one window, so conversation B's answer closed conversation A's
-   * request and B's `question_asked` named A's work. ⚠️ **Two honest gaps disappeared**, and the
-   * digest is the surface whose whole job is to say what it could not account for.
-   *
-   * ⚑ **`same-provider-id` is not a contrivance.** Codex's request ids are JSON-RPC ids —
-   * `requestKey` renders the first server request of every connection as `number:1` — so two Codex
-   * conversations blocked on their first question collide by construction, and Claude's `toolUseID`
-   * is *"unique per tool call and scoped to the turn that raised them"*.
-   *
-   * ⛔ **The control below is the same shape with two DIFFERENT ids**, and it is what makes this a
-   * measurement: the collided pair and the control must now produce the same two gaps, and before
-   * `474` they produced two different answers from the same facts.
-   */
-  it('🔴 474 · correlates request facts by conversation AND id, so neither pair hides a gap', () => {
-    for (const id of ['sess_collision_a', 'sess_collision_b']) conversation(id)
-    at('sess_collision_a', FROM + 10, {
-      type: 'request_routed',
-      requestId: 'same-provider-id',
-      to: 'the-parent',
-      parent: 'sess_parent_a',
-    })
-    at('sess_collision_b', FROM + 11, {
-      type: 'question_asked',
-      requestId: 'same-provider-id',
-      piece: 'work_b',
-      prompt: 'named work',
-      questions: [{ id: 'answer', prompt: 'named work', options: [] }],
-    })
-    at('sess_collision_b', FROM + 12, {
-      type: 'request_routed',
-      requestId: 'same-provider-id',
-      to: 'the-parent',
-      parent: 'sess_parent_b',
-    })
-    at('sess_collision_b', FROM + 13, {
-      type: 'user_decision',
-      requestId: 'same-provider-id',
-      outcome: 'answered',
-    })
-    // ⚑ **D-016 · one window over every conversation**, so the pair and the control are read in
-    // two windows that do not overlap — the pair's rows sit before `FROM + 15`, the control's after.
-    const collided = distil(store.digestWindow(FROM, FROM + 15), (id) => id)
-    // ⛔ **A's routing is unanswered and A's question named no work** — both true, both drawn, and
-    // both invisible while B's rows were filed under the same key.
-    expect(collided.gaps).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: 'question-without-work', count: 1 }),
-        expect.objectContaining({ kind: 'open-is-not-waiting', count: 1 }),
-      ]),
-    )
-
-    for (const id of ['sess_control_a', 'sess_control_b']) conversation(id)
-    at('sess_control_a', FROM + 20, {
-      type: 'request_routed',
-      requestId: 'id-a',
-      to: 'the-parent',
-      parent: 'sess_parent_a',
-    })
-    at('sess_control_b', FROM + 21, {
-      type: 'question_asked',
-      requestId: 'id-b',
-      piece: 'work_b',
-      prompt: 'named work',
-      questions: [{ id: 'answer', prompt: 'named work', options: [] }],
-    })
-    at('sess_control_b', FROM + 22, {
-      type: 'request_routed',
-      requestId: 'id-b',
-      to: 'the-parent',
-      parent: 'sess_parent_b',
-    })
-    at('sess_control_b', FROM + 23, {
-      type: 'user_decision',
-      requestId: 'id-b',
-      outcome: 'answered',
-    })
-    const control = distil(store.digestWindow(FROM + 15, TO), (id) => id)
-    expect(control.gaps).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ kind: 'question-without-work', count: 1 }),
-        expect.objectContaining({ kind: 'open-is-not-waiting', count: 1 }),
-      ]),
-    )
-    // 🔴 **The comparison, where the two readings USED to diverge** (standing rule 3). ⛔ One pair
-    // shares an id and one does not; every other fact about them is identical, so the two answers
-    // must be identical too — and a fold that went back to a bare id fails here and nowhere else.
-    const said = (one: { gaps: readonly { kind: string; count: number }[] }): string =>
-      [...one.gaps]
-        .map((gap) => `${gap.kind}:${String(gap.count)}`)
-        .sort()
-        .join('|')
-    expect(said(collided)).toBe(said(control))
   })
 })

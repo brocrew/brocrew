@@ -541,6 +541,8 @@ const headerProvider = computed(() =>
       ? `${providerName(props.defaultProvider) ?? 'this provider'} · Ready`
       : undefined,
 )
+/** While the saved choice of Ask or Auto isn't read yet, which a start has to know. */
+const CHECKING_SETTINGS = 'Checking your settings…'
 const approvalBlocked = computed(
   () =>
     providerFailure.value ??
@@ -548,9 +550,11 @@ const approvalBlocked = computed(
       ? `${providerName(props.defaultProvider) ?? 'this provider'} isn't set up. Set it up in Settings → Providers.`
       : launchReadiness.value !== null && launchReadiness.value[props.defaultProvider] !== true
         ? `${providerName(props.defaultProvider) ?? 'this provider'} · Checking…`
-        : (!props.team && props.defaultApprovalMode === null) || launchMode.value === null
-          ? 'Choose Ask or Auto before sending.'
-          : null),
+        : launchMode.value === null || shownPick.value === null
+          ? chooseSays.value
+          : !props.team && props.defaultApprovalMode === null
+            ? CHECKING_SETTINGS
+            : null),
 )
 const connectionChosen = computed(
   () => modelMatchesProvider.value && props.choices.connectionId !== undefined,
@@ -589,16 +593,25 @@ const checkIt = computed(() => ({
   label: checking.value ? 'Checking…' : 'Check again',
   press: () => void checkAgain(),
 }))
+/** What the page starts on can't be used, and a server that can is one pick away. */
+const choosingServer = computed(
+  () => launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value,
+)
+/** What the person still has to choose before the first message, in one line. */
+const chooseSays = computed(() => {
+  const missing = [
+    ...(launchMode.value === null ? ['Ask or Auto'] : []),
+    ...(shownPick.value === null || choosingServer.value ? ['a model'] : []),
+  ]
+  return `Choose ${missing.join(' and ')} before sending.`
+})
 const launchBlocked = computed<SendBlock[]>(() => {
   if (awaitedServer.value !== undefined && !connectionChosen.value)
     return [{ words: shownEmpty.value }]
-  if (approvalBlocked.value === null)
-    return shownPick.value === null ? [{ words: shownEmpty.value }] : []
-  const choosingServer =
-    launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
-  if (choosingServer) return [{ words: shownEmpty.value }]
+  if (approvalBlocked.value === null) return []
+  if (choosingServer.value) return [{ words: chooseSays.value }]
   const words = approvalBlocked.value
-  if (providerFailure.value === null) return [{ words }]
+  if (providerFailure.value === null) return [{ words, brief: words === CHECKING_SETTINGS }]
   if (unreachedServer.value !== null) return [{ words, fixes: [checkIt.value] }]
   const setUpHere =
     !props.touch && !onAServer.value && launchReadiness.value?.[props.defaultProvider] === false

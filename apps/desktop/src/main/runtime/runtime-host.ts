@@ -516,7 +516,6 @@ import {
   type CompactConversationInput,
   type CompactConversationOutcome,
 } from './compact-conversation'
-import { type DigestReading } from '../../shared/digest'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
@@ -1622,8 +1621,8 @@ export class RuntimeHost implements LiveHost {
         return work === null ? [] : this.deps.store.reconciliationReceipts(work.owner, piece)
       },
       keep: (owner, event) => this.reconciliation.keepReconciliation(owner, event),
-      progress: (receipt) =>
-        this.deps.store.reconciliationDelivery(receipt.target!, receipt.messageId!),
+      progress: (receipt, onStarted) =>
+        this.deps.store.reconciliationDelivery(receipt.target!, receipt.messageId!, onStarted),
       deliver: (piece, receipt) => this.reconciliation.deliverReconciliation(piece, receipt),
       id: () => randomUUID(),
       now: () => this.now(),
@@ -2156,6 +2155,7 @@ export class RuntimeHost implements LiveHost {
     },
     currentConversation: (id) => this.deliveryAndWindow.theOneInItsPlace(id),
     name: (id) => this.whatToCallTheConversation(id),
+    conversationLine: (id) => this.nameByItsWork(id),
     named: (id) => this.asItsHeaderNames(id),
     held: (id) => {
       if (this.finalizeAndArchive.keptStopped(id)) return 'archived'
@@ -3865,10 +3865,6 @@ export class RuntimeHost implements LiveHost {
         rowsUnread: answer.read.rowsUnread + Number(imports.status === 'rejected'),
       },
     }
-  }
-
-  digest(from: number, to: number): DigestReading {
-    return this.listingsAndWindowReads.digest(from, to)
   }
 
   private readonly perAnswerReads = new PerAnswerReads(() => this.deps, {
