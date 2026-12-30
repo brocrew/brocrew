@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { checkAgentHost, agentHostModels, agentHostFrom } from './check'
-import { handedOnTheServer, serverFiles } from './files'
+import { handedOnTheServer, serverFiles, type FolderLocations } from './files'
 import { lookAtServer, removeAgentHost } from './install'
 import type { TakingIn } from './older-program'
 import { aServerLostBy, createRemoteRuntime } from '@brobot2/runtime/remote'
@@ -21,7 +21,7 @@ export function agentHostLinkOver(
   pluginHome?: (plugin: string) => string | undefined,
   /** Takes in the answers a connection's agent host still keeps, before it is replaced. */
   takeInAnswers?: (connection: string) => TakingIn,
-  folderTransfers?: string,
+  folderLocations?: FolderLocations,
 ) {
   const program = () => readFile(agentHostFile).then(agentHostFrom)
   return {
@@ -65,7 +65,7 @@ export function agentHostLinkOver(
     files: (of: Target) =>
       // Copying a file there names no folder of the conversation's.
       handedOnTheServer(
-        serverFiles({ host: of.host, connection: of.connection, cwd: '/' }, { folderTransfers }),
+        serverFiles({ host: of.host, connection: of.connection, cwd: '/' }, { folderLocations }),
       ),
     models: (of: Target, signal?: AbortSignal) => agentHostModels(of, { signal }),
     notReached: (host: string) => serverNotReached(host),

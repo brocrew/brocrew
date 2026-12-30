@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { folderSize, packFolder, unpackFolder } from '../src/node/folder-archive'
+import { windowsLinkType, type CopiedEntry } from '../src/node/folder-link-type'
 import { runFolderTransfer } from '../src/server/folder-transfer'
 import { Readable, Writable } from 'node:stream'
 import { create, replace } from 'tar'
@@ -128,6 +129,42 @@ describe('a folder in transit', () => {
     else expect(await readFile(join(copy.path, 'name', 'second'), 'utf8')).toBe('two')
   })
 
+  it.skipIf(process.platform !== 'linux')('keeps paths that fit in the published folder', async () => {
+    const id = 'abcdef0123456789abcdef0123456789'
+    const name = 'Project'
+    const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
+    const prefix = join(root, 'files', `copy-${id}`, name)
+    // Leave room for the file name at the receiver's actual path limit.
+    const directories = Array.from({ length: 18 }, () => 'a'.repeat(210)).join('/')
+    const tail = 'b'.repeat(4090 - Buffer.byteLength(join(prefix, directories, 'kept')) - 1)
+    const deep = `${directories}/${tail}`
+    await writeFile(join(source, 'kept'), 'whole')
+    await create({ cwd: source, file: archive, prefix: deep }, ['kept'])
+
+    const { path, omitted } = (await request({ op: 'unpack', id, name })) as Awaited<
+      ReturnType<typeof unpackFolder>
+    >
+    expect(omitted.count).toBe(0)
+    expect(await readFile(join(path, deep, 'kept'), 'utf8')).toBe('whole')
+    await request({ op: 'release', id, direction: 'upload' })
+  })
+
+  it('works out Windows link types from copied names, including chains', () => {
+    const entries = new Map<string, CopiedEntry>([
+      ['project', { kind: 'dir' }],
+      ['project/notes', { kind: 'file' }],
+      ['directory link', { target: 'project' }],
+      ['second link', { target: 'directory link' }],
+      ['project/cycle', { target: 'cycle' }],
+    ] as const)
+    expect(windowsLinkType(entries, 'a link', 'second link')).toBe('dir')
+    expect(windowsLinkType(entries, 'a link', 'second link\\notes')).toBe('file')
+    expect(windowsLinkType(entries, 'project/a link', '..\\directory link')).toBe('dir')
+    expect(windowsLinkType(entries, 'a link', 'project/cycle')).toBeUndefined()
+    expect(windowsLinkType(entries, 'a link', '../outside')).toBeUndefined()
+    expect(windowsLinkType(entries, 'a link', 'directory link/missing')).toBeUndefined()
+  })
+
   it('reserves a private upload before accepting bytes and preserves the completed copy', async () => {
     const id = 'a1b2c3d4e5f67890a1b2c3d4e5f67890'
     const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
@@ -170,7 +207,7 @@ describe('a folder in transit', () => {
         await writeFile(join(source, 'notes'), 'whole copy')
 
         const afterRestart = serverFiles(target, {
-          folderTransfers,
+          folderLocations: { staging: folderTransfers, received: into },
           ssh: { sftpProgram: server.sftp },
         })
         const copy = await afterRestart.putFolder(source)

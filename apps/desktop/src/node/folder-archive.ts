@@ -1,8 +1,10 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs'
-import { chmod, lstat, mkdir, mkdtemp, opendir, rm, symlink, link, unlink } from 'node:fs/promises'
-import { isAbsolute, join, posix, win32 } from 'node:path'
+import { chmod, lstat, mkdir, opendir, rename, rm, rmdir, symlink, link, unlink } from 'node:fs/promises'
+import { isAbsolute, join, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
 import type { FolderSize } from '../shared/runtime-ipc-parts/resources'
+import { randomBytes } from 'node:crypto'
+import { windowsLinkType, type CopiedEntry } from './folder-link-type'
 
 export interface OmittedEntries {
   readonly count: number
@@ -97,14 +99,34 @@ function cannotStoreName(error: unknown): boolean {
   return code === 'EEXIST' || code === 'ENAMETOOLONG' || code === 'EINVAL'
 }
 
-/** Unpack into a private directory and return its name only after the tree is ready. */
+function preparingFolder(into: string, id: string): string {
+  return join(into, `work-${id}`)
+}
+
+function publishedFolder(into: string, id: string): string {
+  return join(into, `copy-${id}`)
+}
+
+/** Clean up only the private work and an empty reservation. A published tree always survives. */
+export async function clearUnpackedFolder(into: string, id: string): Promise<void> {
+  await rm(preparingFolder(into, id), { recursive: true, force: true })
+  await rmdir(publishedFolder(into, id)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST')
+      throw error
+  })
+}
+
+/** Stage at the same path length as the published copy, on the same volume. */
 export async function unpackFolder(
   archive: string,
   into: string,
   name: string,
+  id = randomBytes(16).toString('hex'),
 ): Promise<{ readonly path: string; readonly omitted: OmittedEntries }> {
-  const parent = await mkdtemp(join(into, 'brocrew-folder-'))
-  const staging = join(parent, componentFits(name) && !name.includes('/') ? name : 'Folder')
+  const parent = preparingFolder(into, id)
+  const folder = componentFits(name) && !name.includes('/') ? name : 'Folder'
+  const staging = join(parent, folder)
+  await mkdir(parent, { mode: 0o700 })
   const skipped = omissions()
   try {
     await mkdir(staging)
@@ -165,6 +187,15 @@ export async function unpackFolder(
     if (process.platform !== 'win32') {
       for (const [path, mode] of files) await chmod(join(staging, path), mode)
     }
+    const copied = new Map<string, CopiedEntry>()
+    if (process.platform === 'win32') {
+      for (const path of directories) copied.set(path, { kind: 'dir' })
+      for (const path of files.keys()) copied.set(path, { kind: 'file' })
+      for (const { path, target, hard } of links) {
+        if (!hard) copied.set(path, { target })
+        else if (files.has(entryName(target))) copied.set(path, { kind: 'file' })
+      }
+    }
     for (const { path, target, hard } of links) {
       const destination = join(staging, path)
       await unlink(destination)
@@ -174,23 +205,23 @@ export async function unpackFolder(
       }
       try {
         if (hard) await link(join(staging, entryName(target)), destination)
+        else if (process.platform !== 'win32') await symlink(target, destination)
         else {
-          // Windows needs a link type. Use only the archive's directory names, without statting targets.
-          const inCopy = posix.normalize(posix.join(posix.dirname(path), target))
-          const directory =
-            !posix.isAbsolute(target) &&
-            !win32.isAbsolute(target) &&
-            (inCopy === '.' || directories.has(entryName(inCopy)))
-          await symlink(target, destination, directory ? 'dir' : 'file')
+          const type = windowsLinkType(copied, path, target)
+          if (type === undefined) skipped.add(path)
+          else await symlink(target, destination, type)
         }
       } catch (error) {
         if (!failedLink(error) && !cannotStoreName(error)) throw error
         skipped.add(path)
       }
     }
-    return { path: staging, omitted: skipped.result() }
-  } catch (error) {
-    await rm(parent, { recursive: true, force: true }).catch(() => {})
-    throw error
+    const published = publishedFolder(into, id)
+    await mkdir(published, { mode: 0o700 })
+    const path = join(published, folder)
+    await rename(staging, path)
+    return { path, omitted: skipped.result() }
+  } finally {
+    await clearUnpackedFolder(into, id).catch(() => {})
   }
 }

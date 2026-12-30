@@ -1,9 +1,9 @@
-import { chmod, lstat, mkdir, rename, rm, rmdir } from 'node:fs/promises'
+import { chmod, lstat, mkdir, rm } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { text } from 'node:stream/consumers'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
-import { folderSize, packFolder, unpackFolder } from '../node/folder-archive'
+import { clearUnpackedFolder, folderSize, packFolder, unpackFolder } from '../node/folder-archive'
 
 const id = z.string().regex(/^[a-f0-9]{32}$/u)
 const direction = z.enum(['upload', 'download'])
@@ -25,21 +25,11 @@ async function privateStage(root: string, name: string): Promise<string> {
   return staging
 }
 
-async function publishUpload(root: string, staging: string, id: string, name: string) {
-  const copy = await unpackFolder(join(staging, 'folder.tar'), staging, name)
-  const copies = join(root, 'files')
-  await mkdir(copies, { recursive: true })
-  const parent = join(copies, id)
-  await mkdir(parent, { mode: 0o700 })
-  const path = join(parent, basename(copy.path))
-  await rename(copy.path, path)
-  return { path, omitted: copy.omitted }
-}
-
 /** The folder steps on the same SSH connection that copies the archive bytes with SFTP. */
 export async function runFolderTransfer(root: string, stdin: Readable, stdout: Writable) {
   const command = request.parse(JSON.parse(await text(stdin)))
   const stages = join(root, 'folder-staging')
+  const copies = join(root, 'files')
   let result: unknown
   switch (command.op) {
     case 'size':
@@ -58,22 +48,17 @@ export async function runFolderTransfer(root: string, stdin: Readable, stdout: W
       break
     }
     case 'unpack':
-      result = await publishUpload(
-        root,
-        join(stages, `upload-${command.id}`),
-        command.id,
+      await mkdir(copies, { recursive: true })
+      result = await unpackFolder(
+        join(stages, `upload-${command.id}`, 'folder.tar'),
+        copies,
         command.name,
+        command.id,
       )
       break
     case 'release':
       await rm(join(stages, `${command.direction}-${command.id}`), { recursive: true, force: true })
-      if (command.direction === 'upload') {
-        // Only the empty parent of a copy interrupted just before publication can be removed.
-        await rmdir(join(root, 'files', command.id)).catch((error: NodeJS.ErrnoException) => {
-          if (error.code !== 'ENOENT' && error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST')
-            throw error
-        })
-      }
+      if (command.direction === 'upload') await clearUnpackedFolder(copies, command.id)
       result = null
   }
   stdout.write(JSON.stringify(result) + '\n')

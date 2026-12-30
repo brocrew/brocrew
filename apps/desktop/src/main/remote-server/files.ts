@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
-import { mkdir, mkdtemp, readdir, rename, rm, rmdir } from 'node:fs/promises'
+import { mkdir, readdir, rm, rmdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
 import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
@@ -12,11 +12,16 @@ import { asALine, CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
 import { folderCopyFailed } from '../../shared/folder-copy-words'
 import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
-import { packFolder, unpackFolder, type OmittedEntries } from '../../node/folder-archive'
+import { clearUnpackedFolder, packFolder, unpackFolder, type OmittedEntries } from '../../node/folder-archive'
 
 type TransferDirection = 'upload' | 'download'
 
 const activeFolderStages = new Set<string>()
+
+export interface FolderLocations {
+  readonly staging: string
+  readonly received: string
+}
 
 /** The server and conversation a file copy is for. `cwd` is the conversation's folder on the server. */
 interface FilesTarget {
@@ -110,7 +115,7 @@ export function serverFiles(
   options: {
     ssh?: SshSeams
     signal?: AbortSignal
-    folderTransfers?: string
+    folderLocations?: FolderLocations
     /** The folder this Mac's plugin host keeps for a plugin: its `files` and `downloads` are in it. */
     pluginHome?: (plugin: string) => string | undefined
   } = {},
@@ -199,13 +204,19 @@ export function serverFiles(
   }
 
   const folderStages = join(
-    options.folderTransfers ?? join(tmpdir(), 'brocrew-folder-transfers'),
+    options.folderLocations?.staging ?? join(tmpdir(), 'brocrew-folder-transfers'),
     createHash('sha256')
       .update(JSON.stringify([host, connection]))
       .digest('hex'),
   )
 
-  async function clearStage(staging: string, id: string, direction: TransferDirection) {
+  async function clearStage(
+    staging: string,
+    id: string,
+    direction: TransferDirection,
+    received: string | undefined,
+  ) {
+    if (direction === 'download' && received !== undefined) await clearUnpackedFolder(received, id)
     // Remove the bytes even if the server is unreachable. Keep the empty directory as the receipt.
     for (const entry of await readdir(staging))
       await rm(join(staging, entry), { recursive: true, force: true })
@@ -216,6 +227,7 @@ export function serverFiles(
   async function withFolderStage<T>(
     direction: TransferDirection,
     copy: (id: string, staging: string) => Promise<T>,
+    received = options.folderLocations?.received,
   ): Promise<T> {
     await mkdir(folderStages, { recursive: true, mode: 0o700 })
     for (const existing of await readdir(folderStages, { withFileTypes: true })) {
@@ -223,7 +235,7 @@ export function serverFiles(
       if (!existing.isDirectory() || match === null) continue
       const staging = join(folderStages, existing.name)
       if (activeFolderStages.has(staging)) continue
-      await clearStage(staging, match[2]!, match[1] as TransferDirection).catch(() => {})
+      await clearStage(staging, match[2]!, match[1] as TransferDirection, received).catch(() => {})
     }
 
     const id = randomBytes(16).toString('hex')
@@ -235,7 +247,7 @@ export function serverFiles(
       try {
         return await copy(id, staging)
       } finally {
-        await clearStage(staging, id, direction).catch(() => {})
+        await clearStage(staging, id, direction, received).catch(() => {})
       }
     } finally {
       activeFolderStages.delete(staging)
@@ -288,17 +300,9 @@ export function serverFiles(
         options.signal,
       )
       if (result.code !== 0) throw new Error(whyNot(result))
-      const copy = await unpackFolder(archive, staging, staged.name)
-      const parent = await mkdtemp(join(into, 'brocrew-folder-'))
-      const path = join(parent, basename(copy.path))
-      try {
-        await rename(copy.path, path)
-      } catch (error) {
-        await rmdir(parent).catch(() => {})
-        throw error
-      }
-      return { path, omitted: together(staged.omitted, copy.omitted) }
-    })
+      const copy = await unpackFolder(archive, into, staged.name, id)
+      return { path: copy.path, omitted: together(staged.omitted, copy.omitted) }
+    }, into)
   }
 
   /**

@@ -1,7 +1,7 @@
 import { posix } from 'node:path'
 import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
 import type { ProviderConnection } from '@brobot2/shared'
-import { serverFiles, type BroughtFile, type FolderCopy } from './files'
+import { serverFiles, type BroughtFile, type FolderCopy, type FolderLocations } from './files'
 import { asALine, askServer, FROM_HOME, type SshSeams } from './ssh'
 
 /** Reads one path a line and answers with its kind and full path, or with an empty line. */
@@ -83,13 +83,13 @@ export interface ServerFiles {
 export function filesOnServer(
   { sshHost, id }: Pick<ProviderConnection, 'sshHost' | 'id'>,
   cwd: string,
-  folderTransfers?: string,
+  folderLocations?: FolderLocations,
 ): ServerFiles {
   const host = sshHost!
   return {
     namedEntries: (texts) => namedEntries(host, cwd, texts),
     bringFolder: (path, into) =>
-      serverFiles({ host, connection: id, cwd }, { folderTransfers }).bringFolder(path, into),
+      serverFiles({ host, connection: id, cwd }, { folderLocations }).bringFolder(path, into),
     sizeOfFolder: (path) => serverFiles({ host, connection: id, cwd }).sizeOfFolder(path),
     named: (texts) => namedFiles(host, cwd, texts),
     bring: (path) => serverFiles({ host, connection: id, cwd }).bring(path),
