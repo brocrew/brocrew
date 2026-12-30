@@ -79,13 +79,18 @@ export interface ThePieceATurnCarries {
   readonly outputFolder?: string
 }
 
+export interface PreparedHandedFiles {
+  readonly paths: HandedPath[]
+  readonly providerPaths?: readonly HandedPath[]
+}
+
 /** One held message of the turn a flush hands over, as runFlush reads it. */
 export interface OneMessageOfATurn {
   readonly queued: QueuedMessage
   /** Its own words, or the newest brief of a held give. */
   readonly words: string
   /** Its paths as re-checked at the flush. */
-  readonly handed: { readonly paths: HandedPath[] }
+  readonly handed: PreparedHandedFiles
   readonly handing: ThePieceATurnCarries | null
 }
 

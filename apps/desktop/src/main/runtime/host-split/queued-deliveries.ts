@@ -444,6 +444,7 @@ export class QueuedDeliveries {
                 one.queued.interrupting,
                 undefined,
                 turnBlock,
+                one.handed.providerPaths,
               )
             : turnHandover.handTogetherToProvider(
                 session,

@@ -392,6 +392,7 @@ const runtime: RuntimeBridge = Object.freeze({
       kind: 'resolveMessagePaths',
       sessionId: input.sessionId,
       texts: [...input.texts],
+      ...(input.includeFolderSize ? { includeFolderSize: true } : {}),
     }),
   openMessagePath: (input: MessagePathPress): Promise<OpenMessagePathResult> =>
     command({

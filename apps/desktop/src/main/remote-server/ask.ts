@@ -23,8 +23,10 @@ export class NoAnswer extends Error {
  * Runs this connection's agent host program over ssh's standard input and output: `bridge` joins the
  * running one, `rules` answers for the kept rules by itself.
  */
-const agentHostCommand = (connection: string, what: 'bridge' | 'rules'): string =>
+const agentHostCommand = (connection: string, what: 'bridge' | 'rules' | 'folder'): string =>
   `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${agentHostFolder('$HOME', connection)}/server.mjs" ${what}`
+
+export const folderCommand = (connection: string): string => agentHostCommand(connection, 'folder')
 
 export const bridgeCommand = (connection: string): string => agentHostCommand(connection, 'bridge')
 

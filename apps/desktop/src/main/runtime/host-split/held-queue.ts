@@ -1,7 +1,7 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { SendBlock, type CaughtSendHold } from './send-block'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { FactsAQueueCarries } from '../message-records'
+import type { FactsAQueueCarries, PreparedHandedFiles } from '../message-records'
 import { type Caller } from '../conversation-caller'
 import { PROVIDER_COMMAND_PREFIX, withDeadline } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
@@ -10,7 +10,6 @@ import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { MAX_TURN_PARTS } from '../../../shared/runtime-ipc'
 import type { PickOnItsWay } from '../../../shared/agent-state-contracts'
 import { heldOrder, type PressStamp } from '../../../shared/mailbox'
-import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
 import type { WaitingMessage } from '../../db/session-store'
 import { type TurnOrigin } from '../turn-origin'
@@ -474,7 +473,7 @@ export class HeldQueue {
   async readyToGo(
     session: HostedSession,
     queued: QueuedMessage,
-  ): Promise<{ readonly paths: HandedPath[] } | null> {
+  ): Promise<PreparedHandedFiles | null> {
     const itNoLongerGoes =
       thePieceHeldWordsEndWith(queued) === undefined &&
       queued.asks === undefined &&

@@ -207,6 +207,7 @@ export class TurnHandover {
     interrupting?: AStopAskedFor,
     onWaitingToSend?: Parameters<SessionHandle['send']>[3],
     turnBlock?: TurnBlockFacts,
+    providerPaths?: readonly HandedPath[],
   ): ProviderHandover {
     session.aPersonsWordsOpenedIt = from?.who === 'a-person'
     const whose: WhoseTurnItIs = {
@@ -264,6 +265,7 @@ export class TurnHandover {
     const framed = this.frameOneMessage(session, {
       words: this.withWhereItWasMovedFrom(text, authorship.movedFrom),
       paths: handed,
+      providerPaths,
       origin: from,
       handing,
       drives,
@@ -320,6 +322,7 @@ export class TurnHandover {
           {
             words,
             paths: handed.paths,
+            providerPaths: handed.providerPaths,
             origin: queued.origin ?? null,
             handing,
             drives: queued.drives ?? null,
@@ -363,6 +366,7 @@ export class TurnHandover {
     message: {
       readonly words: string
       readonly paths: readonly HandedPath[]
+      readonly providerPaths?: readonly HandedPath[] | undefined
       readonly origin: TurnOrigin | null
       readonly handing: ThePieceATurnCarries | null
       readonly drives: string | null
@@ -372,9 +376,13 @@ export class TurnHandover {
     },
     soFar?: WhatThisTurnHasSaid,
   ): string {
+    const words = messageWithHandedPaths(message.words, message.providerPaths ?? message.paths)
+    const warnings = message.paths.flatMap(({ copyNote }) =>
+      copyNote === undefined ? [] : [copyNote],
+    )
     return messageNamingThePiece(
       messageNamingItsSender(
-        messageWithHandedPaths(message.words, this.asTheProviderReadsThem(session, message.paths)),
+        [words, ...warnings].join('\n'),
         message.origin,
         (sender) =>
           this.host.whereTheSenderStands(
@@ -390,16 +398,6 @@ export class TurnHandover {
       ),
       message.handing,
     )
-  }
-
-  /** On a server, the copies there: a path of this Mac is never in the words its program reads. */
-  private asTheProviderReadsThem(
-    session: HostedSession,
-    paths: readonly HandedPath[],
-  ): readonly HandedPath[] {
-    const onTheServer = session.handedOnTheServer
-    if (onTheServer === undefined) return paths
-    return paths.map((one) => ({ ...one, path: onTheServer.pathOf(one.path), outsideCwd: true }))
   }
 
   private stampForATurnOf(messages: readonly OneMessageOfATurn[]): TurnProvenance | undefined {

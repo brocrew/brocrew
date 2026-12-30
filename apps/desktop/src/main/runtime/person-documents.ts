@@ -349,40 +349,60 @@ export class PersonDocuments {
     const name = nameOf({ path: found.path, server })
     const known = this.at(found.path, server)
     const own = title ?? known?.title ?? (await this.titleIn(files, found.path, name))
-    // Nothing waits between this look and the writes, so one file does not join Files twice.
-    const already = known ?? this.at(found.path, server)
-    const itsTitle = title ?? already?.title ?? own
-    const purpose = about ?? already?.about ?? null
+    return this.recordShown(conversation, { path: found.path, server }, place.server, own, {
+      title,
+      about,
+      words,
+    })
+  }
+
+  /** A completed download belongs to this computer, even if its conversation works elsewhere. */
+  async showCopiedFolder(conversation: string, path: string, words?: string): Promise<void> {
+    const shown = { path: path.endsWith(sep) ? path : path + sep, server: null }
+    this.recordShown(conversation, shown, null, basename(path), { about: words })
+    await this.openFolderOrReveal(path, path)
+  }
+
+  private recordShown(
+    conversation: string,
+    shown: ItsPlace,
+    connection: string | null,
+    ownTitle: string,
+    details: { title?: string | undefined; about?: string | undefined; words?: string | undefined },
+  ): DocumentWasShown {
+    // Nothing waits between looking for an existing record and writing the new one.
+    const already = this.at(shown.path, shown.server)
+    const title = details.title ?? already?.title ?? ownTitle
+    const about = details.about ?? already?.about ?? null
     const store = this.over.store()
     const document = already?.id ?? newDocumentId()
     if (already === undefined)
       store.add({
         id: document,
-        connection: place.server,
-        path: found.path,
-        title: itsTitle,
-        about: purpose,
+        connection,
+        path: shown.path,
+        title,
+        about,
         addedAt: this.over.now(),
       })
     else {
-      const connection =
+      const moved =
         already.connection !== null && this.over.server(already.connection) === null
-          ? place.server
+          ? connection
           : null
-      store.describe(document, itsTitle, purpose, connection)
+      store.describe(document, title, about, moved)
     }
-    const shown = { path: found.path, server }
     this.over.tell(conversation, {
       type: 'document_shown',
       document,
-      title: itsTitle,
-      ...(purpose === null ? {} : { about: purpose }),
+      title,
+      ...(about === null ? {} : { about }),
       ...whatItIs(shown),
       isNew: already === undefined,
-      ...(words === undefined ? {} : { words }),
+      ...(details.words === undefined ? {} : { words: details.words }),
     })
     this.over.changed()
-    return { did: already === undefined ? 'added' : 'again', title: itsTitle }
+    return { did: already === undefined ? 'added' : 'again', title }
   }
 
   /** The document a file is, once it was shown. */
@@ -633,10 +653,18 @@ export class PersonDocuments {
     if (row.server !== null) return { ok: false, reason: 'on-a-server' }
     if ((await this.standing([row])).length === 0) return { ok: false, reason: 'gone' }
     const real = isFolder(row) ? await realpath(row.path).catch(() => null) : null
-    const opens = real !== null && extname(real) === ''
-    if (!opens || (await this.over.open(real + sep).catch(errorMessage)) !== '')
-      this.over.reveal(row.path)
+    await this.openFolderOrReveal(row.path, real)
     return { ok: true }
+  }
+
+  private async openFolderOrReveal(path: string, folder: string | null): Promise<void> {
+    if (
+      folder === null ||
+      extname(folder) !== '' ||
+      (await this.over.open(folder.endsWith(sep) ? folder : folder + sep).catch(errorMessage)) !==
+        ''
+    )
+      this.over.reveal(path)
   }
 
   /** Opens a page of this computer in the browser, and nothing else. */

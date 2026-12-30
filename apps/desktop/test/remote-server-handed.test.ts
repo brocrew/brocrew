@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handedOnTheServer, serverFiles } from '../src/main/remote-server/files'
 import { AFakeServer } from './lib/a-fake-server'
 
@@ -31,8 +31,8 @@ describe.skipIf(process.platform === 'win32')('attachments copied to a server', 
   it('names each file by its copy on the server, which holds the same bytes', async () => {
     const [notes, data] = [attached('notes.md', '# notes'), attached('data.csv', 'a,b')]
     const handed = onTheServer()
-    await handed.copy([notes, data])
-    const [there, thereToo] = [handed.pathOf(notes.path), handed.pathOf(data.path)]
+    const copies = await handed.copy([notes, data])
+    const [there, thereToo] = [copies[0]!.path, copies[1]!.path]
     expect(there).not.toBe(notes.path)
     expect(there.startsWith(`${fake.server}/.brocrew/c/c1/files/`)).toBe(true)
     expect(readFileSync(there, 'utf8')).toBe('# notes')
@@ -42,21 +42,27 @@ describe.skipIf(process.platform === 'win32')('attachments copied to a server', 
   it('names the newest copy when the same file is attached again after it changed', async () => {
     const file = attached('notes.md', 'one')
     const handed = onTheServer()
-    await handed.copy([file])
-    const first = handed.pathOf(file.path)
+    const first = (await handed.copy([file]))[0]!.path
     fake.aMacFile('notes.md', 'two')
-    await handed.copy([file])
-    expect(handed.pathOf(file.path)).not.toBe(first)
-    expect(readFileSync(handed.pathOf(file.path), 'utf8')).toBe('two')
+    const second = (await handed.copy([file]))[0]!.path
+    expect(second).not.toBe(first)
+    expect(readFileSync(second, 'utf8')).toBe('two')
   })
 
-  it('refuses a folder, says what to do instead, and copies nothing', async () => {
-    const file = attached('notes.md', 'x')
-    const handed = onTheServer()
-    await expect(handed.copy([file, { path: fake.mac, kind: 'directory' }])).rejects.toThrow(
-      "A folder can't be sent to a server. Send it as a .zip file, or name a folder that is already there.",
-    )
-    expect(() => handed.pathOf(file.path)).toThrow()
+  it('names the server folder and reports entries left out of the copy', async () => {
+    const put = vi.fn()
+    const putFolder = vi.fn().mockResolvedValue({
+      path: '/srv/copied/Project',
+      omitted: { count: 1, names: ['a socket'] },
+    })
+    const handed = handedOnTheServer({ put, putFolder })
+    const [copy] = await handed.copy([{ path: fake.mac, kind: 'directory' }])
+    expect(putFolder).toHaveBeenCalledWith(fake.mac)
+    expect(put).not.toHaveBeenCalled()
+    expect(copy).toEqual({
+      path: '/srv/copied/Project',
+      warning: 'Skipped 1 entry while copying: "a socket".',
+    })
   })
 
   it('says why a copy failed, and names no path for the file', async () => {
@@ -66,12 +72,18 @@ describe.skipIf(process.platform === 'win32')('attachments copied to a server', 
     await expect(handed.copy([file])).rejects.toThrow(
       'Could not copy notes.md to the server: Connection closed',
     )
-    expect(() => handed.pathOf(file.path)).toThrow()
   })
 
-  it('never names a path of this Mac for a file it did not copy', () => {
-    expect(() => onTheServer().pathOf('/Users/someone/Desktop/notes.md')).toThrow(
-      /was not copied to the server/,
-    )
+  it('returns the path and warning for each concurrent copy of the same folder', async () => {
+    const putFolder = vi
+      .fn()
+      .mockResolvedValueOnce({ path: '/srv/first', omitted: { count: 1, names: ['first'] } })
+      .mockResolvedValueOnce({ path: '/srv/second', omitted: { count: 1, names: ['second'] } })
+    const handed = handedOnTheServer({ put: vi.fn(), putFolder })
+    const folder = { path: fake.mac, kind: 'directory' as const }
+    expect(await Promise.all([handed.copy([folder]), handed.copy([folder])])).toEqual([
+      [{ path: '/srv/first', warning: 'Skipped 1 entry while copying: "first".' }],
+      [{ path: '/srv/second', warning: 'Skipped 1 entry while copying: "second".' }],
+    ])
   })
 })

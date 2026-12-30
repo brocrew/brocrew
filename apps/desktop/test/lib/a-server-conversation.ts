@@ -148,8 +148,10 @@ export function fixture(
                 : { cwd, providerHome },
             ),
       files: () => ({
-        copy: async (paths) => expect(paths).toEqual([]),
-        pathOf: (path) => path,
+        copy: async (paths) => {
+          expect(paths).toEqual([])
+          return []
+        },
       }),
     },
   )

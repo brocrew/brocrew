@@ -332,6 +332,7 @@ export const conversationCommands = [
     kind: z.literal('resolveMessagePaths'),
     sessionId: sessionId.nullable(),
     texts: z.array(z.string().max(MAX_MESSAGE_PATH_LENGTH)).max(MAX_MESSAGE_PATHS),
+    includeFolderSize: z.boolean().optional(),
   }),
   z.strictObject({
     kind: z.literal('openMessagePath'),

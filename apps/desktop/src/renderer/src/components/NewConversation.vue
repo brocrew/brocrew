@@ -850,6 +850,7 @@ watch(
               :placeholder="`What would you like ${who} to do?`"
               :draft="props.draft"
               :handing="props.handing"
+              :server-folders="onAServer && !touch"
               :can-attach="true"
               :blocked="launchBlocked"
               :submit="props.submit ? startWith : undefined"
