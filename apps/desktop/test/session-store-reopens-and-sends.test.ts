@@ -42,6 +42,36 @@ describe('the session store', () => {
     store.dispose()
   })
 
+  it('keeps what a started conversation said of a waiting message before the older answer came', async () => {
+    const bridge = fakeBridge()
+    const store = createSessionStore(bridge)
+    const held = { id: 'msg_1', kind: 'work', text: 'Water it.', since: 1, paused: true } as const
+    const start = bridge.startAndSend
+    await store.look('sess_a')
+    bridge.startAndSend = async (input) => {
+      const answer = await start(input)
+      bridge.__liveness('sess_a', 'live', { queued: [held] })
+      return answer
+    }
+    await store.startAndSend('sess_a', 'Water it.', [])
+    expect(store.isLive('sess_a')).toBe(true)
+    expect(store.get('sess_a')?.meta?.queued).toMatchObject([held])
+    expect(store.get('sess_a')?.earlyLiveness).toBeNull()
+
+    // A start that failed leaves nothing behind for the next one.
+    await store.look('sess_b')
+    bridge.startAndSend = async () => {
+      bridge.__liveness('sess_b', 'live', { queued: [held] })
+      throw new Error('the host said no')
+    }
+    await store.startAndSend('sess_b', 'Water it.', [])
+    bridge.startAndSend = start
+    await store.startAndSend('sess_b', 'Water it.', [])
+    expect(store.isLive('sess_b')).toBe(true)
+    expect(store.get('sess_b')?.meta?.queued).toEqual([])
+    store.dispose()
+  })
+
   it('⛔ …and a reopen that FAILS does not keep them in a buffer nobody reads (242 §3)', async () => {
     // ⚠️ **The other end of the hold.** `foldHeldEvents` runs on the successful path from inside
     // `adoptSession`; a refused reopen never reaches it, so without the failure branch these events
