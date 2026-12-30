@@ -1,0 +1,25 @@
+name: Check the crash recovery startup log
+on:
+  push:
+    branches: [scratch/check-crash-startup-log]
+permissions:
+  contents: read
+jobs:
+  startup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: |
+          fixture=apps/desktop/test/a-bad-row-never-stops-the-app.test.ts
+          pnpm exec vitest run --project desktop "$fixture"
+          pnpm exec prettier --check "$fixture"
+          pnpm exec eslint "$fixture"
