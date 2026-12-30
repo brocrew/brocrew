@@ -210,6 +210,8 @@ export interface WorkInterruptedEvent {
   agentProfile?: string
   /** A person's Stop now or Emergency stop, for every agent: what waits here goes after Resume. */
   everyAgent?: true
+  /** The person changed what waits after Resume while joining the same provider interrupt. */
+  joinedPendingStop?: true
 }
 
 /**

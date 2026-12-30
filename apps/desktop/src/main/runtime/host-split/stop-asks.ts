@@ -324,16 +324,17 @@ export class StopAsks {
     if (
       ask !== null &&
       (this.deps.store.theOpenTurn(sessionId) !== null ||
-        worksWithoutATurnSince(this.deps.store, sessionId) !== null) &&
-      (!serverStopIsPending(this.deps.store, sessionId) || this.stopsItAloneNow(sessionId, by))
+        worksWithoutATurnSince(this.deps.store, sessionId) !== null)
     ) {
+      const pending = serverStopIsPending(this.deps.store, sessionId)
+      if (pending && !this.stopsItAloneNow(sessionId, by)) return
       // As a Stop writes in one that runs: it means every command the turn started.
       this.host.writeIntoItsLedger(sessionId, {
         type: 'user_command',
         command: 'interrupted',
         ...everyAgentIn(by),
       })
-      this.host.writeIntoItsLedger(sessionId, ask)
+      this.host.writeIntoItsLedger(sessionId, pending ? { ...ask, joinedPendingStop: true } : ask)
     }
   }
 
@@ -374,13 +375,14 @@ export class StopAsks {
     // The server link is down: the ask is recorded, so the header says Stop requested, and Check
     // again sends it once the conversation is reattached. A second press joins the first.
     if (session.liveness.current.state === 'disconnected') {
-      if (!serverStopIsPending(this.deps.store, session.id) || this.stopsItAloneNow(session.id, by))
-        this.recordTheAsk(session, by, reason)
+      const pending = serverStopIsPending(this.deps.store, session.id)
+      if (!pending || this.stopsItAloneNow(session.id, by))
+        this.recordTheAsk(session, by, reason, pending)
       return
     }
     const stillAsked = session.stopStillAsked
     if (stillAsked !== null && session.handle.status() !== 'waiting_permission') {
-      if (this.stopsItAloneNow(session.id, by)) this.recordTheAsk(session, by, reason)
+      if (this.stopsItAloneNow(session.id, by)) this.recordTheAsk(session, by, reason, true)
       session.handle.endEverythingTheTurnStarted?.()
       await settledWithin(stillAsked, this.host.interruptWaitMs())
       return
@@ -563,10 +565,15 @@ export class StopAsks {
     }
   }
 
-  private recordTheAsk(session: HostedSession, by: Caller, reason?: string): void {
+  private recordTheAsk(
+    session: HostedSession,
+    by: Caller,
+    reason?: string,
+    joinedPendingStop = false,
+  ): void {
     const ask = this.theAsk(by, reason)
     if (ask === null) return
-    this.host.publishOurs(session, ask)
+    this.host.publishOurs(session, joinedPendingStop ? { ...ask, joinedPendingStop: true } : ask)
     const actor = whoDidIt(by)
     if (actor.who === 'an-agent' && reason !== undefined) {
       session.explicitStopNotice = { asker: actor.agent, reason, interrupted: null }
