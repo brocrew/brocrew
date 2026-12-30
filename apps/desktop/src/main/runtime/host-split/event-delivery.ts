@@ -101,6 +101,7 @@ interface EventDeliveryHost {
   refusedLoginOfSession(session: HostedSession): string | null
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   reopenForWhatWaits(session: HostedSession): void
+  publishStateIfChanged(session: HostedSession): void
   retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean
   routeRequest: QuestionDelivery['routeRequest']
   sayWhatIsScheduled(
@@ -615,5 +616,11 @@ export class EventDelivery {
       void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
       this.host.reopenForWhatWaits(session)
     }
+    // What words held for a changed sign-in wait for can have moved with it.
+    if (
+      session.itsSignInMovedOn === true &&
+      (event.type === 'status' || event.type === 'background_work')
+    )
+      this.host.publishStateIfChanged(session)
   }
 }

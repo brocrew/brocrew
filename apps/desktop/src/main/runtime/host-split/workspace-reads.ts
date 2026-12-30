@@ -1,3 +1,4 @@
+import type { DesktopAttentionTarget } from '../../../shared/desktop-attention'
 import type { LastReported } from '../../../shared/who-called-whom'
 import { handBackTheMainProcess } from './answer-reads'
 import { providerDefinitions } from '../../providers/index'
@@ -154,15 +155,22 @@ export class WorkspaceReads {
   }
 
   readWorkspace(): WorkspaceReading {
+    return this.readWorkspaceWithAttention().reading
+  }
+
+  readWorkspaceWithAttention(): {
+    readonly reading: WorkspaceReading
+    readonly requests: readonly DesktopAttentionTarget[]
+  } {
     // One reading per version of the person's queue; a short one is composed again.
     return this.host.forAPerson(
       'readWorkspace',
       () => this.readWorkspaceComposed(),
-      (reading) => reading.needsYou.counted === 'in-full',
+      ({ reading }) => reading.needsYou.counted === 'in-full',
     )
   }
 
-  private readWorkspaceComposed(): WorkspaceReading {
+  private readWorkspaceComposed() {
     const waiting = listsWaitingOnAPerson(this.host.deps().store)
     const needsAPerson = {
       'a-question': this.shown(waiting.questions, (row) => row.askedBy),
@@ -181,9 +189,33 @@ export class WorkspaceReads {
       waitingByConversation.set(id, (waitingByConversation.get(id) ?? 0) + 1)
     }
     return {
-      needsYou: countedTogether(Object.values(needsAPerson)),
-      waitingByConversation: Object.fromEntries(waitingByConversation),
-      readAt: Date.now(),
+      reading: {
+        needsYou: countedTogether(Object.values(needsAPerson)),
+        waitingByConversation: Object.fromEntries(waitingByConversation),
+        readAt: Date.now(),
+      },
+      requests: [
+        ...needsAPerson['a-question'].rows.map(({ askedBy, requestId }) => ({
+          kind: 'question' as const,
+          conversation: askedBy,
+          id: requestId,
+        })),
+        ...needsAPerson['a-decision'].rows.map(({ askedBy, requestId }) => ({
+          kind: 'approval' as const,
+          conversation: askedBy,
+          id: requestId,
+        })),
+        ...needsAPerson['an-instruction-ask'].map(({ conversation, asked }) => ({
+          kind: 'instruction' as const,
+          conversation,
+          id: asked.askId,
+        })),
+        ...needsAPerson['a-server-request'].map(({ conversation, requested }) => ({
+          kind: 'server' as const,
+          conversation,
+          id: requested.requestId,
+        })),
+      ],
     }
   }
 

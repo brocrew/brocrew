@@ -406,14 +406,16 @@ export function useRuntimeNavigation({
     { flush: 'sync' },
   )
 
-  const backTo = computed(() => {
+  /** What an arrow calls the place it leads to: a listed conversation by the name it has now. */
+  function nameAhead(step: -1 | 1): string | null {
     void historyMoved.value
-    return places.next(-1)?.place.name ?? null
-  })
-  const forwardTo = computed(() => {
-    void historyMoved.value
-    return places.next(1)?.place.name ?? null
-  })
+    const to = places.next(step)?.place
+    if (to === undefined) return null
+    const id = to.conversation
+    return id !== null && listedOne(id) !== undefined ? conversationName(id) : to.name
+  }
+  const backTo = computed(() => nameAhead(-1))
+  const forwardTo = computed(() => nameAhead(1))
 
   async function archiveReading(sessionId: string, title: string): Promise<LinkedHistoryReading> {
     const page = await runtime().latestHistory({ sessionId })

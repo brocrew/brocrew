@@ -1,9 +1,11 @@
+import type { DesktopAttentionTarget } from '../../shared/desktop-attention'
 import type { WaitingCountReading } from '../../shared/attention-signals'
 
 export interface CountedWaiting extends WaitingCountReading {
   /** How many of them a person is asked: one that comes as other work moves on is still new. */
   readonly asked: number
   readonly unread: number
+  readonly requests?: readonly DesktopAttentionTarget[]
 }
 
 /**
@@ -44,6 +46,7 @@ export class WaitingCount {
     private readonly read: () => CountedWaiting | Promise<CountedWaiting>,
     private readonly moved: (reading: CountedWaiting) => void,
     private readonly apartMs: () => number = () => 0,
+    private readonly requestsRead?: (requests: readonly DesktopAttentionTarget[]) => void,
   ) {}
 
   /**
@@ -126,6 +129,7 @@ export class WaitingCount {
   }
 
   private settle(reading: CountedWaiting): number {
+    if (reading.requests !== undefined) this.requestsRead?.(reading.requests)
     const last = this.last
     if (
       last === null ||

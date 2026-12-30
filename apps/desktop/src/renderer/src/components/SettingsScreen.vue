@@ -300,7 +300,13 @@ async function openPlugins(): Promise<void> {
         ></span>
         <div class="bb-setting-copy">
           <h2 id="settings-attention-label">Show when something needs you</h2>
-          <p id="settings-attention-help">{{ attentionHelp }}</p>
+          <p id="settings-attention-help">
+            {{ attentionHelp }}
+            <template v-if="dockLabelHere">
+              On Mac, set BroCrew to Alerts in System Settings → Notifications to keep them on
+              screen.
+            </template>
+          </p>
         </div>
         <input
           v-model="attentionSignals"
