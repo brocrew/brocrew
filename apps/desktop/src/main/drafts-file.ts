@@ -153,6 +153,12 @@ export function createDraftWriter(storage: DraftStorage): DraftWriter {
   }
 }
 
+/**
+ * How long a quit waits for a window's last drafts. A slow window needs a moment; a frozen one never
+ * answers, and what it sent before is already saved.
+ */
+const LAST_DRAFTS_WITHIN_MS = 20_000
+
 type DraftReaderEvent = 'render-process-gone' | 'destroyed' | 'did-navigate'
 
 type DraftReader = Pick<WebContents, 'isDestroyed'> & {
@@ -168,6 +174,10 @@ export async function requestLastDraftSaves(
 ): Promise<'saved' | 'failed'> {
   writer.expectQuitSaves(readers.map(({ token }) => token))
   const release: Array<() => void> = []
+  const deadline = setTimeout(() => {
+    console.warn('BroCrew stopped waiting for the last drafts of a window that does not answer')
+    for (const { token } of readers) writer.forgetQuitSave(token)
+  }, LAST_DRAFTS_WITHIN_MS)
   try {
     for (const { contents, token } of readers) {
       const frame = contents.isDestroyed() ? null : contents.mainFrame
@@ -200,6 +210,7 @@ export async function requestLastDraftSaves(
     }
     return await writer.quitSaves()
   } finally {
+    clearTimeout(deadline)
     for (const stop of release) stop()
   }
 }
