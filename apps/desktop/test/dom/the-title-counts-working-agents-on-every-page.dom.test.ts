@@ -2,7 +2,7 @@ import { listingOf } from '../lib/listing-of'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { settleTicks } from '../helpers/test-timing'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import { page } from 'vitest/browser'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
@@ -22,6 +22,7 @@ import type {
 import { conv, forestOf } from './forest-fixture'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
+import { standAtAFullMinute } from './full-minute'
 import { forgetClientModelLists } from '../../src/renderer/src/client-provider/model-lists'
 import {
   launchReadNaming,
@@ -33,6 +34,7 @@ import { connectionCards, openCard, usagePills, words } from './usage-cards'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 
 const original = { width: window.innerWidth, height: window.innerHeight }
+beforeEach(standAtAFullMinute)
 afterEach(async () => {
   unmountAll()
   forgetClientModelLists()
@@ -321,7 +323,7 @@ describe('working counts in the title bar', () => {
 
   it('a queued list refresh replaces the completed active reading in the title', async () => {
     const { m, rail, setReply } = await windowWith()
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: Date.now() })
     const older = deferred<ResumableSessionInfo[]>()
     const newer = deferred<ResumableSessionInfo[]>()
     const read = vi.fn().mockReturnValueOnce(older.promise).mockReturnValue(newer.promise)
@@ -350,7 +352,7 @@ describe('working counts in the title bar', () => {
 
   it('a queued successful refresh replaces an active failed read without an error flash', async () => {
     const { m, rail, setReply } = await windowWith()
-    vi.useFakeTimers()
+    vi.useFakeTimers({ now: Date.now() })
     let reject!: (cause: Error) => void
     const older = new Promise<ResumableSessionInfo[]>((_, fail) => {
       reject = fail
