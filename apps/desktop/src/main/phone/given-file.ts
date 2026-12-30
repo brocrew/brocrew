@@ -1,13 +1,15 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { Response } from 'express'
-import { AGENT_PAGE_POLICY } from '../../shared/agent-page-policy'
+import { PHONE_PAGE_POLICY } from '../../shared/agent-page-policy'
+import { CSP_HEADER } from '../../shared/content-security-policy'
+import { notFoundSays } from '../../shared/person-documents'
 import { OPEN_ON_YOUR_COMPUTER, shownOnThePhoneAs, type PhoneFile } from '../../shared/phone-files'
 import { SshFailed } from '../remote-server/ssh'
 import { MOST_BYTES_A_WINDOW_DRAWS } from '../resources/resources'
 import type { RuntimeHost } from '../runtime/runtime-host'
 
-const GONE = 'That file is gone. Ask the agent where it is.'
+const GONE = notFoundSays()
 
 /** A file on this computer; `release` lets go of one brought from a server for this reading only. */
 export interface GivenFile {
@@ -66,9 +68,9 @@ const words = (said: string, title = 'BroCrew'): string =>
 
 /**
  * Sends a file for the phone's own browser to show. A page an agent made comes from the phone
- * page's own address, so it is locked: it can neither answer a question as the phone page nor read
- * another file from here. A PDF is not, since no browser runs anything of this address in one and
- * Chromium does not show it with a lock.
+ * page's own address, so it is locked: its buttons and forms work, but it can neither answer a
+ * question as the phone page nor read another file from here. A PDF is not, since no browser runs
+ * anything of this address in one and Chromium does not show it with a lock.
  */
 export async function sendGivenFile(
   file: GivenFile | string | undefined,
@@ -102,7 +104,7 @@ export async function sendGivenFile(
       )
     }
     if (type === 'text/html' || type === 'image/svg+xml')
-      response.set('Content-Security-Policy', AGENT_PAGE_POLICY)
+      response.set(CSP_HEADER, PHONE_PAGE_POLICY)
     response.type(type)
     // Android shows a PDF in its own viewer, by this name.
     response.set('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(name)}`)

@@ -7,7 +7,7 @@ import { SshFailed } from '../src/main/remote-server/ssh'
 import { resolveMessagePaths, THIS_COMPUTER } from '../src/main/message-paths'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { MOST_BYTES_A_WINDOW_DRAWS } from '../src/main/resources/resources'
-import { AGENT_PAGE_POLICY } from '../src/shared/agent-page-policy'
+import { PHONE_PAGE_POLICY } from '../src/shared/agent-page-policy'
 import { OPEN_ON_YOUR_COMPUTER, phoneFileUrl, type PhoneFile } from '../src/shared/phone-files'
 import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { askedOfAPerson, handover, routedProviderQuestion, SESSION } from './helpers/queue-fixtures'
@@ -33,7 +33,12 @@ const A_PAGE_THAT_TRIES = (
 ${CHANGES.map((kind) => `<img src="/api/command?kind=${kind}&amp;sessionId=${SESSION}">`).join('')}
 <img src="/api/press"><img src="/api/attachment?name=x">
 <a href="${another.replaceAll('&', '&amp;')}">Notes</a> <a href="/api/command">Command</a>
-<a target="_blank" href="${another.replaceAll('&', '&amp;')}">Beside</a><script>
+<a target="_blank" href="${another.replaceAll('&', '&amp;')}">Beside</a>
+<form onsubmit="event.preventDefault(); total.textContent = +beds.value * 4">
+  <input id="beds" value="3"> <button>Count</button> <output id="total"></output></form>
+<form><button>No address</button></form>
+<form method="post" enctype="text/plain" action="/api/command"><button>Stop the agent</button></form>
+<script>
 const got = []
 const said = (what) => got.push(what)
 const tried = [
@@ -42,8 +47,13 @@ const tried = [
     body: JSON.stringify({ kind: 'interrupt', sessionId: '${SESSION}' }) }).then(() => said('command'), () => {}),
   fetch(${JSON.stringify(another)}, { credentials: 'include' })
     .then((answer) => answer.text()).then(() => said('file'), () => {}),
+  new Promise((done) => {
+    const link = new WebSocket(location.origin.replace('http', 'ws') + '/events')
+    link.onopen = () => done(said('link'))
+    link.onerror = done
+  }),
 ]
-Promise.all(tried).then(() => (document.title = 'Ran, and managed: ' + got.join(', ')))
+Promise.all(tried).then(() => (document.title = 'Ran, and managed ' + (got.join(', ') || 'nothing')))
 </script>`
 
 function garden() {
@@ -117,7 +127,7 @@ it('hands a file only to a paired phone, each kind as the browser shows it', asy
     expect(notes).toMatchObject({ status: 200, type: 'text/html; charset=utf-8' })
     expect(notes.text).toContain('width=device-width')
     expect(notes.text).toContain('Peas &lt;b>first&lt;/b>.')
-    const lock = AGENT_PAGE_POLICY
+    const lock = PHONE_PAGE_POLICY
     expect(await ask(named('plan.html'), cookie)).toMatchObject({ status: 200, lock })
     expect(await ask({ kept: 'res_plan' }, cookie)).toMatchObject({ status: 200, lock })
     expect(await ask(named('beds.svg'), cookie)).toMatchObject({ type: 'image/svg+xml', lock })
@@ -130,8 +140,11 @@ it('hands a file only to a paired phone, each kind as the browser shows it', asy
     expect(await ask(named('huge.pdf'), cookie)).toMatchObject({ type: 'application/pdf' })
     for (const name of ['seeds.xlsx', 'huge.txt'])
       expect((await ask(named(name), cookie)).text, name).toContain(OPEN_ON_YOUR_COMPUTER)
-    for (const gone of [named('gone.txt'), named(''), { kept: 'res_gone' }])
-      expect(await ask(gone, cookie)).toMatchObject({ status: 404 })
+    for (const gone of [named('gone.txt'), named(''), { kept: 'res_gone' }]) {
+      const said = await ask(gone, cookie)
+      expect(said.status).toBe(404)
+      expect(said.text).toContain('File not found. Ask the agent.')
+    }
     expect(host.openMessagePath).not.toHaveBeenCalled()
   } finally {
     await access.stop()
@@ -264,8 +277,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       const browser = await chromium.launch()
       try {
         const context = await browser.newContext({ viewport: { width: 390, height: 760 } })
+        context.setDefaultTimeout(8_000)
         const phone = await context.newPage()
-        phone.setDefaultTimeout(8_000)
         await phone.goto(access.scanUrl)
         const fromTheCard = await opened(context, () =>
           phone.locator('[data-cy="file-rows"] button').click(),
@@ -319,7 +332,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await shownReport.getByRole('heading', { name: 'Frost dates' }).waitFor()
         await shownReport.close()
         const shownPlan = await opened(context, () => row('plan.html').click())
-        expect(await shownPlan.title()).toBe('Plan')
+        await expect.poll(() => shownPlan.title()).toBe(RAN)
         await shownPlan.close()
         await row('beds/').click()
         await expect
@@ -359,11 +372,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   30_000,
 )
 
-/** The page is shown, and nothing in it ran within a second. */
+const RAN = 'Ran, and managed nothing'
+
+/** The page is shown and its own buttons work, and nothing it tried reached BroCrew. */
 async function managesNothing(page: Page): Promise<void> {
   await page.getByRole('heading', { name: 'Spring plan' }).waitFor()
-  await page.waitForTimeout(1_000)
-  expect(await page.title()).toBe('Plan')
+  await expect.poll(() => page.title()).toBe(RAN)
   // A link in it still leads on, but a page of its own origin brings no pairing along.
   for (const [link, says] of [
     ['Notes', 'Unauthorized'],
@@ -379,6 +393,15 @@ async function managesNothing(page: Page): Promise<void> {
   )
   await beside.getByText('Unauthorized').waitFor()
   await beside.close()
+  await page.getByRole('button', { name: 'Count' }).click()
+  expect(await page.locator('#total').innerText()).toBe('12')
+  // A form that would leave for the phone page's own address keeps the page, and what it holds. Last,
+  // since the test's browser goes on waiting for the page such a form would lead to.
+  for (const name of ['No address', 'Stop the agent']) {
+    await page.getByRole('button', { name }).dispatchEvent('click')
+    await page.waitForTimeout(300)
+    expect(await page.locator('#total').innerText(), name).toBe('12')
+  }
 }
 
 async function opened(context: BrowserContext, act: () => Promise<void>): Promise<Page> {
