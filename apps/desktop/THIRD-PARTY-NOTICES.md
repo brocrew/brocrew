@@ -145,12 +145,17 @@ with it inside the archive; a package that ships none says so.
 - `smol-toml` 1.7.0 — Copyright (c) Squirrel Chat et al., All rights reserved.
 - `source-map-js` 1.2.1 — Copyright (c) 2009-2011, Mozilla Foundation and contributors
 
-#### BlueOak-1.0.0 (1)
+#### BlueOak-1.0.0 (5)
 
+- `chownr` 3.0.0 — copyright in it.
+- `minipass` 7.1.3 — copyright in it.
 - `sax` 1.6.1 — copyright in it.
+- `tar` 7.5.21 — copyright in it.
+- `yallist` 5.0.0 — copyright in it.
 
-#### ISC (27)
+#### ISC (28)
 
+- `@isaacs/fs-minipass` 4.0.1 — Copyright (c) Isaac Z. Schlueter and Contributors
 - `cliui` 6.0.0 — Copyright (c) 2015, Contributors
 - `d3-color` 3.1.0 — Copyright 2010-2022 Mike Bostock
 - `d3-dispatch` 3.0.1 — Copyright 2010-2021 Mike Bostock
@@ -179,7 +184,7 @@ with it inside the archive; a package that ships none says so.
 - `yargs-parser` 18.1.3 — Copyright (c) 2016, Contributors
 - `zod-to-json-schema` 3.25.2 — Copyright (c) 2020, Stefan Terdell
 
-#### MIT (159)
+#### MIT (160)
 
 - `@babel/helper-string-parser` 7.29.7 — Copyright (c) 2014-present Sebastian McKenzie and other contributors
 - `@babel/helper-validator-identifier` 7.29.7 — Copyright (c) 2014-present Sebastian McKenzie and other contributors
@@ -285,6 +290,7 @@ with it inside the archive; a package that ships none says so.
 - `merge-descriptors` 2.0.0 — Copyright (c) Jonathan Ong <me@jongleberry.com> · Copyright (c) Douglas Christopher Wilson <doug@somethingdoug.com> · Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 - `mime-db` 1.54.0 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2015-2022 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `mime-types` 3.0.2 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `minizlib` 3.1.0 — Copyright (c) 2017-2023 Isaac Z. Schlueter and Contributors · Copyright (c) 2017-2023 Node.js contributors. All rights reserved. · Copyright (c) 2017-2023 Joyent, Inc. and other Node contributors. All rights reserved.
 - `ms` 2.0.0 — Copyright (c) 2016 Zeit, Inc.
 - `ms` 2.1.3 — Copyright (c) 2020 Vercel, Inc.
 - `nanoid` 3.3.16 — Copyright 2017 Andrey Sitnik <andrey@sitnik.ru>
