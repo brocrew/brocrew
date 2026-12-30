@@ -29,5 +29,9 @@ The app sends `POST /transcribe` under the plugin's admin path, with the admin t
 - A download starts in the background: a change on your settings page has to be answered within 150 seconds, and the page then reads the progress.
 - On a Mac the files of a package arrive without permission to run. Copy your program to your data folder and make it runnable there.
 - Run the engine in a process of its own, so that your settings page and Cancel still work while it loads or thinks.
+- Keep the answer to your settings page's `read` under 12 KB. A bigger one currently closes the connection for every plugin of the workspace.
+- One plugin can do both, hear and speak, with a download for each. While a part isn't downloaded, answer its requests with an error status and a sentence that says where to download it.
+- A plugin has one package per system. If your plugin can only do a job on one of them, leave that hook, its note and its permission out of the other package. The app then doesn't offer it there.
+- The app may close your plugin at any time. End your engine with it, and let an unfinished download go on from where it stopped.
 
 `plugins/elevenlabs` is a working example.
