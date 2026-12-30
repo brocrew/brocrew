@@ -10,9 +10,6 @@
  * against an existing table. Refuse an already nonmonotonic journal, modified prior entries,
  * or anything other than one appended entry instead of repairing historical migrations.
  * Snapshots hold no timestamp, so only the journal needs this correction.
- *
- * Leave clean-base's `MIGRATIONS` update manual: its source census checks the count, but its
- * fresh-install explanation also needs review when schema contents change.
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'

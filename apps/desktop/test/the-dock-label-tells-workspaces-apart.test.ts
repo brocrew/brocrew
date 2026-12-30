@@ -12,10 +12,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { join } from 'node:path'
 import { writeWorkspaceFile } from '../src/main/themes/state'
 import { nameWorkspace } from '../src/main/workspaces'
-import { DOCK_LABEL_PART } from '../../../scripts/lib/clean-base.mjs'
 import type { NativeImage } from 'electron'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
@@ -579,7 +578,7 @@ describe('the file is read and written carefully', () => {
     },
   )
 
-  it('writes complete records through unique exclusive temporary names the reset knows', async () => {
+  it('writes complete records through unique exclusive temporary names', async () => {
     const names: string[] = []
     for (const name of ['ONE', 'TWO']) {
       const text = `${JSON.stringify({ name })}\n`
@@ -587,7 +586,6 @@ describe('the file is read and written carefully', () => {
         rename: async (from, to) => {
           const temporary = String(from)
           names.push(temporary)
-          expect(DOCK_LABEL_PART.test(basename(temporary))).toBe(true)
           expect(readFileSync(temporary, 'utf8')).toBe(text)
           await expect(writeFile(from, 'collision', { flag: 'wx' })).rejects.toMatchObject({
             code: 'EEXIST',

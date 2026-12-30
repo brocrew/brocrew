@@ -57,7 +57,7 @@ describe('every test project runs in a fictional home', () => {
       )
     }
     inline('vitest.config.ts', ['shared', 'runtime', 'scripts', 'past-work-performance'])
-    inline('vitest.gate-only.config.ts', ['gate-only-desktop', 'gate-only-scripts'])
+    inline('vitest.gate-only.config.ts', ['gate-only-desktop'])
 
     const desktop = codeOf(read('apps/desktop/vitest.config.ts'))
     expect(desktop).toContain("name: 'desktop'")

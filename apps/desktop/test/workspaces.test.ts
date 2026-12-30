@@ -21,7 +21,6 @@ import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import { NESTED_USERDATA_SIGNS } from '../../../scripts/lib/clean-base.mjs'
 import { pinTheDataFolder, workspaceOf, type PinnableApp } from '../src/main/data-folder'
 import {
   publishWorkspacePresence,
@@ -33,7 +32,6 @@ import {
   argumentsToOpen,
   asStartedOn,
   aWorkspaceName,
-  BROBOT_FOLDER_SIGNS,
   checkWorkspaceFolder,
   folderForANewWorkspace,
   forgetWorkspace,
@@ -457,10 +455,6 @@ describe('§3 · what may be a workspace', () => {
       if (temporary === undefined) delete process.env['TMPDIR']
       else process.env['TMPDIR'] = temporary
     }
-  })
-
-  it('⚑ the signs of a workspace are the ones a reset reads a nested data folder by', () => {
-    expect([...BROBOT_FOLDER_SIGNS]).toEqual([...NESTED_USERDATA_SIGNS])
   })
 })
 
