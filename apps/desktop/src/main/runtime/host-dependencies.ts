@@ -62,6 +62,12 @@ export interface PauseKept {
   write(now: PauseNow): void
 }
 
+/** The person's assistant as this workspace keeps it, the conversation also while it is off. */
+export interface AssistantKept {
+  read(): { readonly on: boolean; readonly conversation: string | null }
+  write(now: { readonly on: boolean; readonly conversation: string | null }): void
+}
+
 /** `since`: when the person pressed the pause that is on. A pause an older version kept has none. */
 export interface PauseNow {
   readonly paused: boolean
@@ -127,8 +133,10 @@ export interface RuntimeHostDeps {
   memoryKnowledge?: MemoryService
   /** Asks the person's window to do something; only the assistant is handed it. */
   askWindow?: AsksWindow
-  /** The conversation the person chose as their assistant. Absent: nobody can choose one. */
-  assistant?: { read(): string | null; write(sessionId: string | null): void }
+  /** Whether the person has an assistant here, and which. Absent: this host has none. */
+  assistant?: AssistantKept
+  /** The standing rules the assistant is made with. */
+  assistantText?(): string
   /** Each provider's program version. Absent: each says it cannot be told. */
   providerVersions?(
     connection?: ProviderConnection,
