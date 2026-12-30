@@ -8,24 +8,22 @@ const TRIES = 20
 
 export const KeptPlugin = z.object({ id: z.string(), name: z.string(), note: z.string() })
 
-interface ChoiceDeps<One extends SpeechPlugin> {
+interface ChoiceDeps {
   /** What a person chose, as kept on this computer. */
   readonly kept: () => SpeechPlugin | null
   readonly keep: (plugin: SpeechPlugin | null) => void
-  readonly list: () => Promise<SpeechPlugins<One>> | undefined
-  /** A whole list came; answers whether it settled the choice. */
-  readonly listed?: (list: SpeechPlugins<One>) => boolean
+  readonly list: () => Promise<SpeechPlugins> | undefined
   /** The choice moved, or what there is to choose from. */
   readonly changed: () => void
   readonly ending: AbortSignal
 }
 
 /** Which plugin a person chose for one thing, among those that offer it. */
-export class PluginChoice<One extends SpeechPlugin = SpeechPlugin> {
+export class PluginChoice {
   /** The plugins there were to choose from when that was last known. */
   private known: readonly SpeechPlugin[] | null = null
   private asking: Promise<void> | undefined
-  constructor(private readonly deps: ChoiceDeps<One>) {}
+  constructor(private readonly deps: ChoiceDeps) {}
 
   /**
    * What was chosen, at once: the plugins start seconds after the app and are gone while they are
@@ -52,25 +50,20 @@ export class PluginChoice<One extends SpeechPlugin = SpeechPlugin> {
   /** One that is installed and no longer offers this stays chosen until the person picks another. */
   private withTheChosen(
     installed: readonly string[],
-    plugins: readonly One[],
+    plugins: readonly SpeechPlugin[],
   ): readonly SpeechPlugin[] {
     const kept = this.deps.kept()
     const silent = kept && installed.includes(kept.id) && !plugins.some(({ id }) => id === kept.id)
-    const offered = plugins.map(({ id, name, note }) => ({ id, name, note }))
-    return silent ? [...offered, kept] : offered
+    return silent ? [...plugins, kept] : plugins
   }
 
   private async askThePlugins(): Promise<void> {
     for (let tries = 0; tries < TRIES && !this.deps.ending.aborted; tries++) {
       if (tries > 0) await new Promise((again) => setTimeout(again, ASK_AGAIN).unref())
       const before = JSON.stringify(this.known)
-      let settled = false
       const list = await this.deps.list()?.catch(() => undefined)
-      if (list?.complete) {
-        settled = this.deps.listed?.(list) ?? false
-        this.known = this.withTheChosen(list.installed, list.plugins)
-      }
-      if (settled || JSON.stringify(this.known) !== before) this.deps.changed()
+      if (list?.complete) this.known = this.withTheChosen(list.installed, list.plugins)
+      if (JSON.stringify(this.known) !== before) this.deps.changed()
       if (list?.complete) return
     }
   }

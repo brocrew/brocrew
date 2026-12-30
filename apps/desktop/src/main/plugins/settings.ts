@@ -11,7 +11,7 @@ import { managedPluginFailure } from '@brobot2/runtime/plugin-failure'
 import { displayedDetailsHash } from './mutation-disclosure'
 import { PluginListError } from './catalogue/list-error'
 import type { Transcribed } from './lifecycle/dictation'
-import type { SpeakingPlugin, Spoken } from './lifecycle/speaking'
+import type { Spoken } from './lifecycle/speaking'
 import type { SpeechPlugins } from './lifecycle/speech'
 import type { SpeakingAgent, SpeakingPhase } from '../../shared/speaking'
 import {
@@ -94,8 +94,8 @@ export interface PluginSettingsController {
   transcribe?(id: string, file: string, signal: AbortSignal): Promise<Transcribed>
   /** Tells of each plugin this app installed, updated or removed. */
   onPluginsChanged?(listener: () => void): void
-  /** Those already `met` aren't asked whether agents speak there. Absent where the plugin host is older. */
-  speakingPlugins?(met: readonly string[]): Promise<SpeechPlugins<SpeakingPlugin>>
+  /** Absent where the plugin host is an older one. */
+  speakingPlugins?(): Promise<SpeechPlugins>
   /** Has a plugin read the text in `file` aloud, until it is over or `signal` ends it. */
   speak?(
     id: string,

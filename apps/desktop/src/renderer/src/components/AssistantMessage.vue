@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, useId, watch } from 'vue'
+import { computed, inject, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { shownKey, SHOWN_FILES } from '../lib/shown-files'
@@ -137,6 +137,20 @@ const readers = computed(() =>
   props.newest && aloud.value && aloud.value.who.choices.length > 1 ? aloud.value.who : null,
 )
 const readersId = `readers-${useId()}`
+const readersMenu = useTemplateRef('readersMenu')
+/** The person pressed Read aloud before anybody had chosen: this is read once they choose. */
+const readsNext = ref(false)
+async function chooseFirst(): Promise<void> {
+  readsNext.value = true
+  await nextTick()
+  readersMenu.value?.open()
+}
+async function chooseReader(plugin: string | null): Promise<void> {
+  const reads = readsNext.value
+  readsNext.value = false
+  await aloud.value?.choose(plugin)
+  if (reads) aloud.value?.press(chooseFirst)
+}
 const stops = computed(() => aloud.value?.now && aloud.value.now !== 'failed')
 
 /** Distinct per message, so each choice group names the note that explains it. */
@@ -173,7 +187,7 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
               :class="{ sounding: aloud.now === 'playing' }"
               data-cy="read-aloud"
               :disabled="!aloud.canPress"
-              @click="aloud.press()"
+              @click="aloud.press(chooseFirst)"
             >
               <svg class="icon" aria-hidden="true">
                 <use :href="stops ? '#i-square' : '#i-play'" />
@@ -188,20 +202,22 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
               aria-haspopup="dialog"
               :aria-label="`Who reads aloud: ${readers.inUse?.name ?? 'nothing chosen yet'}`"
               data-cy="speaking-who"
+              @click="readsNext = false"
             >
               <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
             </button>
           </span>
           <SpeechMenu
-            v-if="readers"
+            v-if="readers || readsNext"
             :id="readersId"
+            ref="readersMenu"
             class="readers"
             heading="For Read aloud, and for agents that speak to you."
-            :choices="readers.choices"
-            :in-use="readers.inUse ? readers.inUse.id : undefined"
+            :choices="aloud.who.choices"
+            :in-use="aloud.who.inUse?.id"
             cy="speaking"
             @look="aloud.look()"
-            @choose="aloud.choose"
+            @choose="chooseReader"
           />
         </span>
       </div>

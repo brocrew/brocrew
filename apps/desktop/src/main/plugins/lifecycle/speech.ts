@@ -37,17 +37,22 @@ export function speechNote(
   return note === undefined ? null : cut(note, LONGEST_NOTE)
 }
 
-export const SpeechPluginShape = z.strictObject({
+const SpeechPluginShape = z.strictObject({
   id: z.string(),
   name: z.string(),
   note: z.string().max(LONGEST_NOTE),
 })
-export interface SpeechPlugins<One extends SpeechPlugin = SpeechPlugin> {
+export const SpeechPluginsShape = z.strictObject({
+  complete: z.boolean(),
+  installed: z.array(z.string()),
+  plugins: z.array(SpeechPluginShape),
+})
+export interface SpeechPlugins {
   /** False while an installed plugin could be missing from the list. */
   readonly complete: boolean
   /** Every installed plugin, also one that no longer offers this. */
   readonly installed: readonly string[]
-  readonly plugins: readonly One[]
+  readonly plugins: readonly SpeechPlugin[]
 }
 
 /** The installed plugins with such a sentence, whether they run or not. */

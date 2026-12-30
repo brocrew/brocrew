@@ -96,7 +96,7 @@ const Request = z.discriminatedUnion('kind', [
     requestId: z.uuid(),
     file: z.string(),
   }),
-  z.strictObject({ kind: z.literal('speaking-plugins'), met: z.array(id) }),
+  z.strictObject({ kind: z.literal('speaking-plugins') }),
   z.strictObject({
     kind: z.literal('speak'),
     pluginId: id,
@@ -526,7 +526,7 @@ export async function servePersonPluginControl(options: {
               ),
             )
           case 'speaking-plugins':
-            return speakingPlugins(options.controller, handle, visible, request.met)
+            return speakingPlugins(options.controller, visible)
           case 'speak':
             return withTransfer(request.requestId, request.pluginId, (transfer) =>
               speakWith(

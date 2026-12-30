@@ -13,7 +13,7 @@ import {
   pluginsWith,
   runningPlugin,
   speechNote,
-  SpeechPluginShape,
+  SpeechPluginsShape,
   withItsServer,
   type SpeechPlugins,
 } from './speech'
@@ -35,11 +35,6 @@ export const dictationNote = (manifest: PluginManifest): string | null =>
     'dictation-note',
   )
 
-const DictationPlugins = z.strictObject({
-  complete: z.boolean(),
-  installed: z.array(z.string()),
-  plugins: z.array(SpeechPluginShape),
-})
 /** `error` is the plugin's own sentence when it could not, null once the text is written. */
 const Transcribed = z.union([
   z.strictObject({ error: z.string().max(LONGEST_SENTENCE).nullable() }),
@@ -72,7 +67,7 @@ export async function transcribeWith(
 export function dictationOver(channel: PersonChannel) {
   return {
     async dictationPlugins(): Promise<SpeechPlugins> {
-      return DictationPlugins.parse(await channel.call({ kind: 'dictation-plugins' }))
+      return SpeechPluginsShape.parse(await channel.call({ kind: 'dictation-plugins' }))
     },
     async transcribe(pluginId: string, file: string, signal: AbortSignal): Promise<Transcribed> {
       return Transcribed.parse(

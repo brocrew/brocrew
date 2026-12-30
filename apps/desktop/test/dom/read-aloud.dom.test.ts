@@ -6,13 +6,7 @@ import { provideReadAloud } from '../../src/renderer/src/composables/useReadAlou
 import type { AssistantItem } from '../../src/renderer/src/lib/transcript'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import { isPathSegment } from '../../src/shared/profile-name'
-import {
-  NOBODYS_VOICE,
-  type SpeakingPhase,
-  type SpeakingState,
-  type SpokenResult,
-} from '../../src/shared/speaking'
+import type { SpeakingPhase, SpeakingState, SpokenResult } from '../../src/shared/speaking'
 import { useVoiceInput } from '../../src/renderer/src/lib/voice-input'
 import type { VoiceBridge, VoiceResult, VoiceState } from '../../src/shared/voice'
 import { mount, paneProps, record, unmountAll } from './harness'
@@ -271,35 +265,6 @@ it.each([
   await settled()
 })
 
-it('takes its turn with agents while nobody has chosen, in the computer’s own voice', async () => {
-  const { said } = ownVoice()
-  const p = plugins({ chosen: null, plugins: [VOICE], decided: false })
-  conversation(words('First.\n\nThen more.'))
-  await settled()
-  buttons()[0]!.click()
-  await settled()
-  const [reading] = p.readings
-  // Not in this agent's name: its voice there could send the text to a service nobody chose.
-  expect(reading).toMatchObject({ text: 'First.\n\nThen more.', agent: NOBODYS_VOICE })
-  expect(isPathSegment(NOBODYS_VOICE.slug)).toBe(false)
-  p.phase(reading!.id, 'waiting')
-  await settled()
-  expect(document.querySelector('[data-cy="read-aloud-waits"]')).not.toBeNull()
-  buttons()[0]!.click()
-  await settled()
-  expect(p.client.stop).toHaveBeenCalledWith(reading!.id)
-  expect(says()).toEqual(['Read aloud'])
-  buttons()[0]!.click()
-  await settled()
-  expect(said).toEqual([])
-  // A plugin that isn't running speaks for nobody, so there is nobody to wait for.
-  p.readings[1]!.end({ ok: false, error: null, off: true })
-  await settled()
-  expect(said.map(({ text }) => text)).toEqual(['First.'])
-  buttons()[0]!.click()
-  await settled()
-})
-
 it('reads with whom another BroCrew on this computer has chosen meanwhile', async () => {
   const { said } = ownVoice()
   const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })
@@ -488,6 +453,89 @@ it('offers who reads aloud beside the newest answer, only while there is a choic
   expect(arrows()).toHaveLength(0)
 })
 
+const isOpen = () => menu()?.matches(':popover-open') === true
+const chooses = async (one: string) => {
+  document.querySelector<HTMLElement>(`[data-cy="speaking-choose-${one}"]`)!.click()
+  await settled()
+}
+
+it.each([
+  ['the newest answer', 1, 'Second fictional answer.'],
+  ['an older one, which has no arrow', 0, 'First fictional answer.'],
+])('has a person choose at the first press beside %s, and then reads it', async (_, at, text) => {
+  const { said } = ownVoice()
+  const p = plugins({ chosen: null, plugins: [VOICE], decided: false })
+  wholeConversation()
+  await expect.poll(arrows).toHaveLength(1)
+  buttons()[at]!.click()
+  await expect.poll(isOpen).toBe(true)
+  expect(says(), 'nothing is read yet').toEqual(['Read aloud', 'Read aloud'])
+  expect(p.client.speak).not.toHaveBeenCalled()
+  const [button, there] = [buttons()[at]!, menu()!].map((one) => one.getBoundingClientRect())
+  expect(Math.abs(there!.right - button!.right), 'it hangs from that button').toBeLessThan(60)
+
+  await chooses(VOICE.id)
+  expect(isOpen()).toBe(false)
+  expect(p.client.choose.mock.calls).toEqual([[VOICE.id]])
+  expect(p.readings.map((one) => one.text)).toEqual([text])
+  expect(says()[at]).toBe('Stop')
+  p.readings[0]!.end({ ok: true })
+  await settled()
+
+  // From then on the choice counts.
+  buttons()[1 - at]!.click()
+  await settled()
+  expect(isOpen()).toBe(false)
+  expect(p.readings).toHaveLength(2)
+  p.readings[1]!.end({ ok: true })
+  await settled()
+  expect(said).toEqual([])
+})
+
+it('reads with the computer’s own voice once that is chosen at the first press', async () => {
+  const { said } = ownVoice()
+  const p = plugins({ chosen: null, plugins: [VOICE], decided: false })
+  wholeConversation()
+  await expect.poll(arrows).toHaveLength(1)
+  buttons().at(-1)!.click()
+  await expect.poll(isOpen).toBe(true)
+  await chooses('own')
+  expect(p.client.choose.mock.calls).toEqual([[null]])
+  expect(said.map((one) => one.text)).toEqual(['Second fictional answer.'])
+  said[0]!.onend!()
+  await settled()
+})
+
+it('reads nothing where the menu was left, or opened with the arrow', async () => {
+  ownVoice()
+  const p = plugins({ chosen: null, plugins: [VOICE], decided: false })
+  wholeConversation()
+  await expect.poll(arrows).toHaveLength(1)
+  buttons().at(-1)!.click()
+  await expect.poll(isOpen).toBe(true)
+  menu()!.hidePopover()
+  await settled()
+  expect(p.client.choose).not.toHaveBeenCalled()
+  arrows()[0]!.click()
+  await expect.poll(isOpen).toBe(true)
+  await chooses(VOICE.id)
+  expect(p.client.choose).toHaveBeenCalledOnce()
+  expect(p.client.speak).not.toHaveBeenCalled()
+})
+
+it('has a person choose also where a plugin that speaks came just before the press', async () => {
+  const { said } = ownVoice()
+  const p = plugins(nobody)
+  wholeConversation()
+  await expect.poll(says).toHaveLength(2)
+  // Nobody tells this window of it.
+  p.quietlyTo({ chosen: null, plugins: [VOICE], decided: false })
+  buttons()[0]!.click()
+  await expect.poll(isOpen).toBe(true)
+  expect(says()).toEqual(['Read aloud', 'Read aloud'])
+  expect(said).toEqual([])
+})
+
 it('lets a person leave a plugin that does not answer, while no plugin is known', async () => {
   const own = ownVoice()
   plugins({ chosen: VOICE, plugins: null, decided: true })
@@ -512,8 +560,7 @@ it('offers a plugin that speaks where the computer has no voice of its own, and 
   await p.turnsTo({ chosen: null, plugins: [VOICE], decided: false })
   expect(arrows()).toHaveLength(1)
   const chooseAndPress = async (one: string) => {
-    document.querySelector<HTMLElement>(`[data-cy="speaking-choose-${one}"]`)!.click()
-    await settled()
+    await chooses(one)
     buttons().at(-1)!.click()
     await settled()
   }

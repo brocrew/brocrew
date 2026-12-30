@@ -548,9 +548,9 @@ export function productionPluginController() {
       }
       return connection.transcribe ? connection.transcribe(id, file, signal) : { off: true }
     },
-    async speakingPlugins(met) {
+    async speakingPlugins() {
       const connection = current()
-      return connection.speakingPlugins ? connection.speakingPlugins(met) : fail()
+      return connection.speakingPlugins ? connection.speakingPlugins() : fail()
     },
     async speak(...asked) {
       let connection: ReturnType<typeof current>
