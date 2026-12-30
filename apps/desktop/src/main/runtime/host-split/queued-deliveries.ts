@@ -719,14 +719,10 @@ export class QueuedDeliveries {
       from?.who === 'a-caller-with-an-id' && says !== null
         ? this.host.theReceiverOf(session.id, facts)
         : {}
-    const whose = () =>
-      whoseWordsTheseAre(
-        by,
-        this.host.profileOf(),
-        facts,
-        says ?? undefined,
-        this.host.isTheAssistant(session.id) ? session.id : null,
-      )
+    const whose = () => {
+      const assistant = this.host.isTheAssistant(session.id) ? session.id : null
+      return whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined, assistant)
+    }
     const messageToHold = (
       authorship: QueuedMessage['authorship'],
       drives: string | null,
