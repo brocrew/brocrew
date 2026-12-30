@@ -83,7 +83,7 @@ const PLAIN_STOP_TITLE = 'Stop — the turn is asked to stop (Esc)'
 /** ⚑ Who the pane says is working — `agentName` over the meta's profile, as the pane asks it. */
 const WHO = agentName(CODEX_META.profileId, null)
 /** The foot while words wait in the box during a turn — the same line whether or not something already waits. */
-const NOT_SENT = `Not sent yet · Queue sends it when ${WHO} finishes`
+const NOT_SENT = `Not sent yet · Queue sends it when ${WHO} finishes. Esc stops the agent.`
 
 const DRAFT = 'no, look at the migration first'
 
@@ -153,7 +153,7 @@ describe('§1 · a running Codex conversation with a draft: Stop and send says t
     const foot = m.q('composer-hint')
     expect(text(foot)).toBe(NOT_SENT)
     expect(stopAndSendTitle(m)).toBe(TITLE)
-    expect(keyHints(foot)).toEqual([])
+    expect(keyHints(foot)).toEqual(['Esc'])
     expect(visible(foot)).toBe(true)
     assertDrawn(foot, 'the busy foot with a draft', m.host)
 
@@ -192,7 +192,7 @@ describe('§2 · with a message already waiting, the foot and Stop and send are 
       const foot = m.q('composer-hint')
       expect(text(foot)).toBe(NOT_SENT)
       expect(text(foot)).not.toContain('Cancel it')
-      expect(keyHints(foot)).toEqual([])
+      expect(keyHints(foot)).toEqual(['Esc'])
       assertDrawn(foot, `the foot with a message waiting (not yours: ${String(notYours)})`, m.host)
       // ⚑ …and the button is the same Stop and send.
       expect(stopAndSendTitle(m)).toBe(TITLE)

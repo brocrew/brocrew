@@ -234,8 +234,7 @@
 
 /* The worded choices: what a press does is read, not guessed from an icon. */
 .queue-button,
-.interrupt-send-button,
-.stop-now-button {
+.interrupt-send-button {
   display: inline-flex;
   height: var(--control-h);
   align-items: center;
@@ -248,8 +247,7 @@
 }
 
 /* The shortcut keeps the button's full ink, for contrast; the bolder action word leads it. */
-.queue-button,
-.stop-now-button {
+.queue-button {
   font-weight: var(--fw-semibold);
 }
 
@@ -259,28 +257,10 @@
   font-weight: var(--fw-normal);
 }
 
-/* Stop now is the primary choice for a box holding only "stop", so it is filled. */
-.stop-now-button {
-  border: 0;
-  background: var(--danger);
-  color: var(--accent-ink);
-}
-
-.stop-now-button:hover {
-  filter: brightness(1.08);
-}
-
 .queue-button {
   border: 0;
   background: var(--accent-solid-bg);
   color: var(--accent-ink);
-}
-
-/* Beside Stop now, queueing the word is the lesser choice. */
-.queue-button.secondary {
-  border: var(--border-width) solid var(--control-border);
-  background: transparent;
-  color: var(--text);
 }
 
 .queue-button:disabled {

@@ -38,7 +38,7 @@ import {
   type PluginReviewProgress,
 } from '../../../shared/plugin-settings'
 import { createRepoAwarePluginVerifier } from '../package-verifier'
-import { pluginSha256, verifyPluginDigest, PLUGIN_LIMITS } from '../package-digests'
+import { pluginSha256, PLUGIN_LIMITS } from '../package-digests'
 import { strictPluginJson } from '../strict-json'
 import type { PluginMutationBlocked, PluginMutationConsent } from '../../../shared/plugin-settings'
 import { PluginSupervisorError, type Refusal } from '../supervisor/protocol'
@@ -134,7 +134,11 @@ export async function connectPluginSettings(options: {
     badSource = false
   let blocked: PluginMutationBlocked | null = null,
     policyDigest: string | undefined
-  const consents = new Map<string, PluginMutationConsent & { action: 'install' | 'update' }>()
+  /** `archive` is what the review downloaded, held for its Install or Update. */
+  const consents = new Map<
+    string,
+    PluginMutationConsent & { action: 'install' | 'update'; archive?: Uint8Array }
+  >()
   const reviews = new Map<string, PluginMutationReview>()
   const reviewListeners = new Set<() => void>()
   let reviewEpoch = 0
@@ -443,10 +447,13 @@ export async function connectPluginSettings(options: {
         value.preparation !== parsed.data.preparation ||
         value.releaseDigest !== parsed.data.releaseDigest ||
         (value.displayedDetailsHash !== undefined &&
-          value.displayedDetailsHash !== parsed.data.displayedDetailsHash) ||
-        admitted.entries.find((entry) => entry.id === id)?.archive.sha256 !== value.releaseDigest
+          value.displayedDetailsHash !== parsed.data.displayedDetailsHash)
       )
         return failPolicy()
+      const entry = admitted.entries.find((one) => one.id === id)
+      if (entry?.archive.sha256 !== value.releaseDigest) return failPolicy()
+      // The owner takes a package it finds in the vault and downloads none.
+      if (value.archive) await vault.stage(entry, value.archive, catalogueProof)
       if (action === 'update') await invalidate(id)
       if (!alive || switching || ticket !== generation) return failPolicy()
       await ownerDownloadCall(
@@ -666,29 +673,32 @@ export async function connectPluginSettings(options: {
         if (current()) transfer?.onProgress({ ...value, requestId, id })
       }
       try {
-        const archive = await (
-          options.download ??
-          ((release, signal, onProgress) =>
-            downloadPluginBytes({
-              url: release.archive.url,
-              maximum: PLUGIN_LIMITS.archiveBytes,
-              size: release.archive.size,
-              sha256: release.archive.sha256,
-              signal,
-              onProgress,
-            }))
-        )(entry, signal, (receivedBytes) =>
-          progress({ phase: 'downloading', receivedBytes, totalBytes: entry.archive.size }),
-        )
-        if (!current()) return failPolicy()
-        progress({
-          phase: 'checking',
-          receivedBytes: archive.length,
-          totalBytes: entry.archive.size,
+        let archive: Uint8Array | undefined
+        const checked = await vault.load(entry, catalogue).catch(async () => {
+          archive = await (
+            options.download ??
+            ((release, signal, onProgress) =>
+              downloadPluginBytes({
+                url: release.archive.url,
+                maximum: PLUGIN_LIMITS.archiveBytes,
+                size: release.archive.size,
+                sha256: release.archive.sha256,
+                signal,
+                onProgress,
+              }))
+          )(entry, signal, (receivedBytes) =>
+            progress({ phase: 'downloading', receivedBytes, totalBytes: entry.archive.size }),
+          )
+          if (!current()) return failPolicy()
+          progress({
+            phase: 'checking',
+            receivedBytes: archive.length,
+            totalBytes: entry.archive.size,
+          })
+          stage = 'verify'
+          return catalogue.verifyPackage(id, entry.version, archive)
         })
-        stage = 'verify'
-        verifyPluginDigest(archive, entry.archive, PLUGIN_LIMITS.archiveBytes)
-        const details = releaseDisclosure(catalogue.verifyPackage(id, entry.version, archive))
+        const details = releaseDisclosure(checked)
         stage = 'owner-prepare'
         const proof = await prepareOwnerMutation(action, id, {
           requestId,
@@ -718,7 +728,7 @@ export async function connectPluginSettings(options: {
         const consent = { ...proof, displayedDetailsHash: displayedDetailsHash(display) }
         const shown = PluginMutationReviewSchema.parse({ ...display, consent })
         reviews.set(id, shown)
-        consents.set(id, { ...consent, action })
+        consents.set(id, { ...consent, action, ...(archive ? { archive } : {}) })
         return structuredClone(shown)
       } catch (error) {
         if (reviewing === abort) {

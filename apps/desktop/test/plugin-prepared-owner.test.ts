@@ -412,6 +412,19 @@ it('advertises prepared mutation support only after the owner admits a v2 source
   }
 })
 
+async function installsPrepared(
+  c: { call(request: object): Promise<unknown> },
+  releaseDigest: string,
+): Promise<unknown> {
+  const release = { pluginId: 'chrome', releaseDigest }
+  const proof = await c.call({ kind: 'prepare-mutation', action: 'install', ...release })
+  return c.call({
+    kind: 'install-prepared',
+    operationId: randomUUID(),
+    ...release,
+    ...(proof as { preparation: string }),
+  })
+}
 it.each([
   { status: 503, code: 'network' },
   { status: 200, code: 'package-invalid' },
@@ -430,14 +443,7 @@ it.each([
     const state = f.state.inspect(),
       events = [...f.events],
       starts = f.starts()
-    await expect(
-      c.call({
-        kind: 'prepare-mutation',
-        action: 'install',
-        pluginId: 'chrome',
-        releaseDigest: f.next.release.archive.sha256,
-      }),
-    ).rejects.toMatchObject({ code })
+    await expect(installsPrepared(c, f.next.release.archive.sha256)).rejects.toMatchObject({ code })
     expect(fetch).toHaveBeenCalledOnce()
     expect(f.state.inspect()).toEqual(state)
     expect(f.events).toEqual(events)
@@ -469,14 +475,9 @@ it('rechecks retained archive bytes against the currently admitted release metad
   await f.refresh(changed)
   await f.negotiate(c)
   const before = f.snapshot()
-  await expect(
-    c.call({
-      kind: 'prepare-mutation',
-      action: 'install',
-      pluginId: 'chrome',
-      releaseDigest: f.next.release.archive.sha256,
-    }),
-  ).rejects.toMatchObject({ code: 'package-invalid' })
+  await expect(installsPrepared(c, f.next.release.archive.sha256)).rejects.toMatchObject({
+    code: 'package-invalid',
+  })
   expect(f.state.inspect()).toEqual(before.state)
   expect(f.events).toEqual(before.events)
   expect(f.starts()).toBe(before.starts)

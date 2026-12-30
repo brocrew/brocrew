@@ -35,8 +35,8 @@ export const ActivationSnapshot = z.strictObject({
 })
 export type ActivationSnapshot = z.infer<typeof ActivationSnapshot>
 export const Consent = z.strictObject({
-  action: z.enum(['install', 'update', 'uninstall', 'global-restore']),
-  pluginId: SkillName.nullable(),
+  action: z.enum(['install', 'update', 'uninstall']),
+  pluginId: SkillName,
   at: integer,
   expectedSequence: integer,
   expectedInstallId: uuid.nullable(),
@@ -46,14 +46,15 @@ export type Consent = z.infer<typeof Consent>
 export const OperationRequest = z.strictObject({
   operationId: uuid,
   consent: Consent,
-  snapshot: ActivationSnapshot.nullable(),
+  /** Always null. Versions up to 0.2.94 refuse a state file without it. */
+  snapshot: z.null(),
   workspaces: z.array(uuid).max(64).optional(),
 })
 export type OperationRequest = z.infer<typeof OperationRequest>
 export const Operation = z.strictObject({
   request: OperationRequest,
   allocated: z.strictObject({ installId: uuid, incarnation: uuid, epoch: uuid }),
-  next: Installation.nullable(),
+  next: Installation,
 })
 export type Operation = z.infer<typeof Operation>
 const ActivationRef = z.strictObject({
