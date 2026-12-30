@@ -13,6 +13,7 @@ import type { Provider } from '@brobot2/shared'
 import {
   HELD_ELSEWHERE,
   type HistoryWindow,
+  type QueuedMessageDisclosure,
   type ReleasedSession,
   type ResumedSession,
   type RunningState,
@@ -65,6 +66,8 @@ interface WindowLooksAndClaimsHost {
   recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession
   whatItsServerSaid(sessionId: string): Pick<SessionLiveness, 'checking' | 'detail'>
   isToBeClosedThere(sessionId: string): boolean
+  /** What waits in it and goes by itself at Resume; none while nothing is paused. */
+  whatGoesAtResume(sessionId: string): readonly QueuedMessageDisclosure[]
 }
 
 type WindowLooksAndClaimsDeps = {
@@ -205,6 +208,19 @@ export class WindowLooksAndClaims {
     }
   }
 
+  /**
+   * A pause began or ended: tells the windows that read its record what goes at Resume there. The one
+   * that runs or starts it looked at the record before, and hears of its running conversation.
+   */
+  saysWhatGoesAtResume(sessionId: string): void {
+    const holder = this.host.slots().get(sessionId)?.ownerId
+    for (const [owner, { sink }] of this.host.lookingAtItsRecord().get(sessionId) ?? []) {
+      if (owner === holder || !sink.alive || !sink.aPersonIsBehindIt) continue
+      const { liveness, queued } = this.recordedHandover(sessionId, sink)
+      sink.sendLiveness({ sessionId, liveness: { ...liveness, queued } })
+    }
+  }
+
   recordedHandover(sessionId: string, sink: RuntimeEventSink): ResumedSession {
     const row = this.deps.store.recordedOne(sessionId)
     if (row === null) {
@@ -267,7 +283,7 @@ export class WindowLooksAndClaims {
         planMode: false,
         pendingPlanMode: null,
       },
-      queued: [],
+      queued: this.host.whatGoesAtResume(sessionId),
       liveness: {
         state: detached ? 'disconnected' : 'ended',
         since: row.updatedAt,

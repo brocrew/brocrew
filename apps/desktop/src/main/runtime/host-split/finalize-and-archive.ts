@@ -231,14 +231,7 @@ export class FinalizeAndArchive {
   async startToSendWhatItHeld(sessionId: string, watching: RuntimeEventSink | null): Promise<void> {
     try {
       if (this.host.launches().closed || this.host.paused()) return
-      // An archived conversation keeps what it held until it is brought back.
-      if (this.keptStopped(sessionId)) return
-      // Only words that drive a turn start it; notices and a new brief wait for its next input.
-      if (
-        !this.host.startsATurn(sessionId, this.host.heldAtAStop().get(sessionId) ?? []) &&
-        !this.host.hasRunnableMessagesWaitingIn(sessionId)
-      )
-        return
+      if (!this.whatItHoldsStartsIt(sessionId)) return
       await this.host.ensureRunning(sessionId, watching)
     } catch (error) {
       console.warn(
@@ -249,6 +242,19 @@ export class FinalizeAndArchive {
       this.host.reopeningForWhatWaited().delete(sessionId)
       this.host.reopeningForApprovedTools().delete(sessionId)
     }
+  }
+
+  /**
+   * Whether a stopped conversation starts for what it holds. An archived one keeps it until it is
+   * brought back. Only words that drive a turn start it; notices and a new brief wait for its next
+   * input.
+   */
+  whatItHoldsStartsIt(sessionId: string): boolean {
+    return (
+      !this.keptStopped(sessionId) &&
+      (this.host.startsATurn(sessionId, this.host.heldAtAStop().get(sessionId) ?? []) ||
+        this.host.hasRunnableMessagesWaitingIn(sessionId))
+    )
   }
 
   /** Whether nothing may start this conversation: it is archived, or being archived or deleted. */

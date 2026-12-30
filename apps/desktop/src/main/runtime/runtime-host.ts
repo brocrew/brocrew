@@ -243,7 +243,7 @@ export {
   whoDidIt,
 } from './conversation-caller'
 export type { RuntimeEventSink, CallerIdentity, Caller } from './conversation-caller'
-import type { PauseAct } from '../../shared/runtime-ipc'
+import type { PauseAct, QueuedMessageDisclosure } from '../../shared/runtime-ipc'
 import { providerAuthPolicies } from '../providers/index'
 import type { AgentToLaunch, LaunchedAgent } from '../agent-launch'
 import type { IdentityFact } from '@brobot2/runtime/provider-module'
@@ -520,7 +520,7 @@ import {
   type CompactConversationOutcome,
 } from './compact-conversation'
 import { type DigestReading } from '../../shared/digest'
-import type { QueuedMessage } from './queued-message'
+import { queuedDisclosure, type QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
 import { backgroundWhat } from '../../shared/agent-state'
@@ -539,7 +539,11 @@ import { hostCalendar, RECEIPTS_LEVEL_SOURCE, ScheduleEvidence } from './schedul
 import { ItsSignInMovedOn } from './host-split/sign-ins'
 import { TOLD_ABOUT_A_SERVER_REQUEST } from './host-split/server-requests'
 import { ConversationInspection, noPageBefore } from './host-split/conversation-inspection'
-import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, keptFileOf } from './host-split/whose-words'
+import {
+  WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
+  aPersonsOwn,
+  keptFileOf,
+} from './host-split/whose-words'
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import { ReopenAndAttach } from './host-split/reopen-and-attach'
 import {
@@ -1848,12 +1852,7 @@ export class RuntimeHost implements LiveHost {
         if (this.cutsKept.cuts[conversation]?.noticeId === noticeId) {
           await this.restartCuts.startForTheCut(conversation, noticeId)
         }
-      } else if (
-        !this.launches.closed &&
-        !workRunningElsewhere(this).has(conversation) &&
-        this.deps.store.whatTheQuitClosed().includes(conversation) &&
-        this.startupAfterRestart.hasABriefToWakeFor(conversation)
-      ) {
+      } else if (!this.launches.closed && this.aQuitLeftItAStart(conversation)) {
         if (this.everythingPaused.paused) this.resumeStarts(conversation)
         else await this.deliveryAndWindow.ensureRunning(conversation, null)
       }
@@ -1867,6 +1866,75 @@ export class RuntimeHost implements LiveHost {
         this.resumeStarts(conversation)
     } finally {
       this.restartCuts.aPacedStartEnded(conversation, noticeId)
+    }
+  }
+
+  /** Whether a quit closed it with words that start it now, or at Resume while everything is paused. */
+  private aQuitLeftItAStart(conversation: string): boolean {
+    return (
+      !workRunningElsewhere(this).has(conversation) &&
+      this.deps.store.whatTheQuitClosed().includes(conversation) &&
+      this.startupAfterRestart.hasABriefToWakeFor(conversation)
+    )
+  }
+
+  /**
+   * What waits in a conversation read from its record and goes by itself at Resume, by the checks
+   * Resume and the starts after a quit make, with the usage limit that holds it beyond that. None
+   * while nothing is paused.
+   */
+  private whatGoesAtResume(conversation: string): readonly QueuedMessageDisclosure[] {
+    if (!this.everythingPaused.paused) return []
+    const session = this.slots.get(conversation)?.session
+    if (session != null)
+      return this.providerLimitReads
+        .providerLimitDisclosures(session)
+        .queued.filter(({ paused }) => paused)
+    const starts = this.heldAtAStop.has(conversation) || this.aQuitLeftItAStart(conversation)
+    // What waits beside a cut turn is taken along when that turn goes on.
+    const cut = this.restartCuts.aCutToContinue(conversation)
+      ? this.cutsKept.cuts[conversation]
+      : undefined
+    const provider = this.deps.store.recordedOne(conversation)?.provider
+    if (
+      provider === undefined ||
+      (!starts && cut === undefined) ||
+      !this.finalizeAndArchive.whatItHoldsStartsIt(conversation)
+    )
+      return []
+    const limit = (resetsAt: number | null) => ({
+      is: 'provider-limit' as const,
+      provider,
+      resetsAt,
+    })
+    // A turn its limit cut goes on at the reset, and nothing beside it goes before, whoever wrote it.
+    const itsCut =
+      !starts && cut?.kind === 'limit'
+        ? limit(this.restartCuts.theResetALimitsCutWaitsFor(provider, cut) || null)
+        : null
+    const until = this.limitHold.theResetItWaitsFor(
+      provider,
+      this.limitHold.limitAccountOf(conversation, this.now()),
+    )
+    const held = this.pieceEndings
+      .whatItsLedgerHoldsForItsStart(conversation)
+      .filter(isRunnableHeldMessage)
+    return queuedDisclosure(held).map((one, at) => ({
+      ...one,
+      paused: true,
+      holdReasonStatus: 'current',
+      holdReason: itsCut ?? (until === null || aPersonsOwn(held[at]!) ? null : limit(until)),
+    }))
+  }
+
+  /** A pause began or ended: the windows that read a record with words waiting hear it. */
+  private saysItWhereARecordIsRead(): void {
+    try {
+      for (const conversation of this.lookingAtItsRecord.keys())
+        if (this.deps.store.messagesWaitingIn(conversation).length > 0)
+          this.windowLooksAndClaims.saysWhatGoesAtResume(conversation)
+    } catch (error) {
+      console.warn(`runtime host could not say what goes at Resume: ${errorMessage(error)}`)
     }
   }
 
@@ -5678,6 +5746,7 @@ export class RuntimeHost implements LiveHost {
       for (const id of mayGoOn) this.aPersonStopsItsCarryOn(id, by)
     },
     now: () => this.now(),
+    saysItWhereARecordIsRead: () => this.saysItWhereARecordIsRead(),
     leftOnTheirServers: (): readonly string[] => this.serverConversations.leftOnTheirServers(),
     stopOnceItsServerIsBack: (...args) => this.stopAsks.stopOnceItsServerIsBack(...args),
     closesOnceItsServerIsBack: (id): Promise<boolean> | false =>
@@ -7472,6 +7541,7 @@ export class RuntimeHost implements LiveHost {
         this.windowLooksAndClaims.recordedHandover(sessionId, sink),
       whatItsServerSaid: (sessionId) => this.serverConversations.whatItsServerSaid(sessionId),
       isToBeClosedThere: (sessionId) => this.serverConversations.isToBeClosedThere(sessionId),
+      whatGoesAtResume: (sessionId) => this.whatGoesAtResume(sessionId),
     },
   )
 
