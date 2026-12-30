@@ -3,7 +3,7 @@ import { basename, join } from 'node:path'
 import { text } from 'node:stream/consumers'
 import type { Readable, Writable } from 'node:stream'
 import { z } from 'zod'
-import { folderSize, packFolder, unpackFolder } from '../shared/folder-archive'
+import { folderSize, packFolder, unpackFolder } from '../node/folder-archive'
 
 const id = z.string().regex(/^[a-f0-9]{32}$/u)
 const direction = z.enum(['upload', 'download'])
@@ -58,7 +58,12 @@ export async function runFolderTransfer(root: string, stdin: Readable, stdout: W
       break
     }
     case 'unpack':
-      result = await publishUpload(root, join(stages, `upload-${command.id}`), command.id, command.name)
+      result = await publishUpload(
+        root,
+        join(stages, `upload-${command.id}`),
+        command.id,
+        command.name,
+      )
       break
     case 'release':
       await rm(join(stages, `${command.direction}-${command.id}`), { recursive: true, force: true })

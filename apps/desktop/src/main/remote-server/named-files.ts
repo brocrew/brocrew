@@ -88,7 +88,8 @@ export function filesOnServer(
   const host = sshHost!
   return {
     namedEntries: (texts) => namedEntries(host, cwd, texts),
-    bringFolder: (path, into) => serverFiles({ host, connection: id, cwd }, { folderTransfers }).bringFolder(path, into),
+    bringFolder: (path, into) =>
+      serverFiles({ host, connection: id, cwd }, { folderTransfers }).bringFolder(path, into),
     sizeOfFolder: (path) => serverFiles({ host, connection: id, cwd }).sizeOfFolder(path),
     named: (texts) => namedFiles(host, cwd, texts),
     bring: (path) => serverFiles({ host, connection: id, cwd }).bring(path),

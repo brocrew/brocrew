@@ -14,7 +14,7 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { folderSize, packFolder, unpackFolder } from '../src/shared/folder-archive'
+import { folderSize, packFolder, unpackFolder } from '../src/node/folder-archive'
 import { runFolderTransfer } from '../src/server/folder-transfer'
 import { Readable, Writable } from 'node:stream'
 import { create, replace } from 'tar'
@@ -143,40 +143,48 @@ describe('a folder in transit', () => {
     expect(await readFile(join(path, 'file.txt'), 'utf8')).toBe('content')
   })
 
-  it.skipIf(process.platform === 'win32')('clears a persisted interrupted upload before copying again', async () => {
-    const server = new AFakeServer()
-    const id = '0123456789abcdef0123456789abcdef'
-    const target = { host: 'folder-test', connection: 'c1', cwd: '/' }
-    const folderTransfers = join(root, 'receipts')
-    const scope = createHash('sha256')
-      .update(JSON.stringify([target.host, target.connection]))
-      .digest('hex')
-    const abandoned = join(folderTransfers, scope, `upload-${id}`)
-    const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
-    const link = vi.spyOn(ssh, 'runSsh').mockImplementation(async (_host, _command, _seams, options) => {
-      const answer = await request(JSON.parse(Buffer.from(options?.stdin ?? []).toString()))
-      const stdout = JSON.stringify(answer) + '\n'
-      return { code: 0, stdout, bytes: Buffer.from(stdout), stderr: '' }
-    })
-    try {
-      // Both sides had already written bytes by the time the previous app exited.
-      await mkdir(abandoned, { recursive: true })
-      await writeFile(join(abandoned, 'folder.tar'), 'interrupted local bytes')
-      await writeFile(archive, 'interrupted remote bytes')
-      await writeFile(join(source, 'notes'), 'whole copy')
+  it.skipIf(process.platform === 'win32')(
+    'clears a persisted interrupted upload before copying again',
+    async () => {
+      const server = new AFakeServer()
+      const id = '0123456789abcdef0123456789abcdef'
+      const target = { host: 'folder-test', connection: 'c1', cwd: '/' }
+      const folderTransfers = join(root, 'receipts')
+      const scope = createHash('sha256')
+        .update(JSON.stringify([target.host, target.connection]))
+        .digest('hex')
+      const abandoned = join(folderTransfers, scope, `upload-${id}`)
+      const { archive } = (await request({ op: 'reserve-upload', id })) as { archive: string }
+      const link = vi
+        .spyOn(ssh, 'runSsh')
+        .mockImplementation(async (_host, _command, _seams, options) => {
+          const answer = await request(JSON.parse(Buffer.from(options?.stdin ?? []).toString()))
+          const stdout = JSON.stringify(answer) + '\n'
+          return { code: 0, stdout, bytes: Buffer.from(stdout), stderr: '' }
+        })
+      try {
+        // Both sides had already written bytes by the time the previous app exited.
+        await mkdir(abandoned, { recursive: true })
+        await writeFile(join(abandoned, 'folder.tar'), 'interrupted local bytes')
+        await writeFile(archive, 'interrupted remote bytes')
+        await writeFile(join(source, 'notes'), 'whole copy')
 
-      const afterRestart = serverFiles(target, { folderTransfers, ssh: { sftpProgram: server.sftp } })
-      const copy = await afterRestart.putFolder(source)
+        const afterRestart = serverFiles(target, {
+          folderTransfers,
+          ssh: { sftpProgram: server.sftp },
+        })
+        const copy = await afterRestart.putFolder(source)
 
-      expect(await readFile(join(copy.path, 'notes'), 'utf8')).toBe('whole copy')
-      await expect(stat(archive)).rejects.toMatchObject({ code: 'ENOENT' })
-      await expect(stat(abandoned)).rejects.toMatchObject({ code: 'ENOENT' })
-      expect(await readdir(join(folderTransfers, scope))).toEqual([])
-    } finally {
-      link.mockRestore()
-      server.close()
-    }
-  })
+        expect(await readFile(join(copy.path, 'notes'), 'utf8')).toBe('whole copy')
+        await expect(stat(archive)).rejects.toMatchObject({ code: 'ENOENT' })
+        await expect(stat(abandoned)).rejects.toMatchObject({ code: 'ENOENT' })
+        expect(await readdir(join(folderTransfers, scope))).toEqual([])
+      } finally {
+        link.mockRestore()
+        server.close()
+      }
+    },
+  )
 })
 
 async function request(payload: object): Promise<unknown> {

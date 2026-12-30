@@ -12,7 +12,7 @@ import { asALine, CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
 import { folderCopyFailed } from '../../shared/folder-copy-words'
 import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
-import { packFolder, unpackFolder, type OmittedEntries } from '../../shared/folder-archive'
+import { packFolder, unpackFolder, type OmittedEntries } from '../../node/folder-archive'
 
 type TransferDirection = 'upload' | 'download'
 
@@ -118,10 +118,7 @@ export function serverFiles(
   const seams = options.ssh ?? {}
   const { host, connection, cwd } = target
 
-  async function put(
-    localPath: string,
-    signal = options.signal,
-  ): Promise<string> {
+  async function put(localPath: string, signal = options.signal): Promise<string> {
     const id = randomBytes(6).toString('hex')
     const name = basename(localPath)
     try {
@@ -203,7 +200,9 @@ export function serverFiles(
 
   const folderStages = join(
     options.folderTransfers ?? join(tmpdir(), 'brocrew-folder-transfers'),
-    createHash('sha256').update(JSON.stringify([host, connection])).digest('hex'),
+    createHash('sha256')
+      .update(JSON.stringify([host, connection]))
+      .digest('hex'),
   )
 
   async function clearStage(staging: string, id: string, direction: TransferDirection) {

@@ -1,8 +1,8 @@
 import { closeSync, mkdirSync, openSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, opendir, rm, symlink, link, unlink } from 'node:fs/promises'
-import { isAbsolute, join, win32 } from 'node:path'
+import { chmod, lstat, mkdir, mkdtemp, opendir, rm, symlink, link, unlink } from 'node:fs/promises'
+import { isAbsolute, join, posix, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
-import type { FolderSize } from './runtime-ipc-parts/resources'
+import type { FolderSize } from '../shared/runtime-ipc-parts/resources'
 
 export interface OmittedEntries {
   readonly count: number
@@ -109,8 +109,9 @@ export async function unpackFolder(
   try {
     await mkdir(staging)
     const directories = new Set<string>()
-    const files = new Set<string>()
+    const files = new Map<string, number>()
     const links: { path: string; target: string; hard: boolean }[] = []
+    let reservationFailure: { error: unknown } | undefined
     function accepts(path: string, directory: boolean): boolean {
       const parts = path.split('/')
       if (
@@ -131,7 +132,7 @@ export async function unpackFolder(
         if (!directory) closeSync(openSync(join(staging, path), 'wx', 0o600))
         return true
       } catch (error) {
-        if (!cannotStoreName(error)) throw error
+        if (!cannotStoreName(error)) reservationFailure = { error }
         return false
       }
     }
@@ -141,6 +142,7 @@ export async function unpackFolder(
       strict: true,
       preserveOwner: false,
       filter(raw, found) {
+        if (reservationFailure !== undefined) return false
         const path = entryName(raw)
         const entry = found as ReadEntry
         const directory = entry.type === 'Directory'
@@ -153,12 +155,16 @@ export async function unpackFolder(
           skipped.add(path)
           return false
         }
-        if (file) files.add(path)
+        if (file) files.set(path, (entry.mode ?? 0o644) & 0o777)
         if (file || directory) return true
         links.push({ path, target: entry.linkpath!, hard })
         return false
       },
     })
+    if (reservationFailure !== undefined) throw reservationFailure.error
+    if (process.platform !== 'win32') {
+      for (const [path, mode] of files) await chmod(join(staging, path), mode)
+    }
     for (const { path, target, hard } of links) {
       const destination = join(staging, path)
       await unlink(destination)
@@ -168,7 +174,15 @@ export async function unpackFolder(
       }
       try {
         if (hard) await link(join(staging, entryName(target)), destination)
-        else await symlink(target, destination)
+        else {
+          // Windows needs a link type. Use only the archive's directory names, without statting targets.
+          const inCopy = posix.normalize(posix.join(posix.dirname(path), target))
+          const directory =
+            !posix.isAbsolute(target) &&
+            !win32.isAbsolute(target) &&
+            (inCopy === '.' || directories.has(entryName(inCopy)))
+          await symlink(target, destination, directory ? 'dir' : 'file')
+        }
       } catch (error) {
         if (!failedLink(error) && !cannotStoreName(error)) throw error
         skipped.add(path)

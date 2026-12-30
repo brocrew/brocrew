@@ -1,11 +1,7 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { recheckHandedPaths } from '../handed-path'
+import type { PreparedHandedFiles } from '../message-records'
 import type { HostedSession } from './hosted-session'
-
-export interface PreparedHandedFiles {
-  readonly paths: HandedPath[]
-  readonly providerPaths?: readonly HandedPath[]
-}
 
 export async function prepareHandedFiles(
   session: Pick<HostedSession, 'cwd' | 'handedOnTheServer'>,

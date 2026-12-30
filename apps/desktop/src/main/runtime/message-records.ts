@@ -1,10 +1,10 @@
-import type { PreparedHandedFiles } from './host-split/handed-files'
 import type { MessageRecipientState } from '../../shared/tool-outcome'
 import type { Provider } from '@brobot2/shared'
 import type { AgentState } from '../../shared/agent-state-contracts'
 import type { AppNotice } from '../../shared/app-notice'
 import type { QueueOutcome } from '../../shared/runtime-ipc'
 import type { AnsweredQuestion } from '../../shared/human-answer-contracts'
+import type { HandedPath } from '../../shared/attachment-contracts'
 import type { TheQuestionItAsks } from '../../shared/conversation-events'
 import type { WorkReport } from '../../shared/task-contracts'
 import type { GivenFolder } from '../../shared/work-folders'
@@ -76,6 +76,11 @@ export interface ThePieceATurnCarries {
   readonly inputs: readonly { readonly resource: string; readonly name: string }[]
   readonly grant?: string
   readonly outputFolder?: string
+}
+
+export interface PreparedHandedFiles {
+  readonly paths: HandedPath[]
+  readonly providerPaths?: readonly HandedPath[]
 }
 
 /** One held message of the turn a flush hands over, as runFlush reads it. */
