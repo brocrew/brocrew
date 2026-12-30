@@ -337,6 +337,9 @@ const itemHook = computed(() => {
             class="title file-title"
             >{{ nameOf(file) }}</component
           >
+          <svg v-if="canOpen(file) && !collection" class="icon opens" aria-hidden="true">
+            <use href="#i-open" />
+          </svg>
           <span v-if="'id' in file && marks?.has(file.id)" class="mark" data-cy="document-mark">{{
             marks.get(file.id)
           }}</span>
@@ -444,6 +447,11 @@ const itemHook = computed(() => {
   height: 12px;
   flex: 0 0 auto;
   color: var(--muted);
+}
+
+/* Drawn on the phone, which has no pointer to say that a row can be pressed. */
+.opens {
+  display: none;
 }
 
 .glyph {

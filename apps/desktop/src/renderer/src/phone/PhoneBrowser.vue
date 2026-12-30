@@ -490,11 +490,12 @@ const {
   say,
 })
 
-/**
- * Every door but the file's, for which the phone has no viewer. Required, so a press the queue
- * gains is not drawn here with nothing behind it.
- */
-const doors: Omit<Required<PersonsQueueDoors>, 'openFile'> = {
+/** Every door. Required, so a press the queue gains is not drawn here with nothing behind it. */
+const doors: Required<PersonsQueueDoors> = {
+  openFile(kept) {
+    const why = wire.openFile({ kept })
+    if (why !== null) say(why)
+  },
   travel: (row) => open(row.sessionId),
   takeOver: (row) => open(row.sessionId),
   open,
@@ -632,6 +633,7 @@ function connect(): void {
   socket = next
 }
 function wake(): void {
+  wire.wentOn()
   retry = 0
   connect()
 }
