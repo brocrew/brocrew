@@ -22,7 +22,7 @@ import type { WhatAReopenWaitsFor, RefusedInputReference, RefusedTurnContinuatio
 import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import type { ReopenQueue } from '../reopen-queue'
-import { TurnInProgress } from '@brobot2/runtime'
+import { TurnInProgress, type SessionAccount } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
 import type { FactsAQueueCarries } from '../message-records'
 import type { MailboxKind, ReopenedEvent } from '../../../shared/conversation-events'
@@ -37,6 +37,8 @@ import { logInfo } from '../../logging/log'
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
 interface SignInReopensHost {
   identityOf(session: HostedSession): Promise<string | null>
+  /** The account its program named for the login this life started on. */
+  accountNamedFor(session: HostedSession): SessionAccount | undefined
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
   aReopenIsBeingDecidedFor(): Map<string, number>
@@ -94,7 +96,6 @@ interface SignInReopensHost {
   carryOnAfterARepair(
     sessionId: string,
     decided: RefusedInputReference,
-    refusedAt: number,
     continuation?: RefusedTurnContinuation,
   ): Promise<'after-resume' | undefined>
   aReopenIsDecided(sessionId: string): void
@@ -200,9 +201,12 @@ export class SignInReopens {
         )
           return
         if ((await session.handle.checkSignIn?.()) !== true) return
-        // Only where the login is certainly the same account's does any turn go on; one replaced
-        // elsewhere may be another's, and then only a person has the work go on.
-        const sameAccount = (await session.handle.signInIsTheSameAccount?.()) === true
+        // On another account only a person has the work go on. Where only the program can name it,
+        // it is asked once the conversation runs on the new login.
+        const { copy } = providerAuthPolicies[session.provider]
+        const maybeSameAccount =
+          copy.goesOnUnlessAnotherAccountIsNamed === true ||
+          (await session.handle.signInIsTheSameAccount?.()) === true
         const refusedLogin = this.host.refusedLoginOfSession(session)
         if (
           rejected &&
@@ -243,15 +247,15 @@ export class SignInReopens {
           recordedRef.sessionId === failedRef.sessionId &&
           recordedRef.cwd === failedRef.cwd &&
           recordedRef.rotation === failedRef.rotation
-        const looksFirst = sameAccount && sameFailedThread
+        const looksFirst = maybeSameAccount && sameFailedThread
         const account =
-          looksFirst && providerAuthPolicies[session.provider].copy.continuationNeedsAccount
+          looksFirst && copy.continuationNeedsAccount
             ? await this.host.identityOf(session)
             : undefined
         const carryOn =
           (looksFirst ||
             (!rejected &&
-              providerAuthPolicies[session.provider].copy.carriesAcceptedAfterAccountChange &&
+              copy.carriesAcceptedAfterAccountChange &&
               session.itsSignInMovedOn === true)) &&
           session.itCarriedOnAfterARepair !== true &&
           wasFor?.words === true
@@ -278,12 +282,12 @@ export class SignInReopens {
             (await this.host.carryOnAfterARepair(
               session.id,
               carryOn,
-              wasFor?.at ?? this.host.now(),
               looksFirst && failedRef !== null && wasFor !== undefined
                 ? {
                     text: aTurnARefusedLoginCutText(wasFor, this.host.now(), session.provider),
                     ref: failedRef,
                     account,
+                    namedAccount: this.host.accountNamedFor(session),
                   }
                 : undefined,
             )) === 'after-resume'
