@@ -306,12 +306,6 @@ export function useRuntimeConversations({
     if (id) void store.cancelQueuedMessage(id, messageId)
   }
 
-  /** A held stop word, pressed as Stop now: the host takes it back and stops the turn, or refuses. */
-  function stopQueued(messageId: string): void {
-    const id = activeId.value
-    if (id) void store.takeBackAndStop(id, messageId)
-  }
-
   async function checkStatus(sessionId: string): Promise<void> {
     if ((await store.look(sessionId, 'check-status')) === null) {
       say(couldNotCheck(store.lookError.value))
@@ -411,6 +405,5 @@ export function useRuntimeConversations({
     compactNow,
     stopIt,
     cancelQueued,
-    stopQueued,
   }
 }

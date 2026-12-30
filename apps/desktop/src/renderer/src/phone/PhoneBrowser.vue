@@ -465,14 +465,10 @@ function stop(sessionId: string): Promise<void> {
 
 /** Waiting messages on their way back: a second tap meanwhile asks for nothing more. */
 const takingBack = new Set<string>()
-async function takeBack(
-  sessionId: string,
-  messageId: string,
-  how: 'cancelQueuedMessage' | 'takeBackAndStop',
-): Promise<void> {
+async function takeBack(sessionId: string, messageId: string): Promise<void> {
   if (takingBack.has(messageId)) return
   takingBack.add(messageId)
-  await pressIn(sessionId, (store) => store[how](sessionId, messageId))
+  await pressIn(sessionId, (store) => store.cancelQueuedMessage(sessionId, messageId))
   takingBack.delete(messageId)
 }
 
@@ -791,8 +787,7 @@ onUnmounted(() => {
           @update:draft="(text) => drafts.write(draftKey, text)"
           @interrupt="stop(active.sessionId)"
           @check-status="checkStatus(active.sessionId)"
-          @cancel-queued="(id) => takeBack(active!.sessionId, id, 'cancelQueuedMessage')"
-          @stop-queued="(id) => takeBack(active!.sessionId, id, 'takeBackAndStop')"
+          @cancel-queued="(id) => takeBack(active!.sessionId, id)"
           @open-conversation="(id) => open(id)"
           @take-it-over="open(active.sessionId)"
           @decide="
