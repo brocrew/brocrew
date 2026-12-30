@@ -24,29 +24,26 @@ const ordinal = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 export function moveOfferOf(value: unknown): MoveOffer | undefined {
-  if (
-    !record(value) ||
-    !name(value.destination) ||
-    !label(value.destinationName) ||
-    (!name(value.sourceTurnId) && !ordinal(value.sourceOrdinal))
-  )
+  if (!record(value) || !name(value.destination) || !label(value.destinationName))
     return undefined
+  const destination = { destination: value.destination, destinationName: value.destinationName }
   const handover = value.handover
-  if (
-    handover !== undefined &&
-    (!record(handover) || (handover.excerpt !== undefined && typeof handover.excerpt !== 'string'))
-  )
-    return undefined
-  return {
-    destination: value.destination,
-    destinationName: value.destinationName,
-    ...(name(value.sourceTurnId)
-      ? { sourceTurnId: value.sourceTurnId }
-      : { sourceOrdinal: value.sourceOrdinal as number }),
-    ...(handover === undefined
-      ? {}
-      : { handover: typeof handover.excerpt === 'string' ? { excerpt: handover.excerpt } : {} }),
+  if (handover !== undefined) {
+    if (
+      !record(handover) ||
+      !name(handover.sourceTurnId) ||
+      (handover.excerpt !== undefined && typeof handover.excerpt !== 'string')
+    )
+      return undefined
+    return {
+      ...destination,
+      sourceTurnId: handover.sourceTurnId,
+      handover: handover.excerpt === undefined ? {} : { excerpt: handover.excerpt },
+    }
   }
+  if (name(value.sourceTurnId)) return { ...destination, sourceTurnId: value.sourceTurnId }
+  if (ordinal(value.sourceOrdinal)) return { ...destination, sourceOrdinal: value.sourceOrdinal }
+  return undefined
 }
 
 export function moveOriginOf(value: unknown): MoveOrigin | undefined {

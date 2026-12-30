@@ -372,8 +372,8 @@ export class MovesAndAnswers {
   closeMoveOffersForReply(session: HostedSession, by: Caller): void {
     if (!aPersonIsAsking(by) || sessionSpeakingAs(by) !== null) return
     const source = session.id
-    const offer = this.deps.store.latestMoveOffer?.(source)?.move
-    if (offer !== undefined) {
+    const offer = this.deps.store.latestMoveOffer?.(source)
+    if (offer != null) {
       const show = this.host.writeRecord(source, 'events', () =>
         rejectOpenMoveOffersForTurn(this.deps.store, source, offer, whoDidIt(by)).map((event) =>
           this.host.appendInTheTransaction(source, event),

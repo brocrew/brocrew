@@ -858,6 +858,16 @@ describe('a person moves the stored request', () => {
     })
     expect(offered.structured).toMatchObject({ outcome: 'ok' })
     const { question: requestId } = offered.structured as { question: string }
+    const recorded = world
+      .ledger(source)
+      .find((event) => event.type === 'question_asked' && event.requestId === requestId)
+    if (recorded?.type !== 'question_asked') throw new Error('No recorded move offer')
+    // Legacy readers require the original turn binding alongside the destination.
+    expect(recorded.move).not.toHaveProperty('sourceTurnId')
+    expect(recorded.move).not.toHaveProperty('sourceOrdinal')
+    expect(recorded.move).toMatchObject({
+      handover: { sourceTurnId: expect.any(String), excerpt: 'Check these\nfigures (draft).' },
+    })
     const card = world.store.questionsRaisedIn(source).get(requestId)
     expect(card?.prompt).toBe(question)
     expect(card?.files).toEqual([{ name: 'figures.md', resource: expect.any(String) }])

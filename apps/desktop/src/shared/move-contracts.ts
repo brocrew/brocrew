@@ -8,6 +8,13 @@ export interface MoveOffer {
   readonly handover?: { readonly excerpt?: string }
 }
 
+/** New offers keep their binding under handover so legacy readers cannot execute them. */
+export type RecordedMoveOffer =
+  | Omit<MoveOffer, 'handover'>
+  | (Pick<MoveOffer, 'destination' | 'destinationName'> & {
+      readonly handover: { readonly sourceTurnId: string; readonly excerpt?: string }
+    })
+
 export interface MoveOrigin {
   readonly sessionId: string
   readonly name: string

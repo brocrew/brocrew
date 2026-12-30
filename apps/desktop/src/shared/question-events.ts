@@ -1,6 +1,6 @@
 import type { AskLedgerReference } from './ask-delivery-contracts'
 import type { SendReceipt } from './tool-outcome'
-import type { MoveOffer } from './move-contracts'
+import type { RecordedMoveOffer } from './move-contracts'
 import type { ChannelRefusal, UserInputQuestion } from '@brobot2/runtime'
 
 /** A file a to-do hands the person, kept as a resource of the piece the to-do is about. */
@@ -52,7 +52,7 @@ export interface RequestRoutedEvent {
  */
 export interface QuestionAskedEvent {
   files?: QuestionFiles
-  move?: MoveOffer
+  move?: RecordedMoveOffer
   /** It asks a person to do something rather than answer (`request_action`), with these files. */
   action?: ActionAsked
   type: 'question_asked'

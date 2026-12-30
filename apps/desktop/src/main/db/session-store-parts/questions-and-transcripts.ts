@@ -849,7 +849,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         { payload: string } | undefined
       if (row === undefined) return null
       const event = JSON.parse(row.payload) as QuestionAskedEvent
-      return moveOfferOf(event.move) === undefined ? null : event
+      return moveOfferOf(event.move) ?? null
     },
     theDecisionOn(sessionId, requestId) {
       const row = selectTheDecisionOn.get(sessionId, activeGeneration(sessionId), requestId) as

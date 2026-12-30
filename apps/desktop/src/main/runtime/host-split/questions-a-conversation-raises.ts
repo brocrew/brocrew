@@ -43,7 +43,7 @@ import type {
   QueuedMessageEvent,
   UserDecisionEvent,
 } from '../../../shared/conversation-events'
-import type { MoveOffer } from '../../../shared/move-contracts'
+import type { RecordedMoveOffer } from '../../../shared/move-contracts'
 import type {
   QueueOutcome,
   ResumedSession,
@@ -360,7 +360,9 @@ export class QuestionsItRaises {
     session: HostedSession,
     moveTo: string,
     moveExcerpt?: string,
-  ): { ok: true; move: MoveOffer } | { ok: false; refusal: ReturnType<typeof refuseQuestion> } {
+  ):
+    | { ok: true; move: RecordedMoveOffer }
+    | { ok: false; refusal: ReturnType<typeof refuseQuestion> } {
     if (session.moveRequestTurn === null && session.moveRequestRowPending) {
       return { ok: false, refusal: refuseQuestion('move-offer-is-held') }
     }
@@ -387,16 +389,15 @@ export class QuestionsItRaises {
         : exactMoveExcerpt(original.message.event.text, moveExcerpt)
     if (moveExcerpt !== undefined && excerpt === undefined)
       return { ok: false, refusal: refuseQuestion('move-excerpt-not-in-source') }
-    const move = {
-      destination,
-      destinationName: this.host.nameByItsWork(destination),
-      sourceTurnId: original.id,
-      handover: excerpt === undefined ? {} : { excerpt },
-    }
-    if (previousMoveDecision(this.deps.store, session.id, move) !== null) {
+    const target = { destination, destinationName: this.host.nameByItsWork(destination) }
+    const sourceTurnId = original.id
+    if (previousMoveDecision(this.deps.store, session.id, { ...target, sourceTurnId }) !== null) {
       return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
     }
-    return { ok: true, move }
+    return {
+      ok: true,
+      move: { ...target, handover: { sourceTurnId, ...(excerpt === undefined ? {} : { excerpt }) } },
+    }
   }
 
   /**
@@ -560,7 +561,7 @@ export class QuestionsItRaises {
     } else if (went === 'an-agent') {
       answerer = agent
     }
-    let move: MoveOffer | undefined
+    let move: RecordedMoveOffer | undefined
     if (input.moveTo !== undefined) {
       if (input.who !== 'a-person' || input.agent !== null)
         return { ok: false, refusal: refuseQuestion('move-offer-not-available') }

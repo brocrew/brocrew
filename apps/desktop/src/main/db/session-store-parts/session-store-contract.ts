@@ -681,9 +681,7 @@ export interface SessionStore
   whoRoutedToWhom(
     parents?: readonly string[],
   ): readonly { readonly asker: string; readonly parent: string }[]
-  latestMoveOffer?(
-    sessionId: string,
-  ): import('../../../shared/question-contracts').QuestionAskedEvent | null
+  latestMoveOffer?(sessionId: string): import('../../../shared/move-contracts').MoveOffer | null
   theDecisionOn(
     sessionId: string,
     requestId: string,
