@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import type { SessionAccount } from '@brobot2/runtime'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SessionStore } from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { SEND_A_MESSAGE_TO_CARRY_ON } from '../src/main/error-presentation'
@@ -9,6 +9,7 @@ import { noWordsSinceAPersonsStop } from '../src/main/runtime/host-split/reconci
 import type { SessionSlot } from '../src/main/runtime/host-split/session-slot'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { pauseKeptIn } from '../src/main/update-settings'
+import { callAs } from './helpers/call-tool'
 import { pollUntil, settle } from './helpers/test-timing'
 import { type ClaudeLaunch, GOES_ON, refused, scriptedClaude } from './lib/a-window-over-a-host'
 import { fixtureLaunches, RecordingSink } from './lib/host-fixture'
@@ -55,6 +56,7 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
   function opensTheApp(idleStopAfterMs?: number): void {
     host = scratch.host({
       ...fixtureLaunches(() => scratch.dir),
+      store,
       now: () => clock(),
       startGapMs: 5,
       pause: pauseKeptIn(scratch.dir),
@@ -637,6 +639,224 @@ describe('a Claude turn cut by a login replaced elsewhere', () => {
         await decided(id)
         expect(isRecorded(id, 'of-it-alone')).toBe(true)
       })
+    })
+  })
+
+  describe('Waiting on you', () => {
+    let answer: () => void
+
+    beforeEach(() => {
+      accounts = { 'first login': ONE, 'second login': ONE }
+    })
+
+    /** Its turn was refused and it is started again; whose the login is stays unanswered. */
+    async function asking(): Promise<string> {
+      const one = await working()
+      login = 'second login'
+      answering = new Promise<void>((resolve) => (answer = resolve))
+      await refuse(one)
+      await until(() => asked.includes('second login'), 'the question about the new login')
+      return one.id
+    }
+
+    async function listed(): Promise<{ holder: string; kind: string; because?: string }[]> {
+      // A notice is planned, not delivered and then listed: one look each.
+      for (let look = 0; look < 3; look++) {
+        await (host as unknown as { workReconciler: { run(): Promise<void> } }).workReconciler.run()
+        await settle()
+      }
+      return host.workIncidentsForAPerson().rows.map(({ holder, kind, recovery }) => ({
+        holder,
+        kind,
+        ...(recovery === undefined ? {} : { because: recovery.because }),
+      }))
+    }
+    const waiting = (holder: string, kind = 'recovery-declined') => [
+      { holder, kind, because: 'sign-in' },
+    ]
+
+    const takesOn = (id: string, title: string) =>
+      callAs(host, id, 'take_on_work', {
+        title,
+        brief: `Plan the ${title}.`,
+        definition_of_done: 'It is planned.',
+      })
+
+    it('lists it once where another account is named, until a person writes there', async () => {
+      const begun = Date.now()
+      accounts['second login'] = ANOTHER
+      const one = await working()
+      expect(await listed()).toEqual([])
+      login = 'second login'
+      const again = await refuse(one)
+      await decided(one.id)
+      expect(await listed()).toEqual(waiting(one.id))
+      expect(host.workIncidentsForAPerson().rows[0]!.since).toBeGreaterThanOrEqual(begun)
+      expect(again.fq.sent).toEqual([])
+      await host.send(one.id, 'go on', person)
+      expect(await listed()).toEqual([])
+      again.fq.emit(sdkResult())
+      expect(await listed()).toEqual([])
+    })
+
+    it('lists one cut turn once, however many tasks it was on', async () => {
+      accounts['second login'] = ANOTHER
+      const one = await working()
+      for (const title of ['Trip', 'Garden']) await takesOn(one.id, title)
+      login = 'second login'
+      await refuse(one)
+      await decided(one.id)
+      expect(store.newestOfType?.(one.id, 'work_recovery')?.event).toMatchObject({
+        pieces: { length: 3 },
+      })
+      expect(await listed()).toEqual(waiting(one.id))
+    })
+
+    it('lists it no longer once a person’s words wait there for Resume', async () => {
+      accounts['second login'] = ANOTHER
+      const one = await working()
+      login = 'second login'
+      await refuse(one)
+      await decided(one.id)
+      expect(await listed()).toEqual(waiting(one.id))
+      await host.pause('pause', person)
+      expect(await listed()).toEqual(waiting(one.id))
+      await host.queueMessage(one.id, WAITED, person)
+      expect(await listed()).toEqual([])
+    })
+
+    it('lists it no longer once another agent’s message waits there for Resume', async () => {
+      accounts['second login'] = ANOTHER
+      const other = await working()
+      const one = await working()
+      login = 'second login'
+      await refuse(one)
+      await decided(one.id)
+      expect(await listed()).toEqual(waiting(one.id))
+      await host.pause('pause', person)
+      await callAs(host, other.id, 'message_agent', { agent: one.id, text: WAITED })
+      expect(await listed()).toEqual([])
+    })
+
+    it('shows a later turn a person stopped as stopped, not as the old cut', async () => {
+      accounts['second login'] = ANOTHER
+      const one = await working()
+      await takesOn(one.id, 'Trip')
+      login = 'second login'
+      const again = await refuse(one)
+      await decided(one.id)
+      expect(await listed()).toEqual(waiting(one.id))
+      const cutAt = host.workIncidentsForAPerson().rows[0]!.since
+      await host.send(one.id, 'go on', person)
+      expect(await listed()).toEqual([])
+      await host.interrupt(one.id, person)
+      again.fq.emit(sdkResult())
+      expect(await listed()).toEqual([{ holder: one.id, kind: 'stopped' }])
+      expect(host.workIncidentsForAPerson().rows[0]!.since).toBeGreaterThan(cutAt)
+    })
+
+    it('shows the old cut no longer where a later turn is stopped before the next look', async () => {
+      accounts['second login'] = ANOTHER
+      const one = await working()
+      await takesOn(one.id, 'Trip')
+      login = 'second login'
+      const again = await refuse(one)
+      await decided(one.id)
+      expect(await listed()).toEqual(waiting(one.id))
+      const { workReconciler } = host as unknown as {
+        workReconciler: { run(): Promise<void> }
+      }
+      const looks = vi.spyOn(workReconciler, 'run').mockResolvedValue()
+      await host.send(one.id, 'go on', person)
+      expect(host.workIncidentsForAPerson().rows).toEqual([])
+      await host.interrupt(one.id, person)
+      again.fq.emit(sdkResult())
+      await until(() => store.theOpenTurn(one.id) === null, 'the end of the stopped turn')
+      expect(host.workIncidentsForAPerson().rows).toEqual([])
+      looks.mockRestore()
+      expect(await listed()).toEqual([{ holder: one.id, kind: 'stopped' }])
+    })
+
+    /** The app is gone without a quit, and the next start has only what was saved. */
+    async function crashes(): Promise<void> {
+      answering = Promise.resolve()
+      store = createSessionStore(scratch.db)
+      opensTheApp()
+      await settle()
+    }
+
+    it.each([
+      ['lists it', false],
+      ['lists nothing where a person stopped it', true],
+    ])('%s after a crash while it is asked', async (_what, stopped) => {
+      const id = await asking()
+      if (stopped) await host.interrupt(id, person)
+      await crashes()
+      expect(await listed()).toEqual(stopped ? [] : waiting(id, 'recovery-failed'))
+      answer()
+    })
+
+    it('lists nothing while it is decided, nor once it goes on', async () => {
+      const id = await asking()
+      expect(await listed()).toEqual([])
+      answer()
+      await until(() => launches.at(-1)!.fq.sent.length === 1, 'the turn going on')
+      await decided(id)
+      expect(await listed()).toEqual([])
+    })
+
+    it.each(['while it is asked', 'while a pause keeps it'])(
+      'lists it after a quit %s',
+      async (when) => {
+        const id = await asking()
+        if (when === 'while a pause keeps it') {
+          await host.pause('pause', person)
+          answer()
+          await decided(id)
+        }
+        const quitting = host.closeAll()
+        answer()
+        await quitting
+        opensTheApp()
+        await settle()
+        expect(await listed()).toMatchObject([{ holder: id, because: 'sign-in' }])
+        await host.pause('resume', person)
+        expect(await listed()).toHaveLength(1)
+      },
+    )
+
+    it.each([
+      ['goes on at Resume', true],
+      ['can’t go on at Resume', false],
+    ])('lists nothing while a pause keeps it; then it %s', async (_what, goesOn) => {
+      const id = await asking()
+      await host.pause('pause', person)
+      answer()
+      await decided(id)
+      expect(await listed()).toEqual([])
+      const send = vi.spyOn(handleOf(id), 'send')
+      if (!goesOn) {
+        Object.assign(launches.at(-1)!.fq, {
+          setModel: () => Promise.reject(new Error('no such model')),
+        })
+        await handleOf(id).setModel('haiku')
+      }
+      await host.pause('resume', person)
+      await until(() => send.mock.calls.length === 1, 'the turn on its way')
+      await settle()
+      expect(await listed()).toEqual(goesOn ? [] : waiting(id))
+    })
+
+    it.each([
+      ['a Stop of that conversation', (id: string) => host.interrupt(id, person)],
+      ['Stop now', () => host.pause('stopTurns', person)],
+    ])('%s lists nothing', async (_what, stop) => {
+      const id = await asking()
+      await stop(id)
+      answer()
+      await decided(id)
+      await host.pause('resume', person)
+      expect(await listed()).toEqual([])
     })
   })
 })

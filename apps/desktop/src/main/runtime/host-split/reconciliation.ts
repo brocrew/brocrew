@@ -87,6 +87,7 @@ interface ReconciliationHost {
   whyItNoLongerGoes: HeldQueue['whyItNoLongerGoes']
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
+  goesOnAfterResume(conversation: string): boolean
   launches(): LaunchRegistry
   now(): () => number
   reconciliationNotices(): ReconciliationNotices
@@ -432,7 +433,7 @@ export class Reconciliation {
               ...issue,
               waitKey: `${owner}:${this.deps.store.theActiveGeneration(owner)}:${line.revision}`,
             }
-          const recovery = this.recoveryForPiece(work, driven, logins)
+          const recovery = this.recoveryForPiece(work, driven, logins, drivingNow)
           const recovering = recovery?.kind === 'recovery-pending'
           if (recovery !== null && !recovering) {
             const cause = this.host.waitsForAMessage(owner)
@@ -880,6 +881,7 @@ export class Reconciliation {
     work: WorkRow,
     driven: Map<string, readonly string[]>,
     logins: Map<string, WorkRecoveryEvent | null>,
+    somethingGoesThere: boolean,
   ): Pick<WorkIncident, 'kind' | 'since' | 'recovery'> | null {
     const piecesOn = (turn: string) => {
       const key = `${work.owner}:${turn}`
@@ -943,12 +945,15 @@ export class Reconciliation {
       login === null ||
       login.phase === 'sent' ||
       !login.pieces.includes(work.piece) ||
-      this.deps.store.theNewestTurn(work.owner) !== login.turn
+      this.deps.store.theNewestTurn(work.owner) !== login.turn ||
+      this.host.goesOnAfterResume(work.owner) ||
+      noWordsSinceAPersonsStop(this.deps.store, work.owner)
     )
       return null
     const pending =
       this.host.aReopenIsBeingDecidedFor().has(work.owner) ||
       this.host.reopeningForWhatWaited().has(work.owner)
+    if (somethingGoesThere && !pending) return null
     return {
       since: login.since,
       kind:
