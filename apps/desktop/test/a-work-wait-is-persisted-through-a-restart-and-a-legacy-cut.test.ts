@@ -370,6 +370,25 @@ describe('a work wait is reconciled without a window', () => {
     return given.structured as { agent: string; piece: string }
   }
 
+  it('still reminds a holder about old open work that the giver already heard about', async () => {
+    setKeepTurnsOpen(true)
+    const { owner } = await create()
+    const { agent: holder, piece } = await giveLegacyHolderWork(
+      owner,
+      'fictional-old-work-holder',
+      'Fictional work still open',
+    )
+    await afterLegacyTurnWithoutReconciliation(holder, async () => {
+      record(owner, { type: 'work_stall_told', piece, cause: 'turn_ended', how: 'pushed' })
+      captureLegacyCut()
+    })
+
+    await cycle()
+    await cycle()
+    expect(notices(holder)).toHaveLength(1)
+    expect(receipts(holder, piece).at(-1)).toMatchObject({ step: 'holder' })
+  })
+
   it.each(['receipt-giver', 'later-giver'] as const)(
     'an incomplete legacy giver read in the %s still reminds the holder',
     async (where) => {
