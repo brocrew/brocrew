@@ -34,6 +34,8 @@ interface EverythingPausedHost {
   noteClosed(sessionId: string, by: Caller): void
   /** Sends what a conversation holds: flushed if it runs, started for it if it has stopped. */
   release(sessionId: string): void
+  /** Tells the windows anew what each message a running conversation holds waits for. */
+  saysWhatItsWordsWaitFor(sessionId: string): void
   /** Runs a compaction that waits for the conversation to be free, if one does. */
   compactBeforeTheNextInput(session: HostedSession): void
   /** Ends what the app runs on a provider for no conversation: a model list, a sign-in check. */
@@ -152,6 +154,7 @@ export class EverythingPaused {
     const now: PauseNow = paused ? { paused, since: this.host.now() } : { paused }
     this.kept().write(now)
     this.current = now
+    for (const id of this.host.slots().keys()) this.host.saysWhatItsWordsWaitFor(id)
     if (paused) return
     const kept = [...this.forResume.values()]
     this.forResume.clear()
