@@ -81,12 +81,12 @@ describe('§1 · the conversation’s notice names the credential Codex refused'
 
   it('🔴 on a ChatGPT sign-in: the provider, and where to sign in again', () => {
     expect(noticesFor(started('codex'), REFUSED(false)).at(-1)?.text).toBe(
-      'Codex refused this sign-in. Sign in again in Settings → Providers.',
+      'Codex refused this sign-in. Sign in again, then send a message to carry on.',
     )
 
     const [notice] = noticesFor(REFUSED(false))
     expect(notice?.text).toBe(
-      'The provider refused this sign-in. Sign in again in Settings → Providers.',
+      'The provider refused this sign-in. Sign in again, then send a message to carry on.',
     )
   })
 
@@ -130,14 +130,14 @@ describe('§1 · the conversation’s notice names the credential Codex refused'
       'notice',
     ])
     expect(state.items.at(-1)).toMatchObject({
-      text: 'Codex refused this sign-in. Sign in again in Settings → Providers.',
+      text: 'Codex refused this sign-in. Sign in again, then send a message to carry on.',
     })
   })
 })
 
 describe('§1b · a refused sign-in this app replaces by itself says so', () => {
   const refusedBy = (name: string) =>
-    `${name} refused this sign-in. Sign in again in Settings → Providers.`
+    `${name} refused this sign-in. Sign in again, then send a message to carry on.`
   /** The refused turn's row, with the host's fact that the app replaces a refused copy. */
   const replaced = (onAKey = false): RuntimeEvent => ({
     ...REFUSED(onAKey),

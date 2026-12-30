@@ -149,6 +149,8 @@ export interface SignInGesture {
   cancel(): Promise<void>
 }
 
+export const SIGNED_IN = 'Signed in.'
+
 export function createSignInGesture(options: SignInGestureOptions): SignInGesture {
   const current = (asked: SignInPair): boolean => options.stillAsking?.(asked) ?? true
   // A plain literal each time: a reactive proxy cannot cross the bridge.
@@ -246,7 +248,7 @@ export function createSignInGesture(options: SignInGestureOptions): SignInGestur
             gesture.notice = result.success
               ? options.words.signedIn(asked)
               : (result.detail ?? SIGN_IN_WORDS.didNotComplete)
-            gesture.noticeSummary = result.success ? 'Signed in.' : "Couldn't sign in. Try again."
+            gesture.noticeSummary = result.success ? SIGNED_IN : "Couldn't sign in. Try again."
           }
         } catch (error) {
           if (current(asked)) {

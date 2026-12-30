@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 /** The agent host on its own socket, with a stand-in for Codex, and the app's end of a link to it. */
-async function server() {
+async function server(lingerOn: () => Promise<boolean> = async () => true) {
   const codex = new FakeRuntime('codex')
   const bundlePath = join(folder, 'server.mjs')
   writeFileSync(bundlePath, 'fictional')
@@ -38,8 +38,12 @@ async function server() {
     ...systemDeps({
       codex: {
         readiness: async (refused): Promise<ServerState> =>
-          refused
-            ? { state: 'not-signed-in', reason: 'Refused.', command: 'fictional login' }
+          refused()
+            ? {
+                state: 'not-signed-in',
+                reason: 'The sign-in on this server was refused.',
+                command: 'fictional login',
+              }
             : signedIn
               ? { state: 'ready', reason: 'Signed in.' }
               : { state: 'not-signed-in', reason: 'Nobody is.', command: 'fictional login' },
@@ -49,7 +53,7 @@ async function server() {
       },
     }),
     bundlePath,
-    lingerOn: async () => true,
+    lingerOn,
   })
   const socket = connect(join(folder, 'server.sock'))
   await new Promise((resolve) => socket.once('connect', resolve))
@@ -135,24 +139,49 @@ unixIt('a refusal is held only against a sign-in in a file, where a new one show
   expect(await standing()).toBe('ready')
 })
 
-unixIt('a refused sign-in its program then dropped reads as its conversations say', async () => {
-  const REFUSED = 'The sign-in on this server was refused. Sign in again.'
-  const { says, conversation } = await server()
+unixIt(
+  'a sign-in the provider dropped is absent once its program says nobody is signed in',
+  async () => {
+    const { says, conversation } = await server()
+    const one = await conversation()
+    saved = null
+    signedIn = false
+    await one.saysSo()
+    await one.isRefused()
+    expect(await says()).toBe('Nobody is.')
+  },
+)
+
+unixIt(
+  'a sign-out after a new sign-in reports absence rather than the earlier refusal',
+  async () => {
+    const { says, conversation } = await server()
+    const one = await conversation()
+    await one.saysSo()
+    await one.isRefused()
+    expect(await says()).toContain('was refused')
+    saved = 'the second sign-in'
+    expect(await says()).toBe('Signed in.')
+    saved = null
+    signedIn = false
+    expect(await says()).toBe('Nobody is.')
+  },
+)
+
+unixIt('readiness checks the replacement if the sign-in changes while it waits', async () => {
+  let begin!: () => void
+  let release!: (on: boolean) => void
+  const began = new Promise<void>((resolve) => (begin = resolve))
+  const lingering = new Promise<boolean>((resolve) => (release = resolve))
+  const { says, conversation } = await server(() => {
+    begin()
+    return lingering
+  })
   const one = await conversation()
-  // Claude drops what it saved once its renewal is refused, before its turn has ended.
-  saved = 'nothing any more'
-  signedIn = false
-  expect(await says()).toBe('Nobody is.')
-  await one.saysSo()
   await one.isRefused()
-  expect(await says()).toBe(REFUSED)
-  await (await conversation()).saysSo(true)
-  expect(await says()).toBe('Nobody is.')
-  await one.saysSo()
-  expect(await says()).toBe(REFUSED)
-  signedIn = true
-  expect(await says()).toBe('Signed in.')
-  await (await conversation()).works()
-  signedIn = false
-  expect(await says()).toBe('Nobody is.')
+  const answer = says()
+  await began
+  saved = 'the second sign-in'
+  release(true)
+  expect(await answer).toBe('Signed in.')
 })

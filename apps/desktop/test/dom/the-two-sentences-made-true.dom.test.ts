@@ -50,7 +50,7 @@ const noticeOf = async (cause: 'auth_stale' | 'auth', drawnWhole = false): Promi
     presentation:
       cause === 'auth'
         ? {
-            message: 'Claude refused this sign-in. Sign in again in Settings → Providers.',
+            message: 'Claude refused this sign-in. Sign in again, then send a message to carry on.',
             level: 'error',
             terminal: false,
             repeat: 'each',

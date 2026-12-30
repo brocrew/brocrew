@@ -1,10 +1,10 @@
 import type { ServerState } from '@brobot2/shared/remote-server'
-import { SIGN_IN_REFUSED_HERE, type AgentRuntime } from '@brobot2/runtime'
+import type { AgentRuntime } from '@brobot2/runtime'
 
 /** What one provider does on a server: gets itself ready, and says whether it can work. */
 export interface AgentHostProvider {
-  /** `refused`: the sign-in saved here is one the provider refused. */
-  readiness(refused: boolean): Promise<ServerState>
+  /** Ask after any other checks whether the currently saved sign-in was refused. */
+  readiness(refused: () => boolean): Promise<ServerState>
   /** Tells the saved sign-in from any other; null where none is saved in a file. */
   savedSignIn?(): string | null
   models(): Promise<unknown>
@@ -24,16 +24,10 @@ export interface AgentHostFacts {
 export async function agentHostReadiness(
   provider: AgentHostProvider,
   { user, lingerOn }: AgentHostFacts,
-  refused = false,
-  refusalWasSaid = false,
+  refused: () => boolean = () => false,
 ): Promise<ServerState> {
   const lingers = await lingerOn(user).catch(() => undefined)
-  const said = await provider.readiness(refused)
-  // Claude drops a saved sign-in once it is refused, and then says only that nobody is signed in.
-  const answer =
-    refusalWasSaid && said.state === 'not-signed-in'
-      ? { ...said, reason: SIGN_IN_REFUSED_HERE }
-      : said
+  const answer = await provider.readiness(refused)
   if (answer.state === 'cannot-connect') return answer
   const steps: ServerState[] = answer.state === 'needs-admin' ? [answer] : []
   if (lingers === false) {

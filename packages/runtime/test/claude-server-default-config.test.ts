@@ -83,7 +83,7 @@ it.each([
     keySource: 'none',
     says: 'Not logged in · Please run /login',
     shown: {
-      message: "Claude isn't signed in on this server. Settings → Providers shows how to sign in.",
+      message: 'Not signed in on this server. Settings → Providers shows how to sign in.',
       level: 'error',
       repeat: 'same-message-once',
     },

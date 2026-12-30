@@ -1,13 +1,13 @@
 import type { ClaudeAuthTokenProviderAsync } from './auth'
 import type { ClaudeStart } from './start'
 import type { RuntimeEvent } from '../events'
+import { NOT_SIGNED_IN_HERE, PROVIDERS_SHOWS_HOW_TO_SIGN_IN } from '../internal/server-step'
 
 /** How Claude begins to say that nobody is signed in. */
 const NOBODY_SIGNED_IN = 'Not logged in'
 
 /** Said in their place: `/login`, which Claude goes on to advise, cannot be run from BroCrew. */
-const SIGN_IN_ON_THIS_SERVER =
-  "Claude isn't signed in on this server. Settings → Providers shows how to sign in."
+const SIGN_IN_ON_THIS_SERVER = `${NOT_SIGNED_IN_HERE} ${PROVIDERS_SHOWS_HOW_TO_SIGN_IN}`
 
 /** How Claude begins to say that the key it runs on is refused. */
 const KEY_NOT_TAKEN = 'Invalid API key'

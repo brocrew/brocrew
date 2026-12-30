@@ -111,8 +111,6 @@ const errorWords = computed(() => recordFailureWords(props.record))
 const transcript = computed(() => props.record.transcript)
 provideOpenSteps(() => transcript.value.items, away)
 
-const rowsWithTheFirst = useRowsWithTheFirstMessage(props)
-
 /** Beside the composer unless the conversation's last notice says the same, so it stands once. */
 const errorShown = computed(() => {
   const { error } = props.record
@@ -191,6 +189,7 @@ const {
   signInRefused,
   refusalHasItsButton,
   serverSignIn,
+  serverNoticeToHide,
   refusalLeftToTheBox,
   signInTarget,
   signInRenewedFor,
@@ -202,6 +201,7 @@ const {
   signInBarCost,
   signInChangedSays,
 } = useConversationSignIn(props, transcript, control, emit)
+const rowsWithTheFirst = useRowsWithTheFirstMessage(props, () => serverNoticeToHide.value)
 
 const toolRowControls = useToolRowControls(props)
 const {

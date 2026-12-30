@@ -9,6 +9,7 @@ import type { TranscriptItem } from '../lib/transcript'
  */
 export function useRowsWithTheFirstMessage(
   props: Pick<ConversationPaneProps, 'firstMessage' | 'record'>,
+  replacedNotice: () => string | null,
 ): ComputedRef<TranscriptItem[]> {
   /** The first message once taken: its own row travels separately and can arrive a moment later. */
   const justTaken = shallowRef<FirstMessage>()
@@ -24,7 +25,10 @@ export function useRowsWithTheFirstMessage(
   onUnmounted(() => window.clearTimeout(itsRowIsDue))
 
   return computed<TranscriptItem[]>(() => {
-    const { items } = props.record.transcript
+    const { items: transcriptRows } = props.record.transcript
+    const replaced = replacedNotice()
+    const items =
+      replaced === null ? transcriptRows : transcriptRows.filter(({ id }) => id !== replaced)
     const first = props.firstMessage ?? justTaken.value
     if (
       !first ||

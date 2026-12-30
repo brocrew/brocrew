@@ -138,12 +138,16 @@ const nativeSetup = useProviderSetup(
     await nextTick()
     if (!cardOpen) return
     await aPersonChecksAgain(false)
-    if (operation === 'signIn' && signInAuth.value?.state === 'usable')
+    if (operation !== 'signIn') return
+    if (confirmedSignIn.value) {
       noticeSays(
         nativeSetup.state.value?.completedSignInMessage ?? 'Signed in.',
         false,
         'Signed in.',
       )
+    } else if (signInAccess.unanswered.value === null) {
+      noticeSays(signInProblem(signInAuth.value) || "Couldn't check the sign-in.", true)
+    }
   },
 )
 const programMissing = computed(() => props.version?.program?.standing === 'missing')
@@ -195,6 +199,9 @@ const signInAccess = createProviderAccess(
   subscription,
 )
 const { auth: signInAuth, authBusy, asked, withGesture, check } = signInAccess
+const confirmedSignIn = computed(
+  () => signInAuth.value?.state === 'usable' && signInAccess.unanswered.value === null,
+)
 const signingIn = computed(() => authBusy.value === 'signing-in' || nativeSetup.signingIn.value)
 /** While the program waits for a browser, the person may sign in without it and check. */
 const waitsForTheBrowser = computed(() => nativeSetup.state.value?.withoutBrowser !== undefined)
@@ -443,6 +450,8 @@ const {
   authBusy,
   nativeSetup,
   nativeSignIn,
+  signingIn,
+  confirmedSignIn,
   signIn,
   signInHere,
   checkAgain: aPersonChecksAgain,
@@ -737,7 +746,19 @@ defineExpose({ beginSetup })
         </template>
         <template #unlisted>
           <ProviderLimitLines v-if="!programMissing" v-bind="limitLines" />
-          <button v-if="signingIn" type="button" @click="cancelSignIn">Cancel sign-in</button>
+          <template v-if="signingIn">
+            <p class="line" role="status">Sign-in in progress.</p>
+            <button type="button" @click="cancelSignIn">Cancel sign-in</button>
+          </template>
+          <ProviderSetupProgress
+            v-else-if="!programMissing && nativeSignIn && nativeSetup.error.value"
+            :state="nativeSetup.state.value"
+            :error="nativeSetup.error.value"
+          />
+          <template v-else-if="authNoticeWarns && authNotice">
+            <p class="line warn" role="status">{{ authNoticeSummary }}</p>
+            <ErrorDetails v-if="authNoticeSummary !== authNotice" :detail="authNotice" />
+          </template>
         </template>
       </ProviderConnections>
     </div>
@@ -751,7 +772,10 @@ defineExpose({ beginSetup })
         </template>
         <template #body>
           <section class="inline-setup" data-cy="provider-inline-setup">
-            <div class="setup-heading">
+            <p v-if="signingIn" class="line" role="status">
+              You can close this window and follow the sign-in in Settings → Providers.
+            </p>
+            <div v-else class="setup-heading">
               <button
                 type="button"
                 class="bb-button bb-button--quiet"
