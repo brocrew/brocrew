@@ -470,6 +470,13 @@ export function permissionButtons(row: Element): HTMLElement[] {
   return [...row.querySelectorAll<HTMLElement>('[data-permission-decision]')]
 }
 
+/** A question about a server's tool without the facts that say so: a plain command's. */
+export function asAPlainCommand(request: PermissionRequestEvent): PermissionRequestEvent {
+  const { mcpToolCall: _dropped, toolSaid: _words, ...rest } = request
+  void [_dropped, _words]
+  return rest
+}
+
 export const META: CreatedSessionWithItsTexts = createdSession({
   cwd: '/work/checkout',
   profileId: DEFAULT_PROFILE_ID,
@@ -618,11 +625,6 @@ export const drawerProps = (over: Record<string, unknown> = {}): Record<string, 
     // text or teleport root nodes"*, fourteen times a run, on a fragment root that swallows it.
     // 🔴 **That noise cost a real diagnosis**: it was read as naming the cause of two failures it
     // has nothing to do with, and the actual cause was a stale lookup table.
-    // ⛔ **`null` because a fresh fixture conversation has had no work read for it yet** (508) — the
-    // state every real drawer is in on its first frame, and not a shortcut. ⚠️ A test about the Work
-    // tab passes a reading and gets rows; a test that says nothing is asserting about a conversation
-    // whose work has not been read, which is what this harness builds.
-    work: null,
     /** ⚑ `null` until the identities read lands — a cold window names every row by its slug. */
     identities: null,
     taskPageSource: taskSource({

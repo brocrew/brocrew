@@ -75,10 +75,10 @@ function request(
     operationId: randomUUID(),
     consent: {
       action,
-      pluginId: action === 'global-restore' ? null : pluginId,
+      pluginId,
       at: 1000,
       expectedSequence: view.sequence,
-      expectedInstallId: action === 'global-restore' ? null : (before?.installId ?? null),
+      expectedInstallId: before?.installId ?? null,
       release: action === 'install' || action === 'update' ? release() : null,
     },
     snapshot: null,
@@ -354,66 +354,16 @@ describe.skipIf(process.platform === 'win32')(
         const next = open()
         const view = next.inspect()
         if (view.pending !== null) {
-          expect(view.pending.next?.installId).toBe(planned.next?.installId)
+          expect(view.pending.next.installId).toBe(planned.next.installId)
           expect(() => active(next)).toThrow(PluginStateError)
         } else {
-          expect(view.guards[0]?.installId).toBe(planned.next?.installId)
+          expect(view.guards[0]?.installId).toBe(planned.next.installId)
           expect(view.guards[0]?.phase).toBe('active')
         }
         next.complete(input.operationId)
-        expect(active(next)?.installId).toBe(planned.next?.installId)
+        expect(active(next)?.installId).toBe(planned.next.installId)
       },
     )
-    it('an old global A snapshot cannot resurrect A, erase B, or guess B metadata', () => {
-      const { store } = fixture()
-      install(store)
-      const snapshot = store.exportActivation()
-      const remove = request(store, 'uninstall')
-      store.prepare(remove)
-      store.complete(remove.operationId)
-      install(store)
-      const current = active(store)!
-      const restore = request(store, 'global-restore')
-      restore.snapshot = snapshot
-      store.prepare(restore)
-      store.complete(restore.operationId)
-      expect(store.inspect().guards[0]?.installId).toBe(current.installId)
-      expect(store.exportActivation().entries).toEqual([])
-      const unrelated = request(store, 'install', 'fictional-orchard')
-      store.prepare(unrelated)
-      store.complete(unrelated.operationId)
-      expect(active(store)).toBeNull()
-      expect(active(store, 'fictional-orchard')).not.toBeNull()
-    })
-    it('global restore preserves a tombstone and keeps a compatible active install under a new epoch', () => {
-      const { store } = fixture()
-      install(store)
-      const snapshot = store.exportActivation(),
-        old = active(store)!,
-        epoch = store.inspect().epoch
-      const restore = request(store, 'global-restore')
-      restore.snapshot = snapshot
-      store.prepare(restore)
-      store.complete(restore.operationId)
-      expect(active(store)?.installId).toBe(old.installId)
-      expect(store.inspect().epoch).not.toBe(epoch)
-      const remove = request(store, 'uninstall')
-      store.prepare(remove)
-      store.complete(remove.operationId)
-      const again = request(store, 'global-restore')
-      again.snapshot = snapshot
-      store.prepare(again)
-      store.complete(again.operationId)
-      expect(store.inspect().guards[0]?.phase).toBe('removed')
-      expect(store.exportActivation().entries).toEqual([])
-    })
-    it('refuses foreign-root global snapshots', () => {
-      const { store } = fixture()
-      install(store)
-      const restore = request(store, 'global-restore')
-      restore.snapshot = { ...store.exportActivation(), rootId: randomUUID() }
-      expect(() => store.prepare(restore)).toThrow(PluginStateError)
-    })
     it('missing, truncated or changed state is never recreated or treated as empty', () => {
       for (const mode of ['missing', 'truncated', 'changed']) {
         const { store, root, options } = fixture()

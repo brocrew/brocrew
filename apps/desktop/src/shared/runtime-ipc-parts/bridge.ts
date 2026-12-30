@@ -62,7 +62,7 @@ import type {
   MethodLibrary,
 } from '../saved-method-library'
 import type { SkillsReply, SkillsRequest } from '../skills-window'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../task-contracts'
+import type { WhatEachConversationIsWaitingOn } from '../task-contracts'
 import type { ForestListed, ForestNodesPage, ForestReading, ForestScope } from '../the-whole-forest'
 import type { WorkUnder, WorkUnderAsked } from '../work-under'
 import type { WhatIsBeingDone } from '../what-is-being-done'
@@ -169,8 +169,6 @@ export interface RuntimeBridge extends ProviderBridge {
   queueMessage(input: SendInput): Promise<QueueOutcome>
   /** Take a queued message back before it is sent. */
   cancelQueuedMessage(input: CancelQueuedMessageInput): Promise<void>
-  /** Take a held message back and stop the turn, as one press, so its words never go. */
-  takeBackAndStop(input: CancelQueuedMessageInput): Promise<void>
   respondPermission(input: RespondPermissionInput): Promise<ProviderAnswerAck>
   respondUserInput(input: RespondUserInputInput): Promise<ProviderAnswerAck>
   resolveLink(target: string): Promise<LinkResolution>
@@ -254,7 +252,6 @@ export interface RuntimeBridge extends ProviderBridge {
   listRecentConversations(): Promise<readonly RecentConversation[]>
   digest(from: number, to: number): Promise<DigestReading>
   recentActivity(input: { from: number; to: number }): Promise<RecentActivityReading>
-  workGivenBy(input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>>
   whoCalledWhom(input: { sessionId: string }): Promise<WhoCalledWhom>
   whatBecameOfHeldMessages(input: {
     messages: readonly HeldMessage[]

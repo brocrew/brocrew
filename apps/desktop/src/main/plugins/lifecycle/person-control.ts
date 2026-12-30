@@ -267,15 +267,12 @@ export async function servePersonPluginControl(options: {
             return { format: 1, catalogueDigest: request.catalogueDigest }
           case 'prepare-mutation': {
             if (!session.mutationNegotiated) throw new PluginSupervisorError('incompatible')
-            const value = await withTransfer(request.requestId, request.pluginId, (transfer) =>
-              options.controller.prepareMutation(
-                handle,
-                request.action,
-                request.pluginId,
-                request.releaseDigest,
-                options.controller.mutationCatalogueDigest(),
-                transfer,
-              ),
+            const value = await options.controller.prepareMutation(
+              handle,
+              request.action,
+              request.pluginId,
+              request.releaseDigest,
+              options.controller.mutationCatalogueDigest(),
             )
             // One preparation per plugin per session: a new one replaces the older one.
             for (const [key, old] of session.preparations)

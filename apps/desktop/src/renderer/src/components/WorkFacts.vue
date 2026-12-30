@@ -15,7 +15,7 @@ import StateBadge from './StateBadge.vue'
  *
  * ## 🔴 508 · it takes the READING, and it used to take the report
  *
- * ⛔ **A third caller is not a report at all.** The Work tab's rows are {@link WorkGivenOut},
+ * ⛔ **A third caller is not a report at all.** A row in Tasks is a {@link WorkGivenOut},
  * derived NOW from the same {@link PieceRow} fields rather than copied off a message BroBot sent —
  * so a prop typed `WorkReport` would have forced either a cast or a second copy of the three-element
  * markup, and the markup is the thing this component exists to keep from diverging.

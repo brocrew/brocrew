@@ -278,7 +278,6 @@ const {
   compactNow,
   stopIt,
   cancelQueued,
-  stopQueued,
   sendAnswer,
 } = useRuntimeConversations({
   store,
@@ -399,7 +398,6 @@ const {
   theForestView,
   conversationsHeld,
   titleRevision,
-  work,
   workRevision,
 } = readings
 const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQueueActions({
@@ -680,7 +678,6 @@ onUnmounted(() => {
             :pick-model="pickModelForActive"
             :first-model-picker="firstChoice.picker.value"
             :capabilities="capabilities"
-            :work="work"
             :waiting="theWaitIn(conversationWaits, active.sessionId)"
             :held-work="theWorkIn(conversationWaits, active.sessionId)"
             :listed-state="listedStateOfActive"
@@ -723,7 +720,6 @@ onUnmounted(() => {
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
-            @stop-queued="stopQueued"
             @hand-back="activeId && handBack(activeId)"
             @check-status="activeId && checkStatus(activeId)"
             @delete="activeId && overlays.open({ kind: 'deleteConversation', sessionId: activeId })"

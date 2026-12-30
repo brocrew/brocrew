@@ -32,7 +32,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   sendInterrupting: { kind: 'sendInterrupting', sessionId: SESSION, text: 'hello' },
   queueMessage: { kind: 'queueMessage', sessionId: SESSION, text: 'hello' },
   cancelQueuedMessage: { kind: 'cancelQueuedMessage', sessionId: SESSION, messageId: 'msg_1' },
-  takeBackAndStop: { kind: 'takeBackAndStop', sessionId: SESSION, messageId: 'msg_1' },
   respondPermission: {
     kind: 'respondPermission',
     sessionId: SESSION,
@@ -101,7 +100,6 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
   listRecentConversations: { kind: 'listRecentConversations' },
   digest: { kind: 'digest', from: 0, to: 1 },
   recentActivity: { kind: 'recentActivity', from: 0, to: 1 },
-  workGivenBy: { kind: 'workGivenBy', sessionId: SESSION },
   whoCalledWhom: { kind: 'whoCalledWhom', sessionId: SESSION },
   whatBecameOfHeldMessages: { kind: 'whatBecameOfHeldMessages', messages: [] },
   readWorkspace: { kind: 'readWorkspace' },

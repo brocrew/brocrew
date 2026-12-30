@@ -653,15 +653,6 @@ export class WindowReadEngine {
                 stop?.by === 'a-person'
                   ? fact(() => store.whenAPersonLastWrote(sessionId))
                   : { value: null },
-              legacy: pieces
-                .filter((one) => one.state === 'stalled' && one.giver !== null)
-                .map((one) => [
-                  one.piece,
-                  one.giver!,
-                  fact(() =>
-                    store.legacyOrdinaryStallWasReported(sessionId, one.piece, one.giver!),
-                  ),
-                ]),
               states: states.map((one) => [one.piece, one.state]),
               statesSkipped: [...statesSkipped],
             },
@@ -730,12 +721,9 @@ export class WindowReadEngine {
         const asks = store.instructionAsksWaitingIn(query.sessionId, rowsUnreadOnce())
         const asking = asks === null ? null : [...new Set(asks.map((one) => one.conversation))]
         result = { kind: 'link-state', asking, ledgers, given, routedTo, named }
-      } else if (query.kind === 'work-given') {
+      } else if (query.kind === 'work-given-edges') {
         // Each small read says what its statements were bound to, so the host can tell whether a
         // write since its sample touched it (card 1378).
-        const { value: work, deps } = this.bound(() => store.workGivenOutBy(query.sessionId))
-        result = { kind: 'work-given', work, ...(deps === undefined ? {} : { deps }) }
-      } else if (query.kind === 'work-given-edges') {
         const { value: work, deps } = this.bound(() => store.workThisOneGaveOut(query.sessionId))
         result = { kind: 'work-given-edges', work, ...(deps === undefined ? {} : { deps }) }
       } else if (query.kind === 'work-under') {

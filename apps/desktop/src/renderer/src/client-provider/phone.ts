@@ -36,7 +36,6 @@ const NOT_SENT = 'Not sent. Try again.'
 /** Presses that send nothing, so "not sent" would mislead; for a message even say the opposite. */
 const SAID_WHEN_LOST: { readonly [kind in PhoneCommand['kind']]?: string } = {
   cancelQueuedMessage: 'Not cancelled. Try again.',
-  takeBackAndStop: 'Not stopped. Try again.',
   takeBackWork: 'Not taken back. Try again.',
   closeWork: 'That piece did not close. Try again.',
 }
@@ -305,7 +304,6 @@ export function phoneClient() {
       cancelLaunch: (input) => command<'cancelLaunch'>({ kind: 'cancelLaunch', ...input }),
       cancelQueuedMessage: (input) =>
         command<'cancelQueuedMessage'>({ kind: 'cancelQueuedMessage', ...input }),
-      takeBackAndStop: (input) => command<'takeBackAndStop'>({ kind: 'takeBackAndStop', ...input }),
       onEvent(listener) {
         events.add(listener)
         return () => void events.delete(listener)
@@ -343,7 +341,6 @@ export function phoneClient() {
       | 'sendInterrupting'
       | 'queueMessage'
       | 'cancelQueuedMessage'
-      | 'takeBackAndStop'
       | 'interrupt'
       | 'cancelLaunch'
       | 'onEvent'

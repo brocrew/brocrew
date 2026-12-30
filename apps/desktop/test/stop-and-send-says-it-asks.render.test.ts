@@ -28,7 +28,7 @@ const INTERRUPT_KEY = interruptKeyLabel(PLATFORM)
 /** The sentences, verbatim. */
 const TITLE = `Stop and send (${INTERRUPT_KEY})`
 /** The foot while words wait in the box during a turn; the same line whether or not something already waits. */
-const FOOT = 'Not sent yet · Queue sends it when Codex finishes'
+const FOOT = 'Not sent yet · Queue sends it when Codex finishes. Esc stops the agent.'
 const FOOT_WAITING = FOOT
 
 /** ⚑ The neighbours this draw leaves alone — verbatim, as `main` draws them too. */
@@ -63,10 +63,10 @@ describe('§1 · `busy` with a draft: *Stop and send* says the turn is ASKED to 
     expect(titlesOf(html, 'interrupt-send-prompt')).toEqual([TITLE])
   })
 
-  it('the foot says the words are not sent yet, and leaves the keys to the buttons', async () => {
+  it('the foot explains Queue and shows the key for Stop', async () => {
     const html = await busyWithADraft()
     expect(footOf(html)).toBe(FOOT)
-    expect(footMarkupOf(html)).not.toContain('<strong>')
+    expect(footMarkupOf(html)).toContain('<strong>Esc</strong> stops the agent.')
     expect(titlesOf(html, 'interrupt-send-prompt')).toEqual([TITLE])
     expect(titlesOf(html, 'queue-prompt')).toEqual([QUEUE_TITLE])
   })

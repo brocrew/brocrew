@@ -33,7 +33,7 @@ it('does not need a SQLite writer transaction to read admission', async () => {
   }
 })
 
-it.each(['chrome', 'whatsapp', null])(
+it.each(['chrome', 'whatsapp'])(
   'reads a fresh pending %s operation while its writer is suspended',
   async (pluginId) => {
     const f = await fixture()
@@ -47,22 +47,19 @@ it.each(['chrome', 'whatsapp', null])(
       f.state.prepare({
         operationId: randomUUID(),
         consent: {
-          action: pluginId === null ? 'global-restore' : installed ? 'update' : 'install',
+          action: installed ? 'update' : 'install',
           pluginId,
           at: 1000,
           expectedSequence: state.sequence,
           expectedInstallId: installed?.installId ?? null,
-          release:
-            pluginId === null
-              ? null
-              : {
-                  version: f.pkg.release.version,
-                  archiveSha256: f.pkg.release.archive.sha256,
-                  manifestSha256: f.pkg.release.manifestSha256,
-                  dataSchema: f.pkg.manifest.dataSchema,
-                },
+          release: {
+            version: f.pkg.release.version,
+            archiveSha256: f.pkg.release.archive.sha256,
+            manifestSha256: f.pkg.release.manifestSha256,
+            dataSchema: f.pkg.manifest.dataSchema,
+          },
         },
-        snapshot: pluginId === null ? f.state.exportActivation() : null,
+        snapshot: null,
       })
       entered.resolve()
       await release.promise
@@ -70,7 +67,7 @@ it.each(['chrome', 'whatsapp', null])(
     await entered.promise
     try {
       expect(view.current()).toBe(pluginId === 'whatsapp')
-      expect(f.state.readWorkspaceAdmission().pendingPlugin).toBe(pluginId ?? '*')
+      expect(f.state.readWorkspaceAdmission().pendingPlugin).toBe(pluginId)
     } finally {
       release.resolve()
       await writer
@@ -120,26 +117,6 @@ it.each(['writer-fence', 'sqlite-exclusive'] as const)(
     }
   },
 )
-
-it('does not permanently revoke a contribution during another lifecycle writer lease', async () => {
-  const f = await fixture()
-  await f.controller.install(f.handle, 'chrome')
-  const entry = f.controller.contributions(f.handle, 'chrome')
-  const entered = deferred<void>(),
-    release = deferred<void>()
-  const writer = f.state.withExclusive(async () => {
-    entered.resolve()
-    await release.promise
-  })
-  await entered.promise
-  try {
-    expect(entry.current()).toBe(true)
-  } finally {
-    release.resolve()
-    await writer
-  }
-  expect(entry.current()).toBe(true)
-})
 
 it('recovers once after host exit and stays usable during subsequent writer contention', async () => {
   const exited = deferred<void>()

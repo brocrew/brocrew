@@ -341,10 +341,11 @@ export function derivePieces(
           continue
         whoseWordsDroveItLast.set(piece, aPersonDrove(aPersonsFor, piece))
       }
-      // A follow-up naming a piece ends its wait on purpose; any other words leave it standing.
+      // A follow-up can end a wait for a reply. A timed wait keeps its deadline.
       for (const one of parts) {
         const followedUp = one.says === 'follow-up' ? theDriveOf(one) : null
-        if (followedUp !== null) pieceRows.endTheWaitOf(followedUp)
+        if (followedUp !== null && pieceRows.get(followedUp)?.statusLine?.on?.kind !== 'time')
+          pieceRows.endTheWaitOf(followedUp)
       }
       interrupted.carryOnWithWhatTheCutDrove(carriesOn, startedFor)
       if (parts.length === 0) drivenAgain(null)

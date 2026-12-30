@@ -155,7 +155,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   sendInterrupting: { how: 'plain-by-construction' },
   queueMessage: { how: 'plain-by-construction' },
   cancelQueuedMessage: { how: 'plain-by-construction' },
-  takeBackAndStop: { how: 'plain-by-construction' },
   interrupt: { how: 'plain-by-construction' },
   pause: { how: 'plain-by-construction' },
   stopBackgroundWork: { how: 'plain-by-construction' },
@@ -189,7 +188,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   processMemory: { how: 'nothing' },
   digest: { how: 'plain-by-construction' },
   recentActivity: { how: 'plain-by-construction' },
-  workGivenBy: { how: 'plain-by-construction' },
   whoCalledWhom: { how: 'plain-by-construction' },
   // The preload copies each message's two ids.
   whatBecameOfHeldMessages: { how: 'plain-by-construction' },
@@ -330,10 +328,10 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   readResource: { how: 'plain-by-construction' },
   searchWork: {
     how: 'handed-over',
-    note: 'SessionWork hands over the successful strict-schema parse, which creates a fresh query record containing only primitive fields.',
+    note: 'WorkSearch hands over the successful strict-schema parse, which creates a fresh query record containing only primitive fields.',
     producers: [
       {
-        at: 'src/renderer/src/components/SessionWork.vue',
+        at: 'src/renderer/src/components/WorkSearch.vue',
         builds: 'const parsed = workSearchQuery.safeParse(query)',
       },
     ],

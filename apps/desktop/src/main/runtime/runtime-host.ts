@@ -434,7 +434,6 @@ import type {
   PieceRow,
   WhatAConversationIsWaitingOn,
   WhatEachConversationIsWaitingOn,
-  WorkGivenOut,
 } from '../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../shared/questions'
 import type {
@@ -1615,8 +1614,8 @@ export class RuntimeHost implements LiveHost {
         return work === null ? [] : this.deps.store.reconciliationReceipts(work.owner, piece)
       },
       keep: (owner, event) => this.reconciliation.keepReconciliation(owner, event),
-      progress: (receipt) =>
-        this.deps.store.reconciliationDelivery(receipt.target!, receipt.messageId!),
+      progress: (receipt, onStarted) =>
+        this.deps.store.reconciliationDelivery(receipt.target!, receipt.messageId!, onStarted),
       deliver: (piece, receipt) => this.reconciliation.deliverReconciliation(piece, receipt),
       id: () => randomUUID(),
       now: () => this.now(),
@@ -3712,13 +3711,6 @@ export class RuntimeHost implements LiveHost {
     return (id) => openGivenWork(ids(id), (one) => given.filter((piece) => piece.giver === one))
   }
 
-  async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {
-    return this.windowReads.query({ kind: 'work-given', sessionId }, (result) => {
-      if (result.kind !== 'work-given') throw new WindowReadUnavailable()
-      return result.work
-    })
-  }
-
   private readonly workspaceReads = this.makeWorkspaceReads()
 
   private makeWorkspaceReads(): WorkspaceReads {
@@ -5324,17 +5316,6 @@ export class RuntimeHost implements LiveHost {
 
   cancelQueuedMessage(sessionId: string, messageId: string, by: Caller): Promise<void> {
     return this.sendNotices.cancelQueuedMessage(sessionId, messageId, by)
-  }
-
-  async takeBackAndStop(sessionId: string, messageId: string, by: Caller): Promise<void> {
-    await this.cancelQueuedMessage(sessionId, messageId, by)
-    // Nothing runs it here, as after a restart while its server is away: the stop is kept for then.
-    if (!this.slots.get(sessionId)?.session && this.runsOnAServer(sessionId))
-      return this.stopAsks.stopOnceItsServerIsBack(sessionId, by)
-    // The same breadcrumb a Stop writes, before the ask, so it lands on the turn it stops.
-    this.noteUserCommand(sessionId, 'interrupted', by)
-    const session = this.callerGates.sessionFor(sessionId, () => {})
-    await this.stopAsks.interruptLiveSession(session, by, 'Message cancelled. ')
   }
 
   private readonly turnGate = new TurnGate({

@@ -407,6 +407,27 @@ describe.runIf(process.platform === 'win32')('the plugin host on Windows', () =>
     }).toEqual({ proof: true, receipt: true, keeperRunning: false })
     await host.stop()
   }, 120_000)
+  it('retires a stopped package while the replacement code is running on Windows', async () => {
+    const folder = join(parent, 'plugins', 'host-package-retirement')
+    const host = createPluginNodeHost({ root: folder, runtime, readyMs: 25000 })
+    const previous = fixture(serverSource(join(parent, 'unused-browser.mjs')))
+    const replacement = fixture(serverSource(join(parent, 'unused-replacement-browser.mjs')))
+    try {
+      const old = await host.start(previous)
+      await readyOrWhy(old)
+      expect(await old.stop()).toEqual({ exited: true })
+
+      const current = await host.start(replacement)
+      await readyOrWhy(current)
+      await expect(host.removePackage('chrome', replacement.releaseDigest)).rejects.toThrow(
+        'plugin-host-cleanup',
+      )
+      await host.removePackage('chrome', previous.releaseDigest)
+      expect(readdirSync(join(folder, 'packages'))).toEqual([replacement.releaseDigest])
+    } finally {
+      expect(await host.stop()).toEqual({ exited: true })
+    }
+  }, 120_000)
   it.each(['stop', 'crash'] as const)(
     'holds the server and every browser process in a job and ends them all after a %s, leaving a bystander',
     async (kind) => {

@@ -38,12 +38,7 @@ import type {
   HumanFinalContext,
   UserTurnEvent,
 } from '../../../shared/human-answer-contracts'
-import type {
-  PieceRow,
-  StatusLine,
-  WorkGivenEvent,
-  WorkGivenOut,
-} from '../../../shared/task-contracts'
+import type { PieceRow, StatusLine, WorkGivenEvent } from '../../../shared/task-contracts'
 import {
   type ConversationTitle,
   type ConversationTitleHistory,
@@ -502,6 +497,7 @@ export interface SessionStore
   reconciliationDelivery(
     target: string,
     messageId: string,
+    onStarted?: (at: number) => void,
   ): 'pending' | 'running' | 'turn-ended' | 'not-delivered'
   /** Reads each owner's retitles once; null when a piece cannot be read. */
   activityWorkNames(
@@ -652,7 +648,6 @@ export interface SessionStore
    * reconciliation takes the open ones from the window worker's snapshot when it has them.
    */
   piecesGivenBy(sessionId: string, unread?: RowsUnread, only?: 'open'): readonly PieceRow[]
-  workGivenOutBy(sessionId: string): LedgerWalk<WorkGivenOut>
   spawnedBy(sessionId: string): LedgerWalk<SpawnedConversation>
   startedHereCounts(): readonly (readonly [conversation: string, count: number])[]
   /** A conversation and every conversation below it (`conversation-tree.ts`): itself first. */
@@ -681,7 +676,6 @@ export interface SessionStore
    * Stall at or before the owner's legacy stall cut and told to the giver's replacement chain;
    * false on any unread row.
    */
-  legacyOrdinaryStallWasReported(owner: string, piece: string, giver: string): boolean
   routedRequestsOf(sessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   questionsRoutedTo(parentSessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   whoRoutedToWhom(

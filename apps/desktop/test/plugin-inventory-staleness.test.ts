@@ -5,6 +5,7 @@ import { createLifecycleAgentBridge } from '../src/main/plugins/lifecycle/agent-
 import type { PluginToolDiagnostic } from '../src/main/plugins/tool-diagnostics'
 import { deferred } from './plugin-lifecycle-fixtures'
 import { lease, request } from './helpers/plugin-agent-bridge'
+import { echoBinding } from './helpers/plugin-echo-binding'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -170,14 +171,6 @@ it('ends a pending inventory page when the exact host exits', async () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
-function emptyBinding() {
-  return {
-    tools: [],
-    server: {
-      tool: vi.fn(),
-    },
-  }
-}
 function bridgeFor(
   attachment: ReturnType<typeof view>['attachment'],
   binding: Parameters<typeof createLifecycleAgentBridge>[0]['binding'],
@@ -213,7 +206,7 @@ it('retries a failed inventory on the next read and marks the held retry as star
     })
     .mockImplementationOnce(async () => {
       await held.promise
-      return emptyBinding()
+      return echoBinding('fictional')
     })
   const bridge = bridgeFor(attachment, binding)
   const owner = lease(),
@@ -248,7 +241,7 @@ it('keeps the shared inventory stage after the first of two waiting callers reti
     async (_view: ReturnType<typeof view>['attachment'], diagnostic: PluginToolDiagnostic) => {
       diagnostic.pending?.('binding-inventory')
       await held.promise
-      return emptyBinding()
+      return echoBinding('fictional')
     },
   )
   const bridge = bridgeFor(attachment, binding)

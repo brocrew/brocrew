@@ -48,7 +48,6 @@ interface WorkReadSources extends TurnFactSources {
     | 'countResourcesAfter'
     | 'routedRequestsOf'
     | 'questionsRaisedIn'
-    | 'workGivenOutBy'
     | 'parentOf'
     | 'spawnedBy'
     | 'workThisOneWasGiven'

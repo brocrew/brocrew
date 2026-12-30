@@ -117,11 +117,11 @@ describe('capture and finish a checkpoint', () => {
         uncompressedSha256: sha256(decoded),
         migrations: recorded.kind === 'recorded' ? recorded.migrations : [],
       },
-      files: APP_STATE_FILES.map(({ name }) => {
+      files: APP_STATE_FILES.flatMap(({ name, restore }) => {
         const text = planted[name]
-        return text === undefined
-          ? { name, present: false }
-          : { name, present: true, bytes: Buffer.byteLength(text), sha256: sha256(text) }
+        return text === undefined || restore !== 'with-the-database'
+          ? []
+          : [{ name, present: true, bytes: Buffer.byteLength(text), sha256: sha256(text) }]
       }),
     })
     for (const [name, text] of Object.entries(planted)) {

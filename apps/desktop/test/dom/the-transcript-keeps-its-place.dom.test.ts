@@ -1,3 +1,5 @@
+import type { PathsHere } from '../../src/renderer/src/composables/useMessagePaths'
+import { found } from './message-path-world'
 import { scrollLines, scrollMessage } from './scroll-lines'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
@@ -50,7 +52,7 @@ async function loaded(host: HTMLElement): Promise<HTMLImageElement> {
   return img!
 }
 
-function transcript(held: RuntimeEventMessage[], extra: TranscriptItem[] = []) {
+function transcript(held: RuntimeEventMessage[], extra: TranscriptItem[] = [], paths?: PathsHere) {
   const entries = ref(held)
   const added = ref(extra)
   const view = ref<{ focusItem: (id: string) => boolean } | null>(null)
@@ -61,6 +63,7 @@ function transcript(held: RuntimeEventMessage[], extra: TranscriptItem[] = []) {
         h(TranscriptView as Component, {
           ref: view,
           items: [...foldWindow(entries.value).items, ...added.value],
+          paths,
           atTail: true,
           jumpToLatest: async () => {},
         })
@@ -222,5 +225,75 @@ describe('a jump to one row while a reply streams', () => {
       fromBottom(box),
       'the next line after Jump to latest was not followed',
     ).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('a long message of the person', () => {
+  const sentence = 'the quick brown fox jumps over the lazy dog. '
+  const words = Array.from(
+    { length: 80 },
+    (_, at) => `Line ${String(at + 1)}: ${sentence.repeat(4)}`,
+  ).join('\n')
+  const asked = {
+    sessionId: 'sess_1',
+    ordinal: 1,
+    at: 1_700_000_000_000,
+    event: { type: 'user_turn', text: words },
+  } as RuntimeEventMessage
+
+  /** Where a line of the message stands, from the top of the box. */
+  function lineAt(body: HTMLElement, box: HTMLElement, line: number): number {
+    const all = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+    const start = `Line ${String(line)}:`
+    while (all.nextNode()) {
+      const from = all.currentNode.textContent!.indexOf(start)
+      if (from === -1) continue
+      const range = document.createRange()
+      range.setStart(all.currentNode, from)
+      range.setEnd(all.currentNode, from + start.length)
+      return range.getBoundingClientRect().top - box.getBoundingClientRect().top
+    }
+    throw new Error(`${start} is not drawn`)
+  }
+
+  const paths: PathsHere = {
+    sessionId: 'sess_1',
+    words: { canOpen: true, fileManager: 'Finder', panel: false },
+    known: found,
+    ask: vi.fn(),
+    press: async () => null,
+    beside: () => false,
+  }
+
+  it.each(['', '/tmp/report.md'])('keeps the line in view on resize (%s)', async (path) => {
+    const event = { type: 'user_turn' as const, text: path ? words + '\n' + path : words }
+    const opened = transcript([{ ...asked, event }, ...scrollLines(2, 5)], [], paths)
+    await nextTick()
+    const box = opened.box()
+    const body = opened.host.querySelector<HTMLElement>('[data-cy="user-message"]')!
+    expect(body.querySelector('[data-cy="message-path"]') !== null).toBe(Boolean(path))
+    await scrollStopped(box)
+    box.scrollTop += lineAt(body, box, 40)
+    await scrollStopped(box)
+    const was = lineAt(body, box, 40)
+    expect(Math.abs(was), 'line 40 is not at the top').toBeLessThanOrEqual(2)
+    for (const width of [820, 700, 580, 460, 640, 900]) {
+      opened.host.style.width = `${String(width)}px`
+      await frame()
+      await frame()
+      const moved = Math.abs(lineAt(body, box, 40) - was)
+      expect(moved, `at ${String(width)} px the line moved away`).toBeLessThanOrEqual(48)
+    }
+  })
+
+  it('is copied as it was written', async () => {
+    const original = `First line\n\n${words}\nRead W1.2 afterwards.\nLast line`
+    const opened = transcript([{ ...asked, event: { type: 'user_turn', text: original } }])
+    await nextTick()
+    const body = opened.host.querySelector<HTMLElement>('[data-cy="user-message"]')!
+    const marked = window.getSelection()!
+    marked.selectAllChildren(body)
+    expect(marked.toString()).toBe(original)
+    marked.removeAllRanges()
   })
 })

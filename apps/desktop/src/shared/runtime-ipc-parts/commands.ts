@@ -69,7 +69,6 @@ export type RuntimeCommand =
   | ({ kind: 'sendInterrupting' } & SendInput)
   | ({ kind: 'queueMessage' } & SendInput)
   | ({ kind: 'cancelQueuedMessage' } & CancelQueuedMessageInput)
-  | ({ kind: 'takeBackAndStop' } & CancelQueuedMessageInput)
   | ({ kind: 'respondPermission' } & RespondPermissionInput)
   | ({ kind: 'respondUserInput' } & RespondUserInputInput)
   | ({ kind: 'answerAction' } & AnswerActionInput)
@@ -128,8 +127,6 @@ export type RuntimeCommand =
    */
   | { kind: 'digest'; from: number; to: number }
   | { kind: 'recentActivity'; from: number; to: number }
-  /** Keyed on the giver: the work this conversation handed out, wherever it went. */
-  | { kind: 'workGivenBy'; sessionId: string }
   /**
    * One command, so `readAt` is one moment for every list in it.
    * Answers direct edges only.

@@ -203,15 +203,6 @@ function fakeBridge() {
         cost: { totalMs: 0 },
       }
     },
-    workGivenBy: async () => {
-      calls.push('workGivenBy')
-      return {
-        rows: [],
-        walk: 'every-conversation-this-one-gave-work-to' as const,
-        ledgers: 0,
-        rowsUnread: 0,
-      }
-    },
     whoCalledWhom: async () => {
       calls.push('whoCalledWhom')
       return {
@@ -308,8 +299,6 @@ function fakeBridge() {
     // The message id is recorded so a store cancelling by session alone fails.
     cancelQueuedMessage: async ({ sessionId, messageId }) =>
       void calls.push(`cancelQueued:${sessionId}:${messageId}`),
-    takeBackAndStop: async ({ sessionId, messageId }) =>
-      void calls.push(`takeBackAndStop:${sessionId}:${messageId}`),
     // Acks as the host does, so a store that ignored the ack would fail.
     respondPermission: async ({ sessionId }) => {
       calls.push(`permission:${sessionId}`)

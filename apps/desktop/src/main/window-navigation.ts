@@ -1,7 +1,8 @@
 import { isPageUrl, pageFile } from '../shared/page-url'
 import { normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { WebContents } from 'electron'
+import type { BrowserWindow, Session, WebContents } from 'electron'
+import { PRESSED_CHANNEL } from '../shared/app-navigation'
 import { PDF_VIEWER_ORIGIN } from '../shared/content-security-policy'
 
 /** A navigated document inherits this window’s preload. Admit only the renderer entry the app loads. */
@@ -137,6 +138,8 @@ function ancestorsOf(frame: FrameInTheTree | null | undefined): string[] | null 
   return ancestors
 }
 
+const withoutAQuery = (url: string): string => url.split(/[?#]/, 1)[0]!
+
 /** Only web links go to the OS browser. */
 export function externalTarget(candidate: string): string | null {
   const target = parseUrl(candidate)
@@ -151,7 +154,89 @@ export const GUARDED_NAVIGATION_EVENTS = [
   'will-frame-navigate',
 ] as const
 
-/** Attach to the preload-bearing window. Refuse window opens and webviews to keep that scope local. */
+/** How long after a press a page may open what was pressed. */
+const A_PRESS_COUNTS_FOR_MS = 5_000
+
+/**
+ * Whether something may leave the window now. A saved page can ask by itself, and the browser doesn't
+ * say who asks: while one shows, each press opens one thing.
+ */
+function afterAPress(
+  contents: WebContents,
+  hearOthers: HearsPresses,
+): { mayOpen(): boolean; aPageLoads(): void } {
+  let pressedAt = 0
+  const pressed = (): void => void (pressedAt = Date.now())
+  contents.on('before-mouse-event', (_event, { type }) => {
+    if (type === 'mouseUp') pressed()
+  })
+  contents.on('before-input-event', (_event, { type, key }) => {
+    if (type !== 'keyDown' || (key !== 'Enter' && key !== ' ')) return
+    // What a key presses in the window's own document is heard as a click; the rest is typing.
+    if (contents.focusedFrame !== null && contents.focusedFrame !== contents.mainFrame) pressed()
+  })
+  hearOthers(pressed)
+  return {
+    mayOpen: () => {
+      if (!contents.mainFrame.frames.some((frame) => isPageUrl(frame.url))) return true
+      const may = Date.now() - pressedAt < A_PRESS_COUNTS_FOR_MS
+      pressedAt = 0
+      return may
+    },
+    // The press that opened the page is not one in it.
+    aPageLoads: () => (pressedAt = 0),
+  }
+}
+
+type HearsPresses = (pressed: () => void) => void
+
+const WM_PARENTNOTIFY = 0x0210
+const WM_POINTERDOWN = 0x0246
+
+/**
+ * The presses Electron raises no mouse or key event for: a finger, which Windows tells the window
+ * of, and in the window's own document also a screen reader's.
+ */
+export const pressesWithoutAMouse =
+  (window: BrowserWindow, onWindows = process.platform === 'win32'): HearsPresses =>
+  (pressed) => {
+    if (onWindows)
+      window.hookWindowMessage(WM_PARENTNOTIFY, (what) => {
+        if (what.readUInt16LE(0) === WM_POINTERDOWN) pressed()
+      })
+    window.webContents.ipc.on(PRESSED_CHANNEL, pressed)
+  }
+
+/**
+ * A saved page may not show system notifications or use a device, also not from a frame it makes,
+ * whose address says nothing. Only the window itself and the PDF viewer may.
+ */
+export function refusePermissionsToPages(session: Session): void {
+  session.setPermissionRequestHandler((_contents, _permission, answer, asks) =>
+    answer(asks.isMainFrame || asks.requestingUrl.startsWith(`${PDF_VIEWER_ORIGIN}/`)),
+  )
+}
+
+/** Websites keep what they remember here, apart from the window's own, until BroCrew quits. */
+const WEBSITES = 'websites'
+
+/**
+ * A website in the right panel, which Electron gives a process of its own and nothing of this
+ * window's. Electron would allow it every device. A link that wants a new window opens in its place.
+ */
+function keepWebsitesApart(contents: WebContents): void {
+  contents.on('will-attach-webview', (_event, asked) => void (asked.partition = WEBSITES))
+  contents.on('did-attach-webview', (_event, website) => {
+    website.session.setPermissionCheckHandler(() => false)
+    website.session.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
+    website.setWindowOpenHandler(({ url }) => {
+      if (externalTarget(url)) website.loadURL(url).catch(() => {})
+      return { action: 'deny' }
+    })
+  })
+}
+
+/** Attach to the preload-bearing window. Refuse window opens to keep that scope local. */
 export function installNavigationGuard(
   contents: WebContents,
   document: AppDocument,
@@ -161,9 +246,12 @@ export function installNavigationGuard(
    * show it: a page on a server.
    */
   openBeside: (document: string, path: string) => boolean = () => false,
+  hearOthers: HearsPresses = () => {},
 ): void {
+  const press = afterAPress(contents, hearOthers)
   /** True where nothing outside the frame can show it. */
   const handOver = (url: string): boolean => {
+    if (!press.mayOpen()) return false
     const outside = externalTarget(url)
     if (outside) openExternal(outside)
     const beside = isPageUrl(url) ? pageFile(url) : null
@@ -192,8 +280,11 @@ export function installNavigationGuard(
           const ancestors = ancestorsOf(details.frame)
           if (ancestors !== null && permitsSubframe(document, details.url, ancestors)) {
             // A link in a saved page leaves its frame: title and source around it are that page's.
-            const isALink = isPageUrl(details.frame?.url ?? '')
-            if (isALink && !handOver(details.url)) details.preventDefault()
+            const from = details.frame?.url ?? ''
+            if (!isPageUrl(from)) press.aPageLoads()
+            // A form without an address sends the page to itself.
+            else if (withoutAQuery(from) !== withoutAQuery(details.url) && !handOver(details.url))
+              details.preventDefault()
             return
           }
         } catch {
@@ -231,8 +322,7 @@ export function installNavigationGuard(
     return { action: 'deny' }
   })
 
-  // A webview guest would get its own preload without a navigation event here.
-  contents.on('will-attach-webview', (event) => event.preventDefault())
+  keepWebsitesApart(contents)
 }
 
 /**

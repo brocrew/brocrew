@@ -3,7 +3,7 @@ import type { TranscriptTarget } from '../../../shared/transcript-target'
 import type { PersonsQueueAnswer } from '../../../shared/persons-published'
 import type { MoveRequestAck } from '../../../shared/move-contracts'
 import type { LedgerWalk, PersonsDecision } from '../../../shared/question-contracts'
-import type { WhatEachConversationIsWaitingOn, WorkGivenOut } from '../../../shared/task-contracts'
+import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ComputedRef, Ref } from 'vue'
@@ -216,10 +216,6 @@ export interface SessionStore {
   processMemory(): Promise<ProcessMemory | null>
   /** `null` when the read did not answer; an empty reading would say nothing happened. */
   recentActivity(from: number, to: number): Promise<RecentActivityReading | null>
-  /**
-   * `null` when the read did not answer; an empty walk would say this conversation gave no work.
-   */
-  workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut> | null>
   /** One aggregate read, so the band has a single `readAt`. `null` when the read did not answer. */
   whoCalledWhom(sessionId: string): Promise<WhoCalledWhom | null>
   /** What became of the held messages whose rows are on screen. */
@@ -239,8 +235,6 @@ export interface SessionStore {
    * back.
    */
   cancelQueuedMessage(sessionId: string, messageId: string): Promise<void>
-  /** Takes a held message back and stops the turn in one host call. */
-  takeBackAndStop(sessionId: string, messageId: string): Promise<void>
   /**
    * Resolves to the words to show for the answer, or `null`. The host is asked even with no record
    * here.

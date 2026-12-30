@@ -197,7 +197,7 @@ async function selecting(over: Record<string, unknown> = {}, lines = 1) {
       record: recordOf(ID, lines),
       drawerOpen: true,
       forest: FOREST(),
-      'onUpdate:drawerTab': (tab: 'open' | 'work') => {
+      'onUpdate:drawerTab': (tab: 'open') => {
         state.drawerTab = tab
       },
       identities: IDS,
@@ -403,8 +403,6 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     await toGraph(m)
     await press(m, 'sess_arjun')
     screenFacts().update({ reading: readOf('sess_arjun', ID, ['sess_amara']) })
-    await nextTick()
-    m.q('drawer-tab-work').click()
     await nextTick()
     // A child opens its conversation.
     m.q('cast-children-strip')

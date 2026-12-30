@@ -408,20 +408,23 @@ export function markPathsIn(
       return out + run.slice(end)
     },
   })
-  return withAmpersandsBack(shownAs(markLocalLinksIn(markWebLinksIn(marked), links, known, words)))
+  return withAmpersandsBack(
+    shownAs(markLocalLinksIn(markWebLinksIn(marked, words), links, known, words)),
+  )
 }
 
-/** The attributes a web link's Copy and Open controls carry the address on. */
+/** The attributes a web link's controls carry the address on. */
 export const LINK_COPY_ATTRIBUTE = 'data-message-link-copy'
 const LINK_ATTRIBUTE = 'data-message-link'
+const LINK_BESIDE_ATTRIBUTE = 'data-message-link-beside'
 
 const A_WEB_ANCHOR = /<a href="(https?:\/\/[^"]*)"[^>]*>((?:(?!<a[\s>])[\s\S])*?)<\/a>/gi
 
 /**
- * Every web link in a message: its text, which opens it, then Copy and Open. Anything that is not
- * http or https stays the link it is.
+ * Every web link in a message: its text, which opens it, then Copy, Open and, where there is a
+ * panel, Open beside the conversation. Anything that is not http or https stays the link it is.
  */
-function markWebLinksIn(html: string): string {
+function markWebLinksIn(html: string, { panel }: PathWords): string {
   return html.replace(
     A_WEB_ANCHOR,
     (_whole, href: string, label: string) =>
@@ -430,7 +433,13 @@ function markWebLinksIn(html: string): string {
       `<button type="button" class="message-path-icon" data-cy="message-link-copy" ` +
       `${LINK_COPY_ATTRIBUTE}="${href}" title="Copy link" aria-label="Copy link">${icon('#i-copy')}</button>` +
       `<button type="button" class="message-path-icon" data-cy="message-link-open" ` +
-      `${BESIDE_ITS_NAME} ${LINK_ATTRIBUTE}="${href}" title="Open link" aria-label="Open link">${icon('#i-open')}</button></span>`,
+      `${BESIDE_ITS_NAME} ${LINK_ATTRIBUTE}="${href}" title="Open link" aria-label="Open link">${icon('#i-open')}</button>` +
+      (panel
+        ? `<button type="button" class="message-path-icon" data-cy="message-link-beside" ` +
+          `${LINK_BESIDE_ATTRIBUTE}="${href}" title="Open beside the conversation" ` +
+          `aria-label="Open beside the conversation">${icon('#i-globe')}</button>`
+        : '') +
+      `</span>`,
   )
 }
 
@@ -527,11 +536,13 @@ export function namePressed(target: EventTarget | null): InAMessage | null {
 /** Which control a click landed on, and the text it names; a name has it from the control beside it. */
 export function pathClicked(
   target: EventTarget | null,
-): { text: string; pressed: 'open' | 'copy'; link: boolean } | null {
+): { text: string; pressed: 'open' | 'copy' | 'beside'; link: boolean } | null {
   const linkCopied = markedValueAt(target, LINK_COPY_ATTRIBUTE)
   if (linkCopied !== null) return { text: linkCopied, pressed: 'copy', link: true }
   const linkOpened = markedValueAt(target, LINK_ATTRIBUTE)
   if (linkOpened !== null) return { text: linkOpened, pressed: 'open', link: true }
+  const linkBeside = markedValueAt(target, LINK_BESIDE_ATTRIBUTE)
+  if (linkBeside !== null) return { text: linkBeside, pressed: 'beside', link: true }
   const copied = markedValueAt(target, COPY_ATTRIBUTE)
   if (copied !== null) return { text: copied, pressed: 'copy', link: false }
   const beside = namePressed(target)

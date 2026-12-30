@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { usePersistentChoice } from './usePersistentToggle'
-import { DRAWER_W_MAX, DRAWER_W_MIN, TRANSCRIPT_MIN, drawerSize } from '../lib/drawer'
+import { DRAWER_W_MIN, TRANSCRIPT_MIN, drawerSize } from '../lib/drawer'
 
 /**
  * Measure the shared pane, whose width is independent of whether its drawer is open. Only the part
@@ -13,16 +13,16 @@ export function useDrawerFit(away: () => boolean) {
     'brobot2.drawerWidth',
     '',
     (value): value is string =>
-      typeof value === 'string' &&
-      /^\d{3}$/.test(value) &&
-      Number(value) >= DRAWER_W_MIN &&
-      Number(value) <= DRAWER_W_MAX,
+      typeof value === 'string' && /^\d{3,4}$/.test(value) && Number(value) >= DRAWER_W_MIN,
   )
+  /** The panel has the whole room, until the person goes back to the conversation. */
+  const whole = ref(false)
   const size = computed(() =>
-    drawerSize(available.value, Number(preferred.value) || undefined, away()),
+    drawerSize(available.value, Number(preferred.value) || undefined, away(), whole.value),
   )
   // Only the divider changes the preference. A smaller pane can constrain it temporarily.
   function remember(width: number) {
+    whole.value = false
     preferred.value = String(width)
   }
   let sizes: ResizeObserver | null = null
@@ -49,5 +49,5 @@ export function useDrawerFit(away: () => boolean) {
 
   onUnmounted(() => sizes?.disconnect())
 
-  return { paneBody, size, remember }
+  return { paneBody, size, whole, remember }
 }

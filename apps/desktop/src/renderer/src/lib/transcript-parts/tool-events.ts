@@ -103,7 +103,10 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
       }
       closeStreaming(state)
       // Derive activity from the call instead of emitting a duplicate event per adapter.
-      state.activity = { phase: 'tool', detail: runningCall(state.tools.set, event.name) }
+      state.activity = {
+        phase: 'tool',
+        detail: event.toolSaid ?? runningCall(state.tools.set, event.name),
+      }
       const id = nextId(state, 'tool')
       const own = ownToolOf(state.tools.set, event.name)
       state.items.push({
@@ -112,6 +115,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
         callId: event.id,
         name: event.name,
         ...(own === null ? {} : { own }),
+        ...(event.toolSaid === undefined ? {} : { toolSaid: event.toolSaid }),
         ...(event.displayName === undefined ? {} : { displayName: event.displayName }),
         summary: event.summary,
         result: null,
@@ -193,7 +197,7 @@ export function foldEvent(state: TranscriptState, event: ToolEvent, at?: number)
             .find((one) => one.kind === 'tool' && toolOutcome(one) === 'running')
           state.activity =
             open?.kind === 'tool'
-              ? { phase: 'tool', detail: runningCall(state.tools.set, open.name) }
+              ? { phase: 'tool', detail: open.toolSaid ?? runningCall(state.tools.set, open.name) }
               : null
         }
         // The call's own row says that it wasn't done, with the reason when opened.

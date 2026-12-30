@@ -55,6 +55,7 @@ function guarded(document: AppDocument): {
 } {
   const listeners = new Map<string, (details: unknown) => void>()
   const contents = {
+    mainFrame: { frames: [] },
     on(event: string, listener: (details: unknown) => void) {
       listeners.set(event, listener)
       return contents

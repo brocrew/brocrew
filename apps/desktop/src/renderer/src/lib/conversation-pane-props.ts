@@ -30,7 +30,6 @@ import type {
   ConversationRenameResult,
 } from '../../../shared/conversation-title'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
-import type { WorkGivenOutReading } from './work-given-out'
 import type { DraftHanding, FirstMessage } from './drafts'
 import type { DrawerTab } from './drawer'
 import type { SessionRecord } from './session-record'
@@ -70,8 +69,6 @@ export interface ConversationPaneProps {
   pickModel?: ((pick: PickedModel) => Promise<WhatAPickBecame | null | undefined>) | undefined
   firstModelPicker?: ModelPickerProps | null
   capabilities: ProviderCapabilityMap | null
-  /** For the Work tab. Absent: not read yet. */
-  work?: WorkGivenOutReading | null
   /**
    * This conversation's row of the store's wait reading, passed in because a child's
    * work_replied is in the child's ledger. Absent means not read, not idle.
@@ -163,8 +160,6 @@ export interface ConversationPaneEmits {
   compactNow: [intent: 'now' | 'queue']
   /** Take back the held message that was pressed. */
   cancelQueued: [messageId: string]
-  /** Take a held stop word back and stop the turn, as one host call. */
-  stopQueued: [messageId: string]
   handBack: []
   checkStatus: []
   /** Open the delete confirmation for this conversation. */

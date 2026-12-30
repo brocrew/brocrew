@@ -13,13 +13,7 @@ import {
   requestDraft,
   type RequestDraft,
 } from '../lib/session-record'
-import {
-  GO_AHEAD_LABEL,
-  GO_AHEAD_MESSAGE,
-  GO_AHEAD_NOTE,
-  LEAVE_PLAN_LABEL,
-  LEAVE_PLAN_TITLE,
-} from '../lib/plan-mode'
+import { LEAVE_PLAN_LABEL, LEAVE_PLAN_TITLE, PLANNING_NOTE } from '../lib/plan-mode'
 import { owedInConversation } from '../lib/owed-here'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { sessionPanel } from '../lib/session-panel'
@@ -55,6 +49,7 @@ import SessionHeader from './SessionHeader.vue'
 import SessionShelf from './SessionShelf.vue'
 import TaskTree from './TaskTree.vue'
 import TranscriptView from './TranscriptView.vue'
+import WebsiteInPanel from './WebsiteInPanel.vue'
 import { onAServer } from '@brobot2/shared'
 import { FILE_PANEL, useClientMessagePaths, type FilePanel } from '../composables/useMessagePaths'
 import { useProviderConnections } from '../composables/useProviderConnections'
@@ -78,9 +73,9 @@ const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopAction
 const emit = defineEmits<ConversationPaneEmits>()
 
 const away = () => props.record.meta?.liveness.state === 'disconnected'
-const { paneBody, size, remember } = useDrawerFit(away)
+const { paneBody, size, whole, remember } = useDrawerFit(away)
 const preview = usePanelPreview(props, paneBody)
-const { active: previewing, picture, showing, library } = preview
+const { active: previewing, picture, website, showing, library } = preview
 // Moving the caret out from under the panel leaves the person's saved choice alone.
 const hiddenForTyping = ref(false)
 watch(
@@ -92,6 +87,13 @@ watch(
 const panelShown = computed(
   () => ((props.drawerOpen && !hiddenForTyping.value) || previewing.value) && !!props.record.meta,
 )
+// Only what was open is that wide: without the file or the panel the conversation is back.
+watch([previewing, panelShown, () => props.record.sessionId], () => (whole.value = false))
+function leaveWhole(): boolean {
+  const was = whole.value
+  whole.value = false
+  return was
+}
 
 function togglePanel() {
   const reveal = hiddenForTyping.value && !previewing.value
@@ -220,6 +222,8 @@ const {
   who,
   ownAgent,
   needsGoAhead,
+  planIsHere,
+  startWords,
   agentFacets,
   takenWithoutThisWindow,
   settingsFixed,
@@ -253,9 +257,7 @@ const {
   props.desktopActions === false ? () => emit('checkStatus') : undefined,
 )
 
-const goAheadLabel = GO_AHEAD_LABEL
-const goAheadNote = GO_AHEAD_NOTE
-const goAheadMessage = GO_AHEAD_MESSAGE
+const planningNote = PLANNING_NOTE
 const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
@@ -273,10 +275,12 @@ const { keepOut, keyInColumn, dismiss, uncover } = useCoveredColumn(
 )
 
 function focus(itemId: string, behavior?: ScrollBehavior): boolean {
-  // A row on a hidden (v-show) tab is found but not scrollable: switch back, scroll next tick.
+  // A row on a hidden (v-show) tab, or under a panel that took the whole room, is found but
+  // can't be seen: bring the conversation back, scroll next tick.
   const transcript = view.value
   const found = transcript?.focusItem(itemId, behavior) ?? false
-  if (main.value?.showConversation() === true && found)
+  const covered = leaveWhole()
+  if ((main.value?.showConversation() === true || covered) && found)
     void nextTick(() => {
       if (view.value === transcript) transcript?.focusItem(itemId, behavior)
     })
@@ -296,8 +300,9 @@ function submit(...message: Parameters<NonNullable<typeof props.submit>>): Promi
   return props.submit!(...message)
 }
 function goAhead(): void {
+  if (startWords.value === null) return
   view.value?.toNewest()
-  emit('endPlanMode', goAheadMessage)
+  emit('endPlanMode', startWords.value.message)
 }
 
 /** The parent focuses this after a start from the new-conversation screen. */
@@ -342,6 +347,7 @@ const filePanel = computed<FilePanel | null>(() =>
   preview.available.value
     ? {
         open: (id) => void openResource(id),
+        website: preview.openWebsite,
         pressed: preview.pressed,
         inSight: () => modalDepth.value === 0,
       }
@@ -381,7 +387,7 @@ useEscapeStopsTheTurn(
     modalDepth.value > 0 ||
     !!(overlays.openFor || overlays.outputFor || overlays.childFor || overlays.answerFor),
   () => emit('interrupt'),
-  () => preview.close() || dismiss(),
+  () => preview.close() || leaveWhole() || dismiss(),
 )
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
@@ -399,6 +405,9 @@ function openProviders(): void {
 const fromPane: PanelFromThePane = {
   get approvalSaving() {
     return props.record.busy
+  },
+  get planIsHere() {
+    return planIsHere.value
   },
   get fixed() {
     return settingsFixed.value
@@ -610,7 +619,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :paths="messagePaths"
           :turn-running="control.status === 'working' && !away()"
           :still-thinking="stillThinking"
-          :can-stop-turn="aTurnIsRunning(composerState) && interruptible"
           @decide="(id, decision, ordinal) => emit('decide', id, decision, ordinal)"
           @move="(id, decision) => emit('move', id, decision)"
           @respond="(id, response, ordinal) => emit('respond', id, response, ordinal)"
@@ -624,7 +632,6 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           @stop-command="(callId, key) => void onStopCommand(callId, key)"
           @open-tool-answer="(callId, name) => void overlays.openToolAnswer(callId, name)"
           @cancel-queued="(messageId) => emit('cancelQueued', messageId)"
-          @stop-queued="(messageId) => emit('stopQueued', messageId)"
           @open-instructions="showInstructions"
           @restore-queued="restoreQueued"
           @send-answer="(text) => send(text, 'now', [])"
@@ -743,21 +750,23 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
 
         <!-- `AgentCard` draws background work and schedule bars from the same `control` projection and Stop gate the pane hands to the drawer. Template comments enter SSR markup, so keep them free of quoted runtime messages. -->
 
-        <!-- Go-ahead belongs beside the composer because it can precede a plan document and
-             survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
+        <!-- Leaving is offered for as long as it plans, starting work once there is something to
+             start on. It sits beside the composer because it survives re-proposals, and it blocks no
+             unattended run. -->
         <div
           v-if="needsGoAhead && props.desktopActions !== false"
           class="plan-bar"
           data-cy="plan-go-ahead"
         >
-          <p class="plan-bar-note">{{ goAheadNote }}</p>
+          <p class="plan-bar-note">{{ startWords?.note ?? planningNote }}</p>
           <button
+            v-if="startWords"
             class="plan-bar-button"
             type="button"
             :disabled="!canGoAhead"
             :title="
               canGoAhead
-                ? goAheadNote
+                ? startWords.note
                 : signInSuperseded
                   ? 'Reopen this conversation on the current sign-in first.'
                   : composerState === 'idle'
@@ -767,7 +776,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             data-cy="plan-go-ahead-button"
             @click="goAhead"
           >
-            {{ goAheadLabel }}
+            {{ startWords.label }}
           </button>
           <!-- Leaving plan mode uses the same transition without sending a go-ahead message. -->
           <button
@@ -835,7 +844,12 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
-      <DrawerDivider v-if="panelShown && size.max > size.min" :size="size" @resize="remember" />
+      <DrawerDivider
+        v-if="panelShown && size.max > size.min"
+        :size="size"
+        @resize="remember"
+        @whole="whole = true"
+      />
       <!-- The drawer reads current control state so scrolling into history cannot change the
            controls that apply to the live conversation. -->
       <SessionDrawer
@@ -848,10 +862,10 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
         :session-ref="control.ref"
         :capabilities="props.capabilities"
         :waiting="waitingOnYou"
-        :work="props.work ?? null"
         :identities="props.identities ?? null"
         :tab="props.drawerTab"
         :fit="size.fit"
+        v-model:whole="whole"
         @close="dismiss"
         @update:tab="showPanel"
         @navigate="focus"
@@ -871,6 +885,12 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             fill-container
             :path="picture.path"
             :prompt="picture.prompt"
+            @close="preview.close()"
+          />
+          <WebsiteInPanel
+            v-else-if="website"
+            :key="website.press"
+            :address="website.address"
             @close="preview.close()"
           />
           <CanonicalDocumentViewer
