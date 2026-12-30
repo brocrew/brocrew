@@ -1,5 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { loadPluginConfiguration } from '../lib/plugin-configuration-load'
+import { ALL_PLUGINS } from './usePluginJobs'
 import {
   pluginMutationAllowed,
   pluginUnavailableNotice,
@@ -70,6 +71,8 @@ export function usePluginsPage(client: PluginsClient | undefined): Plugins {
 function pluginsOver(client: PluginsClient | undefined) {
   const cards = ref<PluginCard[]>([]),
     query = ref(''),
+    /** The job whose plugins a person asked for, or all. */
+    job = ref(ALL_PLUGINS),
     error = ref<string | { kind: 'restart'; id: string; name: string }>(''),
     removalNotice = ref(''),
     busy = ref(false),
@@ -126,6 +129,11 @@ function pluginsOver(client: PluginsClient | undefined) {
       [card.name, ...(card.kinds ?? [])].some((one) => one.toLowerCase().includes(words)),
     )
   })
+  /** Lifts what a person searched and filtered by. */
+  function listAll(): void {
+    query.value = ''
+    job.value = ALL_PLUGINS
+  }
   let screenId: string | null = null
   let configurationAbort: AbortController | undefined
   let alive = true,
@@ -567,6 +575,8 @@ function pluginsOver(client: PluginsClient | undefined) {
   return {
     cards,
     query,
+    job,
+    listAll,
     removalNotice,
     busy,
     starting,

@@ -18,6 +18,7 @@ const props = defineProps<{ client?: PluginsClient }>()
 const {
   cards,
   query,
+  job,
   removalNotice,
   busy,
   starting,
@@ -53,7 +54,7 @@ const {
   change,
   listState,
 } = usePluginsPage(props.client ?? useClientApi().plugins)
-const { job, jobs, ofJob, whoDoesIt } = usePluginJobs(cards)
+const { jobs, ofJob, whoDoesIt } = usePluginJobs(cards, job)
 const shown = computed(() => found.value.filter(ofJob))
 </script>
 <template>

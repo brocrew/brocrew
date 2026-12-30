@@ -73,7 +73,7 @@ function usePluginChanges(openPage: OpensPage) {
   async function show(plugins: Plugins): Promise<WindowDid> {
     const there = await openPage('plugins')
     if (!there.done) return there
-    plugins.query.value = ''
+    plugins.listAll()
     return (await pageShows(plugins)) ? there : not('Plugins did not open.')
   }
 
