@@ -148,7 +148,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   const selectLatestMoveOffer = db.prepare(
     `SELECT payload FROM events INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'question_asked'
-        AND CASE WHEN json_valid(payload) THEN json_type(payload, '$.move') END = 'object'
+        AND CASE WHEN json_valid(payload) THEN json_type(payload, '$.move') END IN ('object', 'array')
       ORDER BY ordinal DESC LIMIT 1`,
   )
   const selectTheRequestRouted = db.prepare(

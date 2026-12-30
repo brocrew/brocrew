@@ -396,7 +396,7 @@ export class QuestionsItRaises {
     }
     return {
       ok: true,
-      move: { ...target, handover: { sourceTurnId, ...(excerpt === undefined ? {} : { excerpt }) } },
+      move: [{ ...target, sourceTurnId, ...(excerpt === undefined ? {} : { excerpt }) }],
     }
   }
 

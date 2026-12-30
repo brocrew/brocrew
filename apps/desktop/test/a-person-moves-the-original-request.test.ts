@@ -110,7 +110,7 @@ describe('a person moves the stored request', () => {
     expect(world.store.theDecisionOn(source, requestId)).toBeNull()
   })
 
-  it('settles an offer recorded before hand-overs without changing the source words', async () => {
+  function legacyOffer() {
     const requestId = 'req_6ee39fe7-27d2-4d93-9f48-929dd28b8141'
     const original = originalMoveRequest(world.store, source)!
     row(source, {
@@ -127,6 +127,11 @@ describe('a person moves the stored request', () => {
       move: { destination: target, destinationName: 'Target', sourceOrdinal: original.ordinal },
     })
     row(source, { type: 'request_routed', requestId, to: 'a-person' })
+    return requestId
+  }
+
+  it('settles an offer recorded before hand-overs without changing the source words', async () => {
+    const requestId = legacyOffer()
     expect(
       await host.decideMoveRequest(
         { sessionId: source, requestId, decision: 'move' },
@@ -606,9 +611,17 @@ describe('a person moves the stored request', () => {
     },
   )
 
-  it('a newly submitted text reply closes both offers before its native return', async () => {
-    const requestId = await offer()
+  it('a text reply closes mixed-format offers before its native return', async () => {
+    const requestId = legacyOffer()
     const sibling = await offer()
+    // A rolled-back app must still find the older offer when closing offers on a reply.
+    const oldReader = world.db.prepare(
+      `SELECT json_extract(payload, '$.requestId') AS requestId FROM events
+        WHERE session_id = ? AND type = 'question_asked'
+          AND json_type(payload, '$.move') = 'object'
+        ORDER BY ordinal DESC LIMIT 1`,
+    )
+    expect(oldReader.get(source)).toEqual({ requestId })
     await endFakeTurn(source)
     let finish!: () => void
     world.sendFinishesWait = new Promise<void>((resolve) => {
@@ -865,9 +878,14 @@ describe('a person moves the stored request', () => {
     // Legacy readers require the original turn binding alongside the destination.
     expect(recorded.move).not.toHaveProperty('sourceTurnId')
     expect(recorded.move).not.toHaveProperty('sourceOrdinal')
-    expect(recorded.move).toMatchObject({
-      handover: { sourceTurnId: expect.any(String), excerpt: 'Check these\nfigures (draft).' },
-    })
+    expect(recorded.move).toEqual([
+      {
+        destination: target,
+        destinationName: expect.any(String),
+        sourceTurnId: expect.any(String),
+        excerpt: 'Check these\nfigures (draft).',
+      },
+    ])
     const card = world.store.questionsRaisedIn(source).get(requestId)
     expect(card?.prompt).toBe(question)
     expect(card?.files).toEqual([{ name: 'figures.md', resource: expect.any(String) }])
