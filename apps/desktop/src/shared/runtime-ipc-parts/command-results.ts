@@ -75,6 +75,7 @@ import type {
   ProviderProgramNow,
   ProviderResources,
   ProviderSignInResult,
+  KeptOnThePreviousAccount,
   ProviderUsageReading,
 } from './providers'
 import type {
@@ -342,6 +343,8 @@ export interface RuntimeCommandResults {
   removeKeptRule: KeptRuleRemoved
   providerSetup: Readonly<Record<Provider, ProviderSetup | null>>
   providerUsage: Readonly<Record<Provider, readonly ProviderUsageReading[]>>
+  keptOnThePreviousAccount: readonly KeptOnThePreviousAccount[]
+  moveToTheCurrentAccount: number
   providerResources: Readonly<Record<Provider, ProviderResources>>
   /** The instructions as now stored, read back, or null when there was no row. */
   instructAgent: AgentInstructionsReading | null
