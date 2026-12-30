@@ -50,6 +50,12 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
       desktopActions: false,
       compact: true,
       agentName: 'Site builder',
+      identity: {
+        conversation: META.sessionId,
+        address: 'W4.1430.195.2548',
+        title: 'Tidy the landing page header and make the logo larger on small screens',
+        author: null,
+      },
       fallbackTitle: 'Tidy the landing page header and make the logo larger on small screens',
       goBack: () => returns++,
     },
@@ -59,6 +65,17 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
   await nextTick()
   const bar = shown.q('session-header')
   expect(bar.querySelector('.header-agent-name')?.textContent).toContain('Site builder')
+  // Two conversations with one title are told apart by their number, so its last digit is in sight.
+  const number = bar.querySelector('.header-address')!
+  const words = number.firstChild!
+  const last = words.textContent!.indexOf('2548') + 3
+  const digit = document.createRange()
+  digit.setStart(words, last)
+  digit.setEnd(words, last + 1)
+  const { left, right, top, bottom } = digit.getBoundingClientRect()
+  expect(digit.toString()).toBe('8')
+  for (const x of [left + 1, right - 1])
+    expect(document.elementFromPoint(x, (top + bottom) / 2)).toBe(number)
   expect(bar.querySelector('[data-cy="provider-chip"]')).toBeNull()
   expect(
     bar.getBoundingClientRect().height,

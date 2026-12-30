@@ -404,6 +404,10 @@ defineExpose({ showConversation, screen })
 .phone-companion :deep(.message-path-failure) {
   scroll-margin-bottom: var(--space-20);
 }
+/* Every file from a phone lies outside the agent's folder, so saying it helps nobody here. */
+.phone-companion :deep(:is([data-cy='attached-outside'], [data-cy='queued-attached-outside'])) {
+  display: none;
+}
 /* A file's whole name opens it, and is tall enough for a finger; copying its path is the Mac's. */
 .phone-companion :deep([data-message-path-copy]) {
   display: none;
