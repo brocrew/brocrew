@@ -1,14 +1,4 @@
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  opendir,
-  rename,
-  rm,
-  symlink,
-  link,
-  writeFile,
-} from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, opendir, rm, symlink, link, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, posix, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
 
@@ -136,7 +126,7 @@ export async function unpackFolder(
   name: string,
 ): Promise<{ readonly path: string; readonly omitted: OmittedEntries }> {
   const parent = await mkdtemp(join(into, 'brocrew-folder-'))
-  const staging = join(parent, 'contents')
+  const staging = join(parent, componentFits(name) && !name.includes('/') ? name : 'Folder')
   const skipped = omissions()
   try {
     const keyOf = await aliasesIn(parent)
@@ -207,10 +197,7 @@ export async function unpackFolder(
         skipped.add(path)
       }
     }
-    const titled = componentFits(name) && !name.includes('/') ? name : 'Folder'
-    const final = titled === 'contents' ? staging : join(parent, titled)
-    if (final !== staging) await rename(staging, final)
-    return { path: final, omitted: skipped.result() }
+    return { path: staging, omitted: skipped.result() }
   } catch (error) {
     await rm(parent, { recursive: true, force: true }).catch(() => {})
     throw error
