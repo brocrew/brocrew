@@ -1,13 +1,16 @@
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join, posix, sep } from 'node:path'
 import type { PluginCallFiles, PluginCallResult } from '@brobot2/runtime/remote'
 import { lastLineOf, agentHostFolder } from '@brobot2/shared/remote-server'
 import { pluginToolNotes } from '../plugins/tool-notes'
 import { pathSaid } from '../runtime/tool-families/documents'
-import { CONNECTION_OPTIONS, type SshSeams } from './ssh'
+import { CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
+import { folderCommand } from './ask'
+import { packFolder, unpackFolder, type OmittedEntries } from './folder-archive'
 
 /** The server and conversation a file copy is for. `cwd` is the conversation's folder on the server. */
 interface FilesTarget {
@@ -24,12 +27,13 @@ interface ToolAnswer {
 
 /** What a conversation on a server does with the files attached to its turns. */
 export interface HandedOnTheServer {
-  /** Copies each file there, one folder of its own each. Refuses a folder; says why a copy failed. */
+  /** Copies each attachment there, under a folder of its own. Says why a copy failed. */
   copy(
     handed: readonly { readonly path: string; readonly kind: 'file' | 'directory' }[],
   ): Promise<void>
   /** The server's copy of a file {@link copy} made, newest first named; never a path of this Mac. */
   pathOf(path: string): string
+  warningOf?(path: string): string | undefined
 }
 
 /** A file brought from the server: an ordinary Mac file, until it is let go. */
@@ -168,6 +172,56 @@ export function serverFiles(
       )
     }
     return { path, release }
+  }
+
+  async function folderStep<T>(request: object, signal = options.signal): Promise<T> {
+    const report = await runSsh(host, folderCommand(connection), seams, {
+      stdin: Buffer.from(JSON.stringify(request)),
+      signal,
+    })
+    if (report.code !== 0) {
+      const reason = whyNot(report)
+      throw new Error(
+        reason.startsWith('usage: server.mjs')
+          ? 'Update BroCrew on this server to copy folders.'
+          : reason || 'The server did not finish copying the folder.',
+      )
+    }
+    return JSON.parse(lastLineOf(report.stdout)) as T
+  }
+
+  async function putFolder(source: string): Promise<FolderCopy> {
+    const staging = await mkdtemp(join(tmpdir(), 'brocrew-folder-send-'))
+    try {
+      const local = join(staging, 'folder.tar')
+      const skipped = await packFolder(source, local)
+      const archive = await put(local)
+      const copy = await folderStep<FolderCopy>({ op: 'unpack', archive, name: basename(source) })
+      return { path: copy.path, omitted: together(skipped, copy.omitted) }
+    } finally {
+      await rm(staging, { recursive: true, force: true }).catch(() => {})
+    }
+  }
+
+  async function bringFolder(source: string, into: string): Promise<FolderCopy> {
+    const remote = posix.isAbsolute(source) ? source : posix.join(cwd, source)
+    const staged = await folderStep<{
+      archive: string
+      staging: string
+      name: string
+      omitted: OmittedEntries
+    }>({ op: 'pack', source: remote })
+    try {
+      const archive = await bring(staged.archive)
+      try {
+        const copy = await unpackFolder(archive.path, into, staged.name)
+        return { path: copy.path, omitted: together(staged.omitted, copy.omitted) }
+      } finally {
+        archive.release()
+      }
+    } finally {
+      await folderStep({ op: 'release', staging: staged.staging }).catch(() => {})
+    }
   }
 
   /**
@@ -313,27 +367,48 @@ export function serverFiles(
     },
   }
 
-  return { put, bring, aroundToolCall, pluginCalls }
+  return { put, bring, putFolder, bringFolder, aroundToolCall, pluginCalls }
+}
+
+export interface FolderCopy {
+  readonly path: string
+  readonly omitted: OmittedEntries
+}
+
+function together(first: OmittedEntries, second: OmittedEntries): OmittedEntries {
+  return { count: first.count + second.count, names: [...first.names, ...second.names].slice(0, 3) }
+}
+
+export function skippedFolderEntries({ count, names }: OmittedEntries): string | undefined {
+  if (count === 0) return undefined
+  const shown = names.map((name) => JSON.stringify(name)).join(', ')
+  return `Skipped ${count} ${count === 1 ? 'entry' : 'entries'} while copying: ${shown}${count > names.length ? ', and others' : ''}.`
 }
 
 /** The copies a conversation on a server hands its program, in place of the files' paths here. */
 export function handedOnTheServer(
-  files: Pick<ReturnType<typeof serverFiles>, 'put'>,
+  files: Pick<ReturnType<typeof serverFiles>, 'put' | 'putFolder'>,
 ): HandedOnTheServer {
-  const copies = new Map<string, string>()
+  const copies = new Map<string, { path: string; warning?: string }>()
   return {
     async copy(handed) {
-      if (handed.some((one) => one.kind === 'directory')) {
-        throw new Error(
-          "A folder can't be sent to a server. Send it as a .zip file, or name a folder that is already there.",
-        )
+      const prepared = new Map<string, { path: string; warning?: string }>()
+      for (const one of handed) {
+        if (one.kind === 'directory') {
+          const copy = await files.putFolder(one.path)
+          const warning = skippedFolderEntries(copy.omitted)
+          prepared.set(one.path, { path: copy.path, ...(warning === undefined ? {} : { warning }) })
+        } else prepared.set(one.path, { path: await files.put(one.path) })
       }
-      for (const one of handed) copies.set(one.path, await files.put(one.path))
+      for (const [path, copy] of prepared) copies.set(path, copy)
     },
     pathOf(path) {
       const copy = copies.get(path)
       if (copy === undefined) throw new Error(`${path} was not copied to the server`)
-      return copy
+      return copy.path
+    },
+    warningOf(path) {
+      return copies.get(path)?.warning
     },
   }
 }

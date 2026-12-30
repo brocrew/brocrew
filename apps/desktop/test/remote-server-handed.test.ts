@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { handedOnTheServer, serverFiles } from '../src/main/remote-server/files'
 import { AFakeServer } from './lib/a-fake-server'
 
@@ -50,13 +50,18 @@ describe.skipIf(process.platform === 'win32')('attachments copied to a server', 
     expect(readFileSync(handed.pathOf(file.path), 'utf8')).toBe('two')
   })
 
-  it('refuses a folder, says what to do instead, and copies nothing', async () => {
-    const file = attached('notes.md', 'x')
-    const handed = onTheServer()
-    await expect(handed.copy([file, { path: fake.mac, kind: 'directory' }])).rejects.toThrow(
-      "A folder can't be sent to a server. Send it as a .zip file, or name a folder that is already there.",
-    )
-    expect(() => handed.pathOf(file.path)).toThrow()
+  it('names the server folder and reports entries left out of the copy', async () => {
+    const put = vi.fn()
+    const putFolder = vi.fn().mockResolvedValue({
+      path: '/srv/copied/Project',
+      omitted: { count: 1, names: ['a socket'] },
+    })
+    const handed = handedOnTheServer({ put, putFolder })
+    await handed.copy([{ path: fake.mac, kind: 'directory' }])
+    expect(putFolder).toHaveBeenCalledWith(fake.mac)
+    expect(put).not.toHaveBeenCalled()
+    expect(handed.pathOf(fake.mac)).toBe('/srv/copied/Project')
+    expect(handed.warningOf?.(fake.mac)).toBe('Skipped 1 entry while copying: "a socket".')
   })
 
   it('says why a copy failed, and names no path for the file', async () => {

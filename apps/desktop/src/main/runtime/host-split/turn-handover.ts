@@ -370,9 +370,14 @@ export class TurnHandover {
     },
     soFar?: WhatThisTurnHasSaid,
   ): string {
+    const words = messageWithHandedPaths(message.words, this.asTheProviderReadsThem(session, message.paths))
+    const warnings = message.paths.flatMap(({ path }) => {
+      const warning = session.handedOnTheServer?.warningOf?.(path)
+      return warning === undefined ? [] : [warning]
+    })
     return messageNamingThePiece(
       messageNamingItsSender(
-        messageWithHandedPaths(message.words, this.asTheProviderReadsThem(session, message.paths)),
+        [words, ...warnings].join('\n'),
         message.origin,
         (sender) =>
           this.host.whereTheSenderStands(
