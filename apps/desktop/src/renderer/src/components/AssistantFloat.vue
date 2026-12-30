@@ -651,6 +651,12 @@ const chord = chordSaid(platformHere(), 'J')
   margin-bottom: 0;
 }
 
+/* With none of the person's words above it, it begins under the buttons in the corner. */
+.popup:not(:has(> .heard)) > .doing:empty + :is(.answer, .trouble),
+.popup:not(:has(> .heard)) > .doing:empty + :deep([data-request-id]) {
+  margin-top: 26px;
+}
+
 /* A long answer scrolls between the words it answers and the message box. */
 .answer {
   --transcript-message-display: block;
