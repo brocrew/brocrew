@@ -68,7 +68,7 @@ export type DigestRegister = (typeof DIGEST_REGISTERS)[number]
  * silent loss seen from the other side.
  *
  * 🔴 **`request_resolved` and `request_interrupted` are here because a review found the gap they
- * close.** `deriveRoutedRequests` ends a routed request on inputs this list had two of, so a
+ * close.** `routedRequestsFold` ends a routed request on inputs this list had two of, so a
  * person pressing Stop — which writes `work_interrupted` and then one `request_interrupted` per
  * open request, at adjacent ordinals — produced a digest that drew *"work was stopped"* beside
  * *"nothing in this window ended one"*, with the endings sitting in the same window.

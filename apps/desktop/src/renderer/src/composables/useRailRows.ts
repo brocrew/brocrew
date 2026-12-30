@@ -3,11 +3,10 @@ import { addressOf, railSectionOf } from '../lib/rail-sections'
 import { useRecoveredConversationList, type ListReads } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { listedConversationRow, type RailRow } from '../lib/conversation-row-view'
-import { standingOf, standingWord } from '../lib/agent-state'
 import {
   conversationList,
   workerLabel,
-  onPurposeSaid,
+  saidInAList,
   type ListedConversation,
 } from '../lib/conversation-list'
 import { basenameOf } from '../lib/paths'
@@ -263,9 +262,6 @@ export function useRailRows(
       currentState,
       railMinute.value,
     )
-    const standing = standingOf(facets)
-    // An idle conversation holding a piece waiting on purpose says that wait, and its status line.
-    const purpose = onPurposeSaid(standing === 'idle', host?.waitingOnPurpose)
     return {
       at: host?.updatedAt ?? Number.POSITIVE_INFINITY,
       row: {
@@ -276,9 +272,11 @@ export function useRailRows(
         activityAt: host?.updatedAt,
         provider: record.meta?.provider ?? null,
         facets,
-        standing,
-        ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
-        word: limit?.short ?? purpose?.word ?? standingWord(facets, currentState),
+        ...saidInAList(
+          { state: currentState, waitingOnPurpose: host?.waitingOnPurpose },
+          facets,
+          limit,
+        ),
         label: workerLabel(who(record), worker, host?.named),
         // 🔴 **D-016 · commit 7 · R2 — the work that names it is the host's**, off the row already
         // looked up for its order: a record this window is fed holds no tree.

@@ -85,7 +85,7 @@ export const REQUEST_STATES = [
    *
    * ⛔ **Folded from the take-back itself.** A giver taking a piece back writes `work_taken_back`
    * into the owner's ledger — the asker's own, since a question about a piece is asked by the
-   * conversation holding it — and {@link deriveRoutedRequests} ends every still-open request that
+   * conversation holding it — and {@link routedRequestsFold} ends every still-open request that
    * names that piece. ⚑ **Until `591` nothing ended them at all**, and the routing row read `open` for
    * ever — a queue row a person could never clear, about work that no longer existed; from `591` to
    * D-016 the door wrote one ending row per request, and since D-016 the one row does it.
@@ -116,7 +116,7 @@ export const REQUEST_STATES = [
    *
    * ⛔ **Folded from the close itself**, as `work-withdrawn` is from a take-back: the giver's
    * close writes `work_closed` into the owner's ledger — the asker's own — and
-   * {@link deriveRoutedRequests} ends every still-open request that names that piece.
+   * {@link routedRequestsFold} ends every still-open request that names that piece.
    *
    * ⚠️ **Not `work-withdrawn`**: nothing was taken back. Taking a piece back says its owner no longer
    * owes it; closing it says the work itself is ended by the one that gave it, and a reader told

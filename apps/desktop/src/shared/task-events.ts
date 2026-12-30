@@ -89,7 +89,7 @@ export interface WorkRepliedEvent {
 }
 
 /**
- * A take-back (withdraw_task), in the owner's ledger; deriveRoutedRequests also reads it to close
+ * A take-back (withdraw_task), in the owner's ledger; routedRequestsFold also reads it to close
  * the questions the owner asked about the piece.
  */
 export interface WorkTakenBackEvent {
@@ -173,7 +173,7 @@ export interface WorkSentEvent {
 }
 
 /**
- * A close without a reply (update_work), in the owner's ledger; deriveRoutedRequests also reads
+ * A close without a reply (update_work), in the owner's ledger; routedRequestsFold also reads
  * it to close the owner's questions about the piece.
  */
 export interface WorkClosedEvent {

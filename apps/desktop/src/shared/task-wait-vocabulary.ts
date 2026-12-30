@@ -100,7 +100,7 @@ export const NOTHING_IT_WAITS_ON: WhatAConversationIsWaitingOn = {
  * ## ⚠️ Why it is here and not inside {@link derivePieces}
  *
  * ⛔ **`400`'s rule, at the fold's own `travelled` set:** *"Ids only: what became of each one is
- * `deriveRoutedRequests`' answer and this fold must not grow a second opinion about it."* ⚑ Whether
+ * `routedRequestsFold`' answer and this fold must not grow a second opinion about it."* ⚑ Whether
  * a question is still open IS that answer, and the same is true of a permission and of another
  * conversation's work. 🔴 **The join therefore lives above the fold, where every derivation is
  * already in hand.**

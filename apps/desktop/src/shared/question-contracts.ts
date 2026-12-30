@@ -63,7 +63,7 @@ export interface RoutedRequest {
   readonly requestId: string
   /**
    * The conversation whose ledger the row was folded from. It is not on the event;
-   * deriveRoutedRequests supplies it.
+   * routedRequestsFold supplies it.
    */
   readonly askedBy: string
   /**
@@ -260,9 +260,6 @@ export type AboutWork =
   | { readonly is: 'named-work-nothing-answers-to' }
   /** Nothing readable names the work: the usual case for provider questions and permissions. */
   | { readonly is: 'nothing-recorded-it' }
-
-/** The `is` word alone, for tables that must be exhaustive over it (ABOUT_WORK_SAYS). */
-export type AboutWorkIs = AboutWork['is']
 
 /** Names are resolved in main; the renderer cannot name conversations no window runs. */
 export interface ChainHop {

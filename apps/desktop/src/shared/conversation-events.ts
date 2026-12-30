@@ -206,7 +206,7 @@ export interface RestoredFromTheArchiveEvent {
 
 /**
  * Written at the start of each life this app starts or reopens. Once a ledger has one,
- * deriveRoutedRequests keeps this app's own questions open past a terminal provider status.
+ * routedRequestsFold keeps this app's own questions open past a terminal provider status.
  */
 export interface LaunchedEvent {
   type: 'launched'

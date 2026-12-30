@@ -10,15 +10,14 @@ import type {
   RequestOnlyAPersonCanSettle,
   RoutedRequest,
 } from '../../src/shared/question-contracts'
+import { NOTHING_NAMED_THE_WORK, aPersonsSince } from '../../src/shared/questions'
 import {
-  NOTHING_NAMED_THE_WORK,
-  aPersonsSince,
   chainReading,
   chainSentence,
   decisionReading,
   escalationChain,
   readingSentence,
-} from '../../src/shared/questions'
+} from '../../src/main/runtime/question-chains'
 
 /** The world a persons queue is folded in when a test says nothing about it: nothing held, every look answered. */
 export function personsQueueWorld(over: Partial<PersonsQueueWorld> = {}): PersonsQueueWorld {

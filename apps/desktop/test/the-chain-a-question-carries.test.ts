@@ -7,7 +7,11 @@ import type {
   RoutedRequest,
 } from '../src/shared/question-contracts'
 import { describe, expect, it } from 'vitest'
-import { CHAIN_HOP_LIMIT, decisionReading, readingSentence } from '../src/shared/questions'
+import {
+  CHAIN_HOP_LIMIT,
+  decisionReading,
+  readingSentence,
+} from '../src/main/runtime/question-chains'
 import {
   DID_WORDS,
   KIND_WORDS,

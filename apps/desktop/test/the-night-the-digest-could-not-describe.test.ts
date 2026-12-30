@@ -12,7 +12,7 @@ import {
   DIGEST_LINE_KINDS,
   type DigestLineKind,
 } from '../src/shared/digest'
-import { WALK_COVERS } from '../src/shared/questions'
+import { WALK_COVERS } from '../src/shared/ledger-walk'
 import { PERMANENCE_SAID, RAIL_PERMANENCES } from '../src/shared/refusals'
 import { activitySays } from '../src/renderer/src/lib/recent-activity'
 import type { RecentActivityReading } from '../src/shared/recent-activity'

@@ -9,7 +9,8 @@ import type {
   PersonsQuestion,
   WorkInHand,
 } from '../../../shared/question-contracts'
-import { NOTHING_NAMED_THE_WORK, WALK_COVERS } from '../../../shared/questions'
+import { NOTHING_NAMED_THE_WORK } from '../../../shared/questions'
+import { WALK_COVERS } from '../../../shared/ledger-walk'
 import type { AttentionRequest } from './attention'
 import { agoWords } from './clock'
 import { OPEN_THE_CONVERSATION } from './taking-over'

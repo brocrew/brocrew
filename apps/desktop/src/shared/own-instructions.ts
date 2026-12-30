@@ -435,7 +435,7 @@ export interface InstructionAskWaiting {
  * 🔴 **Which asks are still in front of a person — a pure fold over the two rows above.**
  *
  * ⛔ **`open` means *nothing has ended it in the ledger*, and not *somebody is still waiting***, which
- * is `deriveRoutedRequests`' own caveat and it applies here for its reason. ⚑ Nothing settles an
+ * is `routedRequestsFold`' own caveat and it applies here for its reason. ⚑ Nothing settles an
  * ask on its own: it stays in front of a person until they decide it or save their own rules.
  *
  * ⚠️ **Ordered oldest first**, because the surface draws them in the order a person was asked.

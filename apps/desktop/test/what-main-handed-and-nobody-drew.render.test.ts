@@ -38,7 +38,7 @@ import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent, type QueuedItem } from '../src/renderer/src/lib/transcript'
 import { createWindow, foldWindow, openAt } from '../src/renderer/src/lib/transcript-window'
 import { isRefusal } from '../src/renderer/src/lib/user-input-offer'
-import { decisionReading, readingSentence } from '../src/shared/questions'
+import { decisionReading, readingSentence } from '../src/main/runtime/question-chains'
 import {
   syntheticProviderHome,
   neutralHostDeps,

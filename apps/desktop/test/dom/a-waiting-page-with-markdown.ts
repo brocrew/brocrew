@@ -8,7 +8,7 @@ import { nextTick } from 'vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
 import { attentionToACardNobodyHolds } from '../../src/renderer/src/lib/attention'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
-import { decisionReading, readingSentence } from '../../src/shared/questions'
+import { decisionReading, readingSentence } from '../../src/main/runtime/question-chains'
 import { mount } from './harness'
 import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixtures'
 
