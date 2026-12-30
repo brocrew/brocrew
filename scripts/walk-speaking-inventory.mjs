@@ -86,10 +86,14 @@ const before = await openWorkspace(oldBundle, 'Public 0.2.82', () => {
 await openWorkspace(newBundle, 'Ad hoc 0.2.107', async () => {
   await waitFor(() => existsSync(join(data, inventory)), 'the first speaking inventory', 65_000)
   const after = snapshot()
-  statePreserved(before, after)
+  // The signed rehearsal supplies baseline skills and checks all state. This smaller fixture
+  // exercises the speaking inventory with bytes observed from the actual two apps.
+  const baseline = { [inventory]: before[inventory] }
+  const upgraded = { [inventory]: after[inventory] }
+  statePreserved(baseline, upgraded)
   const value = JSON.parse(after[inventory].toString('utf8'))
   console.log(
     `PASS the upgraded workspace adds a valid inventory (${value.before.length} installed, ${value.met.length} observed)`,
   )
-  console.log('PASS the corrected state comparison accepts the live snapshots')
+  console.log('PASS the corrected state comparison accepts the observed new file')
 })
