@@ -23,7 +23,12 @@ import {
   leftTheListsFromElsewhere,
 } from '../src/renderer/src/lib/archive-and-delete'
 import type { DictationClient } from '../src/shared/dictation'
-import { assistantDraftSlot, goalDraftSlot } from '../src/shared/saved-drafts'
+import {
+  assistantDraftSlot,
+  goalDraftSlot,
+  takenOutDraftSlot,
+  writtenDraftSlot,
+} from '../src/shared/saved-drafts'
 import {
   createDraftBook,
   draftKey,
@@ -354,7 +359,10 @@ describe('an archive keeps the words a person had typed', () => {
     await nextTick()
     expect(book.read(draftKey(A))).toBe('half a thought')
     expect(book.paths.read(draftKey(A))).toEqual([attached])
+    const itsWords = [writtenDraftSlot(A), takenOutDraftSlot(A)]
+    for (const slot of itsWords) book.write(slot, 'read the menu')
     dropTheirDrafts(book, [A])
+    expect(itsWords.map((slot) => book.read(slot))).toEqual(['', ''])
     expect(book.read(draftKey(A))).toBe('')
     expect(book.paths.read(draftKey(A))).toEqual([])
     sweep.stop()

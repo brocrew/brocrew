@@ -1,8 +1,10 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { nextTick, watch } from 'vue'
 import { useDraftsForPerson } from '../../src/renderer/src/composables/useDraftsForPerson'
-import { createDraftBook, draftSlot } from '../../src/renderer/src/lib/drafts'
+import { createDraftBook, draftSlot, type DraftBook } from '../../src/renderer/src/lib/drafts'
+import { draftsToSave, restoreDrafts } from '../../src/renderer/src/lib/kept-drafts'
 import type { DRAFT_PRESSES } from '../../src/shared/asked-of-window'
+import type { SavedDrafts } from '../../src/shared/saved-drafts'
 
 /** Words stand in a message box until the person has them sent: what stands there then goes, all of it. */
 
@@ -36,23 +38,115 @@ it('leaves the sending to the person where a file stands there too', async () =>
   expect(drafts.read(HERE)).toBe('read the menu')
 })
 
-it('takes out nothing it wrote before BroCrew was started again, but sends what stands there', async () => {
+/** The window once BroCrew has been quit and opened again: only what the drafts keep is there. */
+function reopened({ drafts }: { drafts: DraftBook }) {
+  const kept = JSON.parse(JSON.stringify(draftsToSave(drafts))) as SavedDrafts
+  const book = createDraftBook()
+  const again = window(book)
+  restoreDrafts(book, kept)
+  return again
+}
+
+it('takes out after a quit what it wrote before it, and nothing of the person’s beside it', async () => {
+  const before = window()
+  before.drafts.write(HERE, 'come at six')
+  await before.write('read the menu')
+  const { drafts, press } = reopened(before)
+  expect(drafts.read(HERE)).toBe('come at six\n\nread the menu')
+  await expect(press('take-out-draft')).resolves.toMatchObject({ done: true })
+  expect(drafts.read(HERE)).toBe('come at six')
+  await expect(press('take-out-draft'), 'it knows that it is out').resolves.toMatchObject({
+    done: false,
+  })
+  expect(drafts.read(HERE)).toBe('come at six')
+})
+
+it.each(['before the quit', 'after it'])(
+  'leaves its words alone where the person changed them %s, and says so',
+  async (when) => {
+    const changed = 'read the menu twice'
+    const before = window()
+    await before.write('read the menu')
+    if (when === 'before the quit') before.drafts.write(HERE, changed)
+    const { drafts, press } = reopened(before)
+    drafts.write(HERE, changed)
+    await expect(press('take-out-draft')).resolves.toEqual({
+      done: false,
+      says: 'The person changed it, so it still stands in the message box of Market.',
+    })
+    expect(drafts.read(HERE)).toBe(changed)
+    await expect(press('send-draft')).resolves.toEqual({
+      done: true,
+      says: `Sent to Market. The person had changed it to: “${changed}”`,
+    })
+  },
+)
+
+it.each([
+  ['an empty box', ''],
+  ['the person’s own words', 'come at six'],
+])('brings back into %s after a quit what it took out before it', async (_where, theirs) => {
+  const before = window()
+  before.drafts.write(HERE, theirs)
+  await before.write('read the menu')
+  await before.press('take-out-draft')
+  const { drafts, press } = reopened(before)
+  expect(drafts.read(HERE)).toBe(theirs)
+  await expect(press('bring-back-draft')).resolves.toMatchObject({ done: true })
+  expect(drafts.read(HERE)).toBe(theirs === '' ? 'read the menu' : `${theirs}\n\nread the menu`)
+
+  const later = reopened({ drafts })
+  await expect(later.press('bring-back-draft'), 'it stands there').resolves.toMatchObject({
+    done: false,
+  })
+  await expect(later.press('take-out-draft')).resolves.toMatchObject({ done: true })
+  expect(later.drafts.read(HERE)).toBe(theirs)
+})
+
+it('takes the same words for the person’s own once they emptied the box after a quit', async () => {
   const before = window()
   await before.write('read the menu')
-  const { drafts, send, press } = window(before.drafts)
+  const { drafts, press } = reopened(before)
+  drafts.write(HERE, '')
+  drafts.write(HERE, 'read the menu')
   await expect(press('take-out-draft')).resolves.toMatchObject({ done: false })
   expect(drafts.read(HERE)).toBe('read the menu')
+})
+
+it('says that nothing stands there where an older version of the app emptied the box meanwhile', async () => {
+  const before = window()
+  await before.write('read the menu')
+  const kept = draftsToSave(before.drafts)
+  const drafts = createDraftBook()
+  const { write, press } = window(drafts)
+  // That version leaves alone what it doesn't know of.
+  restoreDrafts(drafts, { drafts: kept.drafts.filter(({ slot }) => slot !== HERE) })
+  await expect(press('take-out-draft')).resolves.toMatchObject({
+    done: false,
+    says: expect.stringContaining('Nothing you wrote'),
+  })
+  await write('read the prices')
+  expect(drafts.read(HERE)).toBe('read the prices')
+})
+
+it('sends after a quit what stands there, once', async () => {
+  const before = window()
+  await before.write('read the menu')
+  const { send, press } = reopened(before)
   await expect(press('send-draft')).resolves.toEqual({ done: true, says: 'Sent to Market.' })
   expect(send.mock.calls[0]).toContain('read the menu')
   await expect(press('send-draft'), 'nothing stands there').resolves.toMatchObject({ done: false })
   expect(send).toHaveBeenCalledOnce()
 })
 
-it('sends what the person wrote there too, and says they changed its words only where they did', async () => {
+it('says which words of the person’s went too, and that they changed its own only where they did', async () => {
   const { drafts, send, write, press } = window()
   drafts.write(HERE, 'come at six')
   await write('read the menu')
-  await expect(press('send-draft')).resolves.toEqual({ done: true, says: 'Sent to Market.' })
+  await expect(press('send-draft')).resolves.toEqual({
+    done: true,
+    says: 'Sent to Market. The person’s own words go with it: “come at six”',
+  })
   expect(send.mock.lastCall).toContain('come at six\n\nread the menu')
   expect(drafts.read(HERE)).toBe('')
 
@@ -64,6 +158,16 @@ it('sends what the person wrote there too, and says they changed its words only 
     done: true,
     says: `Sent to Market. The person had changed it to: “${changed}”`,
   })
+})
+
+it('says what went where it wrote none of it', async () => {
+  const { drafts, send, press } = window()
+  drafts.write(HERE, 'come at six')
+  await expect(press('send-draft')).resolves.toEqual({
+    done: true,
+    says: 'Sent to Market. This stood there: “come at six”',
+  })
+  expect(send.mock.lastCall).toContain('come at six')
 })
 
 it('takes out its own paragraph and no other that only holds its words', async () => {
