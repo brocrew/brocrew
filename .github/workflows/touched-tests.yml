@@ -1,0 +1,41 @@
+name: Assistant and prepared main checks
+on:
+  push:
+    branches: ['tmp/assistant-prepared-main-checks']
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_OPTIONS: '--max-old-space-size=4096'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Use the exact product parent
+        run: |
+          git switch --detach HEAD^
+          test "$(git rev-parse HEAD)" = 6c730ccda396faaf6808ad4c952c10e4f9da310c
+          test "$(git rev-parse HEAD^{tree})" = 42e9e4a281a058756defd7d1a0f1bc6075c0c0ad
+          git log -1 --format='Product commit %H, tree %T'
+      - uses: ./.github/actions/setup-desktop
+      - name: Reminder sender, downgrade and assistant attribution
+        run: >-
+          pnpm exec vitest run --project desktop --exclude '**/*.dom.test.ts'
+          brocrew-scheduled-work hourly-reminders-survive-an-older-build
+          a-reminder-turn-waiting-on-an-approval-keeps-its-reminder-ladder
+          the-agents-words-on-a-card the-assistant-comes-with-the-app
+          the-bridge-that-clones-nothing shutdown-door
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Composer and transcript checks
+        run: >-
+          pnpm exec vitest run --project dom
+          the-assistant-hears the-low-message-box provider-limit-status
+          a-website-opens-in-the-panel the-transcript-keeps-its-place
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run format:check
