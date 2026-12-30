@@ -571,6 +571,7 @@ const doInWindow = useAskedOfWindow({
   },
   rereadLibrary: async () => library.value?.reread(),
   controls: { store, lists: modelLists, onScreen: () => onScreenNow.value },
+  drafts,
 })
 
 function onKey(event: KeyboardEvent): void {
