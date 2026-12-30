@@ -175,7 +175,7 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
         WHERE given_by_session_id IS NOT NULL ORDER BY id LIMIT 1`,
     )
     .get() as { id: string; giver: string }
-  // The piece stalls when its holder's turn ends, its giver is told, and a legacy cut covers it.
+  // The piece stalls when its holder's turn ends, its giver is told, and its fold was kept.
   f.status(f.holder, 'idle')
   f.store.append(
     given.giver,
@@ -183,18 +183,13 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
     { type: 'work_stall_told', piece: given.id, cause: 'turn_ended', how: 'pushed' } as never,
     3,
   )
-  f.db
-    .prepare(
-      'INSERT OR REPLACE INTO work_legacy_stall_cut(session_id, generation, through_ordinal) VALUES (?, 0, ?)',
-    )
-    .run(f.holder, 1_000_000)
-  const legacy = (engine: ReturnType<typeof anEngine>['engine']) => {
+  const stalled = (engine: ReturnType<typeof anEngine>['engine']) => {
     const read = engine.read({ kind: 'incidents' })
     if (read.kind !== 'incidents') throw new Error('no incidents')
-    return read.owners.find((one) => one.sessionId === f.holder)?.history.legacy
+    return read.owners.find((one) => one.sessionId === f.holder)?.pieces.find((piece) => piece.piece === given.id)
   }
-  const cold = legacy(anEngine(f.file).engine)
-  expect(cold).toContainEqual([given.id, given.giver, { value: true }])
+  const cold = stalled(anEngine(f.file).engine)
+  expect(cold).toMatchObject({ piece: given.id, state: 'stalled', stalledBecause: 'turn_ended' })
   keepTheCheckpoint(f, 'fictional-build')
   const restarted = anEngine(f.file, 'fictional-build')
   const listing = restarted.engine.read({ kind: 'listing' }) as WindowReadResult & {
@@ -206,7 +201,7 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
       reuse: { token: listing.cacheToken, changed: [] },
     })
     if (read.kind !== 'incidents') throw new Error('no incidents')
-    return read.owners.find((one) => one.sessionId === f.holder)?.history.legacy
+    return read.owners.find((one) => one.sessionId === f.holder)?.pieces.find((piece) => piece.piece === given.id)
   }
   expect(reused()).toEqual(cold)
   expect(restarted.counted.rows).toBe(0)
@@ -220,8 +215,8 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
   )
   const carried = reused()
   const coldEngine = anEngine(f.file)
-  const coldAgain = legacy(coldEngine.engine)
-  expect(coldAgain).toContainEqual([given.id, given.giver, { value: true }])
+  const coldAgain = stalled(coldEngine.engine)
+  expect(coldAgain).toMatchObject({ piece: given.id, state: 'stalled', stalledBecause: 'turn_ended' })
   expect(carried).toEqual(coldAgain)
   // Carried on, not refolded: fewer piece-fold rows walked than the cold fold walks.
   expect(restarted.counted.rows).toBeLessThan(coldEngine.counted.rows)

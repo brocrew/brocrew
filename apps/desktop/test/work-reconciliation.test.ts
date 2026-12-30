@@ -565,6 +565,7 @@ describe('the incident ladder follows observed outcomes', () => {
     const machine = f.machine()
     await flush(machine)
     f.progress.set(f.deliveries[0]!.messageId!, 'turn-ended')
+    f.time(f.receipts.at(-1)!.at + 60 * 60_000)
     await flush(machine)
     const giver = f.deliveries.at(-1)!
     expect(giver.target).toBe('giver')

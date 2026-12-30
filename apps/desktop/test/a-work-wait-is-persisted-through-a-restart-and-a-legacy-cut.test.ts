@@ -131,10 +131,6 @@ describe('a work wait is reconciled without a window', () => {
         .events(owner)
         .filter((row) => row.event.type === 'work_stall_told')
         .at(-1)!.at
-      expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(true)
-      await cycle()
-      await cycle()
-      expect(notices(holder)).toHaveLength(0)
       if (outcome.includes('rollback')) setClock(clock - 1_000_000)
       if (outcome.includes('tied')) {
         setClock(previousReceiptAt!)
@@ -239,7 +235,15 @@ describe('a work wait is reconciled without a window', () => {
       }
       return
     }
-    if (resolution !== 'failed') finish(1)
+    if (resolution !== 'failed') {
+      finish(1)
+      await waitFor(() => store.theOpenTurn(holder) === null, 'the reminder turn to end')
+      await cycle()
+      expect(notices(owner)).toHaveLength(0)
+      setFreezeClock(false)
+      setClock(clock + 60 * 60_000)
+      await cycle()
+    }
     await waitFor(
       () =>
         receipts(holder, piece).some((one) => one.step === 'giver' && one.outcome === 'delivered'),
@@ -308,58 +312,6 @@ describe('a work wait is reconciled without a window', () => {
     }
   }
 
-  it.each([1, 2])(
-    'a legacy receipt in replacement giver 1 survives a %s-hop lineage and restart',
-    async (hops) => {
-      setKeepTurnsOpen(true)
-      const { owner } = await create()
-      const given = (
-        await giveToNewWorker(owner, {
-          profile: 'fictional-lineage-worker',
-          title: 'Fictional legacy work',
-          brief: 'Check the result.',
-          definition_of_done: 'A checked result.',
-        })
-      ).structured as { agent: string; piece: string }
-      const { agent: holder, piece } = given
-      await afterLegacyTurnWithoutReconciliation(holder, async () => {
-        let previous = owner
-        for (let hop = 1; hop <= hops; hop++) {
-          const { sessionId: next } = await host.createSession(
-            {
-              provider: 'claude',
-              profileId: `fictional-replacement-${hop}`,
-              approvalMode: 'auto',
-              cwd: root,
-            },
-            window,
-          )
-          record(previous, { type: 'replaced_by', sessionId: next })
-          record(next, { type: 'replaces', sessionId: previous })
-          if (hop === 1)
-            record(next, { type: 'work_stall_told', piece, cause: 'turn_ended', how: 'pushed' })
-          previous = next
-        }
-        captureLegacyCut()
-      })
-      expect(store.workById(piece)?.givenBy).toBe(owner)
-      expect(store.workReportedTo(owner).has(piece)).toBe(false)
-      expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(true)
-      await cycle()
-      await cycle()
-      expect(receipts(holder, piece)).toEqual([])
-      expect(notices(holder)).toHaveLength(0)
-      await host.closeAll()
-      setHost(build())
-      await cycle()
-      await cycle()
-      expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(true)
-      expect(receipts(holder, piece)).toEqual([])
-      expect(notices(holder)).toHaveLength(0)
-      expect(store.reconciliationOwners().flatMap((id) => notices(id))).toEqual([])
-    },
-  )
-
   const giveLegacyHolderWork = async (owner: string, profile: string, title: string) => {
     const given = await giveToNewWorker(owner, {
       profile,
@@ -389,102 +341,7 @@ describe('a work wait is reconciled without a window', () => {
     expect(receipts(holder, piece).at(-1)).toMatchObject({ step: 'holder' })
   })
 
-  it.each(['receipt-giver', 'later-giver'] as const)(
-    'an incomplete legacy giver read in the %s still reminds the holder',
-    async (where) => {
-      setKeepTurnsOpen(true)
-      const { owner } = await create()
-      const { agent: holder, piece } = await giveLegacyHolderWork(
-        owner,
-        'fictional-incomplete-proof-worker',
-        'Fictional legacy work',
-      )
-      await afterLegacyTurnWithoutReconciliation(holder, async (engine) => {
-        const receiptGiver = await host.createSession(
-          {
-            provider: 'claude',
-            profileId: 'fictional-receipt-giver',
-            approvalMode: 'auto',
-            cwd: root,
-          },
-          window,
-        )
-        record(owner, { type: 'replaced_by', sessionId: receiptGiver.sessionId })
-        record(receiptGiver.sessionId, { type: 'replaces', sessionId: owner })
-        const held = (giver: string, messageId: string) => {
-          record(giver, {
-            type: 'message_queued',
-            messageId,
-            text: 'Fictional notice.',
-            kind: 'notice',
-          })
-          record(giver, {
-            type: 'work_stall_told',
-            piece,
-            cause: 'turn_ended',
-            how: 'pushed',
-            messageId,
-          })
-        }
-        held(receiptGiver.sessionId, 'fictional-standing-receipt')
-        let unreadGiver = receiptGiver.sessionId
-        if (where === 'later-giver') {
-          const next = await host.createSession(
-            {
-              provider: 'claude',
-              profileId: 'fictional-unread-giver',
-              approvalMode: 'auto',
-              cwd: root,
-            },
-            window,
-          )
-          record(receiptGiver.sessionId, { type: 'replaced_by', sessionId: next.sessionId })
-          record(next.sessionId, { type: 'replaces', sessionId: receiptGiver.sessionId })
-          unreadGiver = next.sessionId
-          held(unreadGiver, 'fictional-torn-receipt')
-        }
-        const messageId =
-          where === 'later-giver' ? 'fictional-torn-receipt' : 'fictional-standing-receipt'
-        const ordinal = store.nextOrdinal(unreadGiver)
-        record(unreadGiver, {
-          type: 'message_unqueued',
-          messageId,
-          reason: 'abandoned',
-          text: 'Fictional notice.',
-        })
-        captureLegacyCut()
-        expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(
-          where === 'later-giver',
-        )
-        db.prepare('UPDATE events SET payload = ? WHERE session_id = ? AND ordinal = ?').run(
-          '{',
-          unreadGiver,
-          ordinal,
-        )
-        record(unreadGiver, {
-          type: 'work_stall_told',
-          piece: 'fictional-other-piece',
-          cause: 'turn_ended',
-          how: 'pushed',
-        })
-        expect(store.workReportedTo(receiptGiver.sessionId).has(piece)).toBe(true)
-        expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(false)
-        expect(engine.reconciliationReading(piece).rows[0]?.issue).toMatchObject({
-          cause: 'turn_ended',
-        })
-      })
-      await cycle()
-      expect([...new Set(receipts(holder, piece).map((one) => one.step))]).toEqual(['holder'])
-      expect(notices(holder)).toHaveLength(1)
-      expect(store.reconciliationDelivery(holder, receipts(holder, piece)[0]!.messageId!)).toBe(
-        'running',
-      )
-      await cycle()
-      expect(notices(holder)).toHaveLength(1)
-    },
-  )
-
-  it('a generation rebuilt after the legacy cut rejects old proof and reminds its next stalled turn', async () => {
+  it('still reminds a stalled holder after its event history is rebuilt', async () => {
     setKeepTurnsOpen(true)
     const { owner } = await create()
     const { agent: holder, piece } = await giveLegacyHolderWork(
@@ -495,7 +352,6 @@ describe('a work wait is reconciled without a window', () => {
     await afterLegacyTurnWithoutReconciliation(holder, async () => {
       record(owner, { type: 'work_stall_told', piece, cause: 'turn_ended', how: 'pushed' })
       captureLegacyCut()
-      expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(true)
     })
     await host.closeAll()
     const oldGeneration = store.theActiveGeneration(holder)
@@ -525,7 +381,6 @@ describe('a work wait is reconciled without a window', () => {
       { piece, state: 'stalled', stalledBecause: 'turn_ended' },
     ])
     expect(store.workReportedTo(owner).has(piece)).toBe(true)
-    expect(store.legacyOrdinaryStallWasReported(holder, piece, owner)).toBe(false)
     setHost(build())
     await cycle()
     expect([...new Set(receipts(holder, piece).map((one) => one.step))]).toEqual(['holder'])

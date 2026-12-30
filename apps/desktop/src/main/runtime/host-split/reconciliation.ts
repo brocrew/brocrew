@@ -317,16 +317,12 @@ export class Reconciliation {
             rows.push({ ...one, disposition: 'waiting' })
             continue
           }
-          // The upgrade cut covers only already-told stalls from the old holder ledger.
           if (
             folded?.state === 'stalled' &&
             line?.waiting !== true &&
             work.givenBy !== null &&
-            (folded.stalledBecause === 'turn_ended'
-              ? this.deps.store.legacyOrdinaryStallWasReported(owner, work.piece, work.givenBy)
-              : this.deps.store
-                  .workReportedTo(work.givenBy)
-                  .has(toldOf(work.piece, folded.stalledBecause)))
+            folded.stalledBecause !== 'turn_ended' &&
+            this.deps.store.workReportedTo(work.givenBy).has(toldOf(work.piece, folded.stalledBecause))
           ) {
             rows.push(one)
             continue
