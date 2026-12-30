@@ -75,8 +75,8 @@ async function openAndSend(
       return false
     }
   }
-  const { provider, connectionId, model, reasoningEffort } = input
-  if (model !== undefined)
+  const { provider, connectionId, model, reasoningEffort, passedOnBy } = input
+  if (model !== undefined && passedOnBy === undefined)
     hooks.lists.picked({ provider, connectionId, model, effort: reasoningEffort ?? null })
   hooks.opened(sessionId)
   // Read before the send: a phone that links again meanwhile empties this store, not the record.
@@ -86,14 +86,7 @@ async function openAndSend(
     hooks.restore(sessionId, text, attachments)
     return true
   }
-  const accepted = await store.send(
-    sessionId,
-    text,
-    'now',
-    attachments,
-    undefined,
-    input.passedOnBy,
-  )
+  const accepted = await store.send(sessionId, text, 'now', attachments, undefined, passedOnBy)
   const home = firstMessageBelongsTo({
     opened: sessionId,
     launchError: null,
