@@ -5,7 +5,11 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { createPluginSupervisorLauncher } from '../src/main/plugins/supervisor/launcher'
-import { pluginFailureCause, pluginStartupDiagnostic } from '../src/main/plugins/startup-failure'
+import {
+  PluginStartupError,
+  pluginFailureCause,
+  pluginStartupDiagnostic,
+} from '../src/main/plugins/startup-failure'
 
 const runtime = vi.hoisted(() => ({ node: process.execPath }))
 vi.mock('../src/main/plugins/node-runtime', () => ({
@@ -34,33 +38,37 @@ async function launched(entry: (folder: string) => string) {
     generation: randomUUID(),
     build: 'fictional-build',
   }
-  const launch = createPluginSupervisorLauncher({
-    root: options.root,
-    workspaceRoots: [workspaceRoot],
-    resourcesRoot,
-  })
+  const launch = vi.fn(
+    createPluginSupervisorLauncher({
+      root: options.root,
+      workspaceRoots: [workspaceRoot],
+      resourcesRoot,
+    }),
+  )
   const error = await PluginWorkspaceLease.attach({ ...options, launch }).catch(
     (error: unknown) => error,
   )
   return { launch, error }
 }
 it.each(['exit', 'spawn'] as const)(
-  'fails promptly after a real child %s failure, keeping the actual diagnostic',
+  'refuses after one real child %s failure, keeping the actual diagnostic',
   async (failure) => {
-    const began = performance.now()
     const { launch, error } = await launched((folder) => {
       runtime.node = failure === 'exit' ? process.execPath : join(folder, 'absent-node')
       return "require('fictional-missing-startup-module')"
     })
+    expect(launch).toHaveBeenCalledOnce()
     expect(error).toMatchObject({ code: 'unavailable' })
-    expect(pluginStartupDiagnostic(launch.diagnostic(error) ?? error)).toEqual({
+    const cause = (error as Error).cause
+    expect(cause).toBeInstanceOf(PluginStartupError)
+    expect(cause).toMatchObject({ reason: 'service-start' })
+    expect(pluginStartupDiagnostic(cause)).toEqual({
       exitCode: failure === 'exit' ? 1 : null,
       signal: null,
       stderr:
         failure === 'exit' ? "Error: Cannot find module 'fictional-missing-startup-module'" : null,
     })
     if (failure === 'spawn') expect(pluginFailureCause(error)).toContain('ENOENT')
-    expect(performance.now() - began).toBeLessThan(2_000)
   },
 )
 it('starts the supervisor with the app’s own home and temporary folders', async () => {
