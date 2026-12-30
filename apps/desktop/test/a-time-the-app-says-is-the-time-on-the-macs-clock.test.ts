@@ -32,6 +32,7 @@ import {
 } from '../src/shared/local-time'
 import type { LibraryEntry, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { calendarDay, fullTime } from '../src/renderer/src/lib/clock'
+import { PARIS } from './lib/paris-zone'
 import { codeWithoutProse } from './lib/prose-spans'
 import { aJobMade } from './lib/scheduling-calls-fixture'
 import { settle } from './helpers/test-timing'
@@ -176,18 +177,6 @@ const Z_UTC: LocalZone = { before: 0, changes: [], rule: null }
 const Z_NP: LocalZone = { before: 20_700_000, changes: [], rule: null }
 /** -03:30 — Newfoundland's standard time, with no daylight time. */
 const Z_NL: LocalZone = { before: -12_600_000, changes: [], rule: null }
-const PARIS: LocalZone = {
-  before: 3_600_000,
-  changes: [],
-  rule: {
-    standard: 3_600_000,
-    daylight: {
-      offset: 7_200_000,
-      starts: { month: 3, week: 5, weekday: 0, time: 7_200_000 },
-      ends: { month: 10, week: 5, weekday: 0, time: 10_800_000 },
-    },
-  },
-}
 const NEW_YORK: LocalZone = {
   before: -18_000_000,
   changes: [],
