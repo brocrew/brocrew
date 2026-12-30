@@ -693,10 +693,7 @@ export async function connectPluginSettings(options: {
     ...(modern
       ? {
           async refreshCatalogue(catalogueDigest: string, source?: { bytes: Uint8Array }) {
-            if (source)
-              source = {
-                bytes: Buffer.from(source.bytes),
-              }
+            const bytes = source && Buffer.from(source.bytes)
             pendingCatalogueRefreshes++
             invalidateConsent()
             switching = true
@@ -707,14 +704,14 @@ export async function connectPluginSettings(options: {
                 invalidateConsent()
                 switching = true
                 try {
-                  if (source) {
+                  if (bytes) {
                     invalidLocalCatalogue = true
-                    if (pluginSha256(source.bytes) !== catalogueDigest) return failPolicy()
+                    if (pluginSha256(bytes) !== catalogueDigest) return failPolicy()
                     const verified = createRepoAwarePluginVerifier({
                       target: options.target,
-                    }).verifyCatalogue(source.bytes)
+                    }).verifyCatalogue(bytes)
                     if (sourceFormat === 2 && verified.format !== 2) return failPolicy()
-                    catalogueProof = { bytes: source.bytes }
+                    catalogueProof = { bytes }
                     admitted = verified
                     sourceFormat = verified.format
                     invalidLocalCatalogue = false
