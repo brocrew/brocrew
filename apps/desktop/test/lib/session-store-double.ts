@@ -183,26 +183,6 @@ function fakeBridge() {
       lines: [],
       capped: false,
     }),
-    digest: async () => {
-      calls.push('digest')
-      return {
-        window: { from: 0, to: 0 },
-        limit: { says: '' },
-        digest: {
-          sessions: 0,
-          read: {
-            walk: 'one-window-over-every-agents-conversation' as const,
-            ledgers: 0,
-            rowsUnread: 0,
-          },
-          lines: [],
-          gaps: [],
-          fanOut: { children: 0, reported: 0, missing: 0, tokens: null },
-        },
-        heldByNoAgent: 0,
-        cost: { totalMs: 0 },
-      }
-    },
     workGivenBy: async () => {
       calls.push('workGivenBy')
       return {

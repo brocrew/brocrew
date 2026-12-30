@@ -6,7 +6,7 @@ import {
   type ActivityLine,
   type RecentActivityReading,
 } from '../../shared/recent-activity'
-import { ledgersSkippedOf, type DigestRow, type SessionStore } from './session-store'
+import { ledgersSkippedOf, type ActivityRow, type SessionStore } from './session-store'
 
 /** All rows and names belong to the worker's single read-only snapshot. */
 export function recentActivity(
@@ -19,7 +19,7 @@ export function recentActivity(
   const names = new Map<string, string>()
   let rowsUnread = read.rowsUnread
   const candidates: {
-    row: DigestRow
+    row: ActivityRow
     piece: string
     what: ActivityLine['what']
     register: ActivityLine['register']

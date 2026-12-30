@@ -16,7 +16,7 @@ import {
   providerSessionsOf,
   removeRowsBeforeTheDelete,
 } from '../conversation-tree'
-import { createDigestWindowRead } from '../digest-window-read'
+import { createActivityWindowRead } from '../activity-window-read'
 import { FOLD_TERM } from '../fold-index'
 import { forestListing } from '../../database/forest-listing'
 import type { ForestedNode } from '../forest-store'
@@ -59,11 +59,7 @@ import type { createPieceFoldsPart } from './piece-folds'
 
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
-  | 'activeGeneration'
-  | 'forgetTheKeptFoldsOf'
-  | 'selectMaxOrdinal'
-  | 'sessionCatalogueRead'
-  | 'theKeptOnly'
+  'activeGeneration' | 'forgetTheKeptFoldsOf' | 'sessionCatalogueRead' | 'theKeptOnly'
 >
 
 type FromWorkStatements = Pick<
@@ -111,7 +107,6 @@ type WorkGivenMethods = Pick<
   | 'titledResources'
   | 'retitleResource'
   | 'activityWindow'
-  | 'digestWindow'
   | 'conversationsHeldByNoAgent'
   | 'forestListing'
   | 'forestNodesOf'
@@ -153,7 +148,6 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     piecesGivenBySession,
     piecesOfSession,
     retitlesOf,
-    selectMaxOrdinal,
     selectOwnersGivenWorkBy,
     sessionCatalogueRead,
     spawnSql,
@@ -321,13 +315,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     )
   }
 
-  function digestThroughOrdinal(id: string, generation: number): number {
-    return (
-      (selectMaxOrdinal.get(id, generation) as { max_ordinal: number | null } | undefined)
-        ?.max_ordinal ?? -1
-    )
-  }
-  const digestRead = createDigestWindowRead(db, activeGeneration, digestThroughOrdinal)
+  const activityRead = createActivityWindowRead(db)
   const countConversationsHeldByNoAgent = db.prepare(
     `SELECT count(*) AS n FROM provider_session WHERE agent_identity_id IS NULL`,
   )
@@ -658,11 +646,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     },
 
     activityWindow(from, to) {
-      return digestRead.activityWindow(from, to)
-    },
-
-    digestWindow(from, to) {
-      return digestRead.digestWindow(from, to)
+      return activityRead.activityWindow(from, to)
     },
 
     conversationsHeldByNoAgent() {
