@@ -5,6 +5,7 @@ import type {
   DeleteVerdict,
 } from '../../../shared/conversation-archive'
 import type { RuntimeBridge } from '../../../shared/runtime-ipc'
+import { goalDraftSlot } from '../../../shared/saved-drafts'
 import { draftKey, type DraftBook } from './drafts'
 import type { ResolveMessageLink } from './message-links'
 import { askOr } from './read-or-null'
@@ -202,6 +203,7 @@ export function dropTheirDrafts(drafts: DraftBook, gone: readonly string[]): voi
   for (const sessionId of gone) {
     const slot = draftKey(sessionId)
     drafts.write(slot, '')
+    drafts.write(goalDraftSlot(sessionId), '')
     drafts.paths.write(slot, [])
   }
 }

@@ -29,7 +29,7 @@ const settle = (): Promise<void> =>
   settleTicks(nextTick, { rounds: 5, timerMs: 0, tickFirst: true })
 
 /** The launcher with a bakery draft; `over` sets the approval default under test. */
-const mountLauncher = (start: () => void, over: Record<string, unknown>) =>
+const mountLauncher = (start: () => void, over: Record<string, unknown>, width = 1180) =>
   mount(
     NewConversation,
     {
@@ -45,7 +45,7 @@ const mountLauncher = (start: () => void, over: Record<string, unknown>) =>
       onStart: start,
       ...over,
     },
-    { width: 1180, height: 1000 },
+    { width, height: 1000 },
   )
 
 it.each(['ask', 'auto'] as const)(
@@ -63,6 +63,9 @@ it.each(['ask', 'auto'] as const)(
       new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, ctrlKey: true, bubbles: true }),
     )
     expect(start).not.toHaveBeenCalled()
+    // Each says what it means before either is chosen.
+    expect(m.q('choose-ask-says').textContent).toBe('Asks before acting.')
+    expect(m.q('choose-auto-says').textContent).toBe('Runs without asking.')
     expect(m.all('first-approval-description')).toHaveLength(0)
     expect(m.q('first-approval-choice').querySelector('.governs')?.textContent?.trim()).toBe(
       'CHOOSE HOW THIS AGENT WORKS',
@@ -73,9 +76,9 @@ it.each(['ask', 'auto'] as const)(
     m.q('choose-' + mode).click()
     await settle()
     expect(send.disabled).toBe(false)
-    assertDrawn(m.q('first-approval-description'), 'chosen mode description')
+    assertDrawn(m.q('first-approval-description'), 'where the choice can be changed')
     expect(m.q('first-approval-description').textContent?.trim()).toBe(
-      `${mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.'} Your choice stays for new conversations; change it in Settings.`,
+      'Your choice stays for new conversations; change it in Settings.',
     )
     send.click()
     await settle()
@@ -86,11 +89,7 @@ it.each(['ask', 'auto'] as const)(
 )
 
 it.each([
-  [
-    'codex',
-    'MacIntel',
-    'Works in this folder without asking. Asks before most changes outside it.',
-  ],
+  ['codex', 'MacIntel', 'Edits this folder without asking. Asks before most other changes.'],
   ['codex', 'Win32', 'Asks before acting.'],
   ['claude', 'MacIntel', 'Asks before acting.'],
 ] as const)('says what Ask does for %s on %s', async (provider, platform, said) => {
@@ -105,12 +104,59 @@ it.each([
       capabilities: allProviderCapabilities(),
     })
     await settle()
-    expect(m.q('first-approval-description').textContent?.trim()).toBe(said)
+    expect(m.q('choose-ask-says').textContent).toBe(said)
+    expect(m.q('choose-auto-says').textContent).toBe('Runs without asking.')
   } finally {
     if (own) Object.defineProperty(navigator, 'platform', own)
     else Reflect.deleteProperty(navigator, 'platform')
   }
 })
+
+// 548 px is what an 800 px window leaves beside the wide menu, 1068 px a 1320 px one.
+it.each([548, 1068])(
+  'at %i px both choices stand beside each other, whole, and another provider moves nothing',
+  async (width) => {
+    const own = Object.getOwnPropertyDescriptor(navigator, 'platform')
+    Object.defineProperty(navigator, 'platform', { value: 'MacIntel', configurable: true })
+    try {
+      const sizes: number[][] = []
+      for (const provider of ['claude', 'codex'] as const) {
+        providersBridge()
+        const m = mountLauncher(
+          vi.fn(),
+          {
+            approvalDefaultChosen: false,
+            defaultApprovalMode: 'ask',
+            defaultProvider: provider,
+            lists: listsWithLastPick(provider),
+            capabilities: allProviderCapabilities(),
+          },
+          width,
+        )
+        await settle()
+        await drawnReady()
+        const box = (cy: string) => m.q(cy).getBoundingClientRect()
+        const [ask, auto] = [box('choose-ask'), box('choose-auto')]
+        expect([auto.top, auto.height, box('choose-auto-says').top]).toEqual([
+          ask.top,
+          ask.height,
+          box('choose-ask-says').top,
+        ])
+        expect(auto.width).toBeCloseTo(ask.width, 0)
+        expect(auto.left).toBeGreaterThan(ask.right)
+        expect(auto.right).toBeLessThanOrEqual(box('launcher-column').right)
+        for (const mode of ['ask', 'auto'])
+          assertDrawn(m.q(`choose-${mode}-says`), `what ${mode} means`)
+        sizes.push([ask.width, ask.height])
+        m.unmount()
+      }
+      expect(sizes[1]).toEqual(sizes[0])
+    } finally {
+      if (own) Object.defineProperty(navigator, 'platform', own)
+      else Reflect.deleteProperty(navigator, 'platform')
+    }
+  },
+)
 
 it.each([null, 'ask', 'auto'] as const)(
   'an unread default sends nothing by button or keyboard, with %s chosen',
@@ -170,18 +216,17 @@ it.each(['ask', 'auto'] as const)(
       'HOW THIS AGENT WORKS',
     )
     expect(m.q('choose-' + mode).getAttribute('aria-pressed')).toBe('true')
-    expect(m.q('first-approval-description').textContent).toContain(
-      mode === 'ask' ? 'Asks before acting.' : 'Runs without asking.',
-    )
+    // The buttons say it all, so nothing stands below them.
+    expect(m.q('choose-ask-says').textContent).toBe('Asks before acting.')
+    expect(m.q('choose-auto-says').textContent).toBe('Runs without asking.')
+    expect(m.all('first-approval-description')).toHaveLength(0)
     expect((m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
     const next = mode === 'ask' ? 'auto' : 'ask'
     m.q('choose-' + next).click()
     await settle()
     expect(m.q('choose-' + next).getAttribute('aria-pressed')).toBe('true')
     expect(m.q('choose-' + mode).getAttribute('aria-pressed')).toBe('false')
-    expect(m.q('first-approval-description').textContent).toContain(
-      next === 'ask' ? 'Asks before acting.' : 'Runs without asking.',
-    )
+    expect(m.all('first-approval-description')).toHaveLength(0)
     expect(save).not.toHaveBeenCalled()
     m.q('send-prompt').click()
     await settle()
