@@ -1,4 +1,5 @@
 import type { AgentIdentity } from '../agent-identity-contracts'
+import type { AssistantApart } from '../assistant'
 import type { IdentityUse } from '../agent-roster'
 import type { ExternalMcpServerRow } from '../external-mcp'
 import type { Provider } from '@brobot2/shared'
@@ -64,6 +65,8 @@ export interface AgentIdentities {
   readonly use: readonly IdentityUse[]
   /** The agents that are services, by slug; absent when none is. */
   readonly services?: readonly string[]
+  /** The person's assistant, which stands in none of the lists; absent before it is first used. */
+  readonly assistant?: AssistantApart
   /**
    * The mode a conversation a person starts begins in.
    *

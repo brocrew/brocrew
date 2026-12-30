@@ -85,6 +85,8 @@ asarUnpack:
 extraResources:
   - from: resources/built-in-skills
     to: built-in-skills
+  - from: resources/assistant.md
+    to: assistant.md
   # The notices for everything the app redistributes — the bundled Codex and its tools, the Agent
   # SDK, Electron, the typeface and the npm packages (`scripts/third-party-notices.mjs` writes the
   # generated part).

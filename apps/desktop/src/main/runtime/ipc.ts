@@ -172,10 +172,12 @@ export async function executeRuntimeCommand(
       return (await host.interrupt(command.sessionId, sink)) satisfies Answer<'interrupt'>
     case 'pause':
       return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
-    case 'assistantConversation':
-      return host.assistantConversation() satisfies Answer<'assistantConversation'>
-    case 'chooseAssistant':
-      return host.chooseAssistant(command.sessionId) satisfies Answer<'chooseAssistant'>
+    case 'assistant':
+      return (await host.assistantAsTheWindowOpens()) satisfies Answer<'assistant'>
+    case 'switchAssistant':
+      return host.switchAssistant(command.on) satisfies Answer<'switchAssistant'>
+    case 'startAssistant':
+      return (await host.startAssistant()) satisfies Answer<'startAssistant'>
     case 'stopBackgroundWork':
       // No breadcrumb: the conversation is unchanged, and the stop arrives as its own event.
       return (await host.stopBackgroundWork(
