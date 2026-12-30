@@ -104,6 +104,8 @@ export interface UserCommandEvent {
    * provider's default.
    */
   target?: string
+  /** With 'closed' and 'interrupted': pressed as Stop now or Emergency stop, for every agent. */
+  everyAgent?: true
 }
 
 /** A note found by listing the notes directory on disk, not reported by a tool call. */

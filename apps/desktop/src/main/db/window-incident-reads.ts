@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { serialize } from 'node:v8'
 import type { SessionStore } from './session-store'
+import type { StopsRead } from '../../shared/how-work-stopped'
 import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import type { LimitsWriterStamp } from '../database/limits-checks'
 import type { WindowWriterStamp } from '../database/window-writer-stamp'
@@ -332,7 +333,7 @@ export class WindowIncidentReads {
               : store.messagesWaitingIn(id, unread, maximumRows)
           }
         if (key === 'lastAskToStop')
-          return (id: string, unread?: RowsUnread, source?: 'work_interrupted') => {
+          return (id: string, unread?: RowsUnread, source?: StopsRead) => {
             if (source !== undefined) return store.lastAskToStop(id, unread, source)
             const row = fact(id, unread, 'stop')
             if (row !== undefined) return row.stop

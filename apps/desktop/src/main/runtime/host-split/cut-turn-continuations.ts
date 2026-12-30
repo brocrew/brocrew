@@ -586,7 +586,11 @@ export class CutTurnContinuations {
       record.kind === 'program' || this.deps.store.theNewestTurn(conversation) === record.turn
     // Written as any stop is, so whoever gave the work hears whose it was.
     if (itWaits)
-      this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
+      this.host.writeIntoItsLedger(conversation, {
+        type: 'work_interrupted',
+        by: 'a-person',
+        ...(everyTurn ? { everyAgent: true } : {}),
+      })
     this.notContinued(conversation, 'stopped')
     // A program's own line is written with its cut's end.
     if (itWaits && record.kind !== 'program') this.saySendAMessageToCarryOn(conversation)
@@ -599,7 +603,11 @@ export class CutTurnContinuations {
 
   /** What goes on by itself after a sign-in change was kept for Resume: a person's stop ends it. */
   aPersonEndedItsCarryOn(conversation: string): void {
-    this.host.writeIntoItsLedger(conversation, { type: 'work_interrupted', by: 'a-person' })
+    this.host.writeIntoItsLedger(conversation, {
+      type: 'work_interrupted',
+      by: 'a-person',
+      everyAgent: true,
+    })
     this.saySendAMessageToCarryOn(conversation)
     this.host.tellWhoeverGaveTheWork(conversation)
   }

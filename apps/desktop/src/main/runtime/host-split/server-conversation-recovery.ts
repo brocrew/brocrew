@@ -117,16 +117,19 @@ export class ServerConversationRecovery {
 
   /**
    * A close is the last thing asked of it: its program started before, and no words have reached
-   * it since. Those that wait go to its next program.
+   * it since. Those that wait go to its next program. With `itAlone`, an Emergency stop is no close.
    */
-  wasClosedSinceItsWords(sessionId: string): boolean {
+  wasClosedSinceItsWords(sessionId: string, itAlone = false): boolean {
     const newest = this.deps.store.newestOfType
     const from = Math.max(
       newest?.(sessionId, 'launched')?.ordinal ?? 0,
       newest?.(sessionId, 'user_turn')?.ordinal ?? 0,
     )
     let row = newest?.(sessionId, 'user_command', undefined, from)
-    while (row?.event.type === 'user_command' && row.event.command !== 'closed')
+    while (
+      row?.event.type === 'user_command' &&
+      (row.event.command !== 'closed' || (itAlone && row.event.everyAgent))
+    )
       row = newest?.(sessionId, 'user_command', row.ordinal, from)
     return row != null
   }
