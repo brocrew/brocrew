@@ -9,6 +9,7 @@ import { renderToString } from 'vue/server-renderer'
 import { boundPermissionDetail } from '../../../packages/runtime/src/events'
 import type { PermissionOutcome, RuntimeEvent } from '@brobot2/runtime'
 import {
+  beyondTheCard,
   codexElicitation,
   codexToolApproval,
   codexToolApprovalDetail,
@@ -293,7 +294,7 @@ export function composedToolCard(
       ...(Object.keys(grants).length === 0 ? {} : { grants }),
       amendments: [],
       availableDecisions: offer,
-      underDisclosed: true,
+      ...beyondTheCard(claimed),
       approvalMode: 'ask',
     },
   }

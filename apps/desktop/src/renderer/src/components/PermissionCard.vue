@@ -586,7 +586,11 @@ function decide(outcome: PermissionOutcome): void {
       </p>
 
       <p v-if="scope.underDisclosed" class="warn" data-cy="permission-under-disclosed">
-        Approval covers more than shown.
+        {{
+          scope.uploadsFilesTo
+            ? `If you approve, files named here may be uploaded to ${scope.uploadsFilesTo}.`
+            : 'Approval covers more than shown.'
+        }}
       </p>
 
       <p
