@@ -16,7 +16,7 @@ export function isReasoning(event: RuntimeEvent): boolean {
 /** Whole minutes of silence after reasoning; the ordinary no-activity notice otherwise. */
 export function stallNotice(idleMs: number, afterReasoning: boolean): string {
   if (afterReasoning)
-    return `Still thinking (${String(Math.max(1, Math.floor(idleMs / 60_000)))} min).`
+    return `No activity for ${String(Math.max(1, Math.floor(idleMs / 60_000)))} min.`
   return `still working — no activity for ${String(Math.round(idleMs / 1000))}s. The provider may be busy, rate-limited, or stalled; you can interrupt.`
 }
 

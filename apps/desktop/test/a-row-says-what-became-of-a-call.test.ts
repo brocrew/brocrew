@@ -100,11 +100,14 @@ describe('a call that never reached BroCrew, or whose answer was lost', () => {
     expect(card([call('c1', 'give_work'), result('c1', cut(CUT_OFF))]).receipt).toBe(cut(CUT_OFF))
   })
 
-  it('a recorded give or message says it arrived, though its answer was lost', () => {
+  it('a give whose answer was lost says maybe: a recorded give of that title may be another', () => {
     const gave = card([call('c1', 'give_work'), given(), result('c1', cut(CUT_OFF))])
-    expect(row(gave)).toEqual([GIVE_MARK, 'given'])
-    expect(gave.receipt).toBeNull()
-    expect(gave.where?.conversation).toBe(OWNER)
+    expect(row(gave)).toEqual([WORK_MARK, 'maybe given'])
+    expect(gave.receipt).toBe(cut(CUT_OFF))
+    expect(gave.where).toBeNull()
+  })
+
+  it('a recorded message says it arrived, though its answer was lost', () => {
     const sent = card([
       call('c1', 'message_agent'),
       { type: 'message_sent', to: 'W1.2', toProfile: 'dev', delivery: 'sent' } as TranscriptEvent,

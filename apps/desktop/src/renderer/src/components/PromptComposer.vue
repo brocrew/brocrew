@@ -81,6 +81,8 @@ const props = withDefaults(
      */
     sendAway?: (intent: SendIntent) => void
     placeholder?: string
+    /** The conversation's server is away: nobody knows whether its turn still runs. */
+    serverAway?: boolean
     who?: string
     /** Whether a running turn can be stopped. Starting a conversation has its own cancel state. */
     interruptible?: boolean
@@ -566,7 +568,7 @@ defineExpose({
               ? // Not `${who} is working` — nothing is working yet. The message that was typed here
                 // is already in flight; the foot says so, and offers the way out.
                 'Opening the conversation…'
-              : state === 'busy'
+              : state === 'busy' && !serverAway
                 ? compact
                   ? 'Queue a message…'
                   : `${who} is working — type to queue a message…`

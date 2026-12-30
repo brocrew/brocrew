@@ -279,8 +279,8 @@ describe('LivenessTracker', () => {
   })
 })
 
-describe('a silence after reasoning is said as thinking (F145)', () => {
-  it('reads "Still thinking (2 min)." after reasoning, and today\'s words after anything else', () => {
+describe('a silence after reasoning says how long nothing came (F145)', () => {
+  it('reads "No activity for 2 min." after reasoning, and today\'s words after anything else', () => {
     const after = (last: RuntimeEvent): string | undefined => {
       const h = harness(120_000)
       h.tracker.observe(working)
@@ -289,7 +289,7 @@ describe('a silence after reasoning is said as thinking (F145)', () => {
       return h.tracker.current.detail
     }
     expect(after({ type: 'thinking', phase: 'delta', text: 'weighing it' })).toBe(
-      'Still thinking (2 min).',
+      'No activity for 2 min.',
     )
     expect(after({ type: 'assistant_delta', text: 'hi' })).toMatch(/^no activity for 120s/)
   })
@@ -306,7 +306,7 @@ describe('a silence after reasoning is said as thinking (F145)', () => {
     expect(after({ type: 'assistant_delta', text: 'hi' })).toBeUndefined()
   })
 
-  it("the runtime's own thinking notice keeps the header silent and still thinking, at 120 s and 240 s", () => {
+  it("the runtime's own thinking notice keeps the header silent in the same words, at 120 s and 240 s", () => {
     const h = harness(120_000)
     h.tracker.observe(working)
     h.tracker.observe({ type: 'thinking', phase: 'delta', text: 'weighing it' })
@@ -315,17 +315,17 @@ describe('a silence after reasoning is said as thinking (F145)', () => {
     h.tracker.observe({
       type: 'error',
       fatal: false,
-      message: 'Still thinking (2 min).',
+      message: 'No activity for 2 min.',
       stall: true,
       thinking: true,
     })
-    expect(h.tracker.current).toMatchObject({ state: 'silent', detail: 'Still thinking (2 min).' })
+    expect(h.tracker.current).toMatchObject({ state: 'silent', detail: 'No activity for 2 min.' })
     const since = h.tracker.current.since
     h.advance(120_000)
     expect(h.tracker.current).toEqual({
       state: 'silent',
       since,
-      detail: 'Still thinking (2 min).',
+      detail: 'No activity for 2 min.',
       thinking: true,
     })
 

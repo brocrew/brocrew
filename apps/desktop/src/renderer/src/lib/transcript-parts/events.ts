@@ -345,12 +345,12 @@ export function foldEvent(
 
     /**
      * 🔴 **D-047 · what this conversation gave, from its own end** — written as the give succeeds,
-     * before its call answers. ⚑ **It lands on the give's call** ({@link landOutgoing}), so the card
-     * draws the title and brief whole — after a restart and from history too: it is read with the
-     * page it is on, as the call is.
+     * before its call answers. ⚑ **The call's answer names its task and takes the row**
+     * ({@link settleTheGive}), so the card draws the title and brief whole — after a restart and
+     * from history too: it is read with the page it is on, as the call is.
      *
-     * ⚑ **A new brief lands on its `update_work` call** the same way, so its card draws the new
-     * brief whole.
+     * ⚑ **A new brief lands on its `update_work` call** ({@link landOutgoing}), so its card draws
+     * the new brief whole.
      */
     case 'work_sent': {
       if (!isALabel(event.label) || !isAnId(event.to)) return
