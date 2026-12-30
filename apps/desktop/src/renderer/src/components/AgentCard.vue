@@ -413,6 +413,14 @@ const sections = computed(() => {
           :class="{ limit: context.limit }"
           :title="`Context: ${context.figure} · ${context.detail}`"
           :aria-haspopup="props.agent ? 'dialog' : undefined"
+          :aria-label="
+            props.agent
+              ? context.figure === '—'
+                ? 'Context'
+                : `Context ${context.figure}`
+              : undefined
+          "
+          :aria-description="props.agent && context.figure === '—' ? context.detail : undefined"
           data-cy="card-run-context"
           @click="props.agent?.openContext()"
         >
@@ -536,6 +544,7 @@ const sections = computed(() => {
               size="compact"
               v-bind="entry.facets"
               :label="entry.title"
+              name-beside
             />
             <span class="row-copy">
               <span class="row-title">{{ entry.title }}</span>

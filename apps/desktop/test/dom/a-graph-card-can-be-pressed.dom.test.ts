@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
@@ -158,6 +158,8 @@ describe('a card on the Graph can be pressed', () => {
     await pressAt(more)
     expect(more.getAttribute('aria-expanded')).toBe('true')
     expect(opened).toEqual([])
+    // The card grew: those below it make room as that is drawn, before a person can press again.
+    await forestDrawn()
     // ⚑ The file count: the files attached to W1.5, and no agent selected.
     const count = ana.querySelector<HTMLElement>('[data-cy="forest-task-files"]')!
     await pressAt(count)
@@ -192,4 +194,39 @@ describe('the Team page’s forest can be pressed too', () => {
     await nextTick()
     expect(pressed.map((row) => row.conversation)).toEqual(['sess_ana'])
   })
+})
+
+it('the graph behind the attachments is not redrawn, and is up to date once it is back', async () => {
+  const forest = shallowRef(viewOf(ROWS(), IDS))
+  await page.viewport(1200, 808)
+  const m = mount(
+    defineComponent({
+      setup: () => () =>
+        h(
+          ConversationPane,
+          paneProps({
+            forest: forest.value,
+            identities: IDS,
+            onReadResource: async () => ({ ok: false, reason: 'no-store' }),
+          }),
+        ),
+    }),
+    {},
+    { width: 1200, height: 808 },
+  )
+  await nextTick()
+  m.q('main-tab-graph').click()
+  await forestDrawn()
+  await forestDrawn()
+  const drawn = () => m.host.querySelectorAll('.vue-flow__node').length
+  expect(drawn()).toBe(4)
+  card(m, 'sess_ana').querySelector<HTMLElement>('[data-cy="forest-task-files"]')!.click()
+  await nextTick()
+  expect(visible(m.q('attachments-back'))).toBe(true)
+  forest.value = viewOf([...ROWS(), conv('sess_new', ID, { identity: 'dev-too' })], IDS)
+  await forestDrawn()
+  expect(drawn()).toBe(4)
+  m.q('attachments-back').click()
+  await forestDrawn()
+  expect(drawn()).toBe(5)
 })

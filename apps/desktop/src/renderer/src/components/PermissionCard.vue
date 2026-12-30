@@ -44,6 +44,7 @@ import { whoAnsweredIt } from '../../../shared/who-did-it'
 import type { RequestDraft, TakenWithoutThisWindow } from '../lib/session-record'
 import type { PermissionItem, PermissionOutcome, TranscriptItem } from '../lib/transcript'
 import { escaped } from '../lib/named-in-a-reply'
+import { useFocusKept } from '../composables/useFocusKept'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import { useRoomForAQuestion } from '../composables/useRoomForAQuestion'
 import AskedFileLines from './AskedFileLines.vue'
@@ -314,6 +315,8 @@ const persistenceSaid = computed(() =>
 const sent = computed(() =>
   props.queueOutcomes === undefined ? draft.value.sent : props.queueSent,
 )
+// A refused answer gives its buttons back, and the focus with them.
+useFocusKept(() => sent.value === true)
 
 /**
  * Answered cards collapse to their summary line; the expanded body is the same markup as the
@@ -417,6 +420,23 @@ const waiting = computed(() => {
 
 /** An answer pressed here that did not go says why in view; one pressed elsewhere moves nothing. */
 let pressedHere = false
+// Answered from the keyboard, the card's buttons go with the focus on them: it carries on from the
+// line the card folds to.
+const settledLine = ref<HTMLButtonElement | null>(null)
+let pressedByKeys = false
+function pressedBy(keys: boolean): void {
+  pressedByKeys = keys
+}
+watch(
+  answered,
+  (now) => {
+    if (!now || !pressedByKeys) return
+    const at = document.activeElement
+    if (at === null || at === document.body) settledLine.value?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
+
 const refusal = ref<HTMLElement | null>(null)
 watch(
   sent,
@@ -450,12 +470,15 @@ function decide(outcome: PermissionOutcome): void {
     :data-request-id="item.request.id"
     :data-outcome="answered ? tone : null"
     :data-open="answered ? open : null"
+    @keydown="pressedBy(true)"
+    @pointerdown="pressedBy(false)"
   >
     <!-- The whole of an answered card, until you ask for more. It carries what still matters —
          what was decided, what it was about, and when — and it is the element that says this card
          is settled, so nothing has to look inside the fold to know that. -->
     <button
       v-if="answered"
+      ref="settledLine"
       class="settled-line"
       type="button"
       :aria-expanded="open"

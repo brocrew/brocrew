@@ -15,6 +15,8 @@ export interface WorkReconciliationEvent {
   readonly waitKey?: string
   readonly due?: true
   readonly cause?: TaskStallCause
+  /** Only as kept, beside `app_restarted`: what stands for `cut_off_in_a_row` in a ledger. */
+  readonly inARow?: true
   /** For `wait-circular`: the label of the piece it waits on that waits back on it. */
   readonly other?: string
   readonly step: ReconciliationStep
