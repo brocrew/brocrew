@@ -37,6 +37,9 @@ export { refusedDuringAQuit } from './ipc-doors'
 type Answer<K extends RuntimeCommandKind> =
   RuntimeCommandResult<K> | Promise<RuntimeCommandResult<K>>
 
+const passedOn = ({ passedOnBy }: { passedOnBy?: string | undefined }) =>
+  passedOnBy === undefined ? {} : ({ viaAssistant: true, passedOnBy } as const)
+
 /**
  * Validate one command and run it. Setting breadcrumbs follow the call, since the new
  * value holds only once it is accepted.
@@ -59,6 +62,8 @@ export async function executeRuntimeCommand(
       return host.listingRefused(refusedDuringAQuit(command.kind))
     throw new Error(refusedDuringAQuit(command.kind))
   }
+  if ('onScreen' in command && command.onScreen !== undefined)
+    host.assistantSees(command.sessionId, command.onScreen)
   switch (command.kind) {
     case 'createSession':
       try {
@@ -101,6 +106,7 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        passedOn(command),
       )) satisfies Answer<'send'>
     case 'sendInterrupting':
       // sendInterrupting notes the breadcrumb itself, once the words are held.
@@ -116,6 +122,8 @@ export async function executeRuntimeCommand(
         command.text,
         sink,
         command.attachments,
+        'work',
+        passedOn(command),
       )) satisfies Answer<'queueMessage'>
     case 'cancelQueuedMessage':
       return (await host.cancelQueuedMessage(
@@ -158,6 +166,12 @@ export async function executeRuntimeCommand(
       return (await host.interrupt(command.sessionId, sink)) satisfies Answer<'interrupt'>
     case 'pause':
       return (await host.pause(command.act, sink)) satisfies Answer<'pause'>
+    case 'assistant':
+      return (await host.assistantAsTheWindowOpens()) satisfies Answer<'assistant'>
+    case 'switchAssistant':
+      return host.switchAssistant(command.on) satisfies Answer<'switchAssistant'>
+    case 'startAssistant':
+      return (await host.startAssistant()) satisfies Answer<'startAssistant'>
     case 'stopBackgroundWork':
       // No breadcrumb: the conversation is unchanged, and the stop arrives as its own event.
       return (await host.stopBackgroundWork(

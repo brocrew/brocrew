@@ -27,7 +27,7 @@ import { provideMainTab, provideTeamTab, type MainTab, type TeamTab } from './us
 import { providePlaceNavigator } from './usePlaceNavigator'
 import type { AgentStore } from '../lib/agent-store'
 import type { SessionStore } from '../lib/session-store'
-import { isWindowPlace, WINDOW_PLACES } from '../lib/window-places'
+import { isWindowPlace, WINDOW_PLACES } from '../../../shared/window-places'
 import type { DrawerTab } from '../lib/drawer'
 import type { SettingsTab } from '../components/SettingsScreen.vue'
 import type { Surface } from './useSurface'
@@ -627,6 +627,7 @@ export function useRuntimeNavigation({
     forwardTo,
     back: () => void go(-1),
     forward: () => void go(1),
+    openPlugins: () => openSettings('plugins'),
   })
 
   const onAMac = /mac/i.test(platformHere())

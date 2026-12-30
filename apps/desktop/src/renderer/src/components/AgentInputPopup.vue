@@ -150,6 +150,9 @@ const copyNotice = computed(() =>
     : null,
 )
 const settings = computed(() => settingRows(given.value?.launchSettingDisplay))
+const readyTools = computed(
+  () => given.value?.tools.list.filter((tool) => tool.readyFromTheStart).length ?? 0,
+)
 const versionLine = computed(() =>
   versionLineWords(providerLabel(props.provider), given.value?.providerParts.version ?? null),
 )
@@ -237,8 +240,10 @@ const versionLine = computed(() =>
               v-if="given.size.toolsInEveryRequest.tokens !== given.size.tools.tokens"
               class="bb-caption bb-muted"
               data-cy="input-total-tools-note"
-              >Tool names only. Full definitions: about
-              {{ groupTokens(given.size.tools.tokens) }} tokens.</span
+              >{{
+                readyTools ? `${readyTools} in full, the others by name.` : 'Tool names only.'
+              }}
+              Full definitions: about {{ groupTokens(given.size.tools.tokens) }} tokens.</span
             >
           </div>
           <div class="bb-card total" data-cy="input-total-other-tools">
@@ -477,8 +482,8 @@ const versionLine = computed(() =>
                     <pre class="reader">{{ piece.text }}</pre>
                   </div>
                   <template v-else-if="piece.kind === 'brobot-tools'">
-                    <p class="bb-caption bb-muted" data-cy="input-tools-deferral">
-                      {{ given.tools.deferral.says }}
+                    <p v-if="piece.says" class="bb-caption bb-muted" data-cy="input-tools-deferral">
+                      {{ piece.says }}
                     </p>
                     <p
                       v-if="given.tools.changedSinceLaunch"
@@ -488,7 +493,7 @@ const versionLine = computed(() =>
                       Tools changed since launch. Showing the current list.
                     </p>
                     <details
-                      v-for="one in given.tools.list"
+                      v-for="one in piece.tools"
                       :key="one.name"
                       class="bb-disclosure nested"
                       data-cy="input-tool"

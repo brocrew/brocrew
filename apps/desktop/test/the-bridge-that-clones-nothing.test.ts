@@ -181,6 +181,10 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   readWorkspace: { how: 'nothing' },
   whatIsBeingDone: { how: 'nothing' },
   whatEachConversationIsWaitingOn: { how: 'nothing' },
+  assistant: { how: 'nothing' },
+  // The preload writes the literal.
+  switchAssistant: { how: 'plain-by-construction' },
+  startAssistant: { how: 'nothing' },
   // The preload writes the scope's literal field by field, and copies the asked conversations.
   forestReading: { how: 'plain-by-construction' },
   forestNodes: { how: 'plain-by-construction' },
@@ -455,6 +459,16 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
 
 /* ------------------------------------------- §3 · the exempt roster comes from the preload itself */
 
+/** The members of a bridge that a preload file of its own returns frozen. */
+const frozenBridge = (name: string): Map<string, string> =>
+  membersOf(
+    withoutProse(source(`src/preload/${name}.ts`))
+      .split('return Object.freeze({')[1]!
+      .replace(/^ {4}(?=\w)/gm, '  '),
+  )
+
+const namesOf = (bridge: Map<string, string>): string => [...bridge.keys()].sort().join(' ')
+
 function preloadSurface(): Map<string, string> {
   const preload = withoutProse(source('src/preload/index.ts'))
   const runtimeAt = preload.indexOf('const runtime: RuntimeBridge = Object.freeze({')
@@ -481,12 +495,8 @@ function preloadSurface(): Map<string, string> {
     /^ {2}providerSetup: providerSetupBridge\(ipcRenderer\),/,
   )
   surface.delete('providerSetup')
-  const setup = membersOf(
-    withoutProse(source('src/preload/provider-setup.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
-  expect([...setup.keys()].sort()).toEqual(['cancel', 'install', 'onState', 'signIn', 'state'])
+  const setup = frozenBridge('provider-setup')
+  expect(namesOf(setup)).toBe('cancel install onState signIn state')
   for (const [name, body] of setup)
     surface.set(
       name === 'onState' ? name : `providerSetup.${name}`,
@@ -513,43 +523,26 @@ function preloadSurface(): Map<string, string> {
   expect(plugins.get('onReviewProgress')).not.toContain('ipc.invoke')
   for (const [name, body] of plugins)
     surface.set(name, body.replace('ipc.invoke', 'ipcRenderer.invoke'))
-  expect(surface.get('storage')).toMatch(/^ {2}storage: storageBridge\(ipcRenderer\),/)
-  surface.delete('storage')
-  const storage = membersOf(
-    withoutProse(source('src/preload/storage.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
-  expect([...storage.keys()].sort()).toEqual([
-    'checkOwnFolders',
-    'children',
-    'clearCache',
-    'freeSpace',
-    'measure',
-    'nearlyFull',
-    'ownFolders',
-    'pruneBackups',
-    'reveal',
-    'trashOwnFolders',
-    'watchCacheClear',
-  ])
-  for (const [name, body] of storage)
-    surface.set(`storage.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
+  for (const [part, members] of [
+    [
+      'storage',
+      'checkOwnFolders children clearCache freeSpace measure nearlyFull ownFolders pruneBackups reveal trashOwnFolders watchCacheClear',
+    ],
+    ['dictation', 'cancel choose microphone onChanged read transcribe'],
+    ['speaking', 'choose onChanged onPhase read speak stop'],
+  ] as const) {
+    expect(surface.get(part)).toMatch(new RegExp(`^ {2}${part}: ${part}Bridge\\(ipcRenderer\\),`))
+    surface.delete(part)
+    const bridge = frozenBridge(part)
+    expect(namesOf(bridge)).toBe(members)
+    for (const [name, body] of bridge)
+      if (name.startsWith('on')) expect(body).not.toContain('ipc.invoke')
+      else surface.set(`${part}.${name}`, body.replaceAll('ipc.invoke', 'ipcRenderer.invoke'))
+  }
   expect(surface.get('voice')).toMatch(/^ {2}voice: voiceBridge\(ipcRenderer, process.platform\),/)
   surface.delete('voice')
-  const voice = membersOf(
-    withoutProse(source('src/preload/voice.ts'))
-      .split('return Object.freeze({')[1]!
-      .replace(/^ {4}(?=\w)/gm, '  '),
-  )
-  expect([...voice.keys()].sort()).toEqual([
-    'cancel',
-    'onState',
-    'openSettings',
-    'start',
-    'stop',
-    'supported',
-  ])
+  const voice = frozenBridge('voice')
+  expect(namesOf(voice)).toBe('cancel onState openSettings start stop supported')
   expect(voice.get('supported')).toContain("platform === 'darwin'")
   expect(voice.get('onState')).toContain('ipc.on(VOICE_CHANNELS.state, receive)')
   expect(voice.get('onState')).toContain('ipc.removeListener(VOICE_CHANNELS.state, receive)')

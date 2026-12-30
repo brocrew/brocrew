@@ -7,6 +7,7 @@ import type { RuntimeBridge } from './runtime-ipc'
 export type ClientScreenApi = Pick<
   RuntimeBridge,
   | 'archiveConversation'
+  | 'assistant'
   | 'capabilities'
   | 'closeWork'
   | 'earlierHistory'
@@ -27,6 +28,8 @@ export type ClientScreenApi = Pick<
   | 'readConversationTitleHistory'
   | 'renameConversation'
   | 'setCurrentRules'
+  | 'startAssistant'
+  | 'switchAssistant'
   | 'searchWork'
   | 'takeBackWork'
   | 'teamProfileGraph'

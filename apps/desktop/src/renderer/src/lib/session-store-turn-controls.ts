@@ -31,7 +31,7 @@ export function createTurnControls(
 > {
   const { bridge, forSession, markSent, noteAnswer, noteFailure, sendAnswer, sessions } = commands
   return {
-    async send(sessionId, text, intent = 'now', attachments = []) {
+    async send(sessionId, text, intent = 'now', attachments = [], onScreen, passedOnBy) {
       // Nothing to send is not a refusal: callers read `false` as a refused send and put the words
       // back.
       if (!hasSomethingToSend(text, attachments.length)) return true
@@ -40,6 +40,8 @@ export function createTurnControls(
           sessionId,
           text,
           ...(attachments.length > 0 ? { attachments: overTheWire(attachments) } : {}),
+          ...(onScreen === undefined ? {} : { onScreen }),
+          ...(passedOnBy === undefined ? {} : { passedOnBy }),
         }
         // Words the host kept for the conversation's next start count as sent; the draft clears.
         const keptOrSent = (answer: WordsKeptForItsStart | void): void => {
