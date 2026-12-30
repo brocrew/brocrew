@@ -111,6 +111,9 @@ export const WORDS_CAP = 4 * 1024
 export const TURNS_BACK_MAX = 20
 export const TURNS_BACK_DEFAULT = 3
 
+/** How much of a conversation's latest words `last_answer` hands back in the reply itself. */
+export const LAST_ANSWER_CHARACTERS = 6_000
+
 /** Who wrote a message, as `read_transcript`'s `from` names it. */
 export type TranscriptAuthor =
   | { readonly is: 'a-person' }
@@ -130,6 +133,8 @@ export interface TranscriptAsked {
   /** A task label. */
   readonly about?: string
   readonly kind?: 'received' | 'answers'
+  /** Only the latest words it said, whole, and no turn. */
+  readonly lastAnswer?: true
 }
 
 /** Which turns `read_transcript` reads: every filter given must hold. */
@@ -146,6 +151,8 @@ export interface TranscriptRead {
   readonly about?: string
   /** Search only the messages received, or only the answers. */
   readonly kind?: 'received' | 'answers'
+  /** Only the latest words it said, whole, and no turn. */
+  readonly lastAnswer?: true
 }
 
 /** The turns a transcript read found, and whether older ones were left out. */
@@ -153,6 +160,8 @@ export interface TranscriptPage {
   readonly turns: readonly TranscriptTurn[]
   readonly older: boolean
   readonly matched: number
+  /** With `lastAnswer`: the latest words it said and when, or `null` when it has said nothing. */
+  readonly lastAnswer?: { readonly words: Words; readonly at: number } | null
 }
 
 /** A transcript read as the worker answers it: the page, when it was read and the last exchange. */
@@ -309,11 +318,13 @@ function whoSentItLeadIn(from: WhoSentIt, nameOf: (who: AConversation) => string
  * ⚑ `holder` is the name the notice's first line already used, so one conversation is called one
  * thing; `nameOf` names a sender conversation the way every surface does (`agentName`).
  */
-export function exchangePreviewLines(
+export function exchangePreviewLines<Quoted = never>(
   holder: string,
   exchange: Exchange,
   nameOf: (who: AConversation) => string,
-): readonly string[] {
+  /** Each quotation as the caller wants it; `from` is null for the holder's own words. */
+  quoted: (words: string, from: WhoSentIt | null) => string | Quoted = (words) => words,
+): readonly (string | Quoted)[] {
   if (exchange.received === null) {
     return [`This app holds no message sent to ${holder}, so there is no exchange to show.`]
   }
@@ -331,10 +342,10 @@ export function exchangePreviewLines(
       : together === 0
         ? `Its last turn answered ${leadIn}`
         : `Its last turn answered ${String(together + 1)} messages delivered together; the last was from ${leadIn}`
-  const lines =
+  const lines: (string | Quoted)[] =
     received === null
       ? [`${answered} — words this app's record could not read.`]
-      : [`${answered}:`, received]
+      : [`${answered}:`, quoted(received, exchange.received.from)]
   if (exchange.answer === null) {
     lines.push(`${holder} said nothing back to it.`)
     return lines
@@ -348,7 +359,7 @@ export function exchangePreviewLines(
     exchange.sinceThenItsProviderStartedATurn === true
       ? `${holder}'s latest words start:`
       : `${holder}'s answer starts:`,
-    answer,
+    quoted(answer, null),
   )
   return lines
 }

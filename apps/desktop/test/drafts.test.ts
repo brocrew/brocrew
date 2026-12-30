@@ -9,6 +9,7 @@ import {
   NEW_CONVERSATION,
   liveDraftSlots,
 } from '../src/renderer/src/lib/drafts'
+import { assistantDraftSlot, NEW_ASSISTANT } from '../src/shared/saved-drafts'
 import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 /**
@@ -264,7 +265,11 @@ describe('what a sweep keeps (217 §2)', () => {
     // pruning nothing at all, which is the unbounded growth `019` exists to prevent.
     const kept = liveDraftSlots([{ sessionId: 'a' }, { sessionId: 'b' }], draftKey('a'))
 
-    expect(new Set(kept)).toEqual(new Set([NEW_CONVERSATION, draftKey('a'), draftKey('b')]))
+    // And what is said to the assistant before it has a conversation.
+    const toTheAssistant = assistantDraftSlot(NEW_ASSISTANT)
+    expect(new Set(kept)).toEqual(
+      new Set([NEW_CONVERSATION, toTheAssistant, draftKey('a'), draftKey('b')]),
+    )
     expect(kept).not.toContain(draftKey('gone'))
   })
 
@@ -282,6 +287,29 @@ describe('what a sweep keeps (217 §2)', () => {
     expect(book.read(NEW_CONVERSATION)).toBe('a first message, half written')
     expect(book.paths.read(NEW_CONVERSATION)).toHaveLength(1)
     expect(book.read(draftKey('gone'))).toBe('')
+  })
+})
+
+describe('words sent past the box', () => {
+  const key = draftKey('a')
+  it('are saved until they are accepted, and are never written into the box twice', async () => {
+    const book = createDraftBook()
+    let end!: (went: boolean) => void
+    const past = book.sendPastTheBox(key, 'past', () => new Promise((done) => (end = done)))
+    book.write(key, 'typed')
+    await book.send(key, async () => false, true)
+    expect(book.read(key)).toBe('typed')
+    expect(book.saved().map(({ text }) => text)).toEqual(['typed\n\npast'])
+    end(true)
+    await past
+    expect(book.saved().map(({ text }) => text)).toEqual(['typed'])
+  })
+
+  it('come back after an error too', async () => {
+    const book = createDraftBook()
+    const fault = new Error('a fictional fault')
+    await expect(book.sendPastTheBox(key, 'past', () => Promise.reject(fault))).rejects.toBe(fault)
+    expect(book.read(key)).toBe('past')
   })
 })
 

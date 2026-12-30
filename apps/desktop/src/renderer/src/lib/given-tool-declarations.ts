@@ -11,9 +11,11 @@ export function toolWasSent(given: WhatThisAgentWasGiven, name: string): boolean
 
 export function toolDeclarationWords(given: WhatThisAgentWasGiven) {
   const { declarationNames, list, listedByTheProvider: listed } = given.tools
+  const names = declarationNames ?? list.map((one) => one.name)
+  const ready = names.filter((_, at) => list[at]?.readyFromTheStart)
   return {
     origin: listed ? 'withMessage' : declarationNames === undefined ? 'notRecorded' : 'thisBuild',
-    text: (listed?.names ?? declarationNames ?? list.map((one) => one.name)).join('\n'),
+    text: (listed?.names ?? names).filter((name) => !ready.includes(name)).join('\n'),
     missing:
       !listed && declarationNames === undefined
         ? 'Showing stored tool names. Provider names weren’t recorded.'

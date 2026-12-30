@@ -258,8 +258,24 @@ export function carryQuestionRefusal(refusal: QuestionRefusal): PublishedRefusal
 }
 
 /**
- * Null when the answer is not a refusal. A refused payload that cannot be read is logged
- * rather than recorded with a blank rail.
+ * What the window could not do for the person, or may not have done. Recorded as a refusal is: the
+ * call itself succeeded, so its row would otherwise say that it was done.
+ */
+function notDoneIn(outcome: unknown, says = ''): RefusalFacts | null {
+  if (outcome !== 'not-done' && outcome !== 'not-known') return null
+  const retryable = outcome === 'not-done'
+  return {
+    rail: outcome,
+    permanence: retryable ? 'while-this-holds' : 'permanent',
+    retryable,
+    remedy: null,
+    told: refusalToldOf(says),
+  }
+}
+
+/**
+ * Null when the answer is neither a refusal nor something not done. A refused payload that cannot
+ * be read is logged rather than recorded with a blank rail.
  */
 export function refusalIn(
   tool: string,
@@ -267,7 +283,7 @@ export function refusalIn(
   text?: string,
 ): RefusalFacts | null {
   const facts = thePolicyFactsIn(tool, structured)
-  if (facts === null) return null
+  if (facts === null) return notDoneIn(structured?.['outcome'], text)
   // Detail stays in the model's answer; the ledger adds only the reviewed app-only clauses, and a
   // request's problems when they are all this app's words.
   const told = appOnlyRefusalQuote(structured, text, problemsInItsOwnWords(structured?.['detail']))

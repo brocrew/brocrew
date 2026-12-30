@@ -22,9 +22,11 @@ import {
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { SavedDraft, SavedDrafts } from '../../src/shared/saved-drafts'
 import { draftsKeptBy } from './draft-saves.fixture'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type {
   AgentIdentities,
   RuntimeBridge,
+  RuntimeEventMessage,
   ResumedSession,
   CreatedSession,
   RefusedLaunch,
@@ -134,6 +136,8 @@ export const walk = () => ({
   rowsUnread: 0,
 })
 const forestWalk = () => ({ ...walk(), walk: 'every-conversation-this-app-placed' as const })
+const NO_ASSISTANT = { on: false, conversation: null } as const
+
 export const runtime = {
   personsQueue: vi.fn<RuntimeBridge['personsQueue']>((): ReturnType<typeof combinedPersonsQueue> =>
     combinedPersonsQueue(runtime),
@@ -180,6 +184,9 @@ export const runtime = {
   send: vi.fn(),
   resume: vi.fn(),
   interrupt: vi.fn<RuntimeBridge['interrupt']>(async () => {}),
+  assistant: vi.fn<RuntimeBridge['assistant']>(async () => NO_ASSISTANT),
+  switchAssistant: vi.fn<RuntimeBridge['switchAssistant']>(async () => NO_ASSISTANT),
+  startAssistant: vi.fn<RuntimeBridge['startAssistant']>(async () => NO_ASSISTANT),
   listResumable: vi.fn(async () => []),
   listUnresumable: vi.fn(async () => []),
   listConversations: vi.fn<RuntimeBridge['listConversations']>(
@@ -250,6 +257,8 @@ export function installRuntimeScreenFixture(): void {
   runtime.forestReading.mockReset().mockImplementation(async (scope) => readingOf([], scope))
   runtime.forestNodes.mockReset().mockResolvedValue({ nodes: forestWalk(), gone: [], readAt: 1 })
   runtime.createSession.mockReset()
+  runtime.assistant.mockReset().mockResolvedValue(NO_ASSISTANT)
+  runtime.startAssistant.mockReset().mockResolvedValue(NO_ASSISTANT)
   runtime.cancelLaunch.mockReset().mockResolvedValue(true)
   runtime.profiles.mockReset().mockResolvedValue([DEFAULT_PROFILE_ID])
   runtime.resolveLink.mockReset()
@@ -291,6 +300,43 @@ export function installRuntimeScreenFixture(): void {
   fixtureLists = createModelLists(() => window.api.runtime)
   sessions = createSessionStore(window.api.runtime as RuntimeBridge)
   agentStore = createAgentStore(window.api.runtime)
+}
+
+/**
+ * The person's assistant, whose program starts as the window opens and runs once `started`.
+ * Answers how its events come.
+ */
+export function anAssistant(
+  sessionId: string,
+  before: readonly TranscriptEvent[] = [],
+  started?: Promise<void>,
+) {
+  runtime.assistant.mockResolvedValue({ on: true, conversation: sessionId })
+  runtime.switchAssistant.mockImplementation(async ({ on }) => ({
+    on,
+    conversation: on ? sessionId : null,
+  }))
+  runtime.resume.mockImplementationOnce(async () => {
+    await started
+    return {
+      ...META,
+      sessionId,
+      handover: 'resumed',
+      history: {
+        entries: before.map((event, at) => ({ ordinal: at + 1, at: at + 1, event })),
+        from: 0,
+        hasOlder: false,
+        turnAligned: true,
+      },
+    }
+  })
+  const [hear] = runtime.onEvent.mock.lastCall as unknown as [
+    (message: RuntimeEventMessage) => void,
+  ]
+  let ordinal = before.length
+  return (...events: TranscriptEvent[]): void => {
+    for (const event of events) hear({ sessionId, ordinal: ++ordinal, at: ordinal, event })
+  }
 }
 
 /** One conversation without a line in it, open as the window starts. */
