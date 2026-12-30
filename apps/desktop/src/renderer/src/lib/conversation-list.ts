@@ -236,7 +236,7 @@ function onPurposeSaid(mark: PieceWaitingOnPurpose): Required<Said> {
 /**
  * What a list says of a conversation, in this order: a usage limit, then the wait on purpose of an
  * idle one, then its ordinary word. The left menu, the Team page and the phone take their rows'
- * words from here, and the Work tab says what the left menu says.
+ * words from here.
  */
 export function saidInAList(
   one: Partial<Pick<ListedConversation, 'state' | 'waitingOnPurpose'>>,

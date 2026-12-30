@@ -1,12 +1,10 @@
 import { listsWithLastPick } from './provider-launch.fixture'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import type { WorkGivenOut } from '../../src/shared/task-contracts'
 import { expandAgentCards } from './harness'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { TeamLauncherFixture } from './team-launcher.fixture'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
@@ -17,17 +15,14 @@ import {
   COMPACT_LINE,
   KEEP_EVERYTHING,
 } from '../../src/renderer/src/lib/compaction-offer'
-import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
 import { createSessionRecord } from '../../src/renderer/src/lib/session-record'
 import { applyEvent } from '../../src/renderer/src/lib/transcript'
-import type { WorkGivenOutReading } from '../../src/renderer/src/lib/work-given-out'
 import type { CreatedSession } from '../../src/shared/runtime-ipc'
 
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import {
   META,
   channelGap,
-  drawerProps,
   mount,
   paintedBackground,
   paneProps,
@@ -44,8 +39,8 @@ import { conv, forestDrawn, task, viewOf } from './forest-fixture'
  *
  *  - **§1 · `R60`** — the Context popup's *"Compact now…"* is live, opens a question, and sends the
  *    person's `/compact` only on the answer; dark, in words, where it cannot.
- *  - **§2 · `707` GAP-2/3/4** — three surfaces draw a piece by its label, *W1.1*. ⚑ **D-016** took
- *    the project out of a piece's name, so none of them says *in <project>* any more.
+ *  - **§2 · `707` GAP-2/4** — two surfaces draw a piece by its label, *W1.1*. ⚑ **D-016** took
+ *    the project out of a piece's name, so neither says *in <project>* any more.
  *  - **§3 · `710` F-9** — the StartAsAgent sheet shows its own launch and its own refusal, and hands
  *    the words back.
  *  - **§4 · the `:9555` confusion** — the window's own title follows the name the bar draws.
@@ -363,45 +358,7 @@ describe('§2 · `707` GAP-2 — the sender’s card', () => {
   })
 })
 
-const AT = 9_000_000
-
-const given = (piece: string, label: string): WorkGivenOut => ({
-  piece,
-  label,
-  title: 'the work',
-  state: 'working',
-  givenToProfile: 'worker',
-  holder: 'sess_worker',
-  givenAt: AT - 60_000,
-})
-
-describe('§2b · `707` GAP-3 — the Work tab', () => {
-  it('🔴 each row’s heading is its label alone, and no chip names a project', async () => {
-    const reading: WorkGivenOutReading = {
-      conversation: META.sessionId,
-      walk: {
-        rows: [given('work_one', 'W1.1'), given('work_two', 'W1.2')],
-        walk: 'every-conversation-this-one-gave-work-to',
-        ledgers: 2,
-        rowsUnread: 0,
-      },
-      answered: true,
-      at: AT,
-    }
-    const m = mount(SessionDrawer as never, drawerProps({ tab: 'work', work: reading }), {
-      width: DRAWER_W_MIN,
-      height: 800,
-    })
-    await nextTick()
-    const heading = (piece: string) =>
-      m.q(`work-row-${piece}`).querySelector('.heading')?.textContent?.trim()
-    expect(heading('work_one')).toBe('W1.1')
-    expect(heading('work_two')).toBe('W1.2')
-    expect(m.all('work-row-project')).toEqual([])
-  })
-})
-
-describe('§2c · `707` GAP-4 — *Assigned by it*', () => {
+describe('§2b · `707` GAP-4 — *Assigned by it*', () => {
   /**
    * The graph draws given-out pieces on their holders’ cards, both in the main panel and on
    * the Team page. The right panel shows only the current agent’s card. A piece line still

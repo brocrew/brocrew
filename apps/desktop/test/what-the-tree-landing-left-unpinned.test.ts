@@ -130,7 +130,7 @@ const mount = (
 const plainFake = (provider: Provider, issued: FakeProviderSessions): FakeRuntime =>
   new FakeRuntime(provider, { sessions: issued })
 
-describe('the Work tab row carries the piece’s title', () => {
+describe('the row of given work carries the piece’s title', () => {
   let rig: Mounted
 
   beforeEach(() => {
@@ -141,7 +141,7 @@ describe('the Work tab row carries the piece’s title', () => {
     await rig.dispose()
   })
 
-  it('the Work tab row carries the piece’s title, never its brief', async () => {
+  it('the row carries the piece’s title, never its brief', async () => {
     const { store, personOpens, giveAChild } = rig
     // The identities a give names have to exist first.
     await rig.host.close(await personOpens('worker', 'ask'), rig.window)
@@ -158,11 +158,11 @@ describe('the Work tab row carries the piece’s title', () => {
       'read the brief and report',
     )
 
-    const rows = store.workGivenOutBy(pm).rows
+    const rows = store.workThisOneGaveOut(pm).rows
     const row = rows.find((one) => one.piece === first.piece)
     const sameRow = rows.find((one) => one.piece === same.piece)
     expect(rows).toHaveLength(2)
-    if (row === undefined || sameRow === undefined) throw new Error('the Work walk lost a row')
+    if (row === undefined || sameRow === undefined) throw new Error('the walk lost a row')
 
     expect(sameRow.title).toBe('read the brief and report')
     expect(row.title).toBe('short name')

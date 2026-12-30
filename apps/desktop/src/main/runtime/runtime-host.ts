@@ -434,7 +434,6 @@ import type {
   PieceRow,
   WhatAConversationIsWaitingOn,
   WhatEachConversationIsWaitingOn,
-  WorkGivenOut,
 } from '../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../shared/questions'
 import type {
@@ -3718,13 +3717,6 @@ export class RuntimeHost implements LiveHost {
     const ids = (id: string) => this.deliveryAndWindow.theIdsItStandsFor(id)
     const given = await this.openWorkGivenBy([...new Set(conversations.flatMap(ids))], onBusy)
     return (id) => openGivenWork(ids(id), (one) => given.filter((piece) => piece.giver === one))
-  }
-
-  async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {
-    return this.windowReads.query({ kind: 'work-given', sessionId }, (result) => {
-      if (result.kind !== 'work-given') throw new WindowReadUnavailable()
-      return result.work
-    })
   }
 
   private readonly workspaceReads = this.makeWorkspaceReads()

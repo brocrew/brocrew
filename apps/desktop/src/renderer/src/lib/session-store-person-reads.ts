@@ -21,7 +21,6 @@ export function createPersonReads(
   | 'forestNodes'
   | 'processMemory'
   | 'recentActivity'
-  | 'workGivenBy'
   | 'whoCalledWhom'
   | 'heldMessages'
 > {
@@ -38,7 +37,6 @@ export function createPersonReads(
       readOrNull(() => bridge.forestNodes(reading, conversations)),
     processMemory: () => readOrNull(() => bridge.processMemory()),
     recentActivity: (from, to) => readOrNull(() => bridge.recentActivity({ from, to })),
-    workGivenBy: (sessionId) => readOrNull(() => bridge.workGivenBy({ sessionId })),
     whoCalledWhom: (sessionId) => readOrNull(() => bridge.whoCalledWhom({ sessionId })),
     heldMessages: createHeldMessages((messages) => bridge.whatBecameOfHeldMessages({ messages })),
   }

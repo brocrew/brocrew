@@ -174,7 +174,6 @@ it('keeps no more statements when there is more to read', () => {
       { kind: 'open-requests', requests: pieces },
       { kind: 'publication', kept: pieces.map((piece) => ({ piece, resources: [piece] })) },
       ...ids.flatMap((id) => [
-        { kind: 'work-given', sessionId: id },
         { kind: 'work-given-edges', sessionId: id },
         { kind: 'schedule-evidence', sessionId: id },
         { kind: 'link-state', nameNeeded: true, sessionId: id, represented: ids },

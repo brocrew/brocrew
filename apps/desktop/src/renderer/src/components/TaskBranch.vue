@@ -90,7 +90,6 @@ const LISTS = ['open', 'ended'] as const
           :row="one.row"
           :conversation="props.conversation"
           :can-open="props.canOpen && one.row.holder !== props.conversation"
-          brief
           @open="emit('open', $event)"
         />
         <TaskBranch

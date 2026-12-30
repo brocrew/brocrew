@@ -22,7 +22,7 @@ import { heldRecord, ordinaryRowBase, railOver } from './ordinary-rail-rows.fixt
 /**
  * Every state a conversation can be in, with and without a usage limit and a piece waiting on
  * purpose, and the word each list says of it: the left menu for a conversation the host lists and
- * for one open here, the Team page, and the Work tab.
+ * for one open here, the Team page, and the Agent tab.
  */
 
 interface Says {
@@ -160,7 +160,7 @@ it('the Team page', async () => {
   expect(Object.fromEntries(rows.map((row) => [row.conversation, row.word]))).toEqual(EXPECTED)
 })
 
-it('the Work tab, which counts only the ones that say idle as idle', async () => {
+it('the Agent tab, which counts only the ones that say idle as idle', async () => {
   const { says } = await leftMenu(false)
   screenFacts().update({ railSays: says })
   castTheWork({
@@ -188,6 +188,7 @@ it('the Work tab, which counts only the ones that say idle as idle', async () =>
     },
     { width: 560, height: 1000 },
   )
+  tab.q('cast-everyone').click()
   await nextTick()
   const words = CASES.map(({ id }) => [id, tab.q(`cast-tile-word-${id}`).textContent?.trim()])
   expect(Object.fromEntries(words)).toEqual(EXPECTED)

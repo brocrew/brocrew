@@ -38,7 +38,7 @@ export interface WorkGivenOut {
   /** The newest title, whoever set it. */
   readonly title: string
   /**
-   * Composed before it gets here ({@link composeWhatEachPieceIsWaitingOn}), so the Work tab and
+   * Composed before it gets here ({@link composeWhatEachPieceIsWaitingOn}), so Tasks and
    * `list_tasks` say the same thing; it can be a {@link TaskWait}.
    */
   readonly state: TaskState

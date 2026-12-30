@@ -1,5 +1,5 @@
 import { extname } from 'node:path'
-import { AGENT_PAGE_POLICY } from '../shared/agent-page-policy'
+import { WINDOW_PAGE_POLICY } from '../shared/agent-page-policy'
 import { CSP_HEADER } from '../shared/content-security-policy'
 import { PAGE_SCHEME, pageFile } from '../shared/page-url'
 import type { AssetProtocol } from './asset-protocol'
@@ -10,12 +10,14 @@ export const PAGE_SCHEME_PRIVILEGES = {
   privileges: { standard: true, secure: true, corsEnabled: true, stream: true },
 } as const
 
-/** The browser knows a picture or a font by its bytes, but not these. */
+/** The browser knows a picture or a font by its bytes, but not these. Nothing else runs as a script. */
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
   '.htm': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
 }
 
 interface Pages {
@@ -26,7 +28,7 @@ interface Pages {
 const says = (words: string, status: number): Response =>
   new Response(`<body style="margin: 24px; font: 14px system-ui">${words}</body>`, {
     status,
-    headers: { 'Content-Type': 'text/html; charset=utf-8', [CSP_HEADER]: AGENT_PAGE_POLICY },
+    headers: { 'Content-Type': 'text/html; charset=utf-8', [CSP_HEADER]: WINDOW_PAGE_POLICY },
   })
 
 /** Answers from `pages`, which finds a file where the document itself is: here or on its server. */
@@ -40,14 +42,15 @@ export function installPageProtocol(protocol: AssetProtocol, pages: () => Pages 
       return says('Server unavailable.', 503)
     }
     if (!file || !bytes) return says('File not found.', 404)
-    const type = TYPES[extname(file.path).toLowerCase()]
+    const type = TYPES[extname(file.path).toLowerCase()] ?? 'application/octet-stream'
     return new Response(new Uint8Array(bytes), {
       headers: {
-        ...(type && { 'Content-Type': type }),
+        'Content-Type': type,
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
         // A sandboxed page has no origin, and a font is only given to one that is allowed.
         'Access-Control-Allow-Origin': '*',
-        [CSP_HEADER]: AGENT_PAGE_POLICY,
+        [CSP_HEADER]: WINDOW_PAGE_POLICY,
       },
     })
   })
