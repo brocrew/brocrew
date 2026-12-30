@@ -190,16 +190,21 @@ describe.skipIf(process.platform === 'win32')(
         try {
           const stored = () =>
             Promise.all(
-              ['state', 'lifecycle-effects', 'package-vault'].map((folder) =>
+              ['lifecycle-effects', 'package-vault'].map((folder) =>
                 diskBytes(join(f.root, folder)),
               ),
             )
           const before = await stored()
+          // The older peer can record a workspace projection before answering attach.
+          const activation = state.exportActivation()
+          const operations = state.inspect().operations
           const events = [...f.events]
           await expect(connectPluginSettings(clientOptions(f, bridge.path))).rejects.toMatchObject({
             code: 'unavailable',
           })
           expect(await stored()).toEqual(before)
+          expect(state.exportActivation()).toEqual(activation)
+          expect(state.inspect().operations).toEqual(operations)
           expect(f.events).toEqual(events)
           expect(await client.catalogue()).toMatchObject([{ installed: true, state: 'Running' }])
           const screen = await client.screen('whatsapp')
