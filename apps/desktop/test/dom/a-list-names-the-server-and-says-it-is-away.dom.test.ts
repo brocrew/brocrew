@@ -1,5 +1,7 @@
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import TeamForest from '../../src/renderer/src/components/TeamForest.vue'
 import TeamWorkspace from '../../src/renderer/src/components/TeamWorkspace.vue'
@@ -11,6 +13,7 @@ import CREW_NIGHT from '../../resources/themes/crew-night/theme.json'
 import { inertDesktop } from '../lib/inert-window-api'
 import { listingOf } from '../lib/listing-of'
 import { shippedDefined } from '../themes/fixtures'
+import { drawnReady } from './drawn'
 import { conv, forestDrawn, viewOf } from './forest-fixture'
 import { mount, unmountAll } from './harness'
 import { identities, store, workerRows } from './parallel-workers-fixture'
@@ -37,6 +40,25 @@ const row = (sessionId: string, over: Partial<ResumableSessionInfo>): ResumableS
   ...over,
 })
 const AWAY = { server: SERVER, state: { is: 'disconnected' } } as const
+
+/** The window's list answers `rows`. */
+function lists(rows: ResumableSessionInfo[]): void {
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: {
+      ...inertDesktop,
+      runtime: {
+        providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+        listResumable: async () => rows,
+        listUnresumable: async () => [],
+        listConversations: listingOf(
+          async () => rows,
+          async () => [],
+        ),
+      },
+    },
+  })
+}
 
 /** Whether nothing that clips it, up to its line, cuts `part`. */
 function whole(part: HTMLElement): boolean {
@@ -67,21 +89,7 @@ it('names the server in the list, says it is disconnected, and never cuts that w
       },
     }),
   ]
-  Object.defineProperty(window, 'api', {
-    configurable: true,
-    value: {
-      ...inertDesktop,
-      runtime: {
-        providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-        listResumable: async () => rows,
-        listUnresumable: async () => [],
-        listConversations: listingOf(
-          async () => rows,
-          async () => [],
-        ),
-      },
-    },
-  })
+  lists(rows)
   // The shipped rail width.
   const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
   await expect.poll(() => m.all('open-session-there').length).toBe(1)
@@ -97,6 +105,147 @@ it('names the server in the list, says it is disconnected, and never cuts that w
   const here = m.q('open-session-here')
   await vi.waitFor(() => expect(here.textContent).toContain('Claude · idle'))
   expect(here.textContent).not.toContain(SERVER)
+})
+
+it.each([
+  ['Claude box', true],
+  [SERVER, false],
+])('keeps the server %s beside a long wait, which ends in "…"', async (server, all) => {
+  const waiting = { is: 'waiting-on-an-answer', from: 'BroBot (the owner of W2)' } as const
+  const rows = [
+    row('waits', { server, state: waiting }),
+    row('works', { server, state: { is: 'active' } }),
+    row('rests', { server, state: { is: 'idle' } }),
+    row('waits-here', { state: waiting }),
+  ]
+  lists(rows)
+  // The narrowest the menu gets before it folds to its icons.
+  const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+  await expect.poll(() => m.all('open-session-waits').length).toBe(1)
+  await drawnReady()
+  const part = (id: string, name: string) =>
+    m.q(`open-session-${id}`).querySelector<HTMLElement>(`[data-part='${name}']`)!
+  const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
+  const inLine = (box: HTMLElement) =>
+    box.getBoundingClientRect().right <= box.closest('small')!.getBoundingClientRect().right + 0.5
+
+  const name = part('waits', 'provider')
+  const wait = part('waits', 'word')
+  expect(name.textContent).toBe(server)
+  expect(name.clientWidth).toBeGreaterThan(40)
+  expect(cut(name)).toBe(!all)
+  expect(wait.clientWidth).toBeGreaterThan(40)
+  expect(cut(wait) && inLine(wait)).toBe(true)
+  for (const box of [name, wait]) expect(getComputedStyle(box).textOverflow).toBe('ellipsis')
+  // A short state is whole, whatever the server is called.
+  for (const id of ['works', 'rests']) {
+    expect(cut(part(id, 'word')), id).toBe(false)
+    expect(inLine(part(id, 'word')), id).toBe(true)
+    expect(part(id, 'provider').clientWidth, id).toBeGreaterThan(40)
+  }
+  const here = m.q('open-session-waits-here').querySelector<HTMLElement>('small')!
+  expect(here.textContent).toMatch(/^Claude · waiting on/)
+  expect(cut(here) && getComputedStyle(here).textOverflow === 'ellipsis').toBe(true)
+})
+
+it('keeps an agent’s name whole before its server, and cuts the words after the state', async () => {
+  const m = mount(
+    ConversationRow,
+    {
+      form: 'compact',
+      idPrefix: 'found',
+      row: {
+        id: 'found',
+        facets: null,
+        plateLabel: 'Recipe researcher',
+        head: 'plain',
+        title: 'Which flour keeps longest?',
+        status: {
+          profile: 'Recipe researcher',
+          server: 'Claude box',
+          word: 'idle',
+          tail: ['Find out which flour keeps longest in a warm kitchen. '.repeat(6)],
+        },
+      },
+    },
+    { width: 420 },
+  )
+  await drawnReady()
+  const cut = (part: string) => {
+    const box = m.host.querySelector<HTMLElement>(`[data-part='${part}']`)!
+    return box.scrollWidth > box.clientWidth
+  }
+  expect(['profile', 'provider', 'word', 'tail-0'].map(cut)).toEqual([false, false, false, true])
+})
+
+it.each([
+  ['W8.2468.135.7913.204', 'Claude box', true, false],
+  ['W8.2468.135.7913.204', SERVER, true, true],
+  ['W2', 'Claude box', false, false],
+])(
+  'shows where %s runs beside its address, on %s',
+  async (address, server, addressCut, serverCut) => {
+    const called = { address, title: 'Weigh the flour', profileFallback: false, author: null }
+    const rows = [
+      row('there', { profileId: 'designer', server, called: { ...called, conversation: 'there' } }),
+      row('here', { profileId: 'designer', called: { ...called, conversation: 'here' } }),
+    ]
+    lists(rows)
+    const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+    await expect.poll(() => m.all('rail-address-there').length).toBe(1)
+    await drawnReady()
+    const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
+    const there = m.q('rail-address-there')
+    const line = there.closest('small')!
+    const place = line.querySelector<HTMLElement>('.address-place')!
+    expect(line.textContent?.trim()).toBe(`${address} · ${server}`)
+    expect([cut(there), cut(place)]).toEqual([addressCut, serverCut])
+    for (const box of [there, place]) {
+      expect(getComputedStyle(box).textOverflow).toBe('ellipsis')
+      expect(box.clientWidth).toBeGreaterThan(15)
+      expect(box.getBoundingClientRect().right).toBeLessThanOrEqual(
+        line.getBoundingClientRect().right + 0.5,
+      )
+    }
+    expect(line.title).toBe(`${address} · ${server}`)
+    // On this computer the address is whole, one line high like the other.
+    const here = m.q('rail-address-here')
+    const lineHere = here.closest('small')!
+    expect(here.getBoundingClientRect().right).toBeLessThanOrEqual(
+      lineHere.getBoundingClientRect().right + 0.5,
+    )
+    expect(line.offsetHeight).toBe(lineHere.offsetHeight)
+  },
+)
+
+it.each([
+  [135, false],
+  [320, true],
+])('at %i px, who named it is drawn whole or not at all: %s', async (width, drawn) => {
+  const held = h(ConversationRow, {
+    layout: 'contents',
+    idPrefix: 'one',
+    row: {
+      id: 'one',
+      facets: null,
+      plateLabel: 'Ada',
+      head: 'plain',
+      canonical: true,
+      title: 'Weigh the flour',
+      status: { profile: 'Ada', word: 'idle' },
+      address: 'W14.62.3',
+      addressServer: 'Claude box',
+      namedByYou: true,
+    },
+  })
+  // As in the menu, the row has all of its width whatever it says.
+  const m = mount(() => h('div', { style: { width: `${width}px` } }, [held]), {}, { width })
+  await drawnReady()
+  const line = m.host.querySelector<HTMLElement>('.row-address')!
+  const named = line.lastElementChild!.getBoundingClientRect()
+  expect(line.lastElementChild!.textContent).toBe(' · Named by you')
+  expect(named.top < line.getBoundingClientRect().bottom - 1).toBe(drawn)
+  expect(line.title).toBe('W14.62.3 · Claude box · Named by you')
 })
 
 it('names it on a card of the graph, whose agent rests', async () => {

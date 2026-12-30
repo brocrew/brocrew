@@ -3,7 +3,7 @@ import type { ProviderAuthPolicy } from '@brobot2/runtime/provider-module'
 import { SUPPORTED_PROVIDERS, ResumeError } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Provider } from '@brobot2/shared'
-import { PROVIDER_NAME, theMessagesOf } from '../../../shared/runtime-ipc'
+import { PROVIDER_NAME, theMessagesOf, type SignInWait } from '../../../shared/runtime-ipc'
 import { theDriveOfTheTurn, thePiecesTheTurnNames } from '../../../shared/piece-fold'
 import type { HostedSession } from './hosted-session'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
@@ -16,10 +16,7 @@ type WhatAReopenWaitsFor = 'its-turn' | 'a-person' | 'its-background-work' | 'it
 const REOPEN_LOOP_GUARD_MS = 10 * 60_000
 
 const A_REOPEN_WAITS_FOR: Readonly<
-  Record<
-    WhatAReopenWaitsFor | 'nothing' | 'a-person-to-reopen-it',
-    { readonly reopens: string; readonly then?: string; readonly sooner?: string }
-  >
+  Record<SignInWait, { readonly reopens: string; readonly then?: string; readonly sooner?: string }>
 > = {
   nothing: {
     reopens: 'This app is reopening it on the current one',

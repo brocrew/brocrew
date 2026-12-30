@@ -99,6 +99,8 @@ const hasWord = computed(() => !!s.value.word?.trim())
 const beforeAge = computed(() => hasPrefix.value || hasWord.value)
 /** A row with no saved title yet says neither on this line, so it keeps its age. */
 const brief = computed(() => props.brief && props.row.canonical === true)
+/** A state longer than "disconnected" can be a whole sentence, such as what a wait is on. */
+const longState = computed(() => (s.value.word?.length ?? 0) > 14)
 const shortenProfileFirst = computed(
   () => (s.value.profile?.length ?? 0) > (s.value.word?.length ?? 0),
 )
@@ -193,7 +195,7 @@ const tailParts = computed(() =>
         <small
           :id="`${props.idPrefix}-state-${props.row.id}`"
           class="rail-brobot-standing"
-          :class="{ 'names-a-server': s.server }"
+          :class="{ 'names-a-server': s.server, 'says-much': longState }"
           :data-standing="s.standing"
           :data-needing="s.needing ?? undefined"
           :data-place="s.place ?? undefined"
@@ -275,14 +277,19 @@ const tailParts = computed(() =>
       <template v-if="props.form === 'full'">
         <small
           v-if="props.row.address"
-          :title="[props.row.address, addressProviderWord].filter(Boolean).join(' · ')"
-          >Conversation
-          <span :data-cy="props.cy.address">{{ props.row.address }}</span>
-          <template v-if="addressProviderWord">
-            · <template v-if="props.row.addressServer">{{ props.row.addressServer }}</template
-            ><ProviderLabel v-else :provider="props.row.addressProvider!"
-          /></template>
-          <template v-if="props.row.namedByYou"> · Named by you</template>
+          class="row-address"
+          :class="{ 'on-a-server': props.row.addressServer }"
+          :title="
+            [props.row.address, addressProviderWord, props.row.namedByYou ? 'Named by you' : null]
+              .filter(Boolean)
+              .join(' · ')
+          "
+          ><span class="address-and-place"
+            ><span class="address" :data-cy="props.cy.address">{{ props.row.address }}</span
+            ><span v-if="addressProviderWord" class="address-place">
+              · <template v-if="props.row.addressServer">{{ props.row.addressServer }}</template
+              ><ProviderLabel v-else :provider="props.row.addressProvider!" /></span></span
+          ><span v-if="props.row.namedByYou"> · Named by you</span>
         </small>
         <MarkdownWords
           v-for="piece in props.row.pieces ?? []"
@@ -338,6 +345,30 @@ const tailParts = computed(() =>
 }
 .row-title-line > strong {
   min-width: 0;
+}
+/* In the rail, on this computer, the address is whole and the line ends where it must. On a server
+   the server's name keeps up to 60% of the line and a long address gives way to it. Who named it is
+   drawn only where all of it fits: it wraps to a second line, which isn't shown. */
+.conversation-row[data-layout='contents'] .row-address.on-a-server {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  height: 1lh;
+  white-space: pre;
+}
+.conversation-row[data-layout='contents'] .on-a-server > .address-and-place {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+}
+.conversation-row[data-layout='contents'] .on-a-server :is(.address, .address-place) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.conversation-row[data-layout='contents'] .on-a-server .address-place {
+  max-width: 60cqi;
+  flex: none;
 }
 /* A mark beside the title: a word in a small box, with a dot where its tone has a colour. */
 /* In a list's own card the status line wraps rather than cuts: each part keeps its place, the
@@ -426,22 +457,31 @@ const tailParts = computed(() =>
   min-width: 0;
   margin-top: 0;
 }
-/* A server's name can be long: the place gives way first, then the name, never the state. */
+/* With a server's name, what stands after the state gives way first, and an agent's name never. A
+   short state is then whole and the server's name gives way to it; a long one gives way itself, and
+   the server's name keeps up to half the line. */
 .rail-copy > small.names-a-server {
   display: flex;
   white-space: pre;
 }
 .names-a-server > .standing-part {
-  flex: none;
-}
-.names-a-server > .standing-part:is([data-part='provider'], [data-part='place']) {
   min-width: 0;
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.names-a-server > .standing-part[data-part='place'] {
-  flex-shrink: 1000;
+.names-a-server > .standing-part[data-part='provider'] {
+  flex-shrink: 1;
+}
+.names-a-server > .standing-part:is([data-part='profile'], [data-part='word']) {
+  flex: none;
+}
+.names-a-server.says-much > .standing-part[data-part='provider'] {
+  max-width: 50%;
+  flex: none;
+}
+.names-a-server.says-much > .standing-part[data-part='word'] {
+  flex: 0 1 auto;
 }
 .row-mark {
   display: inline-flex;

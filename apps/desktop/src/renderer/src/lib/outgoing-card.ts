@@ -60,7 +60,7 @@ export function giveOutcome(
 ): string | null {
   const into = conversation === null ? '' : ` in “${conversation}”`
   if (card.state === 'sent') return `${card.recipient} has it${into}.`
-  if (card.state === 'held') return `${card.recipient} gets it${into} when its turn ends.`
+  if (card.state === 'held') return `Held for ${card.recipient}${into}.`
   return null
 }
 
@@ -113,7 +113,7 @@ export const OUTGOING_STATE_WORD: Readonly<
 > = {
   sending: 'sending…',
   sent: 'sent',
-  held: 'held · goes when its turn ends',
+  held: 'held',
   delivered: 'delivered',
   'not-delivered': 'not delivered',
   given: 'given',

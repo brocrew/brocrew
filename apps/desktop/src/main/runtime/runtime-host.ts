@@ -3363,6 +3363,7 @@ export class RuntimeHost implements LiveHost {
         this.workspaceAnswers.forAPerson(name, compose, complete),
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
+      whatItsSignInWaitsFor: (session) => this.waitsStaleAndLevels.whatItsSignInWaitsFor(session),
       limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
       limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
       moveTheListing: () => this.moveTheListing(),
@@ -8151,6 +8152,7 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     providersMoved: (message) => this.providersMoved(message),
     publishAgentInfoIfChanged: (session) => this.publishAgentInfoIfChanged(session),
+    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     publishProviderLimitFactsSoon: (conversation) =>
       this.providerLimitReads.publishProviderLimitFactsSoon(conversation),
     readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),

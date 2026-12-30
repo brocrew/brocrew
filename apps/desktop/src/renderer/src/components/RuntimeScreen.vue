@@ -79,6 +79,7 @@ import ProviderSetupAtLaunch from './ProviderSetupAtLaunch.vue'
 import { useRuntimeNavigation } from '../composables/useRuntimeNavigation'
 import { useRuntimeAttention } from '../composables/useRuntimeAttention'
 import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReadings'
+import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
 import { provideConversationStars } from '../composables/useConversationStars'
 
@@ -537,7 +538,11 @@ provide(WAITING_CORNER, {
   openRequest,
   openAgent: (slug) => openProfile(slug, 'settings'),
 })
-
+const { nativeDestination, finishNativeDestination, nextNativeDestination } =
+  useDesktopAttentionNavigation(desktop, (target) => {
+    place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
+    if (target.kind !== 'reminder') return lookForWhatIsYours('action')
+  })
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
@@ -558,12 +563,9 @@ onMounted(async () => {
   window.addEventListener('keydown', onKey)
   window.addEventListener('mouseup', onSideButton)
   window.addEventListener('mousedown', onSideButton)
-  // Trackpad swipes and Back/Forward app commands, forwarded by main; a mouse side
-  // button can arrive here too, and counts once.
   stopHearingNavigate = desktop().onNavigate((direction) =>
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
-  // View, Phone access: the QR shows on Settings, General.
   stopHearingPhoneAccess = desktop().phoneAccess?.onShow(() => openSettings('general'))
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
@@ -701,14 +703,12 @@ onUnmounted(() => {
             :load-older="olderLinkedHistory"
             :open-move-source="openFoundConversation"
           />
-          <!-- 🔴 **606 · `EXT-008` §3's first destination** — *Waiting on you*: what a person OWES,
-               ⛔ **complete regardless of age** (`HO-025` §2). ⚑ **D-017 · R19 — from the host's
-               reads over every conversation**, with only the cards no host read lists taken from this
-               window ({@link waitingHere}) — the rail's badge counts the same.
-               ⚠️ **It is `v-if` and the rest are `v-else-if`**, which is only ordering: the surfaces
-               are mutually exclusive by construction. -->
           <WaitingOnYou
             v-else-if="surface === 'waiting'"
+            :native-queue="attention.lastRead.value"
+            :native-destination="nativeDestination"
+            @native-destination-opened="finishNativeDestination"
+            @native-destination-missed="nextNativeDestination(false)"
             :needs-you="waitingHere"
             :attention="homeNeedsYou"
             :waiting-count="waitingCount"
@@ -721,7 +721,12 @@ onUnmounted(() => {
             @see-recent-activity="place = 'away'"
           />
 
-          <ScheduledPage v-else-if="surface === 'scheduled'" />
+          <ScheduledPage
+            v-else-if="surface === 'scheduled'"
+            :native-destination="nativeDestination"
+            @native-destination-opened="finishNativeDestination"
+            @native-destination-missed="nextNativeDestination(true)"
+          />
           <FilesPage v-else-if="surface === 'files'" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
