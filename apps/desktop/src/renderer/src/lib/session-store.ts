@@ -177,6 +177,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       letGoIfLeft(record.sessionId)
       return
     }
+    record.earlyLiveness = null
+    delete record.earlyProviderBlock
     // With no epoch in the page, fold the ledger rows (`notHeldHere`) that continue it.
     if (record.liveFrom === null) {
       const held = record.earlyEvents
