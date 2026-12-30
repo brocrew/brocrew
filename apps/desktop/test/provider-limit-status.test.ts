@@ -93,6 +93,20 @@ describe('Only current host facts say a conversation stopped for its limit', () 
     expect(messageLimitDisplay(held, NOW)?.word).toBe('not sent · paused')
   })
 
+  it('promises that a paused message goes after Resume only where nothing else holds it', () => {
+    const paused = { ...queued, holdReason: null, paused: true as const }
+    expect(messageLimitDisplay(paused, NOW)).toEqual({
+      word: 'not sent · paused',
+      short: 'not sent · paused',
+      heldWord: 'until Resume',
+      heldShort: 'until Resume',
+      detail: 'Everyone is paused. This goes after Resume.',
+    })
+    expect(messageLimitDisplay({ ...queued, paused: true }, NOW)?.detail).toBe(
+      'Everyone is paused.',
+    )
+  })
+
   it('a message held for a changed sign-in says what that waits for, before any limit', () => {
     const said = (waitsForItsSignIn: SignInWait) =>
       messageLimitDisplay({ ...queued, waitsForItsSignIn }, NOW)?.word

@@ -54,6 +54,7 @@ export { MISSING_ON_RESTORE } from './AttachmentChips.vue'
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useMessageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
+import { everyoneIsPaused } from '../composables/usePause'
 import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } from '../lib/drafts'
 import ErrorDetails from './ErrorDetails.vue'
 import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
@@ -897,7 +898,8 @@ defineExpose({
         <!-- Words typed during a turn stay in the box until Queue or Stop and send; the keys and
              what each press does are in the buttons' titles. -->
         <template v-else-if="busyChoices"
-          >Not sent yet · Queue sends it when {{ who }} finishes</template
+          >Not sent yet · Queue sends it
+          {{ everyoneIsPaused ? 'after Resume' : `when ${who} finishes` }}</template
         >
         <!-- ⚠️ **Both halves of this sentence are about a TURN** — Escape is bound by
              `ConversationPane` and nowhere else, and there has to be a turn to queue behind. 102
