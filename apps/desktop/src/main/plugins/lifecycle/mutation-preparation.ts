@@ -253,25 +253,17 @@ export class MutationPreparation {
     id: string,
     releaseDigest: string,
     catalogueDigest: string,
-    transfer?: PluginArchiveTransfer,
   ): Promise<PreparedPluginMutation> {
     this.peers.workspace(handle)
-    this.requireMutationSource(catalogueDigest)
-    if (this.catalogue().entries.find((e) => e.id === id)?.archive.sha256 !== releaseDigest)
-      throw new PluginSupervisorError('policy-refused')
-    const checked = await this.mutationPackage(id, transfer)
-    if (checked.release.archive.sha256 !== releaseDigest)
-      throw new PluginSupervisorError('policy-refused')
     return this.mutationFence(async () => {
-      transfer?.signal.throwIfAborted()
       this.requireMutationSource(catalogueDigest)
-      if (this.options.catalogue !== checked.proof)
-        throw new PluginSupervisorError('policy-refused')
+      const release = this.catalogue().entries.find((entry) => entry.id === id)
       const current = this.peers.current(id)
       if (
+        release?.archive.sha256 !== releaseDigest ||
         (action === 'install' && current) ||
         (action === 'update' &&
-          (!current || !newerVersion(checked.release.version, current.release.version)))
+          (!current || !newerVersion(release.version, current.release.version)))
       )
         throw new PluginSupervisorError('policy-refused')
       return this.prepared(action, id, releaseDigest, catalogueDigest, current?.installId ?? null)

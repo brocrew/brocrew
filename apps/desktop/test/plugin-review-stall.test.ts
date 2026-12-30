@@ -70,91 +70,83 @@ function progressing(
   })
 }
 
-it.each(['preview', 'owner'] as const)(
-  'delivers real byte progress from a slow %s transfer to only its Settings window',
-  async (where) => {
-    const { f, client } = await setup()
-    const peer = settingsPeer(client),
-      other = settingsPeer(client)
-    const requestId = randomUUID()
-    let started!: () => void
-    const begun = new Promise<void>((resolve) => {
-      started = resolve
-    })
-    const download = where === 'preview' ? f.download : f.ownerDownload
-    download.mockImplementationOnce((_release, signal, onProgress) => {
-      started()
-      return progressing(f.next.archive, signal, onProgress)
-    })
-    const pending = peer.call({ kind: 'prepare', action: 'update', id: 'chrome', requestId })
-    await begun
-    await vi.advanceTimersByTimeAsync(60_001)
-    expect(await pending).toMatchObject({ ok: true })
-    const delivered = peer.owner.webContents.send.mock.calls
-      .filter(([channel]) => channel === 'plugins:review-progress')
-      .map(([, value]) => value)
-    const width = Math.ceil(f.next.archive.length / 3)
-    for (const receivedBytes of [width, width * 2, f.next.archive.length])
-      expect(delivered).toContainEqual({
-        requestId,
-        id: 'chrome',
-        phase: 'downloading',
-        receivedBytes,
-        totalBytes: f.next.archive.length,
-      })
+it('delivers real byte progress from a slow transfer to only its Settings window', async () => {
+  const { f, client } = await setup()
+  const peer = settingsPeer(client),
+    other = settingsPeer(client)
+  const requestId = randomUUID()
+  let started!: () => void
+  const begun = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  f.download.mockImplementationOnce((_release, signal, onProgress) => {
+    started()
+    return progressing(f.next.archive, signal, onProgress)
+  })
+  const pending = peer.call({ kind: 'prepare', action: 'update', id: 'chrome', requestId })
+  await begun
+  await vi.advanceTimersByTimeAsync(60_001)
+  expect(await pending).toMatchObject({ ok: true })
+  const delivered = peer.owner.webContents.send.mock.calls
+    .filter(([channel]) => channel === 'plugins:review-progress')
+    .map(([, value]) => value)
+  const width = Math.ceil(f.next.archive.length / 3)
+  for (const receivedBytes of [width, width * 2, f.next.archive.length])
     expect(delivered).toContainEqual({
       requestId,
       id: 'chrome',
-      phase: 'checking',
-      receivedBytes: f.next.archive.length,
+      phase: 'downloading',
+      receivedBytes,
       totalBytes: f.next.archive.length,
     })
-    expect(other.owner.webContents.send).not.toHaveBeenCalledWith(
-      'plugins:review-progress',
-      expect.anything(),
-    )
-    expect(f.f.state.inspect().guards[0]?.release.version).toBe('1.0.1')
-  },
-)
+  expect(delivered).toContainEqual({
+    requestId,
+    id: 'chrome',
+    phase: 'checking',
+    receivedBytes: f.next.archive.length,
+    totalBytes: f.next.archive.length,
+  })
+  expect(other.owner.webContents.send).not.toHaveBeenCalledWith(
+    'plugins:review-progress',
+    expect.anything(),
+  )
+  expect(f.f.state.inspect().guards[0]?.release.version).toBe('1.0.1')
+})
 
-it.each(['preview', 'owner'] as const)(
-  'returns the real %s stall notice before any update is offered',
-  async (where) => {
-    const { f, client } = await setup()
-    const download = where === 'preview' ? f.download : f.ownerDownload
-    let started!: () => void
-    const begun = new Promise<void>((resolve) => {
-      started = resolve
+it('returns the real stall notice before any update is offered', async () => {
+  const { f, client } = await setup()
+  let started!: () => void
+  const begun = new Promise<void>((resolve) => {
+    started = resolve
+  })
+  f.download.mockImplementationOnce((_release, signal) => {
+    started()
+    return downloadPluginBytes({
+      url: 'https://github.com/brocrew/brocrew/releases/download/fictional/archive.tar',
+      maximum: f.next.archive.length,
+      signal,
+      fetch: async () => new Response(new ReadableStream({ start() {}, cancel() {} })),
     })
-    download.mockImplementationOnce((_release, signal) => {
-      started()
-      return downloadPluginBytes({
-        url: 'https://github.com/brocrew/brocrew/releases/download/fictional/archive.tar',
-        maximum: f.next.archive.length,
-        signal,
-        fetch: async () => new Response(new ReadableStream({ start() {}, cancel() {} })),
-      })
-    })
-    const peer = settingsPeer(client)
-    const pending = peer.call({ kind: 'prepare', action: 'update', id: 'chrome' })
-    await begun
-    await vi.advanceTimersByTimeAsync(30_001)
-    expect(await pending).toMatchObject({ ok: false, mutationFailure: 'download-stalled' })
-    expect(pluginMutationFailureNotice('download-stalled')).toBe(
-      'The plugin download stalled. Try again.',
-    )
-    expect(f.reviewFailures).toHaveBeenCalledWith(
-      'update',
-      where === 'preview' ? 'download' : 'owner-prepare',
-      'download-stalled',
-      'download-stalled',
-    )
-    expect(f.f.state.inspect().pending).toBeNull()
-    expect(f.f.state.inspect().guards[0]?.release.version).toBe('1.0.1')
-  },
-)
+  })
+  const peer = settingsPeer(client)
+  const pending = peer.call({ kind: 'prepare', action: 'update', id: 'chrome' })
+  await begun
+  await vi.advanceTimersByTimeAsync(30_001)
+  expect(await pending).toMatchObject({ ok: false, mutationFailure: 'download-stalled' })
+  expect(pluginMutationFailureNotice('download-stalled')).toBe(
+    'The plugin download stalled. Try again.',
+  )
+  expect(f.reviewFailures).toHaveBeenCalledWith(
+    'update',
+    'download',
+    'download-stalled',
+    'download-stalled',
+  )
+  expect(f.f.state.inspect().pending).toBeNull()
+  expect(f.f.state.inspect().guards[0]?.release.version).toBe('1.0.1')
+})
 
-it('cancelling a pending review aborts its real owner-side download without publishing a change', async () => {
+it('cancelling a pending review aborts its download without publishing a change', async () => {
   const { f, client } = await setup()
   let started!: () => void, cancelled!: () => void
   const begun = new Promise<void>((resolve) => {
@@ -163,7 +155,7 @@ it('cancelling a pending review aborts its real owner-side download without publ
   const stopped = new Promise<void>((resolve) => {
     cancelled = resolve
   })
-  f.ownerDownload.mockImplementationOnce(
+  f.download.mockImplementationOnce(
     (_release, signal) =>
       new Promise((_resolve, reject) => {
         signal.addEventListener(
@@ -206,9 +198,10 @@ it('invalidation still wins over a concurrent download stall and retains the ori
   expect(f.f.state.inspect().pending).toBeNull()
 })
 
-it('real owner progress keeps preparation alive past the person-channel total interval', async () => {
+it('an update without a downloaded review fetches slowly without bypassing its consent', async () => {
   const { f, client } = await setup()
-  let started!: () => void, heard!: () => void
+  const consent = await client.prepareMutation!('update', 'chrome')
+  let started!: () => void
   const begun = new Promise<void>((resolve) => {
     started = resolve
   })
@@ -216,42 +209,12 @@ it('real owner progress keeps preparation alive past the person-channel total in
     started()
     return progressing(f.next.archive, signal, onProgress, 10)
   })
-  const pending = client.reviewMutation!('update', 'chrome', {
-    requestId: randomUUID(),
-    signal: new AbortController().signal,
-    onProgress(value) {
-      if (value.phase === 'downloading' && value.receivedBytes > 0) heard?.()
-    },
-  })
+  const pending = client.update!('chrome', consent)
   await begun
-  for (let i = 0; i < 10; i++) {
-    const advanced = new Promise<void>((resolve) => {
-      heard = resolve
-    })
-    await vi.advanceTimersByTimeAsync(20_000)
-    await advanced
-  }
-  expect((await pending).details?.digest).toBe(f.next.release.archive.sha256)
-  expect(f.f.state.inspect().guards[0]?.release.version).toBe('1.0.1')
-})
-
-it('the confirmed update can fetch slowly without bypassing its consumed consent', async () => {
-  const { f, client } = await setup()
-  const shown = await review(client, 'update')
-  let started!: () => void
-  const begun = new Promise<void>((resolve) => {
-    started = resolve
-  })
-  f.ownerDownload.mockImplementationOnce((_release, signal, onProgress) => {
-    started()
-    return progressing(f.next.archive, signal, onProgress)
-  })
-  const pending = client.update!('chrome', shown.consent)
-  await begun
-  await vi.advanceTimersByTimeAsync(60_001)
+  await vi.advanceTimersByTimeAsync(200_001)
   await pending
   expect(f.f.state.inspect().guards[0]?.release.version).toBe('1.0.2')
-  await expect(client.update!('chrome', shown.consent)).rejects.toMatchObject({
+  await expect(client.update!('chrome', consent)).rejects.toMatchObject({
     code: 'policy-refused',
   })
 })

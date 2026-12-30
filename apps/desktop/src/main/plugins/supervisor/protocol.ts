@@ -5,6 +5,8 @@ import { CallContextSchema } from '../conversation-message-contract'
 
 export const OWNER_LIMITS = {
   packet: 16 * 1024,
+  /** Between the app and the service: a plugin's settings page may show 512 KiB. */
+  personPacket: 1024 * 1024,
   leases: 64,
   heartbeat: 15_000,
   expires: 60_000,
@@ -183,9 +185,9 @@ export class PluginSupervisorError extends Error {
 export function refuse(code: Refusal = 'unavailable', diagnostic?: OwnerDiagnostic): never {
   throw new PluginSupervisorError(code, { diagnostic })
 }
-export function pack(value: unknown): string {
+export function pack(value: unknown, limit: number = OWNER_LIMITS.packet): string {
   const packet = JSON.stringify(value) + '\n'
-  if (Buffer.byteLength(packet) > OWNER_LIMITS.packet) refuse()
+  if (Buffer.byteLength(packet) > limit) refuse()
   return packet
 }
 export function unpack(bytes: string): unknown {

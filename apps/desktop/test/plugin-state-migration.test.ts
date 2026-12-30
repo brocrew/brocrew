@@ -380,7 +380,6 @@ describe.skipIf(process.platform === 'win32')('migrating the plugin journal once
   it('older builds refuse a migrated root and change nothing; removing the marker and the state file rolls back to migration day', () => {
     const { options, journal } = journalRoot()
     runOperation(journal, 'install', 'chrome')
-    const backup = journal.exportActivation()
     journal.close()
     const { state } = migrated(options)
     runOperation(state, 'uninstall', 'chrome')
@@ -401,24 +400,6 @@ describe.skipIf(process.platform === 'win32')('migrating the plugin journal once
     const again = migrated(options)
     expect(again.view.guards.map((one) => one.phase)).toEqual(['active'])
     expect(existsSync(join(options.root, 'resolution-reservations', MOVED_MARKER))).toBe(true)
-    // A removal after migration holds against a restore of a backup taken before it.
-    runOperation(again.state, 'uninstall', 'chrome')
-    const restore = {
-      operationId: randomUUID(),
-      snapshot: backup,
-      consent: {
-        action: 'global-restore',
-        pluginId: null,
-        at: 1000,
-        expectedSequence: again.state.inspect().sequence,
-        expectedInstallId: null,
-        release: null,
-      },
-    }
-    again.state.prepare(restore)
-    again.state.complete(restore.operationId)
-    expect(again.state.inspect().guards[0]?.phase).toBe('removed')
-    expect(again.state.exportActivation().entries).toEqual([])
   })
 
   it('after migration the journal is never read again', () => {

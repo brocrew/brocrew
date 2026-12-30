@@ -17,7 +17,7 @@ import {
   projection,
   reopenLifecycleFixture,
 } from './plugin-lifecycle-fixtures'
-import { catalogueBytes, hookOnlyFields, packageFixture } from './plugin-package-fixtures'
+import { catalogueBytes, packageFixture } from './plugin-package-fixtures'
 import { logInfo } from '../src/main/logging/log'
 
 vi.mock('../src/main/logging/log', async (original) => ({
@@ -52,8 +52,10 @@ async function installed(
         JSON.stringify({
           ...f.pkg.manifest,
           id,
-          ...hookOnlyFields(),
+          format: 2,
+          authors: ['brocrew'],
           executor: { kind: 'node', entry: f.pkg.manifest.server!.entry },
+          hooks: [],
           version,
         }),
       ),
@@ -132,13 +134,15 @@ describe.skipIf(process.platform === 'win32')('plugin update while nothing runs 
     expect(f.version()).toBe('1.0.0')
     expect(f.starts()).toBe(starts + 1)
     await f.staged()
+    const removeCode = vi.spyOn(f.opts.runtime, 'removeCode')
     const later = await f.restart()
     f.events.length = 0
     await opened(later, projection(f.events).sink)
     expect(f.version()).toBe('1.0.3')
     expect(f.downloads.filter((one) => one === '1.0.3')).toHaveLength(1)
     expect(f.events).not.toContain('stop')
-    expect(f.events.some((one) => one.startsWith('remove-'))).toBe(false)
+    expect(f.events.filter((one) => one.startsWith('remove-'))).toEqual(['remove-code'])
+    expect(removeCode.mock.calls).toEqual([[f.id, f.old.release.archive.sha256]])
     const card = (await later.status()).cards.find((one) => one.id === f.id)
     expect(card).toMatchObject({ installedVersion: '1.0.3' })
     expect(card?.updateVersion).toBeUndefined()
