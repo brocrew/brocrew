@@ -12,10 +12,6 @@
   white-space: nowrap;
 }
 
-.text-action-count {
-  color: var(--muted);
-}
-
 .text-action .icon {
   width: 12px;
   height: 12px;

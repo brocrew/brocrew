@@ -131,16 +131,6 @@ export const NEEDING_WORD: Record<Needing, string> = {
   plan: 'waiting on you (plan approval)',
 }
 
-/**
- * Plural nouns for counting needings in a sentence; NEEDING_WORD would put
- * *needs you* into a heading. `plan` has one even though summonsAttention excludes it.
- */
-export const NEEDING_NOUN: Record<Needing, string> = {
-  permission: 'permissions',
-  question: 'questions',
-  plan: 'go-aheads',
-}
-
 /** `plan` is left out: a go-ahead blocks nothing, so it must not raise attention. */
 export function summonsAttention(needing: Needing | undefined): boolean {
   return needing === 'permission' || needing === 'question'

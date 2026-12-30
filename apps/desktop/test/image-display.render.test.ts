@@ -88,15 +88,10 @@ describe('ImageEntry — the picture in the conversation (067 acceptance 2)', ()
 })
 
 describe('the review\u2019s renderer findings (067)', () => {
-  it('the panel draws no empty paragraph over a populated Assets list', async () => {
-    // Two true things that read as a contradiction: `empty` is a statement about WORK and stays
-    // true beside a list of assets, but the paragraph goes on to enumerate what appears here and
-    // assets are not in that list.
+  it('the panel lists a generated image', async () => {
     const state = withImage({ path: PATH })
-    expect(sessionPanel(state).empty).toBe(true)
     const html = await render(SessionFiles, { state, read: null, canOpen: false })
     expect(html).toContain('data-cy="panel-assets"')
-    expect(html).not.toContain('data-cy="session-panel-empty"')
   })
 })
 
@@ -160,7 +155,6 @@ describe('the Assets index (067 acceptance 3)', () => {
     // to do for running agents.
     const panel = sessionPanel(withImage({ path: PATH }))
     expect(panel.waiting).toBe(0)
-    expect(panel.empty).toBe(true)
     expect(panel.assets).toHaveLength(1)
   })
 })

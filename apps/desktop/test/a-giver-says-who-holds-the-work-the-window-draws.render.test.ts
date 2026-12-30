@@ -304,7 +304,6 @@ describe('§6 · the pane’s header and plate say who holds the work, and the c
         }),
       }),
     )
-    expect(told).not.toContain('data-cy="session-bot-word"')
     expect(told).toContain(`Waiting on ${ADA}`)
     expect(told).toContain('data-standing="elsewhere"')
 
@@ -343,7 +342,6 @@ describe('§6 · the pane’s header and plate say who holds the work, and the c
         ),
       )
       expect(waiting).toContain('data-cy="session-bot-name"')
-      expect(waiting).not.toContain('data-cy="session-bot-word"')
       expect(waiting).not.toContain('data-cy="schedule-open-j1"')
 
       // ⛔ THE PAIR — the same record, the same job, under the schedule's own word and with no state

@@ -163,21 +163,9 @@ const castInput = computed(() => ({
 
 const parent = computed(() => parentCardOf(castInput.value))
 
-/**
- * Pass `useAgentPanel`'s folded card facts together, including the model, effort, context and memory read by the Sub-agents band.
- */
 const agent = useAgentPanel({
   conversation: () => props.conversation ?? null,
   session: () => props.session ?? null,
-  state: () => props.state,
-  who: () => props.who ?? '',
-  profile: () => props.profile ?? null,
-  facets: () => props.fromPane?.facets ?? {},
-  agentState: () => props.fromPane?.agentState ?? null,
-  named: () => props.fromPane?.named ?? null,
-  cast: () => props.cast ?? null,
-  identities: () => props.identities ?? null,
-  openConversation: (conversation) => emit('openConversation', conversation),
 })
 // The model and effort on the card open the conversation's model picker; its plan and approval
 // mode beside them ask for a change through the same route the screen carries out.
@@ -243,7 +231,6 @@ const panel = computed(() => sessionPanel(props.state))
       :controls="controls"
       :tasks="band?.taken"
       :root="root"
-      :tasks-short="band?.tookInShort ?? null"
       :can-open="props.canOpenConversation ?? false"
       :panel="panel"
       :state="props.state"
@@ -261,8 +248,6 @@ const panel = computed(() => sessionPanel(props.state))
       @close="agent.tasksDialogOpen.value = false"
     >
       <AllTasksDialog
-        :tasks="props.fromPane?.taskPageSource?.readAll ? [] : (band?.taken ?? [])"
-        :root="root"
         :conversation="props.conversation"
         :source="props.fromPane?.taskPageSource"
         :parent="parent"

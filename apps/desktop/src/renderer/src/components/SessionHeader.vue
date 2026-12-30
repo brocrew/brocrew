@@ -200,6 +200,7 @@ const panelToggleName = computed(() =>
     <ConversationRow
       :inert="props.inactive || undefined"
       :form="props.compact && props.goBack ? 'stacked' : 'compact'"
+      :plate="unstarted || props.compact ? 'compact' : 'header'"
       id-prefix="header"
       :row="{
         id: props.session?.sessionId ?? 'new',
@@ -271,8 +272,6 @@ const panelToggleName = computed(() =>
     </ConversationRow>
 
     <ProviderLimitHistory :history="props.providerLimit?.history" />
-
-    <div class="header-spacer"></div>
 
     <!-- ⚑ **Everything that GIVES WAY.** ⛔ `min-width: 0` and `flex: 0 1 auto` are the whole of
          `EXT-010` §1.2's structural repair: the bar had one flat run of items, so the button a
@@ -370,8 +369,6 @@ const panelToggleName = computed(() =>
         </span>
       </span>
     </div>
-
-    <span class="sep"></span>
 
     <!-- ⛔ **Everything that NEVER gives** (`578`, `EXT-010` §1.2). `flex: 0 0 auto` on the group,
          so the acts keep their words at every width the app can be and the state beside them is
@@ -548,6 +545,41 @@ const panelToggleName = computed(() =>
   grid-row: 1;
 }
 
+/* The picture stands beside both lines of an opened conversation. The first line keeps the height
+   the small picture gave it, so the conversation below stays where it is. */
+.session-header.has-conversation:not(.compact) {
+  grid-template-rows: minmax(calc(24px * 1.09 + 3px), auto);
+}
+
+.session-header.has-conversation:not(.compact) > .conversation-row {
+  display: contents;
+}
+
+.session-header.has-conversation:not(.compact) :deep(.conversation-row > .agent-state) {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+
+.session-header.has-conversation:not(.compact) :deep(.conversation-row > .rail-copy) {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.session-header.has-conversation:not(.compact) > .header-state {
+  grid-column: 2;
+}
+
+/* A narrow header gives the title the room of the gaps, and some of that at its two ends. */
+@container (max-width: 450px) {
+  .session-header.has-conversation:not(.compact) :deep(.conversation-row > .agent-state) {
+    margin-inline: calc(-1 * var(--space-4)) calc(-1 * var(--space-3));
+  }
+
+  .session-header.has-conversation:not(.compact) > .header-acts {
+    margin-inline: calc(-1 * var(--space-3)) calc(-1 * var(--space-4));
+  }
+}
+
 .session-header.with-back > .conversation-row,
 .session-header.with-back > .header-state {
   grid-column: 2 / 3;
@@ -609,11 +641,6 @@ const panelToggleName = computed(() =>
   white-space: nowrap;
 }
 
-.header-spacer {
-  flex: 1;
-  display: none;
-}
-
 /* Keeps the compact plate's height (its 24px circle, 9% gap and 3px underline) when the plate is
    left out, so the header does not move as the panel opens, closes or changes tab. */
 .agent-standing {
@@ -661,9 +688,15 @@ const panelToggleName = computed(() =>
   overflow: hidden;
 }
 
-.connection-name {
+/* Without room the connection's name gives way first, then the provider's. */
+.connection-name,
+.header-state.single .provider-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.connection-name {
+  flex-shrink: 1e6;
 }
 
 .header-state.single :is(.disconnected, .bb-button) {
@@ -735,6 +768,7 @@ const panelToggleName = computed(() =>
 .provider-chip .dot {
   width: 5px;
   height: 5px;
+  flex: none;
   border-radius: var(--radius-pill);
   background: var(--accent-2);
 }
@@ -848,14 +882,6 @@ const panelToggleName = computed(() =>
 
 .liveness.auto .dot {
   background: var(--waiting);
-}
-
-.sep {
-  width: var(--border-width);
-  height: 26px;
-  flex: 0 0 auto;
-  background: var(--line);
-  display: none;
 }
 
 .icon-button {

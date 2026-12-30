@@ -65,7 +65,6 @@ export function provideShownFiles(
     },
     open: ({ id, title, opens }) =>
       pressed(id, async () => {
-        if (opens === 'browser') return openInBrowser(id)
         if (opens === 'folder') return inItsFolder(id)
         const failed = (await viewer.value?.openOrSay(id, title)) ?? null
         // Opened, it may have changed since the lists were read; one that failed keeps its row.

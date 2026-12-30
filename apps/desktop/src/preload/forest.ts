@@ -29,13 +29,14 @@ export const forestBridge = {
       drawn: [...reading.members.admitted, ...reading.context, ...reading.behind],
       conversations: [...conversations],
     }),
-  /** One page of the pieces given straight under a piece (see `WorkUnder`). */
-  workUnder: ({ piece, list, before, limit }: WorkUnderAsked): Promise<WorkUnder> =>
+  /** One page of a level of given work (see `WorkUnder`). */
+  workUnder: ({ level, of, list, past, limit }: WorkUnderAsked): Promise<WorkUnder> =>
     command({
       kind: 'workUnder',
-      piece,
+      level,
+      of,
       list,
-      ...(before === undefined ? {} : { before }),
+      ...(past === undefined ? {} : { past }),
       limit,
     }),
 }

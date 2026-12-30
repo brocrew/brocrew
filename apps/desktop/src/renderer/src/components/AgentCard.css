@@ -87,16 +87,6 @@
   margin: 0 var(--space-5) var(--space-5);
 }
 
-.task-unread {
-  margin: 0;
-  color: var(--faint);
-  font-size: var(--type-small);
-}
-
-.card-task .tasks {
-  margin: 0;
-}
-
 /* ⚠️ **The scroller, and it is here rather than on the drawer for one reason** (090 §3): the bot
    above it must not scroll away, and `.drawer-body` — which scrolls every OTHER tab — would take
    the whole panel with it. This one takes the list only. */

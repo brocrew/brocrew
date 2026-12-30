@@ -229,7 +229,7 @@ describe('the agent card says the work a person gave it', () => {
     expect(li.querySelector('.ticon')).not.toBeNull()
 
     expect(m.all('card-task-empty')).toHaveLength(0)
-    expect(m.all('card-task-unread')).toHaveLength(0)
+    expect(m.all('loading-cards')).toHaveLength(0)
     expect(said(m.q('cast-taken-heading'))).toBe('Current task')
     unmountAll()
 
@@ -335,7 +335,7 @@ describe('the agent card says the work a person gave it', () => {
     expect(rows).toHaveLength(6)
     expect(rows[0]).toBe(rootRow(m))
     expect(pieceRows(m).map(labelOf)).toEqual(['W2.1', 'W2.2', 'W2.3', 'W2.4', 'W2.5'])
-    expect(said(m.q('all-tasks-count'))).toBe('6 tasks')
+    expect(said(m.q('all-tasks-count'))).toBe('6 of 6 tasks')
     unmountAll()
 
     // ⛔ The control, the same five pieces and nobody's root: every piece, and no root line.
@@ -344,7 +344,7 @@ describe('the agent card says the work a person gave it', () => {
     const bare = await allTasks(bareCard)
     expect(rootRow(bare)).toBeNull()
     expect(pieceRows(bare).map(labelOf)).toEqual(['W2.1', 'W2.2', 'W2.3', 'W2.4', 'W2.5'])
-    expect(said(bare.q('all-tasks-count'))).toBe('5 tasks')
+    expect(said(bare.q('all-tasks-count'))).toBe('5 of 5 tasks')
   })
 
   it('⛔ UI-008 · only a root is the person’s — a piece a parent gave this conversation (W1.2) is not drawn as one, beside the root W1 which is', async () => {
@@ -386,23 +386,21 @@ describe('the agent card says the work a person gave it', () => {
     expect(labelOf(beside[0]!)).toBe('W1.2')
   })
 
-  it('⛔ UI-008 · the box says one thing at a time — before the work given to it is read, a root is not drawn over “Nothing has been read about its work yet.”', async () => {
+  it('⛔ UI-008 · the box says one thing at a time — before the work given to it is read, a root is not drawn over the cards that say it is loading', async () => {
     const named = { label: 'W2', title: 'Plan the week' }
     const unread = show(null, { named })
     await drawnReady()
-    const note = unread.q('card-task-unread')
-    expect(visible(note)).toBe(true)
-    expect(said(note)).toBe('Nothing has been read about its work yet.')
+    expect(visible(unread.q('loading-cards'))).toBe(true)
     expect(unread.all('cast-taken-work')).toHaveLength(0)
     expect(rootRow(unread)).toBeNull()
     expect(unread.all('card-task-empty')).toHaveLength(0)
     unmountAll()
 
-    // ⛔ The control, the same conversation with its band read: the root is drawn and the note is not.
+    // ⛔ The control, the same conversation with its band read: the root is drawn and the loading cards are not.
     const read = show(answer(), { named })
     await drawnReady()
     expect(rootRow(read), 'the root was not drawn once the work was read').not.toBeNull()
-    expect(read.all('card-task-unread')).toHaveLength(0)
+    expect(read.all('loading-cards')).toHaveLength(0)
   })
 
   it('🔴 UI-008 · in the pane, the root a person gave reaches the open drawer’s card — ⛔ and a pane told of none draws the quiet box', async () => {

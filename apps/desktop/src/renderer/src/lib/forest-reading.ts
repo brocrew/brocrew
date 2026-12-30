@@ -25,6 +25,18 @@ export interface ForestReader {
   ): Promise<ForestNodesPage | null>
 }
 
+/**
+ * Whether `shown` is a whole graph of `scope`. While it is, a refresh takes its place only once it
+ * is whole too, so no card goes and comes back, and one that fails leaves it standing.
+ */
+export function aWholeGraphStands(shown: ForestSnapshot | null, scope: ForestScope): boolean {
+  if (shown?.complete !== true) return false
+  const of = shown.reading.scope
+  const conversation = (one: ForestScope): string | null =>
+    one.is === 'the-tree-of' ? one.conversation : null
+  return of.window === scope.window && conversation(of) === conversation(scope)
+}
+
 /** Publish each page with its original membership and clock; stop asking when the view moves. */
 export async function readForestPages(
   reader: ForestReader,
@@ -37,7 +49,12 @@ export async function readForestPages(
   let nodes = reading.nodes
   const expected = reading.members.admitted.length + reading.context.length + reading.behind.length
   let loaded = nodes.ledgers
-  const send = (complete: boolean): void =>
+  // Each step lays out and draws every card again. So after the first page a step waits until at
+  // least twice as many cards are there, and the window isn't busy for as long as the pages come.
+  let shown = 0
+  const send = (complete: boolean): void => {
+    if (!complete && loaded < shown * 2) return
+    shown = loaded
     publish({
       reading,
       loaded,
@@ -50,6 +67,7 @@ export async function readForestPages(
         nodes,
       },
     })
+  }
   send(reading.unfolded.length === 0)
   // The first answer supplies the page order, so a page never re-applies a moving time window.
   for (let offset = 0; offset < reading.unfolded.length; offset += FOREST_PAGE) {

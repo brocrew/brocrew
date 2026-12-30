@@ -938,6 +938,7 @@ it('serializes Work reads and keeps only the latest visible conversation after a
         title: piece,
         state: 'working',
         givenToProfile: 'worker',
+        holder: 'sess_worker',
         givenAt: 1,
       },
     ],

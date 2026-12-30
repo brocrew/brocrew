@@ -13,12 +13,7 @@ import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { HOW_THESE_GRANTS_END, NOT_ASKED_AGAIN } from '../src/renderer/src/lib/standing-grants'
-import {
-  DRAWER_TABS,
-  RESERVED_TABS,
-  type DrawerFit,
-  type DrawerTab,
-} from '../src/renderer/src/lib/drawer'
+import { DRAWER_TABS, type DrawerFit, type DrawerTab } from '../src/renderer/src/lib/drawer'
 
 // The window names providers as the catalogue supplies them.
 beforeAll(answerTheCatalogue)
@@ -102,7 +97,6 @@ const drawer = (over: Record<string, unknown> = {}): Promise<string> =>
               fromPane: { shown: createTranscript() },
 
               sessionRef: META.ref,
-              status: 'idle',
               fixed: false,
               recorded: false,
               // ⚑ UI-012 · what the screen hands every live conversation: a pick, carried out.
@@ -323,7 +317,7 @@ describe('the top bar states and does not act (079 §1)', () => {
 })
 
 describe('one drawer, every tab live (079 §2 → 096 → 508)', () => {
-  it('renders every tab, and there is no reserved slot left', async () => {
+  it('renders every tab', async () => {
     const html = await drawer()
     for (const tab of DRAWER_TABS) expect(html).toContain(`data-cy="drawer-tab-${tab.id}"`)
     // ⚠️ **The count is gone from the titles rather than corrected** (458's rule): a number in
@@ -332,14 +326,6 @@ describe('one drawer, every tab live (079 §2 → 096 → 508)', () => {
     // comment beside it says what re-measuring it cost; here the claim is that every member of the
     // list renders, which is true at any length.
     expect(DRAWER_TABS.length, 'the strip renders nothing at all').toBeGreaterThan(0)
-    // ⚠️ **The `for (const slot of RESERVED_TABS)` loop that used to sit here is GONE, not kept for
-    // symmetry** (096 review). `RESERVED_TABS` is empty, so it iterated zero times and asserted
-    // nothing while reading as coverage — the project's own recurring failure, and leaving it would
-    // have been the nineteenth instance. The claim it can still make is this one:
-    expect(
-      RESERVED_TABS,
-      'a slot is reserved again — restore the loops these tests dropped',
-    ).toEqual([])
   })
 
   it('nothing on the strip is disabled any more, and the reserved copy is gone with it', async () => {
@@ -490,6 +476,18 @@ describe('the attention model, built (079 §5)', () => {
     expect(html).toContain('data-cy="permission-card"')
     // And the list itself is genuinely not on screen, which is what makes this a real test.
     expect(html).not.toContain('data-cy="session-drawer"')
+  })
+
+  it('the count stands on the header’s button before the host reports the wait, open or shut', async () => {
+    for (const drawerOpen of [true, false]) {
+      const html = await pane({
+        drawerOpen,
+        record: record([permission('req_1'), { type: 'status', state: 'working' }]),
+      })
+      expect(tag(html, 'toggle-session-panel')).toContain('data-waiting="1"')
+      expect(html).toContain('data-cy="session-panel-badge"')
+      expect(tag(html, 'toggle-session-panel')).toContain(`data-urgent="${!drawerOpen}"`)
+    }
   })
 
   it('drawer OPEN on Info: the Open tab is dotted and the bar names what is waiting', async () => {

@@ -1,5 +1,3 @@
-import type { SessionStatus } from '../../../shared/runtime-ipc'
-
 /**
  * Drawer rules (tabs, widths, waiting signals) kept out of components so tests
  * can check them as plain functions.
@@ -35,16 +33,6 @@ export const DRAWER_TABS = [
 ] as const
 
 export type DrawerTab = (typeof DRAWER_TABS)[number]['id']
-
-/** Planned tabs, drawn dimmed and disabled on the strip. */
-export const RESERVED_TABS: readonly {
-  readonly id: string
-  readonly label: string
-  readonly icon: string
-  readonly hint: string
-}[] = [
-  // Typed, not `[] as const`, so the empty list keeps an element type.
-]
 
 export const DEFAULT_TAB: DrawerTab = 'open'
 
@@ -101,36 +89,18 @@ export function drawerSize(available: number, preferred?: number, away = false) 
   return { fit, belowHeader, min, max, width }
 }
 
-export interface AttentionInput {
-  waiting: number
-  status: SessionStatus | null
-  drawerOpen: boolean
-  tab: DrawerTab
-}
-
-/** Every signal that a card is waiting, so it shows on any tab and with the drawer shut. */
-export interface AttentionTraces {
-  /** The count on the drawer toggle. **Outside the drawer**, and on screen open or shut. */
-  badge: boolean
-  /** The toggle also goes amber and pulses: something waits AND the drawer is shut. */
-  urgent: boolean
-  /** The top bar states it in words. **Outside the drawer**, and independent of it. */
-  statusPill: boolean
-  /** The Open tab wears a dot — drawer open, attention located to the tab that holds it. */
+/** The marks inside the open panel for a card that waits. The header's button carries the count. */
+interface AttentionTraces {
+  /** The Agent tab wears a dot: attention located to the tab that holds the card. */
   tabDot: boolean
   /** The cross-tab bar: on any other tab, a card is never *merely* a dot. */
   crossTab: boolean
 }
 
-export function attentionTraces(input: AttentionInput): AttentionTraces {
+export function attentionTraces(input: {
+  readonly waiting: number
+  readonly tab: DrawerTab
+}): AttentionTraces {
   const waiting = input.waiting > 0
-  return {
-    badge: waiting,
-    urgent: waiting && !input.drawerOpen,
-    // Read from the host's session status, not the local count: where they briefly
-    // disagree, the host is right.
-    statusPill: input.status === 'waiting_permission',
-    tabDot: waiting && input.drawerOpen,
-    crossTab: waiting && input.drawerOpen && input.tab !== 'open',
-  }
+  return { tabDot: waiting, crossTab: waiting && input.tab !== 'open' }
 }

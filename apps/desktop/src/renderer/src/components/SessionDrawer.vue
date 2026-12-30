@@ -9,7 +9,6 @@ import type {
   ConfigFileResult,
   SessionPathTarget,
   SessionRef,
-  SessionStatus,
   SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
 
@@ -36,7 +35,6 @@ const props = defineProps<{
   state: TranscriptState
 
   sessionRef: SessionRef | null
-  status: SessionStatus | null
   /** Null until the read arrives, and after it fails. */
   capabilities: ProviderCapabilityMap | null
   /** How many things are blocked on the user — the same count the toggle's badge carries. */
@@ -70,18 +68,11 @@ const emit = defineEmits<{
 const kept = computed(() => keptInThisConversation(props.state.items))
 
 /**
- * Only the tab dot and cross-tab bar are drawn here; the toggle badge and
- * top-bar pill sit outside, so a drawer cannot hide that something waits.
+ * Only the tab dot and cross-tab bar are drawn here; the count and the state word
+ * stand in the header, so a closed drawer cannot hide that something waits.
  */
 const selected = computed(() => (props.preview ? 'changes' : props.tab))
-const traces = computed(() =>
-  attentionTraces({
-    waiting: props.waiting,
-    status: props.status,
-    drawerOpen: true,
-    tab: selected.value,
-  }),
-)
+const traces = computed(() => attentionTraces({ waiting: props.waiting, tab: selected.value }))
 
 const minute = useMinuteClock()
 const workView = computed(() =>
