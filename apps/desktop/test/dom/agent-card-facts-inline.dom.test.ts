@@ -190,7 +190,6 @@ describe('durable card facts in the conversation', () => {
       m.q('exchange-toggle').click()
       await nextTick()
       expect(m.all('cancel-queued')).toHaveLength(0)
-      expect(m.all('stop-queued')).toHaveLength(0)
       expect(m.q('queued-state').textContent).toContain('not sent')
       expect(m.all('outside-card')).toHaveLength(1)
       expect(m.q('queued-entry').getAttribute('data-carded')).toBe(by === null ? 'false' : 'true')

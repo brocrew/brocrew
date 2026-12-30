@@ -121,12 +121,6 @@ export async function executeRuntimeCommand(
         command.messageId,
         sink,
       )) satisfies Answer<'cancelQueuedMessage'>
-    case 'takeBackAndStop':
-      return (await host.takeBackAndStop(
-        command.sessionId,
-        command.messageId,
-        sink,
-      )) satisfies Answer<'takeBackAndStop'>
     case 'respondPermission':
       return (await host.respondPermission(
         command.sessionId,

@@ -501,9 +501,7 @@ defineExpose({ focusItem, toNewest: () => void jumpBack() })
           :can-cancel-recorded="props.canCancelRecorded"
           :held="heldIds"
           @open-conversation="(sessionId) => $emit('openConversation', sessionId)"
-          :can-stop="props.canStopTurn"
           @cancel="(messageId) => $emit('cancelQueued', messageId)"
-          @stop="(messageId) => $emit('stopQueued', messageId)"
           @restore="(text, handed) => $emit('restoreQueued', text, handed)"
         />
         <AssistantMessage

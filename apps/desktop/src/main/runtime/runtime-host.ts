@@ -5182,17 +5182,6 @@ export class RuntimeHost implements LiveHost {
     return this.sendNotices.cancelQueuedMessage(sessionId, messageId, by)
   }
 
-  async takeBackAndStop(sessionId: string, messageId: string, by: Caller): Promise<void> {
-    await this.cancelQueuedMessage(sessionId, messageId, by)
-    // Nothing runs it here, as after a restart while its server is away: the stop is kept for then.
-    if (!this.slots.get(sessionId)?.session && this.runsOnAServer(sessionId))
-      return this.stopAsks.stopOnceItsServerIsBack(sessionId, by)
-    // The same breadcrumb a Stop writes, before the ask, so it lands on the turn it stops.
-    this.noteUserCommand(sessionId, 'interrupted', by)
-    const session = this.callerGates.sessionFor(sessionId, () => {})
-    await this.stopAsks.interruptLiveSession(session, by, 'Message cancelled. ')
-  }
-
   private readonly turnGate = new TurnGate({
     noPickIsOnItsWay: (sessionId) => this.sessionSettings.noPickIsOnItsWay(sessionId),
     itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),

@@ -67,7 +67,6 @@ export type RuntimeCommand =
   | ({ kind: 'sendInterrupting' } & SendInput)
   | ({ kind: 'queueMessage' } & SendInput)
   | ({ kind: 'cancelQueuedMessage' } & CancelQueuedMessageInput)
-  | ({ kind: 'takeBackAndStop' } & CancelQueuedMessageInput)
   | ({ kind: 'respondPermission' } & RespondPermissionInput)
   | ({ kind: 'respondUserInput' } & RespondUserInputInput)
   | ({ kind: 'answerAction' } & AnswerActionInput)

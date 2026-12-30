@@ -25,7 +25,6 @@ import MarkdownWords from './MarkdownWords.vue'
 import { workIsWith } from '../lib/where-the-work-is'
 import { fromOutside, inACard, THIS_CONVERSATION } from '../lib/from-outside'
 import { MESSAGE_KIND_WORD } from '../lib/outgoing-card'
-import { isOnlyAStopWord } from '../lib/a-stop-word'
 import { heldForAnother } from '../lib/held-for-another'
 
 /**
@@ -104,8 +103,6 @@ const props = withDefaults(
      * words and offers nothing.
      */
     canRestore?: boolean
-    /** Whether the running turn can be stopped from here. */
-    canStop?: boolean
   }>(),
   { canRestore: true },
 )
@@ -132,8 +129,6 @@ const emit = defineEmits<{
    * is not offered.
    */
   cancel: [messageId: string]
-  /** Take back this held stop word and stop the turn, so the word is never sent. */
-  stop: [messageId: string]
   /**
    * Put the message back in the composer — the way out of the two endings that cannot be undone.
    *
@@ -227,14 +222,6 @@ const theirs = computed(
  * ⚑ The words are the go-ahead's.
  */
 const goAhead = computed(() => props.item.goAhead === true)
-
-/** A held message that is only "stop" is offered as a stop of the turn, in one press. */
-const meansStop = computed(
-  () =>
-    props.canStop === true &&
-    !(props.item.attachments?.length ?? 0) &&
-    isOnlyAStopWord(props.item.text),
-)
 
 /**
  * 🔴 **658 · a HELD row sits in the frame its delivered row will** — `lib/from-outside.ts` decides.
@@ -506,15 +493,6 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                holds, and a press there took back the head, a different message. -->
           <!-- ⚑ **D-017b** — none where this window is not fed it: nothing here holds it to take
                it back from. -->
-          <button
-            v-if="waiting() && mayTakeItBack && item.messageId !== undefined && meansStop"
-            type="button"
-            class="link"
-            data-cy="stop-queued"
-            @click="emit('stop', item.messageId)"
-          >
-            Stop now
-          </button>
           <button
             v-if="waiting() && mayTakeItBack && item.messageId !== undefined"
             type="button"
