@@ -23,6 +23,7 @@ import {
   type MessagePathPlace,
 } from '../../message-paths'
 import { realPathOf } from '../../read-text-file'
+import { folderSize } from '../../remote-server/folder-archive'
 import type { FolderCopy } from '../../remote-server/files'
 import type { ServerFiles } from '../../remote-server/named-files'
 import type { PreparedSendFiles } from '../send-overflow'
@@ -158,16 +159,26 @@ export class LocationAccess {
   }
 
   /** What each path-like text in one message names now ({@link resolveMessagePaths}). */
-  resolveMessagePaths(ask: MessagePathAsk): Promise<MessagePath[]> {
-    if (ask.sessionId !== null && this.runsOnAServer(ask.sessionId)) {
-      return this.namedThere(ask.sessionId, ask.texts)
+  async resolveMessagePaths(ask: MessagePathAsk): Promise<MessagePath[]> {
+    const id = ask.sessionId
+    const remote = id !== null && this.runsOnAServer(id)
+    const paths = remote
+      ? await this.namedThere(id, ask.texts)
+      : await resolveMessagePaths(
+          ask.texts,
+          this.messageFolderOf(id),
+          this.deps.messagePathPlace ?? THIS_COMPUTER,
+          { mayOpen: true },
+        )
+    if (!ask.includeFolderSize) return paths
+    const server = remote ? this.filesThere(id) : null
+    for (const [index, entry] of paths.entries()) {
+      if (!entry.found || entry.kind !== 'folder') continue
+      const size = remote ? server?.sizeOfFolder?.(entry.absolute) : folderSize(entry.absolute)
+      const measured = await size?.catch(() => undefined)
+      if (measured !== undefined) paths[index] = { ...entry, folderSize: measured }
     }
-    return resolveMessagePaths(
-      ask.texts,
-      this.messageFolderOf(ask.sessionId),
-      this.deps.messagePathPlace ?? THIS_COMPUTER,
-      { mayOpen: true },
-    )
+    return paths
   }
 
   /** A press on a message's path: opened if it is a document on the allowlist, else shown. */

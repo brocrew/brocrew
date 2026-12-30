@@ -10,7 +10,8 @@ import { pluginToolNotes } from '../plugins/tool-notes'
 import { pathSaid } from '../runtime/tool-families/documents'
 import { CONNECTION_OPTIONS, runSsh, type SshSeams } from './ssh'
 import { folderCommand } from './ask'
-import { packFolder, unpackFolder, type FolderSize, type OmittedEntries } from './folder-archive'
+import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
+import { packFolder, unpackFolder, type OmittedEntries } from './folder-archive'
 
 type TransferToClear = { readonly id: string; readonly direction: 'upload' | 'download' }
 

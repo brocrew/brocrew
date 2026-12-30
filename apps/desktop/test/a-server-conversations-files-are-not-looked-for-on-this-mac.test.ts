@@ -149,6 +149,7 @@ beforeEach(() => {
             if (text === 'a copied folder') return { path, kind: 'folder' }
             return path in files() ? { path, kind: 'file' } : null
           }),
+        sizeOfFolder: async () => ({ files: 3, bytes: 42 }),
         bringFolder: async (path, into) => {
           const copy = join(mkdtempSync(join(into, 'copy-')), basename(path))
           mkdirSync(copy)
@@ -223,6 +224,9 @@ it('keeps a completed server folder in Files with its skipped-entry notice', asy
   expect(await host.resolveMessagePaths({ sessionId: id, texts: [text] })).toMatchObject([
     { text, found: true, kind: 'folder', onServer: true },
   ])
+  expect(
+    await host.resolveMessagePaths({ sessionId: id, texts: [text], includeFolderSize: true }),
+  ).toMatchObject([{ found: true, folderSize: { files: 3, bytes: 42 } }])
   expect(await host.openMessagePath({ sessionId: id, text })).toEqual({ ok: true, did: 'shown' })
   const [copy] = (await host.personDocuments.list()).filter((entry) => entry.title === text)
   expect(copy).toMatchObject({ title: text, form: 'folder', server: null })

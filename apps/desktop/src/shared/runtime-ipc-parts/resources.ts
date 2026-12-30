@@ -339,6 +339,13 @@ export type RevealResult = { ok: true; path: string } | { ok: false; reason: 'no
 export interface MessagePathAsk {
   readonly sessionId: string | null
   readonly texts: readonly string[]
+  /** Requested for a folder the person is about to copy, not when painting message paths. */
+  readonly includeFolderSize?: boolean
+}
+
+export interface FolderSize {
+  readonly files: number
+  readonly bytes: number
 }
 
 /** One path-like text, as main resolved it now: nothing, or a file or a folder that is there. */
@@ -352,6 +359,7 @@ export type MessagePath =
       /** The last part of the path, for the link's name. */
       readonly name: string
       readonly kind: 'file' | 'folder'
+      readonly folderSize?: FolderSize
       /** Whether a press opens it: only a file whose type is on main's document allowlist. */
       readonly opens: boolean
       /** It is on a server: a press brings a copy, which is kept with the conversation's files. */

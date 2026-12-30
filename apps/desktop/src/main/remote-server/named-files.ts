@@ -1,4 +1,5 @@
 import { posix } from 'node:path'
+import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
 import type { ProviderConnection } from '@brobot2/shared'
 import { serverFiles, type BroughtFile, type FolderCopy } from './files'
 import { asALine, askServer, FROM_HOME, type SshSeams } from './ssh'
@@ -75,6 +76,7 @@ export interface ServerFiles {
   named(texts: readonly string[]): Promise<readonly (string | null)[]>
   namedEntries?(texts: readonly string[]): Promise<Found>
   bringFolder?(path: string, into: string): Promise<FolderCopy>
+  sizeOfFolder?(path: string): Promise<FolderSize>
   bring(path: string): Promise<BroughtFile>
 }
 
@@ -86,6 +88,7 @@ export function filesOnServer(
   return {
     namedEntries: (texts) => namedEntries(host, cwd, texts),
     bringFolder: (path, into) => serverFiles({ host, connection: id, cwd }).bringFolder(path, into),
+    sizeOfFolder: (path) => serverFiles({ host, connection: id, cwd }).sizeOfFolder(path),
     named: (texts) => namedFiles(host, cwd, texts),
     bring: (path) => serverFiles({ host, connection: id, cwd }).bring(path),
   }

@@ -1,6 +1,7 @@
 import { lstat, mkdir, mkdtemp, opendir, rm, symlink, link, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, posix, win32 } from 'node:path'
 import { create, extract, type ReadEntry } from 'tar'
+import type { FolderSize } from '../../shared/runtime-ipc-parts/resources'
 
 export interface OmittedEntries {
   readonly count: number
@@ -17,11 +18,6 @@ function omissions() {
     },
     result: (): OmittedEntries => ({ count, names }),
   }
-}
-
-export interface FolderSize {
-  readonly files: number
-  readonly bytes: number
 }
 
 /** The size shown before copying. A symlink never adds its target's bytes. */
