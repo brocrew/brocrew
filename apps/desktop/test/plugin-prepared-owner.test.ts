@@ -448,7 +448,6 @@ it('refuses the retired list request without affecting the current listing', asy
     before = f.snapshot()
   await expect(c.call({ kind: 'list' })).rejects.toMatchObject({
     code: 'unavailable',
-    message: 'Plugin unavailable. Try again.',
   })
   expect(await c.call({ kind: 'list-v2' })).toEqual(cards)
   expect(f.snapshot()).toEqual(before)

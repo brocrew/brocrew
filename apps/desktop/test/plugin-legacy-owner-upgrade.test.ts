@@ -9,12 +9,15 @@ import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
 import { createPluginSupervisorLauncher } from '../src/main/plugins/supervisor/launcher'
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
 import { OWNER_WIRE } from '../src/main/plugins/supervisor/protocol'
+import { SupervisorStorage } from '../src/main/plugins/supervisor/storage'
+import { bundleAWorker } from './helpers/bundle-a-worker'
 
 let parent = ''
 let child: ChildProcess | undefined
 let owner: PluginSupervisor | undefined
 let lease: PluginWorkspaceLease | undefined
 afterEach(async () => {
+  vi.restoreAllMocks()
   await lease?.close()
   await owner?.shutdown()
   if (child && child.exitCode === null && child.signalCode === null) {
@@ -25,69 +28,75 @@ afterEach(async () => {
   if (parent) await rm(parent, { recursive: true, force: true })
 })
 
-it('replaces a still-running signed-frame supervisor automatically on start', async () => {
+it('leaves a running wire-1 owner alone and takes over after its lock is released', async () => {
   parent = await realpath(
     await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/tmp', 'legacy-owner-')),
   )
   const root = join(parent, 'p'),
     workspaceRoot = join(parent, 'w')
-  const entry = join(root, 'supervisor-entries', 'old', 'entry.cjs')
-  const config = join(root, 'supervisor-launches', 'old', 'launch.json')
-  for (const folder of [
-    join(root, 'supervisor'),
-    join(root, 'supervisor-entries', 'old'),
-    join(root, 'supervisor-launches', 'old'),
-    workspaceRoot,
-  ])
-    await mkdir(folder, { recursive: true })
-  const epoch = randomUUID()
-  await writeFile(config, JSON.stringify({ root, epoch }))
-  await writeFile(
-    entry,
-    `
-const {readFileSync,writeFileSync}=require('node:fs');
-const {join}=require('node:path');
-const {createHash}=require('node:crypto');
-const {createServer}=require('node:net');
-const {root,epoch}=JSON.parse(readFileSync(process.argv[2],'utf8'));
-const key='a'.repeat(64);
-const record={version:1,epoch,key,phase:'accepting',wire:{major:1,minMinor:0,maxMinor:0,features:[]}};
-writeFileSync(join(root,'supervisor','owner.json'),JSON.stringify(record));
-const pipe='\\\\\\\\.\\\\pipe\\\\brocrew-plugin-owner-'+createHash('sha256').update('brocrew-plugin-owner\\0'+key).digest('hex').slice(0,32);
-const path=process.platform==='win32'?pipe:join(root,'supervisor','owner.sock');
-writeFileSync(join(root,'supervisor-launches','old','service.json'),JSON.stringify({format:1,ready:true,pid:process.pid}));
-createServer(socket=>{socket.write(JSON.stringify({challenge:'b'.repeat(64)})+'\\n');socket.on('data',bytes=>{const frame=JSON.parse(String(bytes));if(!frame.mac)socket.destroy()})}).listen(path,()=>process.send('ready'));
-`,
+  await mkdir(workspaceRoot)
+  const storage = new SupervisorStorage(root, [workspaceRoot], true)
+  const previous = {
+    version: 1 as const,
+    epoch: randomUUID(),
+    phase: 'accepting' as const,
+    wire: { ...OWNER_WIRE, major: 1 },
+  }
+  const worker = await bundleAWorker(
+    'test/fixtures/owner-lock-supervisor.child.ts',
+    parent,
+    'lock.cjs',
   )
-  child = spawn(process.execPath, [entry, config], {
-    stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+  storage.write(previous)
+  const lock = storage.lock
+  storage.close()
+
+  const holder = spawn(process.execPath, [worker, lock, 'hold'], {
+    stdio: ['pipe', 'pipe', 'inherit'],
   })
-  expect((await once(child, 'message'))[0]).toBe('ready')
-  const oldExit = once(child, 'exit')
-  const launch = createPluginSupervisorLauncher({
+  child = holder
+  const oldExit = once(holder, 'exit')
+  expect(String((await once(holder.stdout, 'data'))[0]).trim()).toBe('held')
+  const launchFolder = join(root, 'supervisor-launches', 'old')
+  await mkdir(launchFolder, { recursive: true })
+  await writeFile(
+    join(launchFolder, 'service.json'),
+    JSON.stringify({ format: 1, ready: true, pid: holder.pid }),
+  )
+
+  const signal = vi.spyOn(process, 'kill')
+  const launcher = createPluginSupervisorLauncher({
     root,
     workspaceRoots: [workspaceRoot],
     resourcesRoot: join(parent, 'missing-resources'),
   })
-  const replacing = vi.fn(async () => {
-    await expect(launch()).rejects.toMatchObject({ code: 'unavailable' })
-    await oldExit
-    owner = await PluginSupervisor.start({
+  await expect(launcher()).rejects.toMatchObject({ code: 'unavailable' })
+  expect(signal.mock.calls.some(([pid]) => pid === holder.pid)).toBe(false)
+
+  const recoverPrevious = vi.fn(async () => true)
+  const launch = vi.fn(async () => {
+    owner = await PluginSupervisor.start({ root, workspaceRoots: [workspaceRoot], recoverPrevious })
+  })
+  const attach = () =>
+    PluginWorkspaceLease.attach({
       root,
-      workspaceRoots: [workspaceRoot],
-      recoverPrevious: async () => true,
+      workspaceRoot,
+      build: 'new-build',
+      generation: randomUUID(),
+      launch,
     })
-  })
-  lease = await PluginWorkspaceLease.attach({
-    root,
-    workspaceRoot,
-    build: 'new-build',
-    generation: randomUUID(),
-    launch: replacing,
-  })
-  expect(replacing).toHaveBeenCalledOnce()
-  expect(lease.epoch).not.toBe(epoch)
+  await expect(attach()).rejects.toMatchObject({ code: 'incompatible' })
+  expect(launch).toHaveBeenCalledOnce()
+  expect(recoverPrevious).not.toHaveBeenCalled()
+  expect(holder.exitCode).toBeNull()
+  expect(holder.signalCode).toBeNull()
+
+  holder.stdin.write('release\n')
+  expect(await oldExit).toEqual([0, null])
+  lease = await attach()
+  expect(launch).toHaveBeenCalledTimes(2)
+  expect(recoverPrevious).toHaveBeenCalledOnce()
+  expect(recoverPrevious).toHaveBeenCalledWith(previous)
+  expect(lease.epoch).not.toBe(previous.epoch)
   expect(lease.features).toEqual(OWNER_WIRE.features)
-  expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
-  expect(await lease.close()).toBe(true)
 }, 30_000)
