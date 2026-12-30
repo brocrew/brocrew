@@ -14,6 +14,7 @@ import {
 import { SupervisorStorage } from './storage'
 import { releasedDrainStalled } from './released-drain'
 import { isInside } from '@brobot2/shared/paths'
+import { realPath } from '../private-files'
 import { workspacePluginRoot } from '../root-selection'
 import {
   compatible,
@@ -955,11 +956,11 @@ export function pluginSupervisorRoot(options: {
 }): string | null {
   if (!options.hidden) {
     if (typeof options.workspaceRoot !== 'string') refuse()
-    const defaultRoot = defaultPluginRoot(options.appData)
+    const appData = realPath(options.appData)
     return workspacePluginRoot({
-      appData: options.appData,
+      appData,
       workspaceRoot: options.workspaceRoot,
-      defaultRoot,
+      defaultRoot: defaultPluginRoot(appData),
     })
   }
   const root = options.scratchRoot

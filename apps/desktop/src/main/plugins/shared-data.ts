@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { createHash } from 'node:crypto'
 import { workspacePluginRoot } from './root-selection'
 import { defaultPluginRoot } from './supervisor/client'
+import { realPath } from './private-files'
 import { privateChild, privateRoot, PluginHostError } from './node-host-files'
 import { verifiedPluginDigest, type VerifiedPluginPackage } from './package-verifier'
 import { sharedWorkspaceLabel, SHARED_DATA_FEATURE } from './shared-data-contract'
@@ -35,7 +36,7 @@ export function sharedDataOwner(options: {
   if (options.hidden) return undefined
   if (![options.appData, options.root, options.workspaceRoot].every(isAbsolute))
     throw new PluginHostError('paths')
-  const appData = realpathSync(options.appData)
+  const appData = realPath(options.appData)
   const workspaceRoot = realpathSync(options.workspaceRoot)
   if (!lstatSync(workspaceRoot).isDirectory()) throw new PluginHostError('paths')
   const defaultRoot = defaultPluginRoot(appData)
@@ -54,7 +55,7 @@ export function sharedDataOwner(options: {
 /** Revalidate the app-owned identity at launch; no process environment supplies a root. */
 export function checkedSharedDataOwner(input: SharedDataOwner, hostRoot: string): SharedDataOwner {
   const owner = SharedDataOwner.parse(input)
-  const appData = realpathSync(owner.appData),
+  const appData = realPath(owner.appData),
     root = resolve(hostRoot, '..')
   const isDefault = same(root, defaultPluginRoot(appData))
   const checked: SharedDataOwner | undefined =
