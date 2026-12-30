@@ -99,7 +99,6 @@ export const conversationCommands = [
   // `messageId` is required, so a command without one fails the parse rather than cancelling a
   // message nobody named.
   z.object({ kind: z.literal('cancelQueuedMessage'), sessionId, messageId }),
-  z.object({ kind: z.literal('takeBackAndStop'), sessionId, messageId }),
   z.object({
     kind: z.literal('respondPermission'),
     sessionId,

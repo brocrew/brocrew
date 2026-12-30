@@ -73,6 +73,7 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        webviewTag: true,
         ...(phone ? { additionalArguments: [PHONE_ACCESS_WINDOW_ARGUMENT] } : {}),
       },
     }))

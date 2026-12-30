@@ -20,8 +20,10 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     },
   })
   const picture = shallowRef<Picture | null>(null)
+  /** `press` tells one press from the next, also on the same link. */
+  const website = shallowRef<{ address: string; press: number } | null>(null)
   const showing = documentView.showing
-  const active = computed(() => !!(picture.value || showing.value))
+  const active = computed(() => !!(picture.value || website.value || showing.value))
   let origin: HTMLElement | null = null
   /** The row of a shown file it was opened from, whose presses change with how a press went. */
   let originRow: Element | null = null
@@ -42,7 +44,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     fromLibrary = opener !== undefined
     if (!fromLibrary && library?.opened.value) library.closePreview()
     documentView.close()
-    picture.value = null
+    picture.value = website.value = null
     pending = true
     waitsHere = false
     asked++
@@ -83,7 +85,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     }
     if (failed !== null || mine !== asked || showing.value?.resourceId !== id) return failed
     if (back) openedFrom(back)
-    picture.value = null
+    picture.value = website.value = null
     if (fromLibrary) {
       fromLibrary = false
       library?.closePreview()
@@ -96,10 +98,15 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     picture.value = file
   }
 
+  function openWebsite(address: string) {
+    begin()
+    website.value = { address, press: asked }
+  }
+
   watch(
     // Getters: a shallow ref here would call back each time the open file is renewed, and take the
     // cursor from somebody who is writing meanwhile.
-    [() => picture.value, () => showing.value?.press],
+    [() => picture.value, () => website.value, () => showing.value?.press],
     () => {
       if (!active.value) return
       pending = false
@@ -119,7 +126,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     pending = false
     fromLibrary = false
     openedFrom(null)
-    picture.value = null
+    picture.value = website.value = null
     documentView.close()
     if (wasLibrary && library?.opened.value) library.closePreview()
     if (restore)
@@ -162,6 +169,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     available,
     active,
     picture,
+    website,
     showing,
     now,
     renew,
@@ -170,6 +178,7 @@ export function usePanelPreview(props: ConversationPaneProps, pane: Ref<HTMLElem
     open,
     openOrSay,
     image,
+    openWebsite,
     close,
   }
 }
