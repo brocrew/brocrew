@@ -16,6 +16,7 @@ import {
   type UserInputItem,
 } from '../lib/transcript'
 import { useAssistantTimes } from './useAssistantTimes'
+import { usePause } from './usePause'
 
 /** The person's assistant, for Settings and its conversation's menu. */
 interface AssistantSwitch {
@@ -70,6 +71,7 @@ export function useAssistantConversation(options: {
   onScreen: () => string
 }) {
   const { runtime, store, drafts } = options
+  const { paused } = usePause()
   const isOn = ref<boolean | null>(null)
   /** Whose conversation it is by main's word. */
   const chosen = ref<string | null>(null)
@@ -231,10 +233,9 @@ export function useAssistantConversation(options: {
   const heardAt = computed(() =>
     news.value.reduce((last, item, now) => (item.kind === 'user' ? now : last), -1),
   )
+  const areOnTheWay = computed(() => said.value !== null && heardAt.value === -1)
   /** What came since the person spoke; nothing while their words are still on the way. */
-  const since = computed(() =>
-    said.value !== null && heardAt.value === -1 ? [] : news.value.slice(heardAt.value + 1),
-  )
+  const since = computed(() => (areOnTheWay.value ? [] : news.value.slice(heardAt.value + 1)))
 
   const answer = computed(
     () =>
@@ -364,6 +365,8 @@ export function useAssistantConversation(options: {
     answer,
     cards,
     trouble,
+    /** Their last words wait until the person lifts their pause over everyone. */
+    waitsForResume: computed(() => paused.value && areOnTheWay.value),
     /** What the person says now, or said last, ended its work. */
     hasStopped: computed(
       () => isStopped.value && wasAtWork.value && !working.value && cards.value.length === 0,

@@ -7,7 +7,8 @@ import {
 } from './runtime-screen-fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
-import type { ResumedSession } from '../../src/shared/runtime-ipc'
+import type { TranscriptEvent } from '../../src/shared/conversation-events'
+import type { PauseAct, ResumedSession } from '../../src/shared/runtime-ipc'
 import { META, mount, windowCleanup, type Mounted } from './harness'
 import { settleFrames as settle } from './settle-dom'
 
@@ -106,6 +107,47 @@ it('sends words after a start that failed as if nobody had tried', async () => {
   await ask(m, 'What is on the menu?')
   await expect.poll(() => runtime.startAndSend.mock.calls.length).toBe(1)
   await expect.poll(() => box(m).value).toBe('What is on the menu?')
+})
+
+it('says why nothing comes while everyone is paused, until Resume', async () => {
+  let kept = false
+  const pause = async (act: PauseAct) => (act === 'read' ? kept : (kept = act !== 'resume'))
+  Object.assign(window.api.runtime, { pause })
+  const { m, tells } = await screen()
+  const says = (words: string | RegExp) =>
+    expect.poll(() => m.q('assistant-doing').textContent).toMatch(words)
+  const pauseEveryone = async (): Promise<void> => {
+    await userEvent.click(m.q('pause'))
+    await userEvent.click(m.q('pause'))
+    await expect.poll(() => m.all('resume').length).toBe(1)
+  }
+  const words = 'What is on the menu?'
+  await press(m)
+  await pauseEveryone()
+  await says(/^$/)
+
+  await ask(m, words)
+  await says(/^Everyone is paused\. Resume at the top\.$/)
+  tells({ type: 'message_queued', messageId: 'held', text: words } as TranscriptEvent)
+  await settle()
+  await says(/^Everyone is paused\. Resume at the top\.$/)
+
+  await userEvent.click(m.q('resume'))
+  await says(/^$/)
+  tells(
+    { type: 'message_unqueued', messageId: 'held', reason: 'sent' } as TranscriptEvent,
+    { type: 'user_turn', text: words },
+    { type: 'status', state: 'working' },
+  )
+  await says(/…$/)
+
+  await pauseEveryone()
+  await says(/…$/)
+  tells({ type: 'assistant_message', text: 'Soup.' }, { type: 'status', state: 'idle' })
+  await says(/^$/)
+  expect(m.q('assistant-answer').textContent).toContain('Soup.')
+  await userEvent.click(m.q('resume'))
+  await expect.poll(() => m.all('resume').length).toBe(0)
 })
 
 it('writes one line of times for a request, and none of its words', async () => {
