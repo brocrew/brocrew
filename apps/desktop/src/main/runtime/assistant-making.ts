@@ -4,7 +4,7 @@ import type { AssistantApart } from '../../shared/assistant'
 import type { ModelAndEffort } from '../../shared/model-choice-contracts'
 import type { OwnInstructionsVersion, OwnInstructionsWrite } from '../../shared/own-instructions'
 import { PRODUCT_NAME } from '../../shared/product-name'
-import { serverNotReached, type ProviderLaunchChoices } from '../../shared/provider-launch'
+import type { ProviderLaunchChoices } from '../../shared/provider-launch'
 import { THE_APP_DID_IT, type ActedBy } from '../../shared/who-did-it'
 import type { SessionStore } from '../db/session-store'
 import type { RuntimeHostDeps } from './host-dependencies'
@@ -171,12 +171,13 @@ export class AssistantMaking {
     let notKnown: RunsOn | null = null
     let aKey: RunsOn | null = null
     for await (const [choices, startsHere] of this.whereItCouldRun(usual)) {
-      const { defaultConnectionId: connectionId, list, ready } = choices
+      const { auth, defaultConnectionId: connectionId, list, ready } = choices
       const pair = choices.defaultModelToSend ?? list.startsOn
       if (ready === false || connectionId === undefined || pair === null) continue
       const runsOn = { provider: list.provider, connectionId, ...pair }
+      const isAway = auth.state === 'unknown' && auth.server !== undefined
       if (keys.saved(list.provider, connectionId).set) aKey ??= runsOn
-      else if (ready || (startsHere && !serverNotReached(choices.auth))) return runsOn
+      else if (ready || (startsHere && !isAway)) return runsOn
       else notKnown ??= runsOn
     }
     return notKnown ?? aKey
