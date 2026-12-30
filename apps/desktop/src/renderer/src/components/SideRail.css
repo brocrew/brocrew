@@ -114,9 +114,14 @@
 }
 
 .rail-scroll {
+  --side: var(--space-6);
+
+  display: flex;
   min-height: 0;
   flex: 1;
-  padding: var(--space-7) var(--space-6) var(--space-6);
+  flex-direction: column;
+  padding: var(--space-7) var(--side) 0;
+  container: rail-places / size;
   overflow: auto;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   scrollbar-width: thin;
@@ -130,7 +135,34 @@
   margin-top: 0;
 }
 
-.rail:not([data-collapsed='true']) .rail-destinations .rail-item {
+.rail-destinations {
+  flex: none;
+}
+
+.rail-conversations {
+  flex: none;
+  padding-bottom: var(--space-6);
+}
+
+.rail-conversations :deep(.rail-other-heading) {
+  margin-top: 0;
+}
+
+/* The places stay whole and the conversations scroll below them. A window too low for the places
+   and a conversation scrolls both together; the icons alone need less. */
+@container rail-places (min-height: 340px) or ((min-height: 290px) and style(--folded: 1)) {
+  .rail-conversations {
+    min-height: 0;
+    flex: 1;
+    padding-inline: var(--side);
+    margin-inline: calc(-1 * var(--side));
+    overflow: auto;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+.rail-destinations .rail-item {
   min-height: 28px;
   padding-block: var(--space-2);
 }
@@ -343,8 +375,14 @@
 }
 
 .rail[data-collapsed='true'] .rail-scroll {
-  padding-right: var(--space-4);
-  padding-left: var(--space-4);
+  --side: var(--space-4);
+  --folded: 1;
+
+  padding-top: var(--space-3);
+}
+
+.rail[data-collapsed='true'] .rail-conversations {
+  margin-top: var(--space-4);
 }
 
 .rail[data-collapsed='true'] .rail-item {

@@ -276,17 +276,30 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
     expect(given.text).not.toContain('not being worked on')
   })
 
-  it('🔴 a follow-up naming a parked piece ends its wait, and a turn that ends with it open stalls it again', async () => {
+  it('🔴 a follow-up leaves a timed wait in place, and a new status exposes the stall under it', async () => {
     const fixture = await aHelperHoldingAPiece('auto')
     const { child } = fixture
     expect((await parkIt(fixture)).outcome).toBe('ok')
-    expect(store.openPiecesOf(child).map((one) => one.state)).toEqual(['waiting-on-purpose'])
+    const marked = store.openPiecesOf(child)[0]
+    expect(marked).toMatchObject({
+      state: 'waiting-on-purpose',
+      statusLine: { waiting: true, on: { kind: 'time' } },
+    })
 
     const turns = rowsIn(child, 'turn')
     const followed = await followUpFrom(fixture, 'the review is done, carry on')
     expect(followed.outcome, JSON.stringify(followed)).toBe('ok')
     await waitFor(() => rowsIn(child, 'turn') > turns, 'the follow-up’s turn to end')
 
+    const [waiting] = store.openPiecesOf(child)
+    expect(waiting).toMatchObject({ state: 'waiting-on-purpose', stalledBecause: null })
+    expect(waiting?.statusLine).toEqual(marked?.statusLine)
+
+    const cleared = await toolCall(child, 'update_work', {
+      piece: fixture.held.label,
+      status: 'the review landed',
+    })
+    expect(cleared.outcome, JSON.stringify(cleared)).toBe('ok')
     const [piece] = store.openPiecesOf(child)
     expect([piece?.state, piece?.stalledBecause]).toEqual(['stalled', 'turn_ended'])
     expect(piece?.statusLine?.waiting).toBeUndefined()

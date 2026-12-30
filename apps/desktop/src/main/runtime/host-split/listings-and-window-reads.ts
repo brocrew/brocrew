@@ -61,8 +61,6 @@ import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import { aStallItsGiverCanBeToldOf, type StalledWork } from '../../../shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import { distilSkipping } from '../digest'
-import { MAX_DIGEST_SPAN_MS, WINDOW_WAS_CHOSEN, type DigestReading } from '../../../shared/digest'
 import type { QueuedMessage } from '../queued-message'
 import { type KeptCuts } from '../../turns-the-app-cut-file'
 import { type ListingReadFloor } from './answer-reads'
@@ -763,37 +761,6 @@ export class ListingsAndWindowReads {
       identity: binding?.identity ?? null,
       provider: binding?.provider ?? null,
       running: this.host.runningStateOf(conversation),
-    }
-  }
-
-  digest(from: number, to: number): DigestReading {
-    if (!(to > from) || to - from > MAX_DIGEST_SPAN_MS) {
-      throw new Error(
-        `a digest window must end after it starts and span at most ` +
-          `${String(MAX_DIGEST_SPAN_MS)} ms: ${String(from)}..${String(to)}`,
-      )
-    }
-    const identities = this.deps.store.agentIdentities()
-    const name = this.host.oneNamingPerAnswer(() => identities)
-    const started = performance.now()
-    const { read, distilled } = distilSkipping(this.deps.store.digestWindow(from, to), name)
-    return {
-      window: { from, to },
-      limit: { says: WINDOW_WAS_CHOSEN },
-      digest: {
-        sessions: new Set(read.rows.map((row) => row.sessionId)).size,
-        read: {
-          walk: read.walk,
-          ledgers: read.ledgers,
-          rowsUnread: read.rowsUnread,
-          ...ledgersSkippedOf(read.ledgersSkipped),
-        },
-        lines: distilled.lines,
-        gaps: distilled.gaps,
-        fanOut: distilled.fanOut,
-      },
-      heldByNoAgent: this.deps.store.conversationsHeldByNoAgent(),
-      cost: { totalMs: +(performance.now() - started).toFixed(2) },
     }
   }
 

@@ -190,7 +190,6 @@ const HOW_EACH_VERB_IS_BUILT: Record<RuntimeCommandKind, VerbRow> = {
   forestNodes: { how: 'plain-by-construction' },
   workUnder: { how: 'plain-by-construction' },
   processMemory: { how: 'nothing' },
-  digest: { how: 'plain-by-construction' },
   recentActivity: { how: 'plain-by-construction' },
   whoCalledWhom: { how: 'plain-by-construction' },
   // The preload copies each message's two ids.

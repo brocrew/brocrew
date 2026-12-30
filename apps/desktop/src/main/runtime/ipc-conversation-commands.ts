@@ -211,8 +211,7 @@ export const conversationCommands = [
   z.object({ kind: z.literal('personsQueue') }),
   z.object({ kind: z.literal('listConversations') }),
   z.object({ kind: z.literal('listRecentConversations') }),
-  // The span is not bounded here; main refuses one over `MAX_DIGEST_SPAN_MS` (the activity window
-  // read and `digest`).
+  // The activity window read bounds the span.
   z
     .object({
       kind: z.literal('recentActivity'),
@@ -220,11 +219,6 @@ export const conversationCommands = [
       to: z.number().int().nonnegative().safe(),
     })
     .strict(),
-  z.object({
-    kind: z.literal('digest'),
-    from: z.number().int().nonnegative(),
-    to: z.number().int().nonnegative(),
-  }),
   z.object({
     kind: z.literal('listLibrary'),
     /** Bounded because it is matched against every library entry. */

@@ -382,6 +382,9 @@ onMounted(() => {
           <div class="storage-copy">
             <h3>{{ STORAGE_PARTS[part.id].name }}</h3>
             <p>{{ STORAGE_PARTS[part.id].meaning }}</p>
+            <p v-if="part.id === 'backups'">
+              “Remove old copies” permanently deletes copies no longer needed for recovery.
+            </p>
             <p v-if="part.kept" data-cy="storage-kept">{{ storageKept(part.kept) }}</p>
           </div>
           <div class="storage-action">
@@ -393,7 +396,7 @@ onMounted(() => {
                 data-cy="storage-prune-backups"
                 @click="pruneBackups"
               >
-                Keep the last 2
+                Remove old copies
               </button></template
             ><button
               v-if="part.id === 'cache'"
