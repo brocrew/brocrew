@@ -6,9 +6,11 @@ import {
 } from '../lib/opening-a-document'
 import type { ShownFailure } from '../lib/shown-files'
 import type { KeptFile, ResourceDrawing, ResourceReading } from '../../../shared/runtime-ipc'
+import { usePersonDocuments } from './usePersonDocuments'
 
 /** Owns the file shown by one surface, regardless of how that surface presents it. */
 export function useOpenDocument(options: { read?: ResourceReader; draw?: ResourceDrawer }) {
+  const attention = usePersonDocuments()?.attention
   const reading = shallowRef<{
     resourceId: string
     result: ResourceReading
@@ -31,6 +33,7 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
   ): Promise<ResourceReading | null> {
     const read = options.read
     if (!aSurfaceMayOpenADocument(read)) return null
+    const at = Date.now()
     const asked = ++opens
     const result = await read(resourceId)
     if (!opensOn(result)) return result
@@ -40,6 +43,7 @@ export function useOpenDocument(options: { read?: ResourceReader; draw?: Resourc
     const drawing = drawn && draw !== undefined ? await draw(resourceId) : null
     if (asked !== opens) return result
     reading.value = { resourceId, result, drawing, ...told }
+    if (result.ok && (drawing === null || drawing.ok)) attention?.opened(resourceId, at)
     return result
   }
 

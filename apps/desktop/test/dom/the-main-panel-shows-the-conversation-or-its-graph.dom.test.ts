@@ -464,7 +464,7 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     await nextTick()
     await toGraph(m)
     await press(m, 'sess_arjun')
-    expect(tabs).toEqual(['open'])
+    await expect.poll(() => tabs).toEqual(['open'])
     expect(flips).toBe(1)
     // ⚑ The conversation on screen's own node raises its card the same way — ⛔ and asks the door
     // for nothing, since it is selected already; the press beside it did.
@@ -487,7 +487,7 @@ describe('the main panel shows the conversation, or its whole tree', () => {
     // ⛔ …and a node pressed with the drawer already open SETS the tab and never flips it shut
     // (`318` §2.3).
     await press(m, 'sess_arjun')
-    expect(tabs).toEqual(['open', 'open', 'open'])
+    await expect.poll(() => tabs).toEqual(['open', 'open', 'open'])
     expect(flips).toBe(2)
   })
 

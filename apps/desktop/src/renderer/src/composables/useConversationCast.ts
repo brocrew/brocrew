@@ -71,8 +71,8 @@ export function useConversationCast(props: Pick<ConversationPaneProps, 'record'>
    * this window does not hold it, says what the host refused in the host's own words, and selects
    * only after the claim has landed. ⚑ **UI-006 · a press on the Graph selects through it.**
    */
-  function goToConversation(conversation: string): void {
-    cast.goTo.value?.(conversation)
+  async function goToConversation(conversation: string): Promise<void> {
+    await cast.goTo.value?.(conversation)
   }
 
   return {

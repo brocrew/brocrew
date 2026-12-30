@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useClientApi } from '../client-provider/injection'
-import { useMinuteClock } from '../composables/useMinuteClock'
+import { useAgeClock } from '../composables/useAgeClock'
 import { TASK_TREE_TOP, useTaskTree } from '../composables/useTaskTree'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { agentName, type AgentIdentity } from '../../../shared/runtime-ipc'
@@ -27,7 +27,7 @@ const props = defineProps<{
 
 const sessions = useClientApi().sessions
 const cast = useWhoCalledWhom()
-const now = useMinuteClock()
+const now = useAgeClock()
 const tree = useTaskTree({
   read: (asked) => sessions.workUnder(asked),
   of: () => props.conversation,

@@ -204,6 +204,8 @@ export interface StartOptions extends ProviderRuntimeContext {
 }
 
 export interface ResumeOptions extends ProviderRuntimeContext {
+  /** The folder as it was given, where the provider may have noted its real path. */
+  cwd?: string
   /** As {@link StartOptions.replaces}. */
   replaces?: SessionHandle
   /**

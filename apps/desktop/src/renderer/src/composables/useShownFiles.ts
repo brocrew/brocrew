@@ -41,7 +41,13 @@ export function provideShownFiles(
   }
 
   async function inItsFolder(id: string): Promise<ShownFailure | null> {
+    const at = Date.now()
     const said = await doors.onRevealResource?.(id)
+    if (
+      said?.ok &&
+      documents?.documents.value?.some((file) => file.id === id && file.opens === 'folder')
+    )
+      documents.attention.opened(id, at)
     return said === undefined || said.ok ? null : said.reason === 'gone' ? 'gone' : 'failed'
   }
 

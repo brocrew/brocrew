@@ -8,6 +8,8 @@ import { computed, inject, ref, watch } from 'vue'
 import { libraryMatches, libraryWords } from '../../../shared/files-library'
 import type { PersonDocument } from '../../../shared/person-documents'
 import { usePersonDocuments } from '../composables/usePersonDocuments'
+import { useFilesVisit } from '../composables/useFilesVisit'
+import type { FileMark } from '../composables/useFilesAttention'
 import { SHOWN_FILES } from '../lib/shown-files'
 import { useSlashToSearch } from '../composables/useSlashToSearch'
 import CardEmpty from './CardEmpty.vue'
@@ -21,8 +23,20 @@ const props = defineProps<{ active: boolean }>()
 const files = usePersonDocuments()
 const here = inject(SHOWN_FILES, null)
 const all = computed(() => files?.documents.value ?? [])
+useFilesVisit(
+  () => props.active && files?.documents.value != null,
+  (interacted) => files?.attention.seen(interacted),
+)
 /** The one conversation whose files are listed; null for every one. */
 const from = ref<string | null>(null)
+const marks = computed(() => {
+  const marked = new Map<string, FileMark>()
+  for (const file of all.value) {
+    const mark = files?.attention.mark(file)
+    if (mark !== undefined) marked.set(file.id, mark)
+  }
+  return marked
+})
 const listed = computed(() =>
   from.value === null ? all.value : (files?.shownIn(from.value) ?? []),
 )
@@ -46,7 +60,12 @@ const shown = computed(() => {
     if (libraryMatches(itsWords, words)) own.push(one)
     else if (libraryMatches([...itsWords, files?.from(one) ?? ''], words)) byConversation.push(one)
   }
-  return [...own, ...byConversation]
+  const matching = [...own, ...byConversation]
+  if (marks.value.size === 0) return matching
+  const marked: PersonDocument[] = []
+  const rest: PersonDocument[] = []
+  for (const file of matching) (marks.value.has(file.id) ? marked : rest).push(file)
+  return [...marked, ...rest]
 })
 function open(id: string): void {
   const file = all.value.find((one) => one.id === id)
@@ -95,6 +114,7 @@ useSlashToSearch(
         class="documents-rows"
         collection="documents"
         :files="shown"
+        :marks="marks"
         :can-open="here?.canOpen ?? false"
         :failures="here?.failures"
         :opening="here?.opening"

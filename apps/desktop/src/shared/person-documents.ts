@@ -42,6 +42,9 @@ export interface PersonDocument {
   readonly conversations: readonly string[]
   /** When it was last shown, epoch ms. */
   readonly shownAt: number
+  /** When this file was first shown, and when a later show last said what changed. */
+  readonly firstShownAt?: number
+  readonly changedShownAt?: number
 }
 
 /**
