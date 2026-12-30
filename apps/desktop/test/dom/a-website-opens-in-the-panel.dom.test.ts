@@ -90,8 +90,12 @@ it('goes on with the website: its links, Back, another address, and the browser'
   await press('website-browser')
   expect(opened).toHaveBeenLastCalledWith(MAP, '_blank', 'noopener')
   await userEvent.fill(address(), 'boats.example')
+  await tells('did-navigate', { url: HARBOUR })
+  expect(address().value, 'what one is writing stays').toBe('boats.example')
   await userEvent.keyboard('{Enter}')
   expect(asked).toEqual(['back', 'https://boats.example'])
+  await tells('did-navigate', { url: 'https://boats.example/' })
+  expect(address().value).toBe('https://boats.example/')
 })
 
 it('says that a website didn’t load, but not of a part of it or of one left for another', async () => {

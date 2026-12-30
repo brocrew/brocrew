@@ -25,6 +25,7 @@ interface NotLoaded extends Event {
 }
 
 const page = useTemplateRef<Page>('page')
+const field = useTemplateRef<HTMLInputElement>('field')
 /** Where the website is now: its own links lead on. */
 const here = ref(props.address)
 const written = ref(props.address)
@@ -32,7 +33,9 @@ const canGoBack = ref(false)
 const didNotLoad = ref(false)
 
 function isAt(url: string): void {
-  here.value = written.value = url
+  here.value = url
+  // Somebody may be writing the next address already.
+  if (document.activeElement !== field.value) written.value = url
   canGoBack.value = page.value?.canGoBack() ?? false
 }
 
@@ -54,6 +57,7 @@ function notLoaded({ errorCode, validatedURL, isMainFrame }: NotLoaded): void {
 function go(): void {
   const address = written.value.trim()
   if (address === '') return
+  field.value?.blur()
   // How it ends comes as an event, as for every other page.
   page.value
     ?.loadURL(/^https?:\/\//i.test(address) ? address : `https://${address}`)
@@ -87,6 +91,7 @@ function openInBrowser(): void {
         </button>
       </div>
       <input
+        ref="field"
         v-model="written"
         class="bb-input address"
         type="text"
