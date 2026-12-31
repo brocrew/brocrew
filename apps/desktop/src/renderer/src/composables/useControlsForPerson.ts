@@ -5,6 +5,7 @@ import {
   type WindowDid,
 } from '../../../shared/asked-of-window'
 import { theListedRow } from '../../../shared/model-choice'
+import type { AgentIdentityName } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import type { ResolveMessageLink } from '../lib/message-links'
 import {
@@ -13,10 +14,11 @@ import {
   theEffortsOffered,
   type ModelLists,
 } from '../lib/model-lists'
-import { readableError } from '../lib/session-record'
+import { readableError, type SessionRecord } from '../lib/session-record'
 import type { SessionStore } from '../lib/session-store'
 import { did, not, theConversation } from '../lib/window-did'
 import { usePause } from './usePause'
+import { useReadingForPerson } from './useReadingForPerson'
 import { useSettingsForPerson } from './useSettingsForPerson'
 
 type Control = Extract<AskedOfWindow, { kind: (typeof CONTROLS)[number] }>
@@ -64,23 +66,32 @@ export function useControlsForPerson({
   store,
   lists,
   onScreen,
-}: WindowControls & { resolveLink: ResolveMessageLink }): (asked: Control) => Promise<WindowDid> {
+  agents,
+}: WindowControls & {
+  resolveLink: ResolveMessageLink
+  agents: () => readonly AgentIdentityName[] | null
+}): (asked: Control) => Promise<WindowDid> {
   const client = useClientApi()
   const everyone = usePause()
   const set = useSettingsForPerson()
-
   const conversation = (target: string) => theConversation(resolveLink, target)
+  const reading = useReadingForPerson({ conversation, ofRecord, agents })
 
-  /** What a conversation runs on. One the window does not hold is read, and let go again. */
-  async function whatItRunsOn(sessionId: string) {
-    const held = store.get(sessionId)?.meta
-    if (held) return held
+  /** What a conversation's record says. One the window does not hold is read, and let go again. */
+  async function ofRecord<Has>(
+    sessionId: string,
+    ask: (record: SessionRecord) => Has,
+  ): Promise<Has | null> {
+    const held = store.get(sessionId)
+    if (held?.meta) return ask(held)
     const read = await store.look(sessionId, 'again')
     if (read === null) return null
-    const meta = store.get(read)?.meta ?? null
+    const record = store.get(read)
+    const says = record ? ask(record) : null
     if (onScreen() !== read) store.forget(read)
-    return meta
+    return says
   }
+  const whatItRunsOn = (sessionId: string) => ofRecord(sessionId, ({ meta }) => meta)
 
   async function setModel(asked: Asked<'model'>): Promise<WindowDid> {
     const found = await conversation(asked.target)
@@ -176,6 +187,8 @@ export function useControlsForPerson({
     if (asked.kind === 'take-back') return takeBack(asked)
     if (asked.kind === 'stop-background') return stopInTheBackground(asked)
     if (asked.kind === 'setting') return set(asked)
+    if (asked.kind === 'read-aloud' || asked.kind === 'stop-reading' || asked.kind === 'who-reads')
+      return reading(asked)
     return forEveryone(asked.kind)
   }
 

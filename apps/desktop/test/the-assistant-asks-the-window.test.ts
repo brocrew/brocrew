@@ -341,6 +341,14 @@ it.each(['claude', 'codex'] as const)(
       await control.call({ do: 'setting', setting, to })
       expect(open).toHaveBeenLastCalledWith({ kind: 'setting', target: setting, to })
     }
+    await control.call({ do: 'read-aloud', conversation: ' W1.2 ' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'read-aloud', target: 'W1.2' })
+    await control.call({ do: 'read-aloud' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'read-aloud', target: chosen })
+    await control.call({ do: 'stop-reading' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'stop-reading', target: '' })
+    await control.call({ do: 'who-reads', to: 'This Mac' })
+    expect(open).toHaveBeenLastCalledWith({ kind: 'who-reads', target: 'This Mac' })
     await control.call({ do: 'stop-now' })
     expect(open).toHaveBeenLastCalledWith({ kind: 'stop-now', target: '' })
     for (const unclear of [
@@ -353,13 +361,15 @@ it.each(['claude', 'codex'] as const)(
       { do: 'model', model: 'opus' },
       { do: 'plan-first', conversation: 'W1.2', effort: 'high' },
       { do: 'start-the-plan', conversation: 'W1.2' },
+      { do: 'who-reads' },
+      { do: 'stop-reading', conversation: 'W1.2' },
     ])
       expect((await control.call(unclear)).structured).toMatchObject({ outcome: 'refused' })
-    expect(open).toHaveBeenCalledTimes(28)
+    expect(open).toHaveBeenCalledTimes(32)
 
     expect(chooses(host, null)).toBeNull()
     expect((await tool.call(ASKED)).text).toContain('no longer the person’s assistant')
-    expect(open).toHaveBeenCalledTimes(28)
+    expect(open).toHaveBeenCalledTimes(32)
     expect(assistantKeptIn(world.dir).read()).toEqual({ on: false, conversation: chosen })
   },
 )
