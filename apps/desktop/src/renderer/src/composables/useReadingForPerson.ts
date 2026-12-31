@@ -66,7 +66,8 @@ export function useReadingForPerson({
     if (came === 'failed') return not(here.whyNot() ?? 'It could not be read aloud.')
     if (came === 'waiting') return WAITS
     if (came === 'unchosen') {
-      const { choices } = (reader.value ?? here).who
+      const { choices, discovering } = (reader.value ?? here).who
+      if (discovering) return not('The available voices couldn’t be checked. Try Read aloud again.')
       return choices.length === 0 ? NOBODY : theyChoose(choices)
     }
     // Not by whom: a plugin reads for an agent without a voice there in the computer's own.

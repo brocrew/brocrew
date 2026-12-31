@@ -7,6 +7,7 @@ import type { AssistantItem } from '../../src/renderer/src/lib/transcript'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { SpeakingState } from '../../src/shared/speaking'
+import { deferred } from '../helpers/test-timing'
 import { mount, paneProps, record, unmountAll } from './harness'
 import { microphone, nobody, ownVoice, plugins, settled, VOICE } from './who-speaks.fixture'
 
@@ -406,6 +407,55 @@ const chooses = async (one: string) => {
   option()!.click()
   await settled()
 }
+
+it.each(['a plugin', 'only the computer'] as const)(
+  'waits for the first plugin list when it has %s',
+  async (who) => {
+    const { said } = ownVoice()
+    let state: SpeakingState = { ...nobody, plugins: null }
+    const p = plugins(state)
+    const { readings } = p
+    const discovery = deferred<SpeakingState>()
+    const read = p.client.read.getMockImplementation()!
+    p.client.read.mockImplementation(async (fresh?: true) => (fresh ? discovery.promise : state))
+    wholeConversation()
+    await settled()
+
+    buttons().at(-1)!.click()
+    await settled()
+    expect(said, 'the native voice must wait for the first list').toEqual([])
+    expect(p.client.speak).not.toHaveBeenCalled()
+    expect(p.client.read).toHaveBeenCalledWith(true)
+    expect(isOpen()).toBe(false)
+
+    state = { ...nobody, plugins: who === 'a plugin' ? [VOICE] : [] }
+    p.quietlyTo(state)
+    p.client.read.mockImplementation(read)
+    discovery.resolve(state)
+    if (who === 'only the computer') {
+      await expect.poll(() => said.map(({ text }) => text)).toEqual(['Second fictional answer.'])
+      expect(isOpen()).toBe(false)
+      expect(p.client.choose).not.toHaveBeenCalled()
+      said[0]!.onend!()
+      await settled()
+      return
+    }
+
+    await expect.poll(isOpen).toBe(true)
+    expect(said).toEqual([])
+    await chooses(VOICE.id)
+    await expect.poll(() => readings.map(({ text }) => text)).toEqual(['Second fictional answer.'])
+    readings[0]!.end({ ok: true })
+    await settled()
+
+    buttons()[0]!.click()
+    await expect.poll(() => readings[1]?.text).toBe('First fictional answer.')
+    expect(isOpen()).toBe(false)
+    expect(said).toEqual([])
+    readings[1]!.end({ ok: true })
+    await settled()
+  },
+)
 
 it.each([
   ['the newest answer', 1, 'Second fictional answer.'],

@@ -144,6 +144,8 @@ export function useReader() {
   const { state, read, choose } = useSpeakingChoice(client)
   const whoReadsNow = async (): Promise<SpeechPlugin | null | undefined> => {
     await read()
+    // An unknown list cannot tell us that the computer's voice is the only one.
+    if (whoReads(state.value).discovering) await read(true)
     const chosen = state.value.chosen
     return whoReads(state.value).inUse === null || (!chosen && !hasOwnVoice()) ? undefined : chosen
   }
@@ -218,7 +220,7 @@ export function provideReadAloud(
         async press(item, haveThemChoose) {
           const reading = of(item)
           if (reading !== null && reading !== 'failed') return stopReading()
-          if (who.inUse === null) return haveThemChoose()
+          if (who.inUse === null && !who.discovering) return haveThemChoose()
           const { sessionId, meta } = conversation()
           const by = { sessionId, profileId: meta?.profileId, name: agentName.value }
           if ((await start(by, item)) === 'unchosen') haveThemChoose()

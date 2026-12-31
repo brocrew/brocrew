@@ -94,9 +94,11 @@ export function whoReads({ chosen, plugins, decided }: SpeakingState) {
     note: `${/mac/i.test(platformHere()) ? 'Your Mac’s' : 'Windows’'} own voice, for Read aloud only. Agents can’t speak. In every workspace, the assistant too.`,
   }
   const known = plugins?.filter((one) => one.unavailable === undefined) ?? []
+  const discovering = !decided && plugins === null
   return {
     /** Until a person chooses, agents may speak through every plugin that can. */
-    inUse: decided || known.length === 0 ? (chosen ?? own) : null,
+    inUse: decided || (!discovering && known.length === 0) ? (chosen ?? own) : null,
+    discovering,
     choices: [own, ...known],
     unavailable: chosen?.unavailable,
     pluginsUnavailable: hasUnavailableChoice(chosen, plugins),
