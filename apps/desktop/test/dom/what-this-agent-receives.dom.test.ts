@@ -743,6 +743,27 @@ describe('the review’s must-fixes', () => {
     expect(m.q('input-total-other-tools').textContent).toContain('Other servers’ tools')
   })
 
+  it('shows the tools it has from the start apart from those it loads', async () => {
+    const answer = givenAnswer()
+    const [toLoad] = answer.tools.list
+    const ready = { ...toLoad!, name: 'list_agents', readyFromTheStart: true as const }
+    const m = popup({ ...answer, tools: { ...answer.tools, list: [toLoad!, ready] } })
+    await settle()
+    expect(m.q('input-total-tools-note').textContent).toMatch(
+      /^1 in full, the others by name\. Full/,
+    )
+    await press(m, 'input-tab-2')
+    const names = (part: Element) =>
+      [...part.querySelectorAll('[data-cy="input-tool"] summary strong')].map(
+        (one) => one.textContent,
+      )
+    const has = await openPart(m, 'brobot-tools-ready')
+    expect(labelOf(has, 'input-part-title')).toBe('BroCrew’s tools')
+    expect(names(has)).toEqual(['list_agents'])
+    expect(has.querySelector('[data-cy="input-tools-deferral"]')).toBeNull()
+    expect(names(await openPart(m, 'brobot-tools'))).toEqual(['give_work'])
+  })
+
   it('offers a part’s whole text beside its tools, in the tab where the part sits', async () => {
     const m = popup()
     await settle()

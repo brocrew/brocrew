@@ -419,7 +419,7 @@ async function copyStateFilesOnce(
     }
     // The record names only what a restore puts back and was there: an older version that offers
     // copies by the names it knows then offers this one.
-    if (file.restore !== 'with-the-database') continue
+    if (file.restore !== 'with-the-database' || file.unlisted) continue
     files.push({
       name: file.name,
       present: true,

@@ -417,7 +417,12 @@ describe('the form starts on the last pick', () => {
   })
 
   /** The form's own start, as the window sends it, on a connection of `provider`. */
-  const startOn = (provider: 'claude' | 'codex', connectionId: string, pair: typeof KEY) =>
+  const startOn = (
+    provider: 'claude' | 'codex',
+    connectionId: string,
+    pair: typeof KEY,
+    by: { passedOnBy?: string } = {},
+  ) =>
     executeRuntimeCommand(host, aPersonsWindow, {
       kind: 'createSession',
       provider,
@@ -426,7 +431,35 @@ describe('the form starts on the last pick', () => {
       model: pair.model,
       reasoningEffort: pair.effort,
       cwd: userData,
+      ...by,
     })
+
+  it('a start by the assistant on another provider leaves the form on the person’s own pick', async () => {
+    await aHost()
+    await startOn('claude', 'claude:sign-in', PLAN)
+    await vi.waitFor(() => expect(store.lastPicked('claude', 'claude:sign-in')).toEqual(PLAN))
+    const codexKey = addProviderConnection(db, { provider: 'codex', name: 'Fictional codex key' })
+    await host.setApiKey('codex', 'fictional-key-not-real', codexKey.id)
+    const told = vi.spyOn(host, 'afterALaunch')
+    const fresh = () => host.resolveProviderLaunch({ askedProvider: null, providers: [] })
+
+    const by = { passedOnBy: 'sess_assistant' }
+    const { sessionId } = (await startOn('codex', codexKey.id, KEY, by)) as { sessionId: string }
+    await Promise.all(told.mock.results.map(({ value }) => value))
+    expect(store.lastPicked('codex', codexKey.id)).toBeNull()
+    expect(fresh()).toMatchObject({ provider: 'claude', connectionId: 'claude:sign-in' })
+
+    // What it sets there because the person asked for it is theirs.
+    const body = { kind: 'model', value: KEY.model, effort: KEY.effort, connectionId: codexKey.id }
+    await executeRuntimeCommand(host, aPersonsWindow, {
+      kind: 'setSessionSetting',
+      sessionId,
+      body,
+    })
+    await vi.waitFor(() =>
+      expect(fresh()).toMatchObject({ provider: 'codex', connectionId: codexKey.id }),
+    )
+  })
 
   it.each([
     { listed: 'loaded', refuses: false },

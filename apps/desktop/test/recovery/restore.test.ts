@@ -144,6 +144,14 @@ describe('restore', () => {
         becomes: { present: false },
       },
       {
+        live: 'assistant.json',
+        role: 'state',
+        aside: `${PRESERVED}/assistant.json`,
+        incoming: `${STAGED}/assistant.json`,
+        was: { present: false },
+        becomes: { present: false },
+      },
+      {
         live: 'profile-execution.json',
         role: 'state',
         aside: `${PRESERVED}/profile-execution.json`,

@@ -65,7 +65,10 @@ ${checked(testEnv)}      - name: Attach verified archives to the release
           set -eu
           test "$TAG" = "v$(node -p "require('./plugins/${id}/manifest-template.json').version")"
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --notes '${name} plugin for BroCrew'
-          gh release upload "$TAG" ${archives.map((one) => `artifact/${one}`).join(' ')} artifact/plugin-list-entry.json
+          gh release upload "$TAG" ${archives
+            .flatMap((one) => [one, one.replace(/\.tar\.gz$/, '.json')])
+            .map((one) => `artifact/${one}`)
+            .join(' ')} artifact/plugin-list-entry.json
   build-only:
     if: github.repository == '${repository}' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -110,7 +113,9 @@ it.skipIf(!folder)('publishes exactly the built archives and their fixed reposit
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(target.sha256)
     expect(gunzipSync(bytes).equals(fs.readFileSync(path.join(folder!, name, '${id}.tar')))).toBe(true)
     expect(target.url).toBe('https://github.com/brocrew/brocrew-plugin-${id}/releases/download/v' + entry.version + '/' + name + '.tar.gz')
-    const manifest = JSON.parse(fs.readFileSync(path.join(folder!, name, 'package/plugin.json'), 'utf8'))
+    const manifestBytes = fs.readFileSync(path.join(folder!, name + '.json'))
+    expect(createHash('sha256').update(manifestBytes).digest('hex')).toBe(target.manifestSha256)
+    const manifest = JSON.parse(manifestBytes.toString('utf8'))
     expect(manifest.sourceCommit).toBe(entry.sourceCommit)
     expect(manifest.sourceCommit).toBe(process.env.BROCREW_PLUGIN_SOURCE_COMMIT)
     expect(manifest.platforms).toEqual([{ os: target.os, cpu: target.cpu }])
