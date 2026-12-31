@@ -32,9 +32,9 @@ describe('declared package authors', () => {
     const pkg = packageFixture({ manifest: modern() })
     const { authors, ...release } = pkg.release
     void authors
-    const [entry] = parsePluginCatalogue(
-      Buffer.from(JSON.stringify({ format: 2, entries: [release] })),
-    )
+    const {
+      entries: [entry],
+    } = parsePluginCatalogue(Buffer.from(JSON.stringify({ format: 2, entries: [release] })))
     expect(entry!.authors).toBeUndefined()
   })
   it.each(

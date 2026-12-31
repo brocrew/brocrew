@@ -108,7 +108,7 @@ export function parseRepoPluginList(input: Uint8Array, target: PluginTarget, app
   return {
     format: list.format,
     entries: list.entries,
-    releases: parsePluginCatalogue(bytes),
+    releases: parsePluginCatalogue(bytes).entries,
     bytes,
     sha256: pluginSha256(bytes),
   }
