@@ -1,5 +1,5 @@
 import { type SessionSlot, onItsWayOut } from './session-slot'
-import { type IntoItsLedger, reasonSaid } from './deliveries'
+import { AStartAfterItsWordsWereKept, type IntoItsLedger, reasonSaid } from './deliveries'
 import type { SessionStore } from '../../db/session-store'
 import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
@@ -13,8 +13,10 @@ import {
   whoDidIt,
 } from '../conversation-caller'
 import { didIt } from '../../../shared/who-did-it'
+import { aServerNotReached, mayHaveArrived } from '@brobot2/runtime/remote'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { headAndItsFiles, type SentFileSuffix } from '../send-overflow'
+import type { FactsAQueueCarries } from '../message-records'
 import type { PieceEndings } from './piece-endings'
 
 interface SendNoticesHost {
@@ -32,10 +34,30 @@ interface SendNoticesHost {
   whatToCallTheConversation(conversation: string): string
   nameByItsWork(conversation: string): string
   holdANoticeForItsNextInput: PieceEndings['holdANoticeForItsNextInput']
+  queueNotice(conversation: string, words: string, facts: FactsAQueueCarries): Promise<unknown>
+  keepNotice(conversation: string, words: string, facts: FactsAQueueCarries): Promise<unknown>
 }
 
 export class SendNotices {
   constructor(private readonly host: SendNoticesHost) {}
+
+  /** A notice that starts a turn there, or goes as its next. */
+  async tellNow(conversation: string, words: string, facts: FactsAQueueCarries): Promise<void> {
+    try {
+      await this.host.queueNotice(conversation, words, facts)
+    } catch (error) {
+      // Kept already: it goes when its start is tried again. What may have arrived is not said
+      // twice.
+      if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
+      if (aServerNotReached(error) === null) throw error
+      // Held, it goes by itself once the server is met again.
+      await this.keepNotice(conversation, words, facts)
+    }
+  }
+
+  async keepNotice(conversation: string, words: string, facts: FactsAQueueCarries): Promise<void> {
+    await this.host.keepNotice(conversation, words, facts)
+  }
 
   /** Capture the sender's attribution now and publish once the delivery is known. */
   noteTheSending(

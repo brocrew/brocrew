@@ -2,9 +2,12 @@ import type { RuntimeEvent } from '@brobot2/runtime'
 import { clip, errorMessage } from '@brobot2/runtime/wire-values'
 import type { TranscriptEvent } from '../../shared/conversation-events'
 import { OPENS_IN_WINDOW, type AskedOfWindow, type AsksWindow } from '../../shared/asked-of-window'
-import type { AssistantStands } from '../../shared/assistant'
+import type { AssistantApart, AssistantStands, AssistantStarted } from '../../shared/assistant'
 import type { Exchange } from '../../shared/last-exchange'
-import { putTogether, type WordsPutTogether } from './agents-words'
+import { putTogether } from './agents-words'
+import type { AssistantMaking } from './assistant-making'
+import { sessionSpeakingAs, type Caller } from './conversation-caller'
+import type { FactsAQueueCarries } from './message-records'
 import type { AssistantKept } from './host-dependencies'
 import { wordsBlock } from './tool-families/documents'
 
@@ -19,9 +22,13 @@ interface TheAssistantHost {
   /** The agent and its conversation: "Ada (W2.1 · Weekly report)". */
   named(conversation: string): string
   lastExchange(conversation: string): Exchange
-  tellNow(conversation: string, words: WordsPutTogether): Promise<void>
-  /** Whether what its last turn left undone goes on there without anybody's word. */
-  goesOnByItself(conversation: string): boolean
+  changed(what: 'agents' | 'conversations'): void
+  closed(): boolean
+  tellNow(conversation: string, words: string, facts: FactsAQueueCarries): Promise<void>
+  keepNotice(conversation: string, words: string, facts: FactsAQueueCarries): Promise<void>
+  aCutStillGoesOn(conversation: string): boolean
+  isReopening(conversation: string): boolean
+  keepsForResume(ends: () => void, start: () => unknown): boolean
 }
 
 type TurnEnd = Extract<TranscriptEvent, { type: 'turn' }>
@@ -61,7 +68,14 @@ export class TheAssistant {
   private readonly inHand = new Map<string, { by: ReadonlySet<string>; ended: TurnEnd | null }>()
   private readonly lastTurnCut = new Set<string>()
 
-  constructor(private readonly host: TheAssistantHost) {}
+  /** Where a cut turn is kept to go on by itself at Resume. */
+  private readonly goesOnAfterResume = new Set<string>()
+  private beingMade: Promise<AssistantStarted> | null = null
+
+  constructor(
+    private readonly host: TheAssistantHost,
+    private readonly making: AssistantMaking,
+  ) {}
 
   conversation(): string | null {
     return this.stands().conversation
@@ -76,6 +90,48 @@ export class TheAssistant {
   evenWhileOff(): string | null {
     const kept = this.host.kept()?.read().conversation ?? null
     return kept === null ? null : this.host.now(kept)
+  }
+
+  /**
+   * The window asks this as it opens, before the program starts: its rules are the newest then.
+   * While it is off too, for when it is switched on again.
+   */
+  async asTheWindowOpens(): Promise<AssistantStands> {
+    const conversation = this.evenWhileOff()
+    if (conversation !== null)
+      await this.making.bringItsRulesUpToDate(conversation).catch((error: unknown) => {
+        console.warn(`The assistant keeps the rules it has: ${errorMessage(error)}`)
+      })
+    return this.stands()
+  }
+
+  apart(): AssistantApart | null {
+    const conversation = this.evenWhileOff()
+    return conversation === null ? null : this.making.apart(conversation)
+  }
+
+  /** Two presses in a row make one assistant. */
+  start(): Promise<AssistantStarted> {
+    return (this.beingMade ??= this.ready().finally(() => {
+      this.beingMade = null
+    }))
+  }
+
+  private async ready(): Promise<AssistantStarted> {
+    const stands = this.stands()
+    if (!stands.on || stands.conversation !== null) return stands
+    const made = await this.making.make()
+    if (made === null) return { noProvider: true }
+    // Switched off meanwhile: it is there for the next time.
+    const now = this.isNow(this.stands().on, made)
+    this.host.changed('conversations')
+    this.host.changed('agents')
+    return now
+  }
+
+  isCaller(by: Caller): boolean {
+    const speaking = sessionSpeakingAs(by)
+    return speaking !== null && this.isIt(speaking)
   }
 
   isIt(conversation: string): boolean {
@@ -97,7 +153,8 @@ export class TheAssistant {
   }
 
   /** Asks the window while it is the assistant, also from a turn that began before that ended. */
-  asking(conversation: string, askWindow: AsksWindow): AsksWindow {
+  asking(conversation: string, askWindow: AsksWindow | undefined): AsksWindow | undefined {
+    if (askWindow === undefined || !this.isIt(conversation)) return undefined
     return async (asked) => {
       if (!this.isIt(conversation))
         return { done: false, says: 'This conversation is no longer the person’s assistant.' }
@@ -154,6 +211,26 @@ export class TheAssistant {
     if (by.size > 0) this.inHand.set(conversation, { by, ended: null })
   }
 
+  keepsForResume(conversation: string, ends: () => void, start: () => unknown): boolean {
+    if (!this.host.keepsForResume(ends, start)) return false
+    this.goesOnAfterResume.add(conversation)
+    return true
+  }
+
+  noLongerWaitsForResume(conversation: string): void {
+    this.goesOnAfterResume.delete(conversation)
+    this.whatWasPassedOnEnded(conversation)
+  }
+
+  private goesOnByItself(conversation: string): boolean {
+    // Only a kept cut goes on once the app has been closed.
+    return (
+      this.host.aCutStillGoesOn(conversation) ||
+      (!this.host.closed() &&
+        (this.host.isReopening(conversation) || this.goesOnAfterResume.has(conversation)))
+    )
+  }
+
   /**
    * A turn on it has ended, or what would have gone on by itself does not: each that passed it on
    * hears how it ended, once. While it still goes on by itself, nobody does.
@@ -162,7 +239,7 @@ export class TheAssistant {
     const held = this.inHand.get(conversation)
     if (held === undefined) return
     if (ending !== undefined) held.ended = ending
-    if (held.ended === null || this.host.goesOnByItself(conversation)) return
+    if (held.ended === null || this.goesOnByItself(conversation)) return
     this.inHand.delete(conversation)
     for (const by of held.by)
       this.tellHowItEnded(conversation, held.ended, by).catch((error: unknown) => {
@@ -203,7 +280,13 @@ export class TheAssistant {
               agents: 'unreadable' in answer ? [] : [[0, answer.text.length] as const],
             },
           ]
-    await this.host.tellNow(assistant, putTogether([how, ...words], '\n\n'))
+    const { text, agents } = putTogether([how, ...words], '\n\n')
+    const facts = {
+      appNotice: 'what-was-passed-on-was-answered',
+      agentsWords: agents,
+    } as const
+    if (!this.host.closed()) return this.host.tellNow(assistant, text, facts)
+    await this.host.keepNotice(assistant, text, facts)
   }
 
   /** One that is being archived is the assistant no more, also when it comes back. */
@@ -220,10 +303,12 @@ export class TheAssistant {
   switch(on: boolean): AssistantStands {
     const kept = this.host.kept()?.read().conversation ?? null
     if (on && kept !== null) this.host.bringBack(kept)
-    return this.isNow(on, this.evenWhileOff())
+    const stands = this.isNow(on, this.evenWhileOff())
+    this.host.changed('agents')
+    return stands
   }
 
-  isNow(on: boolean, conversation: string | null): AssistantStands {
+  private isNow(on: boolean, conversation: string | null): AssistantStands {
     const before = this.conversation()
     this.host.kept()?.write({ on, conversation })
     const now = this.conversation()
