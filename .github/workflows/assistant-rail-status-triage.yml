@@ -1,0 +1,44 @@
+name: Compare server status in the rail
+on:
+  push:
+    branches: ['tmp/assistant-rail-status-triage']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 4
+      - name: Check the product and set up the browser
+        run: |
+          git switch --detach d5332eeb1940f5898de5a5e3fdfc53ae861ebb19
+          test "$(git rev-parse HEAD^{tree})" = 42e9e4a281a058756defd7d1a0f1bc6075c0c0ad
+      - uses: ./.github/actions/setup-desktop
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Measure server status on the three trees
+        run: |
+          for head in 000b98fc98aea360863866672d2f7b3cbf8db1e3 f2bc6253e074358f9757b66e564876856b159b6a d5332eeb1940f5898de5a5e3fdfc53ae861ebb19; do
+            git switch --detach "$head"
+            git log -1 --format='Product commit %H, tree %T'
+            if pnpm exec vitest run --project dom a-list-names-the-server-and-says-it-is-away; then
+              echo "Original test on $head: passed"
+            else
+              echo "Original test on $head: failed"
+            fi
+          done
+      - name: Measure the same assertion after Inter has loaded
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('apps/desktop/test/dom/a-list-names-the-server-and-says-it-is-away.dom.test.ts')
+          text = path.read_text()
+          before = "  await expect.poll(() => m.all('open-session-there').length).toBe(1)\n"
+          assert text.count(before) == 1
+          path.write_text(text.replace(before, before + "  await drawnReady()\n"))
+          PY
+          git diff --stat
+          pnpm exec vitest run --project dom a-list-names-the-server-and-says-it-is-away
