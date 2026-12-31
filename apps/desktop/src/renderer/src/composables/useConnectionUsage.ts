@@ -180,15 +180,16 @@ export function useConnectionUsage(
           const agents = theirs.filter((row) => (row.connectionId ?? null) === connectionId)
           const working = agents.filter((agent) => isWorking(agent.state))
           const label = `${nameOf(provider)} · ${connectionName}`
-          const saying =
-            kind === 'API key' || unmetered
-              ? [`${label}: ${NO_USAGE_TO_SHOW.toLowerCase()}`]
-              : windows.length === 0
-                ? [`${label} usage: unknown`]
-                : windows.map(
-                    ({ word, reading }) =>
-                      `${label} ${word} usage: ${usedWords(reading, now)}${reading.unconfirmed === true ? ` (${UNCONFIRMED_USAGE})` : ''}; ${resetWords(reading.resetsAt, now) ?? 'reset time not said'}`,
-                  )
+          // None of its usage is shown, so its name is said once.
+          const noUsage = kind === 'API key' || unmetered
+          const saying = noUsage
+            ? [NO_USAGE_TO_SHOW]
+            : windows.length === 0
+              ? [`${label} usage: unknown`]
+              : windows.map(
+                  ({ word, reading }) =>
+                    `${label} ${word} usage: ${usedWords(reading, now)}${reading.unconfirmed === true ? ` (${UNCONFIRMED_USAGE})` : ''}; ${resetWords(reading.resetsAt, now) ?? 'reset time not said'}`,
+                )
           return {
             connectionId,
             key:
@@ -201,14 +202,14 @@ export function useConnectionUsage(
             onServer,
             atItsLimit,
             unmetered,
-            noWindows: kind === 'API key' || unmetered ? NO_USAGE_TO_SHOW : USAGE_NOT_READ,
+            noWindows: noUsage ? NO_USAGE_TO_SHOW : USAGE_NOT_READ,
             windows,
             tightest,
             agents,
             working,
             words: [
               `${label}: ${workingWords(working.length)}`,
-              ...(atItsLimit === null ? [] : [`${label}: ${atItsLimit}`]),
+              ...(atItsLimit === null ? [] : [noUsage ? atItsLimit : `${label}: ${atItsLimit}`]),
               ...saying,
             ].join('. '),
           }
@@ -231,7 +232,7 @@ export function useConnectionUsage(
       open === null || working === null
         ? 'Agents: not read yet'
         : `${workingWords(working)} of ${open} agents open`,
-      `Their memory: ${unmeasured ?? memory ?? 'not read yet'}`,
+      ...(open === 0 ? [] : [`Their memory: ${unmeasured ?? memory ?? 'not read yet'}`]),
       ...groups.value.map((group) => group.words),
     ].join('. ')
   })

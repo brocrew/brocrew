@@ -20,8 +20,7 @@ import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime
 import { recentActivity } from '../src/main/db/recent-activity'
 import { sinceView, sinceWords } from '../src/renderer/src/lib/recent-activity'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
-import { RECENT_ACTIVITY_LINES } from '../src/shared/recent-activity'
-import { DIGEST_EVENT_TYPES, MAX_DIGEST_SPAN_MS } from '../src/shared/digest'
+import { MAX_ACTIVITY_SPAN_MS, RECENT_ACTIVITY_LINES } from '../src/shared/recent-activity'
 import { heldOperation } from './helpers/held-operation'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -277,7 +276,7 @@ it('reads the complete activity window beyond the former native row budget', () 
 it.each([
   { from: 100, to: 100 },
   { from: 200, to: 100 },
-  { from: 0, to: MAX_DIGEST_SPAN_MS + 1 },
+  { from: 0, to: MAX_ACTIVITY_SPAN_MS + 1 },
   { from: -1, to: 200 },
   { from: 1.5, to: 200 },
 ])('rejects an invalid window %o', (input) => {
@@ -322,7 +321,6 @@ it('the IPC host uses only the worker answer, and never falls back on failure', 
   })
   hosts.push(host)
   const scan = vi.spyOn(store, 'activityWindow')
-  const oldScan = vi.spyOn(store, 'digestWindow')
   const naming = vi.spyOn(store, 'activityWorkNames')
   const sink = {
     ownerId: 'fictional-window',
@@ -347,12 +345,10 @@ it('the IPC host uses only the worker answer, and never falls back on failure', 
   })
   expect(worker.read).toHaveBeenNthCalledWith(1, query)
   expect(scan).not.toHaveBeenCalled()
-  expect(oldScan).not.toHaveBeenCalled()
   expect(naming).not.toHaveBeenCalled()
   vi.mocked(worker.read).mockRejectedValue(new WindowReadUnavailable())
   await expect(executeRuntimeCommand(host, sink, command)).rejects.toThrow(WindowReadUnavailable)
   expect(scan).not.toHaveBeenCalled()
-  expect(oldScan).not.toHaveBeenCalled()
 })
 
 it('a closed host cannot publish a skill-import reading that arrived after it closed', async () => {
@@ -436,7 +432,7 @@ it('the preload forwards exactly the requested window to the dedicated IPC verb'
   expect(command).toHaveBeenCalledTimes(inputs.length)
 })
 
-it('a sparse historical window ignores many later digest rows', () => {
+it('a sparse historical window ignores many later ledger rows', () => {
   db.prepare(
     `WITH RECURSIVE n(x) AS (VALUES(0) UNION ALL SELECT x+1 FROM n WHERE x < @rows)
     INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at)
@@ -544,9 +540,24 @@ it('names only the selected 200 pieces and examines each owner retitle once', ()
 it('rows of the kinds Activity does not draw never make, move or cap a line', () => {
   append(500, { type: 'work_replied', piece, outcome: 'done', summary: 'Private', resources: [] })
   const before = read()
-  const drawn = ['work_given', 'work_replied', 'work_taken_back', 'work_closed']
-  const others = DIGEST_EVENT_TYPES.filter((type) => !drawn.includes(type))
-  expect(others).toHaveLength(16)
+  const others = [
+    'request_routed',
+    'request_escalated',
+    'request_stranded',
+    'request_resolved',
+    'request_interrupted',
+    'question_asked',
+    'user_decision',
+    'work_interrupted',
+    'work_restarted',
+    'tool_refused',
+    'turn',
+    'sub_agent',
+    'workflow_run',
+    'tool_call',
+    'tool_result',
+    'message_unqueued',
+  ]
   const insert = db.prepare(
     `INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at)
     VALUES(?,'owner',0,?,?,?,?)`,

@@ -202,9 +202,7 @@ it('shows available space while measuring and replaces it with the completed rea
   console.info(
     `Storage deferred DOM: mount ${mounted.toFixed(1)} ms, useful ${useful.toFixed(1)} ms, complete ${complete.toFixed(1)} ms`,
   )
-  const retention = [...m.host.querySelectorAll('button')].find(
-    (button) => button.textContent?.trim() === 'Keep the last 2',
-  )!
+  const retention = m.q('storage-prune-backups') as HTMLButtonElement
   expect(retention.disabled).toBe(false)
   expect(m.host.textContent).not.toContain('coming soon')
 })
@@ -231,7 +229,7 @@ it('uses the default desktop storage capability when there is no ancestor client
   expect(m.host.textContent).not.toContain('12.0 GiB free on this disk.')
 })
 
-it('Keep the last 2 waits for pruning, refuses repeat clicks, and refreshes only on success', async () => {
+it('waits for backup cleanup, refuses repeat clicks, and refreshes only on success', async () => {
   let finish!: (value: { ok: true; removed: number }) => void
   const { m, bridge } = setup({
     pruneBackups: vi.fn<StorageBridge['pruneBackups']>(
@@ -262,17 +260,29 @@ function withBackupBytes(bytes: number): StorageOverview {
     parts: overview.parts.map((part) => (part.id === 'backups' ? { ...part, bytes } : part)),
   }
 }
-it('Keep the last 2 says what it freed, and says so when it removed nothing', async () => {
+it('the Backups action says what it does before removing two of three copies', async () => {
   const measure = vi
     .fn<StorageBridge['measure']>()
     .mockResolvedValueOnce(withBackupBytes(3 * 1024 ** 3))
     .mockResolvedValueOnce(withBackupBytes(1024 ** 3))
     .mockResolvedValueOnce(withBackupBytes(1024 ** 3))
-  const { m, bridge } = setup({ measure })
+  const { m, bridge } = setup({
+    measure,
+    pruneBackups: vi.fn(async () => ({ ok: true as const, removed: 2 })),
+  })
   await settle()
-  m.q('storage-prune-backups').click()
+  const row = m.host.querySelector<HTMLElement>('[data-part="backups"]')!
+  const prune = m.q('storage-prune-backups')
+  const size = row.querySelector('.storage-size')
+  expect(size?.textContent).toBe('3.0 GiB')
+  expect(prune.textContent?.trim()).toBe('Remove old copies')
+  expect(row.textContent).toContain(
+    '“Remove old copies” permanently deletes copies no longer needed for recovery.',
+  )
+  prune.click()
   await settle()
   expect(bridge.pruneBackups).toHaveBeenCalledTimes(1)
+  expect(size?.textContent).toBe('1.0 GiB')
   expect(m.q('storage-message').textContent).toContain('2.0 GiB freed.')
   vi.mocked(bridge.pruneBackups).mockResolvedValueOnce({ ok: true, removed: 0 })
   m.q('storage-prune-backups').click()
@@ -280,7 +290,7 @@ it('Keep the last 2 says what it freed, and says so when it removed nothing', as
   expect(bridge.pruneBackups).toHaveBeenCalledTimes(2)
   expect(m.q('storage-message').textContent).toContain('No backups were removed.')
 })
-it('Keep the last 2 does not call a removal nothing when the size before was a partial reading', async () => {
+it('reports a backup removal without claiming space freed from a partial reading', async () => {
   const measure = vi
     .fn<StorageBridge['measure']>()
     .mockResolvedValueOnce({ ...withBackupBytes(1024 ** 3), partial: true })
@@ -293,7 +303,7 @@ it('Keep the last 2 does not call a removal nothing when the size before was a p
   expect(m.host.textContent).not.toContain('No backups were removed.')
   expect(m.host.textContent).not.toContain('freed.')
 })
-it('Keep the last 2 says nothing was removed when the prune says so, even if the size grew', async () => {
+it('says no backups were removed when cleanup reports zero, even if the size grew', async () => {
   const measure = vi
     .fn<StorageBridge['measure']>()
     .mockResolvedValueOnce(withBackupBytes(1024 ** 3))
@@ -307,7 +317,7 @@ it('Keep the last 2 says nothing was removed when the prune says so, even if the
   await settle()
   expect(m.q('storage-message').textContent).toContain('No backups were removed.')
 })
-it('Keep the last 2 keeps a partial reading in view instead of claiming what it cannot know', async () => {
+it('keeps a partial backup reading in view instead of claiming what it cannot know', async () => {
   const measure = vi
     .fn<StorageBridge['measure']>()
     .mockResolvedValueOnce(withBackupBytes(3 * 1024 ** 3))

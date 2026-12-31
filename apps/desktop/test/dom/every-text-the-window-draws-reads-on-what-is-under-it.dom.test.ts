@@ -147,6 +147,8 @@ const STATES: readonly [string, () => Promise<Element>][] = [
     'docked, a workflow under the pointer',
     async () => {
       const m = await stackingWindow()
+      // The conversation list scrolls below the menu. Bring the active row into the picture too.
+      m.host.querySelector('.rail-item.active [data-place]')?.scrollIntoView({ block: 'center' })
       await pointAtTheWorkflow(m)
       return m.host
     },

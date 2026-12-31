@@ -560,11 +560,15 @@ describe('A narrow rail folds facts even when AgentState is unchanged', () => {
         listUnresumable: async () => [],
       },
     }
+    const width = 251.68
     const m = mount(
       SideRail,
       { open: [], activeId: null, place: null, onSelect: () => undefined },
-      { width: 251.68, height: 900 },
+      { width, height: 900 },
     )
+    // The shell gives the menu its whole column. This mount uses flex instead of grid.
+    const rail = m.q('side-rail')
+    rail.style.flex = '1'
     await new Promise((resolve) => setTimeout(resolve, 0))
     await nextTick()
     await drawnReady()
@@ -594,6 +598,7 @@ describe('A narrow rail folds facts even when AgentState is unchanged', () => {
     await push({ providerBlockStatus: 'unavailable' })
     expect(read(state())).toContain('Limit unavailable')
     await drawnReady()
+    expect(rail.getBoundingClientRect().width).toBeCloseTo(width, 1)
     assertDrawn(
       m.q('rail-state-word-menu-rail'),
       'the unavailable reason in the narrow rail',
