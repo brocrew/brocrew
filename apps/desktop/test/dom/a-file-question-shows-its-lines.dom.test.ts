@@ -64,6 +64,7 @@ describe.each(['window', 'phone'] as const)('on a %s', (screen) => {
     // The empty line between them stands there too.
     const heights = [...m.host.querySelectorAll('.dl')].map((one) => one.clientHeight)
     expect(new Set(heights).size).toBe(1)
+    await expect.poll(() => m.q('permission-detail').style.maxHeight).toBe('none')
     expect(text('cut-text-more')).toBeNull()
     expect(text('permission-detail-omitted')).toBeNull()
   })
