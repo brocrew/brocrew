@@ -158,6 +158,16 @@ jobs:
           for check in ('test -f "$candidate"', 'test -x "$candidate"'):
               assert script.count(check) == 1
               script = script.replace(check, check + " || return 1")
+          executable = 'APP_EXE=$(absolute_executable "$1")\n'
+          assert script.count(executable) == 1
+          script = script.replace(
+              executable,
+              executable
+              + 'if [ "$RUNNER_OS" = macOS ]; then\n'
+              + '  test -x "$APP_EXE"\n'
+              + '  case "$APP_EXE" in /*.app/Contents/MacOS/BroCrew) ;; *) exit 2 ;; esac\n'
+              + 'fi\n',
+          )
           entry.write_bytes(script.encode("utf-8"))
 
           action = Path(".private-walk-action/action.yml")
