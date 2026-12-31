@@ -1,0 +1,45 @@
+name: Check assistant host extraction
+on:
+  push:
+    branches: ['tmp/assistant-host-extraction-check']
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Use the exact receiving tree
+        run: |
+          git switch --detach HEAD^
+          test "$(git rev-parse HEAD^{tree})" = ade32ca0b3bf875364d123f85cac963037ca10ce
+          git show -s --format='Product commit %H, tree %T'
+      - uses: ./.github/actions/setup-desktop
+      - name: Assistant startup, replies, recovery and scheduled notices
+        run: >-
+          pnpm exec vitest run --project desktop
+          the-assistant-comes-with-the-app.test.ts
+          the-assistant-asks-the-window.test.ts
+          the-assistant-hears-one-ending-of-a-cut-turn.test.ts
+          the-assistant-sees-which-lines-another-agent-wrote.test.ts
+          a-stop-ends-what-waits-for-resume.test.ts
+          a-conversation-reopens-on-a-renewed-sign-in.test.ts
+          scheduled-work.test.ts schedule-notices.test.ts
+      - name: Format the changed modules
+        run: >-
+          pnpm exec prettier --check
+          apps/desktop/src/main/runtime/runtime-host.ts
+          apps/desktop/src/main/runtime/the-assistant.ts
+          apps/desktop/src/main/runtime/host-split/send-notices.ts
+          apps/desktop/src/main/runtime/host-split/per-answer-reads.ts
+      - run: pnpm run typecheck
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Numbered cards, small window and paused composer
+        run: >-
+          pnpm exec vitest run --project dom
+          the-assistant-hears the-assistant-opens-and-answers
+          the-assistant-keeps-unsent-words words-typed-during-a-turn-say-not-sent-yet
