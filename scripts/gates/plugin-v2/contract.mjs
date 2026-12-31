@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 
 export const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 export const demand = assert.ok
+export const listProfilesPrompt = 'Ask Chrome for its enabled profiles.'
 export const once = (text, before, after) => {
   demand(text.split(before).length === 2)
   return text.replace(before, after)
@@ -119,6 +120,11 @@ export function receipt(value) {
         ].every((k) => p[k] === true),
     )
   }
+  demand(
+    ['agentToolAnswered', 'concurrentWorkspaces', 'restartRetained', 'reinstallRetained'].every(
+      (key) => value.plugins.chrome[key] === true,
+    ),
+  )
   networkReceipt(value.unmodifiedNetwork)
   demand(
     value.unmodifiedNetwork.archiveMeasurements.every(

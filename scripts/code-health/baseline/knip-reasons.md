@@ -30,9 +30,6 @@ Each entry identifies an external consumer, a compile-time check, or a fixture w
 - `exports|plugins/chrome/src/index.ts|loadConfig`. The Windows browser discovery test reads this export from the built Chrome server.
 - `exports|plugins/chrome/src/index.ts|startAgentChrome`. The Chrome package and archive tests start the server through this bundled export.
 - `exports|plugins/whatsapp/build.mjs|WHATSAPP_TARGETS`. The plugin release builder dynamically imports the WhatsApp build script and reads its targets.
-- `exports|scripts/gates/plugin-packaged/owner.mjs|clean`. The packaged owner test extracts the declaration by its exported spelling and exercises cleanup.
-- `exports|scripts/gates/plugin-packaged/owner.mjs|run`. The packaged owner test extracts the declaration by its exported spelling and exercises orchestration.
-- `exports|scripts/gates/plugin-packaged/release.mjs|releaseBundler`. The packaged release test calls this export through a generated dynamic import.
 - `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|DELIVERY_WORDS`. The reload fixture imports these words to verify delivery.
 - `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|MARKER`. The projected main app controller imports the marker used in its reload receipt.
 - `exports|scripts/gates/plugin-v2/reload-source/contract.mjs|MODE`. Both reload entry points import the mode used in their receipts.
@@ -55,15 +52,12 @@ Each entry identifies an external consumer, a compile-time check, or a fixture w
 - `files|scripts/gates/plugin-v2/verify-reload.mjs|scripts/gates/plugin-v2/verify-reload.mjs`. The documented reload proof command runs this verifier and the controls test reads its source.
 - `files|scripts/test-voice-fixture.mjs|scripts/test-voice-fixture.mjs`. The voice fixture instructions run this script to check the stored audio with the local helper.
 - `types|apps/desktop/src/main/providers/program-policy.ts|ProviderProgramOperations`. The desktop provider registry and both provider entries refer to this type through import expressions.
-- `unlisted|scripts/gates/plugin-packaged/provider-fixture.mjs|@modelcontextprotocol/sdk`. The packaged provider fixture imports the SDK client from the desktop installation by path.
+- `unlisted|scripts/gates/plugin-v2/provider-fixture.mjs|@modelcontextprotocol/sdk`. The Plugin review provider fixture imports the SDK client from the desktop installation by path.
 - `unlisted|scripts/install-electron.mjs|electron`. The script resolves the installed Electron package's installer by path.
 - `unlisted|scripts/lib/plugin-chrome-admin-fixture.mjs|esbuild`. The admin fixture resolves esbuild through Vite for its fixture build.
 - `unlisted|scripts/lib/plugin-chrome-admin-fixture.mjs|vite`. The admin fixture resolves Vite to locate its esbuild dependency.
 - `unlisted|scripts/recovery-real-entry-check.mjs|electron`. The recovery check resolves the installed desktop Electron binary through its package.
 - `unlisted|scripts/test/hidden-launch.test.mjs|electron`. The test reads the installed Electron manifest to check the launcher contract.
-- `unlisted|scripts/test/plugin-packaged-browser.test.mjs|playwright-core`. The packaged browser test resolves Chromium from the Chrome plugin's installed Playwright package.
-- `unlisted|scripts/test/plugin-packaged-provider.test.mjs|@modelcontextprotocol/sdk`. The packaged provider test imports the installed desktop SDK client by path.
-- `unlisted|scripts/test/plugin-packaged-provider.test.mjs|playwright-core`. The packaged provider test checks for the Chrome plugin’s installed Playwright package manifest to decide whether its protocol test can run.
 - `unlisted|scripts/test/windows-signing.test.mjs|electron-builder`. The signing tests load the installed Electron Builder configuration and helpers.
 - `unlisted|scripts/test/windows-signing.test.mjs|electron-updater`. The signing tests load the installed Electron Updater NSIS implementation.
 - `unresolved|coverage-measurement.config.ts|test/dom/setup/the-window-is-a-wire.ts`. The coverage config inherits the DOM setup path and runs it relative to the desktop root.
