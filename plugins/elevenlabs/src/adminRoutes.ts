@@ -1,6 +1,18 @@
+import { readFile, stat } from 'node:fs/promises'
 import type { Express } from 'express'
 import type { Logger } from '../../shared/logger.js'
-import { MissingPermission, PERMISSIONS, RefusedKey, SpeechError } from './elevenlabs.js'
+import {
+  MissingKey,
+  MissingPermission,
+  OutOfCredits,
+  PERMISSIONS,
+  RefusedKey,
+  SpeechError,
+  TooSlow,
+  Unreachable,
+  NotPlayed,
+  VoiceGone,
+} from './elevenlabs.js'
 import type { speechService } from './speech.js'
 import type { voiceStore } from './state.js'
 
@@ -9,6 +21,31 @@ const nonBlank = (value: unknown): value is string =>
 
 /** ElevenLabs' own page for keys, as its quickstart links it. */
 export const KEYS_PAGE = 'https://elevenlabs.io/app/api/api-keys'
+
+/** What both of the person's own requests can fail on, said to the person. */
+function accountFailure(error: unknown) {
+  if (error instanceof MissingKey) return 'Add your ElevenLabs key in Settings → Plugins.'
+  if (error instanceof RefusedKey)
+    return 'ElevenLabs refused your key. Check it in Settings → Plugins.'
+  if (error instanceof OutOfCredits) return 'Your ElevenLabs credits are used up.'
+  if (error instanceof Unreachable)
+    return "Couldn't reach ElevenLabs. Check your internet connection."
+}
+
+/** Why dictation failed, said to the person who dictated; the app shows it as it is. */
+function dictationFailure(error: unknown) {
+  if (error instanceof MissingPermission) return 'Add Speech to Text to your ElevenLabs key.'
+  if (error instanceof TooSlow) return 'ElevenLabs took too long to answer.'
+  return accountFailure(error) ?? "Couldn't turn this recording into text."
+}
+
+/** Why an answer could not be read aloud, said to the person who pressed the button. */
+function readingFailure(error: unknown) {
+  if (error instanceof MissingPermission) return 'Add Text to Speech to your ElevenLabs key.'
+  if (error instanceof NotPlayed) return "Couldn't play the sound on this computer."
+  if (error instanceof VoiceGone) return "This agent's ElevenLabs voice is no longer available."
+  return accountFailure(error) ?? "Couldn't read this aloud."
+}
 
 export function registerAdminRoutes(
   app: Express,
@@ -147,6 +184,59 @@ export function registerAdminRoutes(
     } catch {
       res.status(500).json({ error: 'unavailable' })
     }
+  })
+  app.post('/v1/transcribe', async (req, res) => {
+    const request = new AbortController()
+    res.once('close', () => request.abort())
+    let recording: { path: string; bytes: number }
+    try {
+      const path: unknown = req.body?.file
+      if (typeof path !== 'string') throw new Error()
+      const found = await stat(path)
+      if (!found.isFile()) throw new Error()
+      recording = { path, bytes: found.size }
+    } catch {
+      return res.status(400).json({ error: "Couldn't read the recording." })
+    }
+    try {
+      return res.json({ text: await speech.transcribe(recording, request.signal) })
+    } catch (error) {
+      return res.status(502).json({ error: dictationFailure(error) })
+    }
+  })
+  app.get('/v1/speak', (_req, res) => {
+    res.json({ used: speech.used() })
+  })
+  // One request for the whole reading, a line for each step; closing it stops the sound.
+  app.post('/v1/speak', async (req, res) => {
+    const request = new AbortController()
+    res.once('close', () => request.abort())
+    const { file, agent } = req.body ?? {}
+    const say = (line: object) => res.write(JSON.stringify(line) + '\n')
+    let playing = false
+    const opened = () => {
+      if (!res.headersSent) res.writeHead(200, { 'content-type': 'application/x-ndjson' })
+    }
+    try {
+      if (!nonBlank(agent?.slug) || !nonBlank(agent?.name)) throw new Error()
+      const text = await readFile(String(file), 'utf8')
+      if (!text.trim()) throw new Error()
+      const { outcome } = await speech.read(agent, text, request.signal, () => {
+        playing = true
+        opened()
+        say({ state: 'playing' })
+      })
+      if (!playing) {
+        opened()
+        say({ state: 'waiting' })
+      }
+      await outcome
+      say({ state: 'played' })
+    } catch (error) {
+      if (!res.headersSent) return res.status(502).json({ error: readingFailure(error) })
+      say({ error: readingFailure(error) })
+    }
+    res.end()
   })
   app.post('/v1/configuration', async (req, res) => {
     const { configRevision, payload } = req.body ?? {}

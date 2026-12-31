@@ -1,11 +1,34 @@
 import type { CallerAgent } from '../../shared/conversation-messages.js'
-import { SpeechError, type elevenLabs } from './elevenlabs.js'
+import { MissingKey, SpeechError, type elevenLabs, NotPlayed } from './elevenlabs.js'
 import type { systemPlayer } from './player.js'
 import type { playQueue } from './playQueue.js'
 import type { voiceStore } from './state.js'
 
 /** ElevenLabs' own speaking-speed range for a voice (1 is normal). */
 export const SPEED = { min: 0.7, max: 1.2 }
+
+/** A first part short enough to be heard soon, and later ones well inside what one request takes. */
+const FIRST_PART = 300
+const PART = 2000
+
+/** Cuts a text after sentences or lines, and only inside one that is longer than a part. */
+export function parts(text: string): string[] {
+  const made: string[] = []
+  let rest = text.trim()
+  while (rest) {
+    const most = made.length ? PART : FIRST_PART
+    if (rest.length <= most) return [...made, rest]
+    const within = rest.slice(0, most)
+    const ends = [...within.matchAll(/[.!?…。؟](?=\s)|\n/g)]
+    const space = within.lastIndexOf(' ')
+    let at = ends.length ? ends.at(-1)!.index + 1 : space > 0 ? space : most
+    // Never between the two halves of one character.
+    if (/[\uD800-\uDBFF]/.test(rest[at - 1]!)) at--
+    made.push(rest.slice(0, at).trim())
+    rest = rest.slice(at).trim()
+  }
+  return made
+}
 
 export function speechService(
   store: ReturnType<typeof voiceStore>,
@@ -15,10 +38,7 @@ export function speechService(
 ) {
   const key = () => {
     const saved = store.key()
-    if (!saved)
-      throw new SpeechError(
-        'The ElevenLabs key is missing. The person can add it in Settings → Plugins → ElevenLabs.',
-      )
+    if (!saved) throw new MissingKey()
     return saved
   }
   const signalFor = (signal: AbortSignal) => AbortSignal.any([signal, queue.signal])
@@ -48,9 +68,61 @@ export function speechService(
     return { ...queued, missingIntro }
   }
 
+  /**
+   * Reads a text to the person in the voice of the agent who wrote it, or in the computer's own when
+   * that agent has none. It answers once the reading is in line; `outcome` settles when it has been
+   * heard to the end. Nothing further is made once `stopped` is aborted.
+   */
+  async function read(agent: CallerAgent, text: string, stopped: AbortSignal, began: () => void) {
+    const choice = store.choice(agent.slug)
+    if (!choice) {
+      if (!player.introAvailable()) throw new NotPlayed('There is no built-in voice.')
+      return queue.enqueue(async () => ({ aloud: text }), stopped, began)
+    }
+    const savedKey = key()
+    const requestSignal = signalFor(stopped)
+    const [first, ...rest] = parts(text)
+    const make = async (part: string) => {
+      const audio = await api.make(savedKey, choice.voiceId, part, requestSignal, choice.speed)
+      requestSignal.throwIfAborted()
+      return audio
+    }
+    // One part ahead of the one that plays, so that there is no pause between them.
+    let next: Promise<Buffer> | undefined
+    const ahead = () => {
+      const part = rest.shift()
+      next = part === undefined ? undefined : make(part)
+      // Its failure is met when its turn comes; a stop before that must not go unhandled.
+      next?.catch(() => undefined)
+    }
+    return queue.enqueue(
+      async () => {
+        const audio = await make(first)
+        return {
+          audio,
+          more: async () => {
+            const part = await next
+            if (part) ahead()
+            return part
+          },
+        }
+      },
+      stopped,
+      () => {
+        began()
+        ahead()
+      },
+    )
+  }
+
   return {
+    read,
+    /** Whether any agent has a voice here: somebody already speaks through this plugin. */
+    used: () => store.assignments().length > 0,
     check: (signal: AbortSignal) => api.check(key(), signalFor(signal)),
     balance: (signal: AbortSignal) => api.subscription(key(), signalFor(signal)),
+    transcribe: async (recording: { path: string; bytes: number }, signal: AbortSignal) =>
+      api.transcribe(key(), recording, signalFor(signal)),
     /** The settings page's sample: it answers once the speech is in line, without waiting for it. */
     async preview(voiceId: string, text: string, signal: AbortSignal) {
       const { ahead } = await make(voiceId, text, signal)
