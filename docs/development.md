@@ -14,13 +14,13 @@ conversations, lets agents give each other work, and keeps every conversation in
 - **Node** — use the version in [`.nvmrc`](../.nvmrc) (`nvm use`). It is pinned to the Node major
   bundled by the Electron release we build against; `better-sqlite3` also requires Node ≥ 22.
   **`pnpm run ci` refuses to start below it** (`engine:check`) — not for tidiness:
-  `fs.rmSync` is the JS `rimraf` on Node 20 and 22 and a C++ binding on 24, the three `*:check`
-  gates remove a live app's user-data directory through it, and on the older one a failed removal
+  `fs.rmSync` is the JS `rimraf` on Node 20 and 22 and a C++ binding on 24, `window:check` and
+  `quit:check` remove a live app's user-data directory through it, and on the older one a failed removal
   empties nothing. A gate on the wrong runtime is measuring a different function.
 - **pnpm** — pinned via `packageManager` (`corepack enable` will provide it).
-- **Claude Code**, for Claude conversations. A downloaded BroBot does not include it: it runs the
+- **Claude Code**, for Claude conversations. A downloaded BroCrew does not include it: it runs the
   Claude Code installed on the computer, so install that first
-  (<https://code.claude.com/docs/en/setup>). Codex comes with BroBot. Run from source, BroBot runs
+  (<https://code.claude.com/docs/en/setup>). Codex comes with BroCrew. Run from source, BroCrew runs
   the copy of Claude Code the Agent SDK carries in `node_modules`, unless the app is started with
   `--brobot-claude-code=installed` (look for the installed one, as a download does) or
   `--brobot-claude-code=<absolute path>`.
@@ -30,8 +30,10 @@ conversations, lets agents give each other work, and keeps every conversation in
 ```
 apps/desktop            Electron main (long-lived runner) + preload + Vue 3 renderer
 packages/shared         typed zod contracts shared across processes
-packages/runtime        AgentRuntime interface + the Claude Code and Codex adapters
-docs/                   the guides (installing, API keys, Codex, the data folder)
+packages/runtime        AgentRuntime interface + the provider adapters and the agent host for servers
+plugins/                the plugins' source and the code they share
+scripts/                checks, builds and releases
+docs/                   the guides, and the pages for developers
 ```
 
 ## Scripts (run from the repo root)
@@ -39,8 +41,8 @@ docs/                   the guides (installing, API keys, Codex, the data folder
 | Command                                                     | What it does                                                                        |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `pnpm install`                                              | Install deps (downloads the Electron binary and `better-sqlite3`'s N-API prebuild). |
-| `pnpm start`                                                | Build the app and run it: how to run BroBot from source.                            |
-| `pnpm dev`                                                  | Launch the shell (electron-vite dev) with renderer HMR, for working on BroBot.      |
+| `pnpm start`                                                | Build the app and run it: how to run BroCrew from source.                           |
+| `pnpm dev`                                                  | Launch the shell (electron-vite dev) with renderer HMR, for working on BroCrew.     |
 | `pnpm run ci`                                               | The whole gate — every step listed under this table, in order.                      |
 | `pnpm run engine:check`                                     | Refuse a `node` below `engines.node`, before anything measures the wrong function.  |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` / `pnpm build` | Individual gates.                                                                   |
@@ -58,15 +60,15 @@ No other test run reaches it.
 
 ## Where an agent can reach
 
-BroBot behaves like the CLIs it runs: it adds no file- or folder-access restriction of its own. What follows from that is written here, and tests hold the code to it.
+BroCrew behaves like the CLIs it runs: it adds no file- or folder-access restriction of its own. What follows from that is written here, and tests hold the code to it.
 
-**Rules about a project are the person's, not the app's.** A rule such as "never merge" or "never touch production" belongs in the instructions a person gives their agents. BroBot is generic: it can run a coding workflow, and it can plan a vacation.
+**Rules about a project are the person's, not the app's.** A rule such as "never merge" or "never touch production" belongs in the instructions a person gives their agents. BroCrew is generic: it can run a coding workflow, and it can plan a vacation.
 
 **Where an agent can be pointed stays written down, because it is a real fact.** `checkSessionCwd` admits any existing searchable directory, and a conversation starts in a new folder of its own, inside its profile's, unless a person or the give names a folder — so a conversation can be pointed at a real repository today. Agents run as the OS user, with nobody necessarily watching and credentials at reachable paths. That is as true of a vacation-planning agent with a browser as of a coding one.
 
-**Approval modes on new conversations.** A conversation started by a give inherits the giver's approval mode. Each provider applies its own approval and sandbox behavior for that mode. A give to an existing conversation uses the mode it already runs in.
+**Approval modes on new conversations.** A conversation started by a give inherits the giver's approval mode; a service starts in the mode the person set for new conversations. Each provider applies its own approval and sandbox behavior for that mode. A give to an existing conversation uses the mode it already runs in.
 
-**The posture today:** BroBot is a single-operator tool, run by the person whose machine it is, **with agent-created sessions running no wider than whoever started them**. A conversation an agent starts inherits that agent's approval mode, and one that would act past its folder with nobody asked, where that agent is still asked or sandboxed, is refused as it is started. It is compared on what each side keeps between a write or a command past its folder and that act running unasked, and neither on the mode's name nor on what each mode removed: `ask` keeps an OS sandbox on Codex that it never had on Claude, and `auto` keeps nothing on either, so a Claude `auto` parent's Codex `auto` child is no wider and is given. Reads are not compared. A Claude `ask` parent's Codex `ask` child writes and runs commands in its folder, reads outside it and runs a server tool its server marks read-only, all unasked, and is given. The rule is narrow: it keeps a tree from being quietly wider than its root, and says nothing about what a session a person _did_ choose may reach.
+**The posture today:** BroCrew is a single-operator tool, run by the person whose machine it is. A conversation an agent starts inherits that agent's mode, whatever the two providers are; nothing compares what the mode means on each, and nothing is refused for it. `ask` keeps an OS sandbox on Codex (on Windows only where that sandbox is set up) that it never had on Claude, and `auto` keeps nothing on either. An `ask` agent can also give work to a conversation that already runs in `auto`. [Safety](safety.md) says this to people.
 
 ## Live smokes
 
@@ -89,7 +91,7 @@ them by hand for a new version:
 - **New Electron version:** `probe:nav`, `probe:drop`, `probe:draft-restart`.
 
 To run a second dev app beside another, launch it **hidden** (`--brobot-hidden` — never shown,
-titled `BroBot — test`, no Dock icon) — every port free, its own `--user-data-dir`, the switch after
+titled `BroCrew — test`, no Dock icon) — every port free, its own `--user-data-dir`, the switch after
 `--`, and `ELECTRON_RUN_AS_NODE` cleared (an agent's shell may
 export it, and Electron then boots as plain Node):
 

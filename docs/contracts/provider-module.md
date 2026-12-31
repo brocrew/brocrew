@@ -28,11 +28,9 @@ interfaces or weaken their method types. Its fields are:
 - `memoryStore`, `memoryPage`, `givenSkills`, `deferral`, `partSize`, `snapshot`: host read models.
 
 The desktop specializes these fields once in `providers/desktop-values.ts`. Its existing import
-surfaces remain compatible aliases to the runtime-owned operation interfaces. The host value DTOs
-stay in their existing owners; this change does not move desktop persistence, transcript events,
-IPC endpoints, or the provider registry. An external package can instead bind its own host value
+surfaces remain compatible aliases to the runtime-owned operation interfaces. Desktop persistence,
+transcript events, IPC endpoints and the provider registry stay in the desktop app. An external package can instead bind its own host value
 protocol, as the fictional package consumer test does in an already registered provider slot.
 
 This is a portable contract, not a new provider loader or registry. Connecting external packages
-to a particular host still requires agreement on that host's value protocol. Existing shared
-provider/connections dependencies and their separate cycle work remain unchanged.
+to a particular host still requires agreement on that host's value protocol.

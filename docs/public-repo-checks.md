@@ -17,6 +17,8 @@ Each job runs whenever the repository is public, whatever its name and owner, an
 
 It runs in `public-checks.yml` on every push and on a pull request from a branch of this repository. A pull request from a fork gets no secrets, so the push its merge makes is checked instead. It also runs in `release.yml`, and publication waits for it.
 
+The same job in `public-checks.yml` also fails when a new commit isn't by BroCrew, or its message carries an agent's signature. GitHub may be the committer of a pull request it squashed. This part runs for forks too.
+
 To run it before pushing, with the names in the environment:
 
 ```sh
