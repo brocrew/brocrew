@@ -1,7 +1,7 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, reactive } from 'vue'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import ToolEntry from '../../src/renderer/src/components/ToolEntry.vue'
@@ -421,7 +421,7 @@ describe('§5 · opened, it shows what was asked and what came back', () => {
     const view = paneOf(ADA)
     await nextTick()
     const row = view.all('tool-run')[0]!
-    row.querySelector<HTMLElement>('[data-cy="tool-run-toggle"]')!.click()
+    await userEvent.click(row.querySelector<HTMLElement>('[data-cy="tool-run-toggle"]')!)
     await nextTick()
 
     const strip = row.querySelector<HTMLElement>('[role="tablist"]')!
@@ -432,14 +432,14 @@ describe('§5 · opened, it shows what was asked and what came back', () => {
         (tab) => tab.getAttribute('aria-selected') === 'true',
       )
     expect(selected()).toBe(0)
-    tabStops(strip)[0]!.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }),
-    )
+    await userEvent.click(tabStops(strip)[0]!)
+    await userEvent.keyboard('{ArrowRight}')
     await nextTick()
     expect(selected()).toBe(1)
-    tabStops(strip)[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await userEvent.keyboard('{End}')
     await nextTick()
     expect(selected()).toBe(6)
+    expect(document.activeElement).toBe(strip.querySelector('[aria-selected="true"]'))
   })
 })
 
