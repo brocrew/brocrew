@@ -9,9 +9,9 @@ permissions:
   actions: read
 
 env:
-  PREVIEW_SOURCE: 3303680f4b0f81c9deef55aa342efcfa943c36aa
+  PREVIEW_SOURCE: a0c3dd5378a8ba7947bd09083f4cdb2818d3e1fe
   WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
-  PREVIEW_TREE: a23474e0e550277175ce9972a02909ad234bde88
+  PREVIEW_TREE: f3342e558edbe5d42f28cb48c885594dbca31515
   BASELINE_SOURCE: 2de95234c7b4aae789771be8ad7e35ed0cee667b
   BASELINE_TREE: 13d8a3cbc1c7d6332225fad0c3f3563c3057005b
   PACKAGE_VERSION: '0.2.108'
@@ -154,8 +154,8 @@ jobs:
           source = source.replace(day, day + ' >"$RUNNER_TEMP/evidence/day.log" 2>&1')
           action.write_bytes(source.encode("utf-8"))
           PYTHON
-          test "$(git hash-object --no-filters .private-walk-action/entry.sh)" = 6f3ded8f531ea0e04e222aab3ad2ed15bbed7a23
-          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = bd5a29d9e6433af85589b7e18a6e10729374279b
+          test "$(git hash-object --no-filters .private-walk-action/entry.sh)" = 4c19ad3ba266ed5eeb67220106a529ad988c0f83
+          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = 97a910c0916f6242ea487f50294dcd7de35e0d3d
           test "$(git hash-object --no-filters .private-walk-action/tools.sh)" = 19168294afa64012e4bc1336a4eb10854c736fa3
           test "$(git hash-object --no-filters .private-walk-action/voice-player-trace.py)" = dbff2dbddce3012f1dfb24772db95de67cb39e6c
           test "$(git hash-object --no-filters .private-walk-action/service.mjs)" = e0b4e8b562659ad3507a56f65e0d3fa3e2c8466d
