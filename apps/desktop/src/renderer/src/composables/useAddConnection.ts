@@ -39,6 +39,15 @@ export function useAddConnection(
   const addSaid = ref<{ text: string; summary?: string } | null>(null)
   /** Whether saving the open sheet checks a key. */
   const checksAKey = computed(() => addingKind.value === undefined || takesAKey(addingKind.value))
+  const sheetFacts = computed(() => ({
+    fields: addingKind.value?.fields,
+    note: addingKind.value?.note,
+    help: addingKind.value?.help,
+    checkSpends:
+      checksAKey.value && !addingKind.value?.checkCostUnsaid
+        ? facts.apiKey().checkSpends.value
+        : undefined,
+  }))
 
   function openSheet(kind: ConnectionKindView | undefined): void {
     // A suggestion only: saving checks the name against every record.
@@ -163,5 +172,5 @@ export function useAddConnection(
     else void saveNewFields(kind, name, values)
   }
 
-  return { addingAs, addingKind, addBusy, addSaid, checksAKey, openSheet, saveNew }
+  return { addingAs, addingKind, addBusy, addSaid, sheetFacts, openSheet, saveNew }
 }

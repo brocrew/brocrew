@@ -120,6 +120,7 @@ export function kindViews(
       fields: kind.fields,
       ...(kind.note === undefined ? {} : { note: kind.note }),
       ...(kind.help === undefined ? {} : { help: kind.help }),
+      ...(kind.checkCostUnsaid === undefined ? {} : { checkCostUnsaid: kind.checkCostUnsaid }),
       signIn: kind.signIn !== undefined,
       ...offersFor(kind),
     }))

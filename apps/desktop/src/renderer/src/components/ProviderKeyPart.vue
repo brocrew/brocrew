@@ -27,7 +27,6 @@ const keyFields = computed(() => props.kind?.fields.filter((field) => field.secr
 const {
   cancelKeyEdit,
   checkKey,
-  checkSpends,
   keyAsking,
   keyBusy,
   keyChecking,
@@ -42,6 +41,9 @@ const {
   removeKey,
   saveAndCheck,
 } = props.apiKey
+const checkSpends = computed(() =>
+  props.kind?.checkCostUnsaid ? undefined : props.apiKey.checkSpends.value,
+)
 useFocusKept(() => keyBusy.value)
 
 /** The ways out are drawn once, beside what is wrong. */
@@ -143,7 +145,7 @@ function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
           </button>
         </div>
         <p
-          v-if="holdsTheWaysOut && keyStatus?.set"
+          v-if="holdsTheWaysOut && keyStatus?.set && checkSpends"
           class="line quiet"
           data-cy="provider-key-check-sends"
         >
