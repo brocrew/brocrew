@@ -135,7 +135,7 @@ for (const provider of ['claude', 'codex'] as const) {
         [`${provider}:sign-in`, signIn],
         [
           `${provider}:api-key`,
-          { state: 'absent', reason: 'Key refused. Add credit or replace it.' },
+          { state: 'absent', reason: 'Key out of credit or at its spending limit.' },
         ],
       ])
     },
@@ -207,7 +207,10 @@ for (const provider of ['claude', 'codex'] as const) {
     refused('rejected')
     const choices = await host.providerLaunchChoices(provider, 'moss', `${provider}:api-key`)
     expect(choices.connections?.map((row) => [row.id, row.auth])).toEqual([
-      [`${provider}:api-key`, { state: 'stale', reason: 'Key refused.' }],
+      [
+        `${provider}:api-key`,
+        { state: 'stale', reason: 'Key refused. Replace the key or switch connection.' },
+      ],
     ])
   })
 
