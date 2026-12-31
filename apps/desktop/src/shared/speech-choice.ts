@@ -6,6 +6,8 @@ export interface SpeechPlugin {
   readonly note: string
   /** Why this capability is unavailable in this workspace. */
   readonly unavailable?: string
+  /** The plugin explicitly reported that this capability is ready. */
+  readonly ready?: true
 }
 /** Who does it on this computer: this computer itself, or a plugin a person chose. */
 export interface SpeechChoice {

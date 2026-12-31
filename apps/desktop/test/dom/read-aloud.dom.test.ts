@@ -196,6 +196,74 @@ it.each([
   await settled()
 })
 
+it('clears only the startup warning when the same plugin reports ready', async () => {
+  const { said } = ownVoice()
+  const selected = { chosen: VOICE, plugins: [VOICE], decided: true }
+  const p = plugins(selected)
+  conversation(words('The end.'))
+  await settled()
+  const shown = () => document.querySelector('[data-cy="read-aloud-why"]')?.textContent?.trim()
+
+  buttons()[0]!.click()
+  await settled()
+  p.readings[0]!.end({ ok: false, error: null, off: true })
+  await settled()
+  expect(shown()).toContain('isn’t running')
+  await p.turnsTo({ ...selected, plugins: [VOICE, { ...VOICE, id: 'other', ready: true }] })
+  expect(shown()).toContain('isn’t running')
+
+  const ready = { ...VOICE, ready: true as const }
+  await p.turnsTo({ ...selected, chosen: ready, plugins: [ready] })
+  expect(shown()).toBeUndefined()
+  expect(p.client.speak).toHaveBeenCalledTimes(1)
+  expect(said).toEqual([])
+
+  buttons()[0]!.click()
+  await settled()
+  const error = 'Add your fictional key.'
+  p.readings[1]!.end({ ok: false, error })
+  await settled()
+  await p.turnsTo(selected)
+  await p.turnsTo({ ...selected, chosen: ready, plugins: [ready] })
+  expect(shown()).toBe(error)
+  expect(p.client.speak).toHaveBeenCalledTimes(2)
+})
+
+it.each([false, true])(
+  'does not restore a startup warning when readiness returns during the press (previously ready: %s)',
+  async (previouslyReady) => {
+    const ready = { ...VOICE, ready: true as const }
+    const chosen = previouslyReady ? ready : VOICE
+    const selected = { chosen, plugins: [chosen], decided: true }
+    const p = plugins(selected)
+    conversation(words('The end.'))
+    await settled()
+    buttons()[0]!.click()
+    await settled()
+    if (previouslyReady) await p.turnsTo({ ...selected, chosen: VOICE, plugins: [VOICE] })
+    await p.turnsTo({ ...selected, chosen: ready, plugins: [ready] })
+    p.readings[0]!.end({ ok: false, error: null, off: true })
+    await settled()
+    expect(document.querySelector('[data-cy="read-aloud-why"]')).toBeNull()
+    expect(p.client.speak).toHaveBeenCalledTimes(1)
+  },
+)
+
+it('keeps a startup warning when readiness was only cached before the press', async () => {
+  const ready = { ...VOICE, ready: true as const }
+  const p = plugins({ chosen: ready, plugins: [ready], decided: true })
+  conversation(words('The end.'))
+  await settled()
+  buttons()[0]!.click()
+  await settled()
+  p.readings[0]!.end({ ok: false, error: null, off: true })
+  await settled()
+  expect(document.querySelector('[data-cy="read-aloud-why"]')?.textContent).toContain(
+    'isn’t running',
+  )
+  expect(p.client.speak).toHaveBeenCalledTimes(1)
+})
+
 it('reads with whom another BroCrew on this computer has chosen meanwhile', async () => {
   const { said } = ownVoice()
   const p = plugins({ chosen: VOICE, plugins: [VOICE], decided: true })

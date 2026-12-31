@@ -83,7 +83,7 @@ export class PluginChoice {
     const plugin = id === null ? null : this.now().plugins?.find((one) => one.id === id)
     if (plugin === undefined || plugin?.unavailable !== undefined)
       throw new Error('This plugin is not there to choose.')
-    this.deps.keep(plugin)
+    this.deps.keep(plugin === null ? null : KeptPlugin.parse(plugin))
     this.deps.changed()
   }
 }

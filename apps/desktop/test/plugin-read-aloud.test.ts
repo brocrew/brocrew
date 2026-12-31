@@ -154,6 +154,23 @@ describe('a text over the line to the plugins', () => {
     expect(f.phases).toEqual([])
   })
 
+  it('reports a positive speaking setup check without starting playback', async () => {
+    let ready = false
+    const f = await connected(
+      (_, response) => json(response, 500, {}),
+      (_, response) =>
+        json(response, 200, {
+          dictation: { ready: true },
+          ...(ready && { speaking: { ready: true } }),
+        }),
+    )
+    const plugin = { id: ID, name: 'Fictional Speech', note: NOTE }
+    expect((await f.client.speakingPlugins!()).plugins).toEqual([plugin])
+    ready = true
+    expect((await f.client.speakingPlugins!()).plugins).toEqual([{ ...plugin, ready: true }])
+    expect(f.plugin.asked).toEqual([])
+  })
+
   it('lists a legacy plugin from its declaration when readiness is unsupported', async () => {
     const f = await connected((_request, response) => json(response, 404, {}))
     expect(await f.client.speakingPlugins!()).toEqual({

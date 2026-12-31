@@ -32,6 +32,7 @@ interface Pressed {
   readonly key: string
   readonly now: Reading | 'failed'
   readonly why?: string
+  readonly offPlugin?: string
 }
 
 /** One text at a time in this window; a second press on another one ends the first. */
@@ -95,20 +96,36 @@ async function begin(
     signal: AbortSignal,
     phase: (now: SpeakingPhase) => void,
   ) => Promise<SpokenResult | 'stopped'>,
+  isReady: (plugin: string) => boolean,
 ): Promise<Ended> {
   const before = current
   before?.end.abort()
   const end = new AbortController()
   let who: SpeechPlugin | null | undefined
+  let heardReady = false
   const mine = (async (): Promise<SpokenResult | 'stopped'> => {
     // The line to the plugin is free again before the next text takes it.
     await before?.over
     // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
     who = await whoReadsNow()
     if (end.signal.aborted || who === undefined) return { ok: true }
-    return read(who, end.signal, (now) => {
-      if (!end.signal.aborted) pressed.value = { key, now }
-    })
+    const pluginId = who?.id
+    const unwatch = pluginId
+      ? watch(
+          () => isReady(pluginId),
+          (ready) => {
+            heardReady = ready
+          },
+          { flush: 'sync' },
+        )
+      : undefined
+    try {
+      return await read(who, end.signal, (now) => {
+        if (!end.signal.aborted) pressed.value = { key, now }
+      })
+    } finally {
+      unwatch?.()
+    }
   })()
   current = { end, over: mine }
   pressed.value = { key, now: 'starting' }
@@ -120,7 +137,12 @@ async function begin(
     pressed.value = null
     return result
   }
-  pressed.value = result.ok ? null : { key, now: 'failed', why: why(result, who ?? null) }
+  const offPlugin = !result.ok && result.off && result.error === null ? who : null
+  const recovered = offPlugin && heardReady && isReady(offPlugin.id)
+  pressed.value =
+    result.ok || recovered
+      ? null
+      : { key, now: 'failed', why: why(result, who ?? null), offPlugin: offPlugin?.id }
   if (who === undefined) return 'unchosen'
   return result.ok ? 'read' : 'failed'
 }
@@ -142,6 +164,18 @@ export const readable = ({ endsTurn, streaming, text }: Words): string[] =>
 export function useReader() {
   const client = useClientApi().desktop?.speaking
   const { state, read, choose } = useSpeakingChoice(client)
+  watch(
+    () => state.value.plugins,
+    (plugins, previous) => {
+      const id = pressed.value?.offPlugin
+      if (
+        id &&
+        plugins?.some((one) => one.id === id && one.ready) &&
+        !previous?.some((one) => one.id === id && one.ready)
+      )
+        pressed.value = null
+    },
+  )
   const whoReadsNow = async (): Promise<SpeechPlugin | null | undefined> => {
     await read()
     // An unknown list cannot tell us that the computer's voice is the only one.
@@ -170,10 +204,14 @@ export function useReader() {
         const paragraphs = readable(item)
         const slug = foldProfileName(by.profileId || DEFAULT_PROFILE_ID)
         const agent = { slug, name: by.name?.trim() || slug }
-        return begin(keyOf(by.sessionId, item), whoReadsNow, async (chosen, signal, phase) =>
-          chosen
-            ? throughThe(chosen, client, paragraphs, agent, signal, phase)
-            : readWithOwnVoice(paragraphs, signal, () => phase('playing')),
+        return begin(
+          keyOf(by.sessionId, item),
+          whoReadsNow,
+          async (chosen, signal, phase) =>
+            chosen
+              ? throughThe(chosen, client, paragraphs, agent, signal, phase)
+              : readWithOwnVoice(paragraphs, signal, () => phase('playing')),
+          (id) => state.value.plugins?.some((one) => one.id === id && one.ready) === true,
         )
       },
     }

@@ -11,7 +11,7 @@ import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
 import { DICTATION_FEATURE, dictationPlugins, transcribeWith } from './dictation'
 import { SPEAKING_FEATURE, SpeakingAgentShape, speakingPlugins, speakWith } from './speaking'
-import { SPEECH_READINESS_FEATURE } from './speech'
+import { SPEECH_READINESS_FEATURE, SPEECH_READY_FEATURE } from './speech'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
 import type {
@@ -97,7 +97,10 @@ const Request = z.discriminatedUnion('kind', [
     requestId: z.uuid(),
     file: z.string(),
   }),
-  z.strictObject({ kind: z.literal('speaking-plugins'), readiness: z.literal(true).optional() }),
+  z.strictObject({
+    kind: z.literal('speaking-plugins'),
+    readiness: z.union([z.literal(true), z.literal('with-ready')]).optional(),
+  }),
   z.strictObject({
     kind: z.literal('speak'),
     pluginId: id,
@@ -321,6 +324,7 @@ export async function servePersonPluginControl(options: {
                 DICTATION_FEATURE,
                 SPEAKING_FEATURE,
                 SPEECH_READINESS_FEATURE,
+                SPEECH_READY_FEATURE,
                 ...(options.restartPlugin ? ['plugin-actions-v1'] : []),
                 ...(options.controller.preparedMutationFeature()
                   ? ['authors-v1', 'prepared-mutations-v1']
@@ -533,6 +537,7 @@ export async function servePersonPluginControl(options: {
               options.controller,
               visible,
               request.readiness ? handle : undefined,
+              request.readiness === 'with-ready',
             )
           case 'speak':
             return withTransfer(request.requestId, request.pluginId, (transfer) =>

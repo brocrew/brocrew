@@ -850,9 +850,7 @@ export async function connectPluginSettings(options: {
     ...(features.includes(DICTATION_FEATURE)
       ? dictationOver(channel, features.includes(SPEECH_READINESS_FEATURE))
       : {}),
-    ...(features.includes(SPEAKING_FEATURE)
-      ? speakingOver(channel, features.includes(SPEECH_READINESS_FEATURE))
-      : {}),
+    ...(features.includes(SPEAKING_FEATURE) ? speakingOver(channel, features) : {}),
     async install(pluginId, consent) {
       await mutate('install', pluginId, consent)
     },
