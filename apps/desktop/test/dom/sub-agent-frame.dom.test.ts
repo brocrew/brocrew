@@ -4,12 +4,13 @@ import { userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import SessionPanel from '../../src/renderer/src/components/SessionPanel.vue'
 import CardSection from '../../src/renderer/src/components/CardSection.vue'
+import type { RunTarget } from '../../src/renderer/src/lib/panel-runs'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
 
-it('frames the running sub-agent with the same padding as a task card and preserves navigation', async () => {
+it('frames the running sub-agent with the same padding as a task card and opens its run', async () => {
   const state = createTranscript()
   applyEvent(state, { type: 'tool_call', id: 'agent-tool', name: 'Agent', summary: 'Read the map' })
   applyEvent(state, {
@@ -19,7 +20,8 @@ it('frames the running sub-agent with the same padding as a task card and preser
     parentToolCallId: 'agent-tool',
     title: 'Read the map',
   })
-  const navigated: string[] = []
+  const opened: RunTarget[] = []
+  const target = { kind: 'agent', id: 'map-reader', label: 'Read the map' }
   const m = mount(
     SessionPanel as never,
     withPaneFacts({
@@ -27,7 +29,10 @@ it('frames the running sub-agent with the same padding as a task card and preser
       facets: { doing: 'idle', being: 'live' },
       who: 'BroBot',
       profile: 'brobot',
-      onNavigate: (id: string) => navigated.push(id),
+      onOpenRun: async (run: RunTarget) => {
+        opened.push(run)
+        return true
+      },
     }),
     { width: 380, height: 700 },
   )
@@ -53,11 +58,11 @@ it('frames the running sub-agent with the same padding as a task card and preser
   expect(row.getAttribute('role')).toBe('button')
   expect(row.tabIndex).toBe(0)
   row.click()
-  expect(navigated).toEqual([row.dataset.item])
+  expect(opened).toEqual([target])
   row.focus()
   expect(document.activeElement).toBe(row)
   await userEvent.keyboard('{Enter}')
-  expect(navigated).toEqual([row.dataset.item, row.dataset.item])
+  expect(opened).toEqual([target, target])
   await userEvent.keyboard(' ')
-  expect(navigated).toEqual([row.dataset.item, row.dataset.item, row.dataset.item])
+  expect(opened).toEqual([target, target, target])
 })

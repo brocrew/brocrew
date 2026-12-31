@@ -8,6 +8,7 @@ import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
+import { panelRuns } from '../src/renderer/src/lib/panel-runs'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { formatTokens, groupTokens } from '../src/renderer/src/lib/context-meter'
 import { applyEvent, createTranscript, type TranscriptState } from './lib/core-transcript'
@@ -93,9 +94,9 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
       'everything open': busySession(),
     }
     // The middle fixture is only worth anything if it really is the shape 088's review named.
-    const middle = sessionPanel(states['agents, nothing waiting'])
-    expect(middle.waiting).toBe(0)
-    expect(middle.agents.length).toBeGreaterThan(0)
+    const middle = states['agents, nothing waiting']
+    expect(sessionPanel(middle).waiting).toBe(0)
+    expect(panelRuns(middle).active).toHaveLength(1)
 
     for (const [name, state] of Object.entries(states)) {
       const html = await render(state, { facets, who: 'project-manager' })
@@ -277,34 +278,23 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     expect(html).not.toContain('NaN')
   })
 
-  it('a row whose item this view is hiding is disabled rather than dead', async () => {
-    // Both views hide a tool row the runtime told us is rendered as something else (028). A card
-    // hanging off one would leave the panel offering a jump to nowhere.
-    //
-    // ⛔ **The `debug` half was `not.toContain('disabled')` until 211 §4**, on the ground that debug
-    // *"shows everything"*. It does not any more — a superseded call is the same fact twice in
-    // either view — so the jump is offered in neither, and the row still says the agent is running.
+  it('a running agent can open even when its tool row is hidden', async () => {
     const superseded = feed(
       createTranscript(),
       { type: 'tool_call', id: 'call_1', name: 'TaskCreate', summary: 'todo' },
       { type: 'sub_agent', agentId: 'a1', phase: 'started', parentToolCallId: 'call_1' },
       { type: 'plan_update', steps: [{ text: 'x', status: 'active' }], supersedes: ['call_1'] },
     )
-    // ⚑ **The paired positive, and without it this test passes over a panel that disables
-    // everything.** The same shape with nothing superseding the call: the row IS reachable, in both
-    // views, so what is asserted below is about the hidden item and not about the panel.
     const reachable = feed(
       createTranscript(),
       { type: 'tool_call', id: 'call_1', name: 'Task', summary: 'go' },
       { type: 'sub_agent', agentId: 'a1', phase: 'started', parentToolCallId: 'call_1' },
     )
-    expect(sessionPanel(reachable).agents).toHaveLength(1)
-    expect(await render(reachable)).toMatch(/data-cy="panel-row"[^>]*aria-disabled="false"/)
-
-    // It is still LISTED — the panel's job is to say the agent is running — and now unreachable in
-    // both views, because the item it would jump to is drawn in neither.
-    expect(sessionPanel(superseded).agents).toHaveLength(1)
-    expect(await render(superseded)).toMatch(/data-cy="panel-row"[^>]*aria-disabled="true"/)
+    for (const state of [reachable, superseded]) {
+      expect(await render(state)).toMatch(
+        /data-cy="panel-row"[^>]*aria-disabled="false"[^>]*title="Open transcript"/,
+      )
+    }
   })
 })
 
