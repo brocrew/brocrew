@@ -45,7 +45,7 @@ const rendered = computed(() =>
 // direction of the list. Later paragraphs and nested lists choose independently.
 const vReadingDirection: Directive<HTMLElement, string> = (el, { value, oldValue }) => {
   if (value === oldValue) return
-  const literals = 'pre, code, .message-path, .md-task-box'
+  const literals = 'pre, code, .message-path:not(.message-web), .md-task-box'
   for (const literal of el.querySelectorAll(literals)) {
     literal.setAttribute('dir', 'ltr')
   }
