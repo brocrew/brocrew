@@ -66,6 +66,7 @@
         "eslint.config.*",
         "scripts/test/**/*.test.{mjs,js,ts}",
         "scripts/test/fixtures/*.mjs",
+        ".github/tested-linux-tree.mjs",
         ".github/windows-suite-failures.mjs",
         ".github/windows-suite-part.mjs"
       ]

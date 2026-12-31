@@ -37,6 +37,7 @@ function testedCheckout({ jobs, total_count: count }, pullNumber) {
   return revisions.size === 1 ? [...revisions][0] : null
 }
 
+/** @public Loaded by actions/github-script in the CI workflow. */
 export async function testedLinuxRun(github, context, workflowId) {
   const { repo, eventName, ref, sha } = context
   const branch = ref.replace(/^refs\/heads\//, '')
