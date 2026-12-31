@@ -47,6 +47,7 @@ const updates = {
   restartPlan: vi.fn(),
   restartNow: vi.fn(),
   cancelRestart: vi.fn(),
+  set: vi.fn(),
 }
 
 beforeEach(() => {
@@ -212,6 +213,37 @@ it('looks for a version, downloads all of it, and restarts once nothing is runni
   expect(updates.cancelRestart).toHaveBeenCalledOnce()
 })
 
+it('switches looking for updates by itself, as Check automatically does', async () => {
+  const m = await askedScreen()
+  updates.set.mockImplementation(async (to) => (snapshot = { ...snapshot, ...to }))
+  await expect(change('check-by-itself')).resolves.toEqual({
+    done: true,
+    says: 'BroCrew looks for new versions by itself.',
+  })
+  m.q('rail-version').click()
+  const shown = () => (m.all('updates-automatically')[0] as HTMLInputElement | undefined)?.checked
+  await expect.poll(shown).toBe(true)
+  await expect(change('stop-checking-by-itself')).resolves.toMatchObject({ done: true })
+  await expect.poll(shown).toBe(false)
+  expect(updates.set.mock.calls).toEqual([
+    [{ checkAutomatically: true }],
+    [{ checkAutomatically: false }],
+  ])
+
+  await expect(change('stop-checking-by-itself')).resolves.toEqual({
+    done: true,
+    says: 'BroCrew looks for a new version only when asked. That was so already.',
+  })
+  snapshot = { ...snapshot, checkAutomatically: true }
+  await change('stop-checking-by-itself')
+  expect(updates.set, 'where another workspace had switched it').toHaveBeenCalledTimes(3)
+  updates.set.mockRejectedValue(new Error('a fictional reason'))
+  await expect(change('check-by-itself')).resolves.toEqual({
+    done: false,
+    says: 'a fictional reason',
+  })
+})
+
 it('updates now only where that button is there, and says why it did not', async () => {
   snapshot = { ...snapshot, state: READY }
   await askedScreen()
@@ -245,6 +277,12 @@ it('says why a download did not finish, or that none can be had here', async () 
   await becomes({ kind: 'not-here', why: 'a-development-build' })()
   tell(snapshot)
   updates.checkNow.mockImplementation(async () => snapshot)
-  for (const kind of ['check-updates', 'download-update'] as const)
+  for (const kind of [
+    'check-updates',
+    'download-update',
+    'check-by-itself',
+    'stop-checking-by-itself',
+  ] as const)
     await expect(change(kind)).resolves.toEqual(refused('aren’t available in this build'))
+  expect(updates.set).not.toHaveBeenCalled()
 })

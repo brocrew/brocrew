@@ -218,7 +218,25 @@ function useUpdateChanges() {
       : not('It was too late to take the restart back.')
   }
 
+  /** The switch Check automatically: one per computer, so another workspace may have moved it. */
+  async function checksByItself(checkAutomatically: boolean): Promise<WindowDid> {
+    await updates.refresh()
+    const state = updates.snapshot.value?.state
+    // The menu has no such switch there either.
+    if (state === undefined || state.kind === 'not-here') return stands(state)
+    const was = updates.snapshot.value?.checkAutomatically
+    if (was !== checkAutomatically) await updates.set({ checkAutomatically })
+    const already = was === checkAutomatically ? ' That was so already.' : ''
+    return did(
+      checkAutomatically
+        ? `BroCrew looks for new versions by itself.${already}`
+        : `BroCrew looks for a new version only when asked.${already}`,
+    )
+  }
+
   return {
+    'check-by-itself': () => checksByItself(true),
+    'stop-checking-by-itself': () => checksByItself(false),
     'check-updates': check,
     'download-update': download,
     'update-when-quiet': whenQuiet,

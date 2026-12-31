@@ -6,6 +6,7 @@ import {
   OPENS_IN_WINDOW,
   PRESSES,
   SIDE_PANELS,
+  WHAT_CHANGES_NEED,
   type AskedOfWindow,
   type AsksWindow,
 } from '../../../shared/asked-of-window'
@@ -63,25 +64,10 @@ const toPress = z.object({
   reason: z.string().trim().default(''),
 })
 
-type Change = (typeof CHANGES)[number]
-const TAKES_A_NAME = new Set<Change>(['create-workspace', 'rename-workspace', 'rename-connection'])
-const SAYS_WHICH = new Set<Change>([
-  'open-workspace',
-  'add-server',
-  'rename-connection',
-  'remove-server',
-  'update-plugin',
-  'install-plugin',
-  'set-up-plugin',
-  'rename-agent',
-  'set-agent-provider',
-  'turn-skill-on',
-  'turn-skill-off',
-  'export-conversation',
-  'export-provider-file',
-  'import-conversation',
-])
-
+const needs = (change: (typeof CHANGES)[number], what: 'target' | 'name'): boolean => {
+  const its: readonly string[] = WHAT_CHANGES_NEED[change]
+  return its.includes(what)
+}
 const toChange = z
   .object({
     change: z.enum(CHANGES),
@@ -89,11 +75,11 @@ const toChange = z
     name: z.string().trim().default(''),
     provider: z.enum(PROVIDER_OF_INPUT.members).optional(),
   })
-  .refine(({ change, target: what }) => !SAYS_WHICH.has(change) || what !== '', {
+  .refine(({ change, target: what }) => what !== '' || !needs(change, 'target'), {
     path: ['target'],
     message: 'say which one it is about',
   })
-  .refine(({ change, name }) => !TAKES_A_NAME.has(change) || name !== '', {
+  .refine(({ change, name }) => name !== '' || !needs(change, 'name'), {
     path: ['name'],
     message: 'give the new name',
   })
