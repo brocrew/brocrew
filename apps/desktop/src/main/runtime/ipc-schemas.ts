@@ -118,11 +118,6 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     id: z.string().min(1),
     dueAt: z.number().int(),
   }),
-  z.object({
-    kind: z.literal('claimScheduledReminderToast'),
-    id: z.string().min(1),
-    dueAt: z.number().int(),
-  }),
   z.object({ kind: z.literal('whatIsBeingDone') }),
   z.object({ kind: z.literal('whatEachConversationIsWaitingOn') }),
   z.object({

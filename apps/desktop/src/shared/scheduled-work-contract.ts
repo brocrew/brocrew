@@ -91,6 +91,5 @@ export interface ScheduledWorkClient {
   readScheduledWork(): Promise<readonly ScheduledWorkRow[]>
   cancelScheduledWork(input: ScheduledWorkCancellation): Promise<boolean>
   dismissScheduledReminder(input: ScheduledOccurrence): Promise<boolean>
-  claimScheduledReminderToast(input: ScheduledOccurrence): Promise<boolean>
   onScheduledWorkChanged(listener: () => void): () => void
 }

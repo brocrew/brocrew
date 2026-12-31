@@ -45,7 +45,6 @@ type ProviderTransport = Pick<
   | 'readScheduledWork'
   | 'cancelScheduledWork'
   | 'dismissScheduledReminder'
-  | 'claimScheduledReminderToast'
 >
 
 /** Resolve the transport on each call so construction performs no reads or subscriptions. */
@@ -96,7 +95,6 @@ export function createDesktopProviderApi(
       readScheduledWork: () => runtime().readScheduledWork(),
       cancelScheduledWork: (input) => runtime().cancelScheduledWork(input),
       dismissScheduledReminder: (input) => runtime().dismissScheduledReminder(input),
-      claimScheduledReminderToast: (input) => runtime().claimScheduledReminderToast(input),
       onScheduledWorkChanged: (listener) =>
         runtime().onChanged(({ what }) => {
           if (what === 'scheduled-work') listener()

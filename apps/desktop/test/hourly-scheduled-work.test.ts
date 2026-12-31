@@ -114,11 +114,14 @@ describe('one schedule repeats every N hours', () => {
       world.clock = dueAt
       check()
       expect(read()[0]?.nextDueAt).toBe(dueAt + interval)
-      for (const kind of ['claimScheduledReminderToast', 'dismissScheduledReminder'] as const) {
-        expect(await executeRuntimeCommand(world.host, world.window, { kind, id, dueAt })).toBe(
-          true,
-        )
-      }
+      expect(world.host.claimScheduledReminderToast({ id, dueAt })).toBe(true)
+      expect(
+        await executeRuntimeCommand(world.host, world.window, {
+          kind: 'dismissScheduledReminder',
+          id,
+          dueAt,
+        }),
+      ).toBe(true)
     }
   })
 

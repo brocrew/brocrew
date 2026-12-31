@@ -138,7 +138,6 @@ export type RuntimeCommand =
   | { kind: 'readScheduledWork' }
   | ({ kind: 'cancelScheduledWork' } & ScheduledWorkCancellation)
   | ({ kind: 'dismissScheduledReminder' } & ScheduledOccurrence)
-  | ({ kind: 'claimScheduledReminderToast' } & ScheduledOccurrence)
   | { kind: 'whatIsBeingDone' }
   | { kind: 'whatEachConversationIsWaitingOn' }
   /**
