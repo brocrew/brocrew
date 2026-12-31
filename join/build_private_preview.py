@@ -66,6 +66,7 @@ def replay(steps, base, report):
 def main():
     EVIDENCE.mkdir(exist_ok=True)
     shutil.copyfile("join/private-preview-check.sh", EVIDENCE / "check.sh")
+    shutil.copyfile("join/console-summary.py", EVIDENCE / "console-summary.py")
     plan = json.loads(PLAN.read_text(encoding="utf-8"))
     base = plan["base"]
     pins = sorted({base, *(p for step in plan["joined"] for p in (step["base"], step["source"]))})

@@ -1,0 +1,104 @@
+name: Code health
+
+on:
+  push:
+    branches: [scratch-integration-preview-linux]
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: code health
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify private source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python join/build_private_preview.py
+          test "$(git rev-parse HEAD)" = 7b791704165c39b791218de7f60aecb0382d799f
+          test "$(git rev-parse 'HEAD^{tree}')" = 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
+          printf 'PREVIEW_SOURCE=%s\n' 7b791704165c39b791218de7f60aecb0382d799f >> "$GITHUB_ENV"
+
+      - name: Use the pinned landed base
+        id: clone-reference
+        shell: bash
+        run: |
+          git merge-base --is-ancestor 8cceba027eede3d9fad049d7b51186f891b5b6fc HEAD
+          printf 'sha=%s\n' 8cceba027eede3d9fad049d7b51186f891b5b6fc >> "$GITHUB_OUTPUT"
+
+      - name: Check built-in skill version
+        env:
+          BASE: ${{ steps.clone-reference.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pack=apps/desktop/resources/built-in-skills
+          changed=$(git diff --name-only "$BASE" HEAD -- "$pack/")
+          if [ -z "$changed" ]; then
+            echo 'Built-in skill pack unchanged.'
+            exit 0
+          fi
+          skill_version() {
+            git show "$1:$pack/manifest.json" | jq -er '.version | strings'
+          }
+          before=$(skill_version "$BASE")
+          after=$(skill_version HEAD)
+          if ! printf '%s\n' "$before" "$after" | sort -V -C -u; then
+            echo "Built-in skill pack changed without a manifest version bump ($before → $after)." >&2
+            printf '%s\n' "$changed" >&2
+            exit 1
+          fi
+          echo "Built-in skill pack version bumped ($before → $after)."
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.nvmrc'
+          cache: pnpm
+
+      - name: Install dependencies and the pinned tools
+        run: |
+          pnpm install --frozen-lockfile
+          for plugin in plugins/*/; do
+            if [ -f "$plugin/package-lock.json" ]; then
+              npm ci --ignore-scripts --no-audit --no-fund --prefix "$plugin"
+            fi
+          done
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/code-health
+
+      - name: Gate rules
+        run: |
+          set +e
+          (
+            set -eo pipefail
+            node --test scripts/code-health/gate.test.mjs
+          ) >"$RUNNER_TEMP/private-check.log" 2>&1
+          status=$?
+          python -I "$RUNNER_TEMP/join-evidence/console-summary.py" "$RUNNER_TEMP/private-check.log"
+          exit "$status"
+
+      - name: Scan and compare
+        env:
+          CLONE_BASE: ${{ steps.clone-reference.outputs.sha }}
+        run: |
+          set +e
+          (
+            set -eo pipefail
+            node scripts/code-health/gate.mjs --clone-base "$CLONE_BASE" --out "$RUNNER_TEMP/code-health"
+          ) >"$RUNNER_TEMP/private-check.log" 2>&1
+          status=$?
+          python -I "$RUNNER_TEMP/join-evidence/console-summary.py" "$RUNNER_TEMP/private-check.log"
+          exit "$status"
