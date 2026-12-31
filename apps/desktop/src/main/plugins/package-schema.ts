@@ -278,15 +278,15 @@ function schemaRules(root: PluginValueSchema): void {
   visit(root, 0)
 }
 
-export function parsePluginCatalogue(bytes: Uint8Array): PluginRelease[] {
+export function parsePluginCatalogue(bytes: Uint8Array) {
   const parsed = z
     .union([catalogue, versionedCatalogue])
     .safeParse(strictPluginJson(bytes, PLUGIN_LIMITS.catalogueBytes))
   if (!parsed.success) refusePlugin('invalid')
-  const entries = parsed.data.entries
+  const entries: PluginRelease[] = parsed.data.entries
   unique(entries.map((value) => `${value.id}/${value.version}`))
   for (const entry of entries) targets(entry.platforms)
-  return entries
+  return { format: parsed.data.format, entries }
 }
 
 export function parsePluginManifest(bytes: Uint8Array): PluginManifest {

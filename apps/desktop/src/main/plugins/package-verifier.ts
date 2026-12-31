@@ -9,7 +9,6 @@ import {
   type PluginRelease,
 } from './package-schema'
 import { PLUGIN_FRAMEWORK_FEATURES } from './hooks/definitions'
-import { strictPluginJson } from './strict-json'
 import { refusePlugin } from './verification-error'
 
 interface PluginApiSupport {
@@ -74,9 +73,7 @@ export function createRepoAwarePluginVerifier(options: PluginVerifierOptions) {
     verifyCatalogue(input: Uint8Array): VerifiedPluginCatalogue {
       if (input.byteLength > PLUGIN_LIMITS.catalogueBytes) refusePlugin('limit')
       const bytes = Buffer.from(input)
-      const entries = freeze(parsePluginCatalogue(bytes))
-      const format = (strictPluginJson(bytes, PLUGIN_LIMITS.catalogueBytes) as { format: 1 | 2 })
-        .format
+      const { format, entries } = freeze(parsePluginCatalogue(bytes))
       return Object.freeze({
         format,
         entries,
