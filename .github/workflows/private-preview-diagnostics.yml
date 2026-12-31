@@ -1,0 +1,81 @@
+name: Private preview gate diagnostics
+
+on:
+  push:
+    branches: [scratch-private-preview-diagnostics]
+
+permissions:
+  contents: read
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+  PREVIEW_SOURCE: 7b791704165c39b791218de7f60aecb0382d799f
+  PREVIEW_TREE: 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
+  LANDED_BASE: 8cceba027eede3d9fad049d7b51186f891b5b6fc
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the two sources
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/diagnostics"
+          cp join/envelope-recipient.pem "$RUNNER_TEMP/recipient.pem"
+          python join/build_private_preview.py
+          test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
+          git merge-base --is-ancestor "$LANDED_BASE" HEAD
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Compare formatting and code health to landed main
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/diagnostics"
+          both_checks() {
+            label="$1"
+            printf '%s %s\n' "$label" "$(git rev-parse HEAD)"
+            pnpm install --frozen-lockfile
+            for plugin in plugins/*/; do
+              if [ -f "$plugin/package-lock.json" ]; then
+                npm ci --ignore-scripts --no-audit --no-fund --prefix "$plugin"
+              fi
+            done
+            npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/code-health
+            status=0
+            pnpm run format:check >"$out/$label-format.log" 2>&1 || status=$?
+            printf 'format: %s\n' "$status" | tee "$out/$label-format.exit"
+            status=0
+            node scripts/code-health/gate.mjs --clone-base "$LANDED_BASE" --out "$out/$label" >"$out/$label-health.log" 2>&1 || status=$?
+            printf 'health: %s\n' "$status" | tee "$out/$label-health.exit"
+          }
+          both_checks preview
+          git checkout --detach "$LANDED_BASE"
+          both_checks landed
+      - name: Seal the private findings
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/diagnostics"
+          shopt -s nullglob
+          files=(*.log *.exit */report.md)
+          test "${#files[@]}" -gt 0
+          tar -czf "$RUNNER_TEMP/gate-findings.tar.gz" "${files[@]}"
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
+            -in "$RUNNER_TEMP/gate-findings.tar.gz" -out "$RUNNER_TEMP/gate-findings.cms" "$RUNNER_TEMP/recipient.pem"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sealed-gate-diagnostics
+          path: ${{ runner.temp }}/gate-findings.cms
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
