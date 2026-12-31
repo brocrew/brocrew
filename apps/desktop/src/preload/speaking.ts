@@ -19,7 +19,7 @@ export function speakingBridge(
     }
   }
   return Object.freeze({
-    read: () => ipc.invoke(SPEAKING_CHANNELS.read) as Promise<SpeakingState>,
+    read: (fresh?: true) => ipc.invoke(SPEAKING_CHANNELS.read, fresh) as Promise<SpeakingState>,
     choose: (plugin: string | null) =>
       ipc.invoke(SPEAKING_CHANNELS.choose, plugin) as Promise<SpeakingState>,
     onChanged: (listener: () => void) => hear(SPEAKING_CHANNELS.changed, () => listener()),

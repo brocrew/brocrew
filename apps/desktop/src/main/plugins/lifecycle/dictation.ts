@@ -47,9 +47,10 @@ const Answer = z.object({ text: z.string().optional(), error: z.string().optiona
 
 /** The installed plugins that turn speech into text, whether they run or not. */
 export const dictationPlugins = (
-  controller: Pick<PluginLifecycleController, 'status' | 'declarations'>,
+  controller: Pick<PluginLifecycleController, 'status' | 'declarations' | 'screen'>,
   visible: (id: string) => boolean,
-): Promise<SpeechPlugins> => pluginsWith(controller, visible, dictationNote)
+  handle?: LifecycleWorkspace,
+): Promise<SpeechPlugins> => pluginsWith(controller, visible, dictationNote, 'dictation', handle)
 
 /** Has a running plugin of this workspace turn the recording `file` into text. */
 export async function transcribeWith(
@@ -65,10 +66,12 @@ export async function transcribeWith(
 }
 
 /** The app's side of both: what it asks over its line to the plugin host. */
-export function dictationOver(channel: PersonChannel) {
+export function dictationOver(channel: PersonChannel, readiness = false) {
   return {
     async dictationPlugins(): Promise<SpeechPlugins> {
-      return SpeechPluginsShape.parse(await channel.call({ kind: 'dictation-plugins' }))
+      return SpeechPluginsShape.parse(
+        await channel.call({ kind: 'dictation-plugins', ...(readiness ? { readiness } : {}) }),
+      )
     },
     async transcribe(pluginId: string, file: string, signal: AbortSignal): Promise<Transcribed> {
       return Transcribed.parse(

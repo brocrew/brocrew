@@ -107,6 +107,7 @@ async function begin(
       haveThemChoose()
       return { ok: true }
     }
+    if (who?.unavailable !== undefined) return { ok: false, error: who.unavailable }
     return read(who, end.signal, (now) => {
       if (!end.signal.aborted) pressed.value = { key, now }
     })
@@ -123,7 +124,7 @@ interface ReadAloud {
   readonly who: ReturnType<typeof whoReads>
   readonly choose: (plugin: string | null) => Promise<void>
   /** Asks again who there is. */
-  readonly look: () => void
+  readonly look: () => Promise<void>
   readonly of: (item: Words) => Reading | 'failed' | null
   readonly whyNot: () => string | undefined
   /** Reads it, or ends that; has the person choose with `choose` first, where nobody has yet. */
@@ -140,7 +141,8 @@ export function provideReadAloud(
   const { state, read, choose } = useSpeakingChoice(client)
   const whoReadsNow = async (): Promise<SpeechPlugin | null | undefined> => {
     await read()
-    return whoReads(state.value).inUse === null ? undefined : state.value.chosen
+    const chosen = state.value.chosen
+    return whoReads(state.value).inUse === null || (!chosen && !hasOwnVoice()) ? undefined : chosen
   }
   const keyOf = (item: Words): string => `${conversation().sessionId} ${item.ordinal ?? item.id}`
   provide(
@@ -148,12 +150,13 @@ export function provideReadAloud(
     computed(() => {
       if (!client) return null
       const who = whoReads(state.value)
-      // Without a voice of the computer's own, a plugin that speaks can still be chosen here.
-      if (!hasOwnVoice() && who.choices.length === 1) return null
+      const own = hasOwnVoice()
+      const choices = own ? who.choices : who.choices.filter((one) => one.id !== null)
+      if (choices.length === 0 && !who.pluginsUnavailable) return null
       return {
-        who,
+        who: { ...who, choices },
         choose,
-        look: () => void read(),
+        look: () => read(true),
         of: (item) => (pressed.value?.key === keyOf(item) ? pressed.value.now : null),
         whyNot: () => pressed.value?.why,
         press(item, paragraphs, haveThemChoose) {
@@ -164,7 +167,7 @@ export function provideReadAloud(
           }
           const slug = foldProfileName(conversation().meta?.profileId || DEFAULT_PROFILE_ID)
           const agent = { slug, name: agentName.value?.trim() || slug }
-          if (who.inUse === null) return haveThemChoose()
+          if (who.inUse === null || (!own && !state.value.chosen)) return haveThemChoose()
           void begin(
             key,
             whoReadsNow,

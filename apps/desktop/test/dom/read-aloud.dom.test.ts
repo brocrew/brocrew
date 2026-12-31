@@ -455,9 +455,58 @@ it('offers who reads aloud beside the newest answer, only while there is a choic
   expect(arrows()).toHaveLength(0)
 })
 
+it('shows the saved voice’s reason without switching to the computer voice', async () => {
+  const { said } = ownVoice()
+  const reason = 'Choose a fictional voice first.'
+  const p = plugins({
+    chosen: { ...VOICE, unavailable: reason },
+    plugins: [{ ...VOICE, unavailable: reason }],
+    decided: true,
+  })
+  wholeConversation()
+  await expect.poll(() => arrows().length).toBe(1)
+  arrows()[0]!.click()
+  await expect.poll(isOpen).toBe(true)
+  await expect.poll(() => menu()?.textContent).toContain(reason)
+  expect(menu()!.querySelector(`[data-cy="speaking-choose-${VOICE.id}"]`)).toBeNull()
+  expect(marked()).toEqual([])
+  buttons().at(-1)!.click()
+  await expect
+    .poll(() => document.querySelector('[data-cy="read-aloud-why"]')?.textContent)
+    .toContain(reason)
+  expect(p.readings).toEqual([])
+  expect(said).toEqual([])
+  expect(p.client.choose).not.toHaveBeenCalled()
+  expect(document.querySelector('[data-cy="read-aloud-why"]')?.textContent).toContain(reason)
+})
+
+it('can check again beside Read aloud when every plugin needs setup and there is no own voice', async () => {
+  vi.stubGlobal('speechSynthesis', undefined)
+  const p = plugins({
+    ...nobody,
+    plugins: [{ ...VOICE, unavailable: 'Finish the fictional setup.' }],
+  })
+  wholeConversation()
+  await expect.poll(arrows).toHaveLength(1)
+  arrows()[0]!.click()
+  await expect.poll(isOpen).toBe(true)
+  await expect.poll(() => menu()?.textContent).toContain('Open Plugins')
+  expect(menu()?.querySelector('[data-cy="speaking-choose-own"]')).toBeNull()
+  expect(p.client.choose).not.toHaveBeenCalled()
+
+  menu()?.hidePopover()
+  p.quietlyTo({ ...nobody, plugins: [VOICE] })
+  arrows()[0]!.click()
+  await expect.poll(isOpen).toBe(true)
+  await expect.poll(() => menu()?.textContent).toContain(VOICE.name)
+  expect(menu()?.querySelector('[data-cy="speaking-choose-own"]')).toBeNull()
+})
+
 const isOpen = () => menu()?.matches(':popover-open') === true
 const chooses = async (one: string) => {
-  document.querySelector<HTMLElement>(`[data-cy="speaking-choose-${one}"]`)!.click()
+  const option = () => document.querySelector<HTMLElement>(`[data-cy="speaking-choose-${one}"]`)
+  await expect.poll(option).not.toBeNull()
+  option()!.click()
   await settled()
 }
 
@@ -543,8 +592,8 @@ it('lets a person leave a plugin that does not answer, while no plugin is known'
   plugins({ chosen: VOICE, plugins: null, decided: true })
   wholeConversation()
   await expect.poll(arrows).toHaveLength(1)
-  expect(marked()).toEqual([VOICE.id])
-  document.querySelector<HTMLElement>('[data-cy="speaking-choose-own"]')!.click()
+  expect(marked()).toEqual([])
+  await chooses('own')
   await settled()
   buttons().at(-1)!.click()
   await settled()
@@ -553,24 +602,20 @@ it('lets a person leave a plugin that does not answer, while no plugin is known'
   await settled()
 })
 
-it('offers a plugin that speaks where the computer has no voice of its own, and says so', async () => {
+it('only offers the plugin when a saved computer voice cannot play', async () => {
   vi.stubGlobal('speechSynthesis', undefined)
   const p = plugins(nobody)
   wholeConversation()
   await settled()
   expect(buttons()).toHaveLength(0)
-  await p.turnsTo({ chosen: null, plugins: [VOICE], decided: false })
+  await p.turnsTo({ chosen: null, plugins: [VOICE], decided: true })
   expect(arrows()).toHaveLength(1)
-  const chooseAndPress = async (one: string) => {
-    await chooses(one)
-    buttons().at(-1)!.click()
-    await settled()
-  }
-  await chooseAndPress('own')
-  expect(document.querySelector('[data-cy="read-aloud-why"]')?.textContent).toContain(
-    'Your computer’s voice couldn’t read this.',
-  )
-  await chooseAndPress(VOICE.id)
+  buttons().at(-1)!.click()
+  await expect.poll(isOpen).toBe(true)
+  expect(menu()?.querySelector('[data-cy="speaking-choose-own"]')).toBeNull()
+  expect(p.client.choose).not.toHaveBeenCalled()
+  expect(p.readings).toEqual([])
+  await chooses(VOICE.id)
   expect(p.readings.map(({ text }) => text)).toEqual(['Second fictional answer.'])
   p.readings[0]!.end({ ok: true })
   await settled()

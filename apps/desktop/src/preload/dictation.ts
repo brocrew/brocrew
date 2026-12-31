@@ -10,7 +10,7 @@ export function dictationBridge(
   ipc: Pick<IpcRenderer, 'invoke' | 'on' | 'removeListener'>,
 ): DictationClient {
   return Object.freeze({
-    read: () => ipc.invoke(DICTATION_CHANNELS.read) as Promise<DictationState>,
+    read: (fresh?: true) => ipc.invoke(DICTATION_CHANNELS.read, fresh) as Promise<DictationState>,
     choose: (plugin: string | null) =>
       ipc.invoke(DICTATION_CHANNELS.choose, plugin) as Promise<DictationState>,
     onChanged: (listener: () => void) => {

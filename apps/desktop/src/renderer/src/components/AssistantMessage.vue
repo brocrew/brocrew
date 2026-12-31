@@ -133,9 +133,14 @@ function openShown(key: string): void {
 }
 
 const aloud = useReadAloud(() => props.item)
-const readers = computed(() =>
-  props.newest && aloud.value && aloud.value.who.choices.length > 1 ? aloud.value.who : null,
-)
+const readers = computed(() => {
+  const who = aloud.value?.who
+  return props.newest &&
+    who &&
+    (who.choices.some((one) => one.id !== null) || who.pluginsUnavailable)
+    ? who
+    : null
+})
 const readersId = `readers-${useId()}`
 const readersMenu = useTemplateRef('readersMenu')
 /** The person pressed Read aloud before anybody had chosen: this is read once they choose. */
@@ -215,8 +220,9 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
             heading="For Read aloud, and for agents that speak to you."
             :choices="aloud.who.choices"
             :in-use="aloud.who.inUse?.id"
+            :reason="aloud.who.unavailable"
             cy="speaking"
-            @look="aloud.look()"
+            :look="aloud.look"
             @choose="chooseReader"
           />
         </span>

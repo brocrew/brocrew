@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
+import { ref, useTemplateRef } from 'vue'
+import { usePlaceNavigator } from '../composables/usePlaceNavigator'
+import LoadingCards from './LoadingCards.vue'
 
 /**
  * Who hears or who speaks on this computer, as a menu over the control that opens it. The choice
  * holds for the whole computer. A plugin says itself what happens to what it is given, and a person
  * reads that here before choosing it. The slot stands in while there is nothing to choose.
  */
-defineProps<{
+const props = defineProps<{
   /** What opens it names it as its popover target, and has the anchor `--id`. */
   id: string
   heading: string
@@ -14,12 +16,26 @@ defineProps<{
   /** Undefined until something is chosen; null is the computer's own way. */
   inUse: string | null | undefined
   cy: string
+  reason?: string
+  look: () => Promise<void>
 }>()
-const emit = defineEmits<{ look: []; choose: [plugin: string | null] }>()
+const emit = defineEmits<{ choose: [plugin: string | null] }>()
 
 const menu = useTemplateRef<HTMLElement>('menu')
-function toggled(event: Event): void {
-  if ((event as ToggleEvent).newState === 'open') emit('look')
+const navigator = usePlaceNavigator()
+const checking = ref(false)
+async function opening(event: Event): Promise<void> {
+  if ((event as ToggleEvent).newState !== 'open') return
+  checking.value = true
+  try {
+    await props.look()
+  } finally {
+    checking.value = false
+  }
+}
+function openPlugins(): void {
+  menu.value?.hidePopover()
+  navigator?.openPlugins()
 }
 function choose(id: string | null): void {
   menu.value?.hidePopover()
@@ -41,11 +57,12 @@ defineExpose({
     :aria-label="heading"
     :style="{ positionAnchor: `--${id}` }"
     :data-cy="`${cy}-menu`"
-    @toggle="toggled"
+    @beforetoggle="opening"
   >
     <p class="heading">{{ heading }}</p>
+    <p v-if="reason" class="reason">{{ reason }}</p>
     <button
-      v-for="one in choices"
+      v-for="one in checking ? choices.filter((one) => one.id === null) : choices"
       :key="one.id ?? ''"
       type="button"
       class="bb-menu-item"
@@ -61,7 +78,19 @@ defineExpose({
         ><small>{{ one.note }}</small></span
       >
     </button>
-    <slot />
+    <LoadingCards v-if="checking" :count="1" />
+    <template v-else>
+      <slot />
+      <button
+        v-if="choices.length === 0"
+        class="bb-button"
+        type="button"
+        :data-cy="`${cy}-open-plugins`"
+        @click="openPlugins"
+      >
+        Open Plugins
+      </button>
+    </template>
   </div>
 </template>
 
@@ -80,6 +109,7 @@ defineExpose({
   position-try-fallbacks: flip-inline;
 }
 .heading,
+.reason,
 .menu :slotted(p) {
   margin: 0;
   padding: var(--space-3) var(--space-4);
@@ -89,7 +119,7 @@ defineExpose({
   color: var(--muted);
   font-size: var(--type-small);
 }
-.menu :slotted(.bb-button) {
+.menu .bb-button {
   margin: var(--space-2) var(--space-4) var(--space-4);
 }
 .bb-menu-item {

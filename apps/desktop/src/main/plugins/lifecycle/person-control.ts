@@ -11,6 +11,7 @@ import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
 import { DICTATION_FEATURE, dictationPlugins, transcribeWith } from './dictation'
 import { SPEAKING_FEATURE, SpeakingAgentShape, speakingPlugins, speakWith } from './speaking'
+import { SPEECH_READINESS_FEATURE } from './speech'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
 import type {
@@ -89,14 +90,14 @@ const Request = z.discriminatedUnion('kind', [
       .max(Number.MAX_SAFE_INTEGER - 1),
     proposal: z.unknown(),
   }),
-  z.strictObject({ kind: z.literal('dictation-plugins') }),
+  z.strictObject({ kind: z.literal('dictation-plugins'), readiness: z.literal(true).optional() }),
   z.strictObject({
     kind: z.literal('transcribe'),
     pluginId: id,
     requestId: z.uuid(),
     file: z.string(),
   }),
-  z.strictObject({ kind: z.literal('speaking-plugins') }),
+  z.strictObject({ kind: z.literal('speaking-plugins'), readiness: z.literal(true).optional() }),
   z.strictObject({
     kind: z.literal('speak'),
     pluginId: id,
@@ -319,6 +320,7 @@ export async function servePersonPluginControl(options: {
                 KINDS_FEATURE,
                 DICTATION_FEATURE,
                 SPEAKING_FEATURE,
+                SPEECH_READINESS_FEATURE,
                 ...(options.restartPlugin ? ['plugin-actions-v1'] : []),
                 ...(options.controller.preparedMutationFeature()
                   ? ['authors-v1', 'prepared-mutations-v1']
@@ -511,7 +513,11 @@ export async function servePersonPluginControl(options: {
             return { ...snapshot, configRevision: revision }
           }
           case 'dictation-plugins':
-            return dictationPlugins(options.controller, visible)
+            return dictationPlugins(
+              options.controller,
+              visible,
+              request.readiness ? handle : undefined,
+            )
           case 'transcribe':
             return withTransfer(request.requestId, request.pluginId, (transfer) =>
               transcribeWith(
@@ -523,7 +529,11 @@ export async function servePersonPluginControl(options: {
               ),
             )
           case 'speaking-plugins':
-            return speakingPlugins(options.controller, visible)
+            return speakingPlugins(
+              options.controller,
+              visible,
+              request.readiness ? handle : undefined,
+            )
           case 'speak':
             return withTransfer(request.requestId, request.pluginId, (transfer) =>
               speakWith(
