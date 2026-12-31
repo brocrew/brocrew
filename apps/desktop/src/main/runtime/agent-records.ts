@@ -63,3 +63,11 @@ export interface PieceOnARecord {
   readonly held: PieceHeld
   readonly givenBy: WhoGaveIt
 }
+
+/** What the person can take back or stop in a conversation, each with the id that does it. */
+export interface WhatThePersonCanEnd {
+  /** Their own messages that still wait to go out. */
+  readonly waiting: readonly { readonly id: string; readonly text: string }[]
+  /** Helpers and commands in the background, where their program can stop one. */
+  readonly inTheBackground: readonly { readonly id: string; readonly text: string }[]
+}

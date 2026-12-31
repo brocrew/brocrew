@@ -10,6 +10,10 @@ import { PluginSupervisorError } from './supervisor/protocol'
 import { managedPluginFailure } from '@brobot2/runtime/plugin-failure'
 import { displayedDetailsHash } from './mutation-disclosure'
 import { PluginListError } from './catalogue/list-error'
+import type { Transcribed } from './lifecycle/dictation'
+import type { Spoken } from './lifecycle/speaking'
+import type { SpeechPlugins } from './lifecycle/speech'
+import type { SpeakingAgent, SpeakingPhase } from '../../shared/speaking'
 import {
   openPluginConfigurationView,
   type PluginConfigurationView,
@@ -84,6 +88,22 @@ export interface PluginSettingsController {
   install(id: string, consent?: PluginMutationConsent): Promise<void>
   uninstall(id: string): Promise<PluginRemovalOutcome | void>
   screen(id: string): Promise<PluginUiHostOptions>
+  /** Absent where the plugin host is an older one that does not know dictation. */
+  dictationPlugins?(): Promise<SpeechPlugins>
+  /** Has a plugin write the text of the recording `file` beside it. */
+  transcribe?(id: string, file: string, signal: AbortSignal): Promise<Transcribed>
+  /** Tells of each plugin this app installed, updated or removed. */
+  onPluginsChanged?(listener: () => void): void
+  /** Absent where the plugin host is an older one. */
+  speakingPlugins?(): Promise<SpeechPlugins>
+  /** Has a plugin read the text in `file` aloud, until it is over or `signal` ends it. */
+  speak?(
+    id: string,
+    file: string,
+    agent: SpeakingAgent,
+    signal: AbortSignal,
+    phase: (now: SpeakingPhase) => void,
+  ): Promise<Spoken>
 }
 /** " after N ms, last <event>" for a plugin view's load, or "" when there is none. */
 function loadNote(value: unknown): string {
@@ -190,6 +210,7 @@ export function registerPluginSettings(
               'id',
               'name',
               'description',
+              'kinds',
               'state',
               'installed',
               'priorityClamped',
@@ -208,6 +229,8 @@ export function registerPluginSettings(
               'startupDiagnostic',
             ].includes(key),
           ) &&
+          (card.kinds === undefined ||
+            (Array.isArray(card.kinds) && card.kinds.every((one) => typeof one === 'string'))) &&
           (card.unavailableReason === undefined ||
             (card.state === 'Unavailable' &&
               PLUGIN_UNAVAILABLE_REASONS.includes(card.unavailableReason))) &&

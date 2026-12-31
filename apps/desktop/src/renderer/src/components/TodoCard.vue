@@ -55,6 +55,7 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
     class="todo"
     :class="{ settled: card.taken, answered: answeredLine }"
     :data-cy="`${cy}-todo-${card.row.key}`"
+    :data-request-id="card.row.key"
   >
     <template v-if="!answeredLine">
       <div v-if="!whole" class="todo-top">

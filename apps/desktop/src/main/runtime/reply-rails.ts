@@ -1,6 +1,7 @@
 import type { SendReceipt } from '../../shared/tool-outcome'
 import { workStateWord } from '../../shared/work-state-words'
 import type { SendOverflow } from './send-overflow'
+import { anAgents, putTogether, type WordsPutTogether } from './agents-words'
 import type {
   PieceRow,
   StoppedOnALogin,
@@ -22,7 +23,12 @@ import {
   YOU_ASKED_IT_TO_STOP,
   type WhoStoppedIt,
 } from '../../shared/how-work-stopped'
-import { exchangePreviewLines, type AConversation, type Exchange } from '../../shared/last-exchange'
+import {
+  exchangePreviewLines,
+  type AConversation,
+  type Exchange,
+  type WhoSentIt,
+} from '../../shared/last-exchange'
 import { pieceLine } from '../../shared/piece-called'
 import { clockTime, clockTimeFrom } from '../../shared/clock'
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
@@ -287,21 +293,21 @@ export function replyText(
   resources: readonly { readonly resource: string; readonly name: string }[],
   /** A newer brief from the giver had not reached the holder when it answered. */
   aNewBriefWaited: boolean,
-): string {
-  const lines = [
+): WordsPutTogether {
+  const lines: (string | WordsPutTogether)[] = [
     `${pieceLine(piece.label, piece.title)} was answered by ${holder}: ${reply.outcome}.`,
     ...(aNewBriefWaited
       ? [
           `This answers the brief before your new one, which had not reached ${holder} when it answered.`,
         ]
       : []),
-    reply.summary,
+    anAgents(reply.summary),
   ]
   if (resources.length > 0) lines.push(resourcesSaid('Its resources', resources))
   if (reply.needsUserAction) {
     lines.push(`That agent said ${A_PERSON_MUST_ACT_SENTENCE}.`)
   }
-  return lines.join('\n\n')
+  return putTogether(lines, '\n\n')
 }
 
 /**
@@ -499,7 +505,9 @@ export function undrivenWorkText(
   endedByTheStop: readonly string[],
   /** Whether the holder runs a turn again, or is about to. */
   worksAgain = false,
-): string {
+  /** Whether the conversation reading this is that one, so its own words are not another agent's. */
+  itIsTheReader: (conversation: string) => boolean = () => false,
+): WordsPutTogether {
   const limit = cause === 'provider_limited' ? theLimitItStoppedOn(piece) : undefined
   const login = cause === 'login_refused' ? piece.stoppedOnALogin : undefined
   const said = undrivenNotice(cause, askedToStop, limit, login, worksAgain)
@@ -514,7 +522,7 @@ export function undrivenWorkText(
   const task = pieceLine(piece.label, piece.title)
   const firstBriefHeld =
     cause === 'app_restarted' && piece.messageId != null && piece.briefHandedOver !== true
-  const lines = [
+  const lines: (string | WordsPutTogether)[] = [
     firstBriefHeld
       ? `${task} is held after the restart. Send ${holder} a message to start it.`
       : `${task} with ${holder}${notWorkedOn}: ${said}`,
@@ -536,12 +544,18 @@ export function undrivenWorkText(
   }
   // The child's last words go after the observed facts and before this app's instruction, for
   // every cause.
-  lines.push(...exchangePreviewLines(holder, exchange, nameOf))
+  const quoted = (words: string, from: WhoSentIt | null) => {
+    const agent = from?.is === 'this-app' ? from.carrying : from?.is === 'an-agent' ? from : null
+    return from === null || (agent !== null && !itIsTheReader(agent.conversation))
+      ? anAgents(words)
+      : words
+  }
+  lines.push(...exchangePreviewLines(holder, exchange, nameOf, quoted))
   if (mayReadIt) {
     lines.push(`To read more of that conversation, call read_transcript with agent ${piece.label}.`)
   }
   lines.push(`It has not been answered. Read its record with list_tasks, naming ${piece.label}.`)
-  return lines.join('\n\n')
+  return putTogether(lines, '\n\n')
 }
 
 /** How many of the stopped things a sentence names before it counts the rest. */
@@ -661,6 +675,8 @@ export function messageNamingThePiece(
     readonly grant?: string
     readonly outputFolder?: string
   } | null,
+  /** The condition's line as the receiver reads it. */
+  conditionRead: (condition: string) => string = (condition) => condition,
 ): string {
   if (piece === null) return text
   const { label } = piece
@@ -679,6 +695,8 @@ export function messageNamingThePiece(
     `If you need a decision before you can finish it, call ask_question with piece ${label} and ` +
     `who_answers — that keeps the work yours, where reply_to_parent hands it back.`
   const condition =
-    piece.definitionOfDone === undefined ? '' : `Done when: ${piece.definitionOfDone}\n\n`
+    piece.definitionOfDone === undefined
+      ? ''
+      : `${conditionRead(`Done when: ${piece.definitionOfDone}`)}\n\n`
   return text.trim() === '' ? `${condition}${line}` : `${text}\n\n${condition}${line}`
 }
