@@ -1,0 +1,8 @@
+name: Packaged walk harness
+on: workflow_dispatch
+permissions: { contents: read }
+jobs:
+  identify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: printf '%s\n' 'The hosted packaging job calls the walk action.'
