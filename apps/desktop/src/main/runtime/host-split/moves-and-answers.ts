@@ -447,10 +447,7 @@ export class MovesAndAnswers {
     const previousRequest = original.event.movedFrom?.personRequest
     const personRequest = {
       text: excerpt ?? previousRequest?.text ?? original.event.text,
-      files: [
-        ...(excerpt === undefined ? (previousRequest?.files ?? []) : []),
-        ...(asked.files ?? []),
-      ],
+      files: asked.files ?? [],
     }
     const handover =
       offer.handover === undefined

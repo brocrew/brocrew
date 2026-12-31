@@ -145,6 +145,7 @@ describe('a move shows the hand-over it sends', () => {
       const second = await throughMoveTool(host, target, onward)
       expect(second.structured).toMatchObject({ outcome: 'ok' })
       const { question: onwardId } = second.structured as { question: string }
+      expect(world.store.questionsRaisedIn(target).get(onwardId)?.files).toEqual(card?.files)
       expect(
         await host.decideMoveRequest(
           { sessionId: target, requestId: onwardId, decision: 'move' },

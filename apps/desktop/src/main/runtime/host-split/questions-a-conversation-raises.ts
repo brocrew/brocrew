@@ -361,7 +361,7 @@ export class QuestionsItRaises {
     moveTo: string,
     moveExcerpt?: string,
   ):
-    | { ok: true; move: RecordedMoveOffer }
+    | { ok: true; move: RecordedMoveOffer; inheritedFiles: SendReceipt['attachments'] }
     | { ok: false; refusal: ReturnType<typeof refuseQuestion> } {
     if (session.moveRequestTurn === null && session.moveRequestRowPending) {
       return { ok: false, refusal: refuseQuestion('move-offer-is-held') }
@@ -400,6 +400,8 @@ export class QuestionsItRaises {
     return {
       ok: true,
       move: [{ ...target, sourceTurnId, ...(excerpt === undefined ? {} : { excerpt }) }],
+      inheritedFiles:
+        excerpt === undefined ? (original.message.event.movedFrom?.personRequest?.files ?? []) : [],
     }
   }
 
@@ -565,12 +567,14 @@ export class QuestionsItRaises {
       answerer = agent
     }
     let move: RecordedMoveOffer | undefined
+    let inheritedFiles: SendReceipt['attachments'] = []
     if (input.moveTo !== undefined) {
       if (input.who !== 'a-person' || input.agent !== null)
         return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
       const prepared = this.prepareMoveOffer(opened, input.moveTo, input.moveExcerpt)
       if (!prepared.ok) return prepared
       move = prepared.move
+      inheritedFiles = prepared.inheritedFiles
     }
     const files = await this.host.prepareFilesForSend(speaking, input.resources ?? [], piece?.piece)
     if (!files.ok) return { ok: false, refusal: files.refusal, resourceFailure: true }
@@ -596,6 +600,7 @@ export class QuestionsItRaises {
     const optionFiles =
       offered?.overflow === undefined ? [] : [sendOverflowAttachment(offered.overflow)]
     const attachments = [
+      ...inheritedFiles,
       ...files.files,
       ...(prepared.overflow === undefined ? [] : [sendOverflowAttachment(prepared.overflow)]),
       ...optionFiles,
