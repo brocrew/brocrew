@@ -1,0 +1,35 @@
+name: Speech readiness checks
+on: { push: { branches: ['scratch/speech-readiness-elevenlabs'] } }
+permissions: { contents: read }
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-2022] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: ./.github/actions/setup-desktop
+      - name: Plugin dependencies
+        shell: bash
+        run: npm ci --prefix plugins/elevenlabs --ignore-scripts --no-audit --no-fund
+      - name: Focused types, lint and format
+        shell: bash
+        run: |
+          set +e
+          pnpm exec tsc --noEmit -p plugins/elevenlabs/tsconfig.json
+          types=$?
+          pnpm exec eslint plugins/elevenlabs/src/adminRoutes.ts plugins/elevenlabs/test/readiness.test.ts plugins/elevenlabs/test/fixture.ts
+          lint=$?
+          pnpm exec prettier --check plugins/elevenlabs/src/adminRoutes.ts plugins/elevenlabs/test/readiness.test.ts plugins/elevenlabs/test/fixture.ts
+          format=$?
+          echo "CHECKS types=$types lint=$lint format=$format"
+          exit $((types + lint + format))
+      - name: Readiness and existing action errors
+        if: always()
+        shell: bash
+        run: pnpm exec vitest run --config plugins/elevenlabs/vitest.config.ts plugins/elevenlabs/test/readiness.test.ts plugins/elevenlabs/test/dictation.test.ts plugins/elevenlabs/test/read-aloud.test.ts

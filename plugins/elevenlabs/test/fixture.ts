@@ -18,7 +18,7 @@ export const OTHER_KEY = 'fictional-second-key-for-tests'
 export const A = { slug: 'lark', name: 'Lark' }
 export const B = { slug: 'wren', name: 'Wren' }
 export const adminToken = 'fictional-settings-token-'.repeat(4)
-const token = 'fictional-tool-token-'.repeat(4)
+export const token = 'fictional-tool-token-'.repeat(4)
 const { cleanup, temporary, requestFor, connectClient } =
   packageTestHelpers('fictional-elevenlabs-')
 export { temporary }
@@ -41,6 +41,7 @@ export async function fakeProvider() {
     ['voice-a', { labels: { gender: 'female', accent: 'british' }, description: 'Warm and calm' }],
     ['voice-b', { labels: { gender: 'male', age: 'old' } }],
   ])
+  const requests: string[] = []
   const answered: Array<string | null> = []
   const lists: Array<{ search: string | null; page: string | null }> = []
   const syntheses: Array<{ voice: string; text: string; speed?: number }> = []
@@ -58,6 +59,7 @@ export async function fakeProvider() {
   let raw: string | undefined
   let listHold: { key: string; promise: Promise<void> } | undefined
   const server = createServer(async (req, res) => {
+    requests.push(req.url!)
     const url = new URL(req.url!, 'http://fixture.invalid')
     const json = (status: number, value: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' })
@@ -155,6 +157,7 @@ export async function fakeProvider() {
   return {
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     displayed,
+    requests,
     labelled,
     answered,
     lists,

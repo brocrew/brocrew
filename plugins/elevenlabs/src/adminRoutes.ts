@@ -22,9 +22,11 @@ const nonBlank = (value: unknown): value is string =>
 /** ElevenLabs' own page for keys, as its quickstart links it. */
 export const KEYS_PAGE = 'https://elevenlabs.io/app/api/api-keys'
 
+const MISSING_KEY = 'Add your ElevenLabs key in Settings → Plugins.'
+
 /** What both of the person's own requests can fail on, said to the person. */
 function accountFailure(error: unknown) {
-  if (error instanceof MissingKey) return 'Add your ElevenLabs key in Settings → Plugins.'
+  if (error instanceof MissingKey) return MISSING_KEY
   if (error instanceof RefusedKey)
     return 'ElevenLabs refused your key. Check it in Settings → Plugins.'
   if (error instanceof OutOfCredits) return 'Your ElevenLabs credits are used up.'
@@ -147,6 +149,14 @@ export function registerAdminRoutes(
     }
   }
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
+  app.get('/v1/speech-readiness', (_req, res) => {
+    try {
+      const state = store.key() ? { ready: true } : { ready: false, reason: MISSING_KEY }
+      res.json({ dictation: state, speaking: state })
+    } catch {
+      res.status(500).json({ error: 'unavailable' })
+    }
+  })
   app.get('/v1/configuration', (_req, res) => {
     try {
       loadVoices()
