@@ -33,7 +33,7 @@ def main():
     for name, value in {"head": HEAD, "tree": TREE, "base": BASE}.items():
         (evidence / f"{name}.txt").write_bytes(f"{value}\n".encode("ascii"))
     print(f"Verified private source {HEAD} and tree {TREE}", flush=True)
-    git("-c", "core.autocrlf=false", "checkout", "--detach", HEAD)
+    git("checkout", "--detach", HEAD)
 
 
 if __name__ == "__main__":
