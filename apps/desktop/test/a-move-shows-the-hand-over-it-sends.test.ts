@@ -3,6 +3,7 @@ import { realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { aMoveRequestFixture, throughMoveTool } from './helpers/move-request-world'
+import { deferredRelease } from './helpers/test-timing'
 
 describe('a move shows the hand-over it sends', () => {
   const move = aMoveRequestFixture()
@@ -101,7 +102,7 @@ describe('a move shows the hand-over it sends', () => {
     )
     expect(result.outcome).toBe('moved')
     expect(targetWords()).toHaveLength(0)
-    const settled = Promise.withResolvers<void>()
+    const settled = deferredRelease()
     world.turnsWait = settled.promise
     try {
       await host.pause('resume', world.window)
@@ -164,7 +165,7 @@ describe('a move shows the hand-over it sends', () => {
       expect(forwarded.text).not.toContain('The totals are still open.')
       expect(forwarded.text).not.toContain('unrelated.md')
     } finally {
-      settled.resolve()
+      settled.release()
       world.turnsWait = null
     }
   })

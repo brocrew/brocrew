@@ -416,9 +416,7 @@ export class QueuedDeliveries {
         personalHandover = session.personalHandover + 1
         moveHandoff = turnHandover.beginMoveHandoff(
           session,
-          sending.length === 1 &&
-            one !== undefined &&
-            isPersonRequest(one.queued.authorship),
+          sending.length === 1 && one !== undefined && isPersonRequest(one.queued.authorship),
         )
         const originals = sending.flatMap(({ queued }, inputIndex): AskHandoffInput[] =>
           queued.asks?.originalOpening === undefined
