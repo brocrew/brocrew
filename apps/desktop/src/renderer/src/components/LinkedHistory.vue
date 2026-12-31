@@ -9,7 +9,8 @@ const props = defineProps<{
   history: WindowState
   title: string
   sessionId?: string
-  loadOlder: () => Promise<void>
+  opening?: boolean
+  loadOlder?: () => Promise<void>
   openMoveSource?: (sessionId: string) => void
 }>()
 const transcript = computed(() => {
@@ -29,14 +30,14 @@ const transcript = computed(() => {
     <header class="linked-history-head">
       <h2>{{ title }}</h2>
       <ConversationStarButton v-if="sessionId" :target="sessionId" :name="title" />
-      <p>Read-only.</p>
+      <p>{{ opening ? 'Opening…' : 'Read-only.' }}</p>
     </header>
     <p v-if="transcript.items.length === 0">This conversation has nothing to show.</p>
     <TranscriptView
       v-else
       :items="transcript.items"
       :recorded="true"
-      :has-older="history.hasOlder"
+      :has-older="history.hasOlder && loadOlder !== undefined"
       :turn-aligned="history.turnAligned"
       :load-older="history.hasOlder ? loadOlder : undefined"
       :can-read-images="false"

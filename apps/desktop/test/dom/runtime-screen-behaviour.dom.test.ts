@@ -45,6 +45,65 @@ beforeEach(installRuntimeScreenFixture)
 const backOf = (screen: { q: (cy: string) => HTMLElement }): HTMLButtonElement =>
   screen.q('nav-back') as HTMLButtonElement
 
+it.each(['read', 'waiting', 'new'])(
+  'draws saved history while the startup look waits, then handles %s',
+  async (action) => {
+    const sessionId = 'saved-conversation'
+    const look = deferred<ResumedSession>()
+    const history = (text: string): ResumedSession['history'] => ({
+      entries: [{ ordinal: 0, at: 1, event: { type: 'assistant_message', text } }],
+      from: 0,
+      hasOlder: true,
+      turnAligned: true,
+    })
+    localStorage.setItem('brocrew.lastConversation', sessionId)
+    runtime.look.mockReturnValueOnce(look.promise)
+    runtime.latestHistory.mockResolvedValueOnce(history('Words kept before the restart.'))
+    const screen = mount(RuntimeScreen, {})
+    await expect.poll(() => screen.all('linked-history').length).toBe(1)
+    const preview = screen.q('linked-history')
+    expect(preview.textContent).toContain('Words kept before the restart.')
+    expect(preview.textContent).toContain('Opening…')
+    expect(preview.querySelector('textarea, [data-cy="load-older"]')).toBeNull()
+    expect(runtime.look).toHaveBeenCalledExactlyOnceWith({ sessionId, claim: true })
+
+    if (action === 'waiting') {
+      screen.q('rail-waiting').click()
+      await expect.poll(() => screen.all('linked-history').length).toBe(0)
+    } else if (action === 'new') {
+      const key = new KeyboardEvent('keydown', { key: 'n', metaKey: true, cancelable: true })
+      window.dispatchEvent(key)
+      expect(key.defaultPrevented).toBe(true)
+      await expect.poll(() => screen.all('linked-history').length).toBe(0)
+      expect(screen.q('prompt-input')).toBeTruthy()
+    } else {
+      preview.click()
+      preview.parentElement?.click()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown' }))
+      await nextTick()
+      expect(screen.q('linked-history')).toBe(preview)
+    }
+    look.resolve({
+      ...META,
+      sessionId,
+      handover: 'recorded',
+      history: history('The current transcript after repair.'),
+    })
+    await expect.poll(() => screen.all('linked-history').length).toBe(0)
+    if (action !== 'read') {
+      await expect.poll(() => sessions.get(sessionId)).toBeNull()
+    } else {
+      await expect
+        .poll(() => screen.q('transcript').textContent)
+        .toContain('The current transcript after repair.')
+      expect(screen.q('transcript').textContent).not.toContain('Words kept before the restart.')
+    }
+    expect(runtime.startAndSend).not.toHaveBeenCalled()
+    expect(runtime.send).not.toHaveBeenCalled()
+    expect(runtime.resume).not.toHaveBeenCalled()
+  },
+)
+
 async function screenWithLink(target = 'W2.1', working = false) {
   runtime.attachOpen.mockResolvedValueOnce([
     {

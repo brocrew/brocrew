@@ -128,6 +128,7 @@ function openProviderSettings(provider?: Provider, signIn = false): void {
 // The place may stay the same here and below; an archived conversation read over it goes anyway.
 function openLauncher(): void {
   linkedHistory.value = null
+  startupHistory.value = null
   screen.openLauncher()
 }
 function openSettings(tab: SettingsTab = 'providers'): void {
@@ -176,6 +177,7 @@ const {
   pressed,
   readFromTheLibrary,
   reading,
+  startupHistory,
   stayAtThisNavigation,
 } = useRuntimeNavigation({
   store,
@@ -192,6 +194,7 @@ const {
   resolveMessageLink,
   say,
 })
+const readOnlyHistory = computed(() => linkedHistory.value ?? startupHistory.value)
 
 function searchConversations(conversation: string, query: WorkSearchQuery) {
   return runtime().searchWork({ conversation, query })
@@ -496,7 +499,7 @@ onUnmounted(() => {
   <MessageLinks
     :resolve="resolveMessageLink"
     :press="pressMessageLink"
-    :scope="`${place ?? ''}|${activeId ?? ''}|${linkedHistory?.sessionId ?? ''}`"
+    :scope="`${place ?? ''}|${activeId ?? ''}|${readOnlyHistory?.sessionId ?? ''}`"
   >
     <div ref="appElement" class="app">
       <!-- Every icon the product draws, mounted once so any surface can reach it. -->
@@ -557,13 +560,14 @@ onUnmounted(() => {
 
         <main class="main">
           <LinkedHistory
-            v-if="linkedHistory"
-            :key="linkedHistory.sessionId"
-            :history="linkedHistory.history"
-            :title="linkedHistory.title"
-            :session-id="linkedHistory.sessionId"
-            :load-older="olderLinkedHistory"
-            :open-move-source="openFoundConversation"
+            v-if="readOnlyHistory"
+            :key="readOnlyHistory.sessionId"
+            :history="readOnlyHistory.history"
+            :title="linkedHistory?.title ?? conversationName(readOnlyHistory.sessionId)"
+            :session-id="linkedHistory?.sessionId"
+            :opening="linkedHistory === null"
+            :load-older="linkedHistory ? olderLinkedHistory : undefined"
+            :open-move-source="linkedHistory ? openFoundConversation : undefined"
           />
           <WaitingOnYou
             v-else-if="surface === 'waiting'"
