@@ -76,6 +76,7 @@ it.each(['success', 'sign-in failure', 'session failure', 'link reader failure']
       providerLimitExpiry: null,
       providerLimitFacts: { invalidate() {} },
       signInReopens: { close() {} },
+      assistant: { theAppCloses() {} },
       signIns: new Map([['fictional-sign-in', { signIn: {} }]]),
       teardown: {
         boundedCancel: async () => {

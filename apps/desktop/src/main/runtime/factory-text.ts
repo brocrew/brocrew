@@ -9,6 +9,7 @@ import { PRODUCT_NAME } from '../../shared/product-name'
 import { DEFAULT_PROFILE_ID } from '../../shared/runtime-ipc'
 import type { Provider } from '@brobot2/shared'
 import { agentPreamble } from '../agent-preamble'
+import { anAgents, withAgentsLinesMarked } from './agents-words'
 import type { PromptIdentity } from '../../shared/instruction-types'
 
 /**
@@ -375,13 +376,12 @@ function bundleSections(context: ProfileBundleContext, provider: Provider): Bund
 function ownNotesSection(context: ProfileBundleContext): BundleSection | null {
   if (context.profileSlug == null || context.ownNotes == null) return null
   const text = context.ownNotes.text
-  const quoted = '> ' + text.replace(/\r\n|[\r\n\u2028\u2029\u0085\v\f]/g, '$&> ')
   return {
     whose: 'own-notes',
     heading: '## Your own notes',
     blocks: [
       'These are notes you keep for your role; your standing rules come first.',
-      text === '' ? 'Your own notes are empty.' : quoted,
+      text === '' ? 'Your own notes are empty.' : withAgentsLinesMarked(anAgents(text)),
     ],
   }
 }

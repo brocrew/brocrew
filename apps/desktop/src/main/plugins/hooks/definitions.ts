@@ -28,6 +28,7 @@ export const HookDeclaration = z
     const expected: Record<string, readonly string[]> = {
       'turn.context.titles': ['resource-titles'],
       'speech.transcribe': ['audio', 'vocabulary'],
+      'speech.speak': [],
       'transcript.cleanup': ['transcript', 'vocabulary'],
     }
     if (

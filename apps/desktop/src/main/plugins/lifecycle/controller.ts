@@ -41,7 +41,7 @@ import type {
   PluginArchiveTransfer,
 } from './types'
 import type { PluginRemovalOutcome } from '../../../shared/plugin-settings'
-import { pluginCard } from './plugin-card'
+import { pluginCard, withDeclarations } from './plugin-card'
 import { AdmittedCatalogues } from './admitted-catalogues'
 import { MutationPreparation, idSchema } from './mutation-preparation'
 import { PluginShutdown } from './plugin-shutdown'
@@ -270,7 +270,7 @@ export class PluginLifecycleController {
     if (condition) observeAdmission(observer, { condition })
     return condition === undefined
   }
-  private async declarations(id: string) {
+  async declarations(id: string) {
     const install = this.current(id)
     if (!install) return undefined
     try {
@@ -312,18 +312,9 @@ export class PluginLifecycleController {
         cleanupPending: [...this.cleanup].sort(),
       }
     })
-    read.cards = await Promise.all(
-      read.cards.map(async (card) => {
-        const removal = (await this.declarations(card.id))?.removal
-        return {
-          ...card,
-          uninstallDeletesData: removal?.data === 'delete',
-          ...(removal ? { uninstallNote: removal.note } : {}),
-        }
-      }),
-    )
+    const declared = await withDeclarations(read.cards, (id) => this.declarations(id))
     this.retryLater(unfinished)
-    return read
+    return { ...read, ...declared }
   }
   // Retried from status() no sooner than 5 s after first seen, then at gaps doubling up to 60 s.
   // An ended run is stopped before the state lock is taken, so a slow stop does not hold it.
