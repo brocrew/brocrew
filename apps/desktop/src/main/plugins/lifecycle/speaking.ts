@@ -12,6 +12,8 @@ import {
   pluginsWith,
   runningPlugin,
   speechNote,
+  SPEECH_READINESS_FEATURE,
+  SPEECH_READY_FEATURE,
   SpeechPluginsShape,
   withItsServer,
   type SpeechPlugins,
@@ -54,7 +56,9 @@ export const speakingPlugins = (
   controller: Pick<PluginLifecycleController, 'status' | 'declarations' | 'screen'>,
   visible: (id: string) => boolean,
   handle?: LifecycleWorkspace,
-): Promise<SpeechPlugins> => pluginsWith(controller, visible, speakingNote, 'speaking', handle)
+  reportReady = false,
+): Promise<SpeechPlugins> =>
+  pluginsWith(controller, visible, speakingNote, 'speaking', handle, reportReady)
 
 /** Has a running plugin of this workspace read the text in `file` aloud. */
 export async function speakWith(
@@ -71,7 +75,10 @@ export async function speakWith(
 }
 
 /** The app's side of both: what it asks over its line to the plugin host. */
-export function speakingOver(channel: PersonChannel, readiness = false) {
+export function speakingOver(channel: PersonChannel, features: readonly string[]) {
+  const readiness = features.includes(SPEECH_READY_FEATURE)
+    ? 'with-ready'
+    : features.includes(SPEECH_READINESS_FEATURE)
   return {
     async speakingPlugins(): Promise<SpeechPlugins> {
       return SpeechPluginsShape.parse(
