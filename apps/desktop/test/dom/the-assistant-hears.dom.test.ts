@@ -5,6 +5,7 @@ import AssistantFloat from '../../src/renderer/src/components/AssistantFloat.vue
 import AssistantMessage from '../../src/renderer/src/components/AssistantMessage.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { provideReadAloud } from '../../src/renderer/src/composables/useReadAloud'
+import type { AssistantItem } from '../../src/renderer/src/lib/transcript'
 import type { ClientComposerApi } from '../../src/shared/client-composer-api'
 import type { DictationClient, DictationResult, DictationState } from '../../src/shared/dictation'
 import type { SpeakingClient, SpokenResult } from '../../src/shared/speaking'
@@ -66,7 +67,7 @@ function floating(dictation?: DictationClient, isAllowed?: boolean) {
     record: computed(() => held),
     said: ref<string | null>(null),
     doing,
-    answer: ref(null),
+    answer: ref<AssistantItem | null>(null),
     cards: ref<unknown[]>([]),
     trouble: ref(null),
     hasStopped: ref(false),
@@ -209,6 +210,28 @@ async function says(f: ReturnType<typeof floating>, text: string) {
   f.up()
   await f.finish({ ok: true, text })
 }
+
+it('puts card numbers on the side of the first words in a list', async () => {
+  const f = floating()
+  await says(f, 'Plan')
+  const arabic = 'راجع الملف.'
+  const french = 'Lire le plan.'
+  for (const first of [arabic, french]) {
+    const second = first === arabic ? french : arabic
+    const text = `1. ${first}\n2. ${second}`
+    f.assistant.answer.value = { kind: 'assistant', id: 'plan', text, streaming: false }
+    await nextTick()
+    const rows = f.m.q('assistant-answer').querySelectorAll('ol > li')
+    expect(rows).toHaveLength(2)
+    for (const row of rows) {
+      const marker = getComputedStyle(row, '::before')
+      const style = getComputedStyle(row)
+      const rtl = first === arabic
+      expect(rtl ? marker.right : marker.left).toBe('12px')
+      expect(rtl ? style.paddingRight : style.paddingLeft).toBe('34px')
+    }
+  }
+})
 
 it('sends spoken words that waited for a card with the next sentence, as one message', async () => {
   const f = floating()

@@ -738,7 +738,8 @@ const chord = chordSaid(platformHere(), 'J')
 
 .answer :deep(ol > li) {
   position: relative;
-  padding: 9px 12px 9px 34px;
+  padding: 9px 12px;
+  padding-inline-start: 34px;
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-card);
   margin-top: 8px;
@@ -759,7 +760,7 @@ const chord = chordSaid(platformHere(), 'J')
 
 .answer :deep(ol > li)::before {
   position: absolute;
-  left: 12px;
+  inset-inline-start: 12px;
   color: var(--assistant-number);
   content: counter(row);
   font-size: var(--type-reading);

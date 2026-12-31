@@ -45,7 +45,7 @@ const rendered = computed(() =>
 // direction of the list. Later paragraphs and nested lists choose independently.
 const vReadingDirection: Directive<HTMLElement, string> = (el, { value, oldValue }) => {
   if (value === oldValue) return
-  const literals = 'pre, code, a, .message-link, .message-path, .md-task-box'
+  const literals = 'pre, code, .message-path, .md-task-box'
   for (const literal of el.querySelectorAll(literals)) {
     literal.setAttribute('dir', 'ltr')
   }
@@ -112,7 +112,7 @@ function clicked(event: MouseEvent): void {
 }
 
 /* All items stand on one line here, so there is no bullet's place to move a box to. */
-.markdown-words.compact :deep(.md-task-box) {
+.markdown-words.compact :deep(.md-task-marker) {
   margin-inline-start: 0;
 }
 

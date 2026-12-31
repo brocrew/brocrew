@@ -60,6 +60,19 @@ function fixture(text: string, answer: Answering = available()) {
   return { view: mount(Holder, {}, { width: 700, height: 500 }), words, resolve, open }
 }
 
+it('leaves a gap between the link icon and the title in either direction', () => {
+  for (const title of ['الخطة', 'The plan']) {
+    const { view } = fixture(`[${title}](brocrew://conversation/fictional)`)
+    const link = view.q('message-link')
+    const icon = link.querySelector('svg')!.getBoundingClientRect()
+    const words = document.createRange()
+    words.selectNodeContents(link.lastChild!)
+    const label = words.getBoundingClientRect()
+    if (title === 'الخطة') expect(icon.left).toBeGreaterThan(label.right)
+    else expect(icon.right).toBeLessThan(label.left)
+  }
+})
+
 it('allows ordinary controls to receive a click in the same clock tick', () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   try {

@@ -41,7 +41,7 @@ const reply = [
   '| النتيجة | 12 MB |',
 ].join('\n')
 
-it('reads each block on its own as words arrive, including loose list markers', async () => {
+function mountReply() {
   const text = ref('Starting')
   const streaming = ref(true)
   const m = mount(
@@ -62,13 +62,18 @@ it('reads each block on its own as words arrive, including loose list markers', 
   const body = m.q('assistant-markdown')
   const direction = (selector: string) =>
     Array.from(body.querySelectorAll(selector), (el) => getComputedStyle(el).direction)
+  return { m, body, direction, text, streaming }
+}
+
+it('reads each block on its own as words arrive, including loose list markers', async () => {
+  const { m, body, direction, text, streaming } = mountReply()
   expect(direction('p')).toEqual(['ltr'])
   text.value = reply
   for (const live of [true, false]) {
     streaming.value = live
     await nextTick()
     expect(direction('h2')).toEqual(['rtl'])
-    expect(direction('.md-chat > p')).toEqual(['rtl', 'ltr', 'rtl', 'rtl', 'rtl'])
+    expect(direction('.md-chat > p')).toEqual(['rtl', 'ltr', 'rtl', 'rtl', 'ltr'])
     expect(direction('ul, ol')).toEqual(['rtl', 'rtl'])
     expect(direction('li')).toEqual(Array(6).fill('rtl'))
     for (const item of body.querySelectorAll('li, li > p:first-child')) {
@@ -89,10 +94,30 @@ it('reads each block on its own as words arrive, including loose list markers', 
     expect(direction('code')).toEqual(['ltr'])
     const links = body.querySelectorAll(live ? '.md-chat > p > span' : 'a, .message-link')
     expect(Array.from(links, (link) => link.textContent)).toEqual(['résultat', 'W1.2'])
-    for (const link of links) expect(getComputedStyle(link).direction).toBe('ltr')
+    for (const link of links) expect(link.hasAttribute('dir')).toBe(false)
     expect(body.querySelectorAll('a, .message-link')).toHaveLength(live ? 0 : 2)
     expect(body.querySelector('code')?.textContent).toBe('npm run build')
     expect(getComputedStyle(m.q('assistant-message')).direction).toBe('ltr')
+  }
+})
+
+it('uses Arabic link titles to direct lists and paragraphs as a reply finishes', async () => {
+  const { body, direction, text, streaming } = mountReply()
+  for (const target of ['https://example.test/', 'brocrew://conversation/fictional']) {
+    text.value = [
+      `- [شكون محتاجني؟](${target})`,
+      `- [ملف PDF ديال اليوم.](${target})`,
+      '',
+      `[تقرير PDF ديال اليوم](${target}) — ready.`,
+    ].join('\n')
+    for (const live of [true, false]) {
+      streaming.value = live
+      await nextTick()
+      expect(direction('ul, li, .md-chat > p')).toEqual(Array(4).fill('rtl'))
+      const labels = live ? 'li > span, p > span' : 'a, .message-link'
+      expect(direction(labels)).toEqual(Array(3).fill('rtl'))
+      expect(body.querySelectorAll('a, .message-link')).toHaveLength(live ? 0 : 3)
+    }
   }
 })
 

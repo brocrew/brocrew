@@ -104,7 +104,8 @@ for (const md of [renderer, chatRenderer]) {
     const tick = meta.done
       ? '<svg class="icon" aria-hidden="true"><use href="#i-check"></use></svg>'
       : ''
-    return `<span class="md-task-box" role="img" aria-label="${meta.done ? 'done' : 'not done'}">${tick}${content}</span>`
+    const box = `<span class="md-task-box" role="img" aria-label="${meta.done ? 'done' : 'not done'}">${tick}${content}</span>`
+    return `<span class="md-task-marker">${box}</span>`
   }
 }
 
@@ -234,7 +235,7 @@ for (const md of [renderer, chatRenderer]) {
   }
 
   md.renderer.rules.link_open = (tokens, index, options, env, self) => {
-    if (env?.streaming) return '<span dir="ltr">'
+    if (env?.streaming) return '<span>'
     const token = tokens[index]
     const href = token?.attrGet('href')?.trim() ?? ''
     if (/^brocrew:/i.test(href) || token?.meta?.messageLink === true) {
