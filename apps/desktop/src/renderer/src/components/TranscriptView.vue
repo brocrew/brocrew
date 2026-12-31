@@ -6,7 +6,13 @@ import { useLogging } from '../composables/useLogging'
 import { useStickToBottom } from '../composables/useStickToBottom'
 import { repliedAfter } from '../lib/asked-without-waiting'
 import { whereAQuestionShows } from '../lib/where-a-question-shows'
-import { isAwaitingAnswer, itemKey, type ImageItem, type TranscriptItem } from '../lib/transcript'
+import {
+  isAwaitingAnswer,
+  itemKey,
+  theLastAnswer,
+  type ImageItem,
+  type TranscriptItem,
+} from '../lib/transcript'
 import { drawsAsACard } from '../lib/draws-as-a-card'
 import { visibleItems } from '../lib/transcript-mode'
 import { takenBackGoAheadsThatMayCarryOn } from '../lib/plan-mode'
@@ -98,15 +104,7 @@ const rows = computed<readonly TranscriptRow[]>(() => transcriptRows(shown.value
 /** From the transcript, not component state, which a re-render or reopen would reset. */
 const answeredAssistantIds = computed(() => repliedAfter(shown.value))
 
-/** The last answer that is finished; the arrow beside Read aloud stands there. */
-const newestAnswer = computed(() => {
-  for (let index = shown.value.length - 1; index >= 0; index--) {
-    const item = shown.value[index]!
-    if (item.kind === 'assistant' && item.endsTurn && !item.streaming && item.text.trim() !== '')
-      return item.id
-  }
-  return null
-})
+const newestAnswer = computed(() => theLastAnswer(shown.value)?.id ?? null)
 
 const queueById = computed(
   () => new Map((props.queuedDisclosures ?? []).map((one) => [one.id, one])),

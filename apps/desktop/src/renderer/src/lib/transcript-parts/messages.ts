@@ -1,4 +1,4 @@
-import type { QueuedItem } from '../transcript-message-contracts'
+import type { QueuedItem, TranscriptItem } from '../transcript-message-contracts'
 import type {
   ToolItem,
   OutgoingWords,
@@ -632,4 +632,15 @@ export function queuedProvenance(
     ...(isTheGoAhead(event) ? { goAhead: true as const } : {}),
     ...(relayed && isAgentMessageKind(event.says) ? { says: event.says } : {}),
   }
+}
+
+/** The last answer that is finished; the arrow beside Read aloud stands there. */
+export function theLastAnswer(
+  items: readonly TranscriptItem[],
+): Extract<TranscriptItem, { kind: 'assistant' }> | null {
+  for (let at = items.length - 1; at >= 0; at--) {
+    const item = items[at]!
+    if (item.kind === 'assistant' && item.endsTurn && !item.streaming) return item
+  }
+  return null
 }

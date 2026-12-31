@@ -2,6 +2,7 @@ import type { AskedOfWindow, WindowDid } from '../../../shared/asked-of-window'
 import { DEFAULT_PROFILE_ID } from '../../../shared/profile-name'
 import { agentName, sameName, type AgentIdentityName } from '../../../shared/runtime-ipc'
 import type { SessionRecord } from '../lib/session-record'
+import { theLastAnswer } from '../lib/transcript'
 import { microphoneIsOpen } from '../lib/voice-input'
 import { did, not } from '../lib/window-did'
 import { isReadingAloud, onceHeard, readable, stopReading, useReader } from './useReadAloud'
@@ -9,7 +10,7 @@ import { isReadingAloud, onceHeard, readable, stopReading, useReader } from './u
 type Reading = Extract<AskedOfWindow, { kind: 'read-aloud' | 'stop-reading' | 'who-reads' }>
 
 const NOBODY = not('This computer has no voice of its own, and no plugin here reads aloud.')
-const WAITS = did('An agent is still speaking. After that, the answer is read aloud by itself.')
+const WAITS = did('An agent is still speaking. The answer is next in line after that.')
 
 /** What the menu shows a person at their first press, for the assistant to ask them. */
 const theyChoose = (choices: readonly { name: string; note: string }[]): WindowDid =>
@@ -37,22 +38,23 @@ export function useReadingForPerson({
     if ('done' in found) return found
     const { sessionId, name } = found
     const read = await ofRecord(sessionId, ({ transcript, meta }) => ({
-      words: [...transcript.items]
-        .reverse()
-        .find((item) => item.kind === 'assistant' && readable(item).length > 0),
+      words: theLastAnswer(transcript.items),
       profileId: meta?.profileId,
     }))
     if (read === null) return not(`${name} could not be read.`)
     const { words, profileId } = read
-    if (words?.kind !== 'assistant')
-      return not(`There is no answer to read aloud among the latest messages of ${name}.`)
+    if (words === null) return not(`No finished answer is among the latest messages of ${name}.`)
+    if (readable(words).length === 0)
+      return not(`The last answer of ${name} has no words to read aloud.`)
     if (reader.value === null) return NOBODY
     if (microphoneIsOpen.value)
       return not('The microphone is open, and nothing is read aloud meanwhile. Try again after it.')
     const here = reader.value
     const now = here.now(sessionId, words)
     if (now === 'waiting') return WAITS
-    if (now !== null && now !== 'failed') return did(`The last answer of ${name} is being read.`)
+    if (now === 'playing') return did(`The last answer of ${name} is being read.`)
+    if (now === 'starting')
+      return not(`The last answer of ${name} was asked for already, and nothing is heard yet.`)
     const by = {
       sessionId,
       profileId,
@@ -60,7 +62,7 @@ export function useReadingForPerson({
     }
     const heard = onceHeard(here, sessionId, words)
     const came = await Promise.race([here.start(by, words), heard])
-    if (came === 'stopped') return not('It was stopped before anything was heard.')
+    if (came === 'stopped') return not('The reading was stopped.')
     if (came === 'failed') return not(here.whyNot() ?? 'It could not be read aloud.')
     if (came === 'waiting') return WAITS
     if (came === 'unchosen') return theyChoose((reader.value ?? here).who.choices)

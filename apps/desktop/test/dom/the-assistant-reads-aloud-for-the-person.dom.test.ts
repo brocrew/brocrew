@@ -62,6 +62,9 @@ it('reads the last finished answer aloud, says so once it sounds, and keeps noth
   const asked = read().then((did) => (says = did))
   await expect.poll(() => own.said.map(({ text }) => text)).toEqual(['The ferry leaves at nine.'])
   expect(says).toBeUndefined()
+  await expect(read(), 'asked for twice before it sounds').resolves.toEqual(
+    not('The last answer of Harbour log was asked for already, and nothing is heard yet.'),
+  )
   own.said[0]!.onstart!()
   await asked
   expect(says).toEqual(done('The last answer of Harbour log is being read aloud now.'))
@@ -85,7 +88,7 @@ it('reads through the chosen plugin in the agent’s name, and says when it wait
     agent: { slug: 'baker' },
   })
   phase(readings[0]!.id, 'waiting')
-  const waits = done('An agent is still speaking. After that, the answer is read aloud by itself.')
+  const waits = done('An agent is still speaking. The answer is next in line after that.')
   await expect(asked).resolves.toEqual(waits)
   await expect(read()).resolves.toEqual(waits)
   expect(readings).toHaveLength(1)
@@ -134,16 +137,36 @@ it('says why nothing was read', async () => {
   const stopped = read()
   await expect.poll(() => readings.length).toBe(2)
   await stop()
-  await expect(stopped).resolves.toEqual(not('It was stopped before anything was heard.'))
+  await expect(stopped).resolves.toEqual(not('The reading was stopped.'))
 })
 
 it('says that there is no answer to read, or nobody who could', async () => {
   ownVoice()
   const { client } = await harbour(nobody, ANSWERED.slice(0, 2))
   await expect(read()).resolves.toEqual(
-    not('There is no answer to read aloud among the latest messages of Harbour log.'),
+    not('No finished answer is among the latest messages of Harbour log.'),
   )
   expect(client.speak).not.toHaveBeenCalled()
+})
+
+it('does not read an older answer where the last one is only code', async () => {
+  const own = ownVoice()
+  const onlyCode = { type: 'assistant_message', text: '```\ncode\n```' } as TranscriptEvent
+  await harbour(nobody, [...ANSWERED.slice(0, 5), onlyCode, ANSWERED[3]!])
+  await expect(read()).resolves.toEqual(
+    not('The last answer of Harbour log has no words to read aloud.'),
+  )
+  expect(own.said).toEqual([])
+})
+
+it('does not say that it was read where another window’s text took the voice', async () => {
+  const own = ownVoice()
+  await harbour()
+  const asked = read()
+  await expect.poll(() => own.said.length).toBe(1)
+  own.said[0]!.onerror!({ error: 'canceled' })
+  await expect(asked).resolves.toEqual(not('The reading was stopped.'))
+  await expect(stop()).resolves.toEqual(not('Nothing is being read aloud in this window.'))
 })
 
 it('says that nothing here can read aloud', async () => {

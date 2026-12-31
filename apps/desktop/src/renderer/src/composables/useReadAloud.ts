@@ -94,13 +94,13 @@ async function begin(
     who: SpeechPlugin | null,
     signal: AbortSignal,
     phase: (now: SpeakingPhase) => void,
-  ) => Promise<SpokenResult>,
+  ) => Promise<SpokenResult | 'stopped'>,
 ): Promise<Ended> {
   const before = current
   before?.end.abort()
   const end = new AbortController()
   let who: SpeechPlugin | null | undefined
-  const mine = (async (): Promise<SpokenResult> => {
+  const mine = (async (): Promise<SpokenResult | 'stopped'> => {
     // The line to the plugin is free again before the next text takes it.
     await before?.over
     // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
@@ -115,6 +115,11 @@ async function begin(
   const result = await mine
   if (end.signal.aborted) return 'stopped'
   current = null
+  // Another window's text ended it: the computer's own voice is one for all windows.
+  if (result === 'stopped') {
+    pressed.value = null
+    return result
+  }
   pressed.value = result.ok ? null : { key, now: 'failed', why: why(result, who ?? null) }
   if (who === undefined) return 'unchosen'
   return result.ok ? 'read' : 'failed'

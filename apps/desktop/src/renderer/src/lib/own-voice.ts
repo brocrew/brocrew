@@ -33,7 +33,7 @@ export async function readWithOwnVoice(
   paragraphs: readonly string[],
   signal: AbortSignal,
   begun: () => void,
-): Promise<SpokenResult> {
+): Promise<SpokenResult | 'stopped'> {
   if (!hasOwnVoice()) return { ok: false, error: COULD_NOT }
   let stop = (): void => {}
   const stopped = new Promise<'stopped'>((resolve) => {
@@ -50,7 +50,7 @@ export async function readWithOwnVoice(
     for (const words of paragraphs) {
       const came = await Promise.race([readPart(words, begun), stopped])
       if (came === 'failed') return { ok: false, error: COULD_NOT }
-      if (came === 'stopped') break
+      if (came === 'stopped') return came
     }
     return { ok: true }
   } finally {
