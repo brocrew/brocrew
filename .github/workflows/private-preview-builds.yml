@@ -1,8 +1,8 @@
-name: Private preview paired voice comparison
+name: Private preview Windows voice warning timing
 
 on:
   push:
-    branches: [scratch-private-preview-voice-comparison]
+    branches: [scratch-private-preview-windows-voice-timing]
 
 permissions:
   contents: read
@@ -28,8 +28,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ${{ vars.MAC_RUNNER || 'macos-15' }}
-            target: darwin-arm64
           - runner: windows-2022
             target: win32-x64
     defaults:
@@ -155,7 +153,7 @@ jobs:
           action.write_bytes(source.encode("utf-8"))
           PYTHON
           test "$(git hash-object --no-filters .private-walk-action/entry.sh)" = 4c19ad3ba266ed5eeb67220106a529ad988c0f83
-          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = 97a910c0916f6242ea487f50294dcd7de35e0d3d
+          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = 2e3e6df71da320de89fb8f4276c0677426dadf18
           test "$(git hash-object --no-filters .private-walk-action/tools.sh)" = 19168294afa64012e4bc1336a4eb10854c736fa3
           test "$(git hash-object --no-filters .private-walk-action/voice-player-trace.py)" = dbff2dbddce3012f1dfb24772db95de67cb39e6c
           test "$(git hash-object --no-filters .private-walk-action/service.mjs)" = e0b4e8b562659ad3507a56f65e0d3fa3e2c8466d

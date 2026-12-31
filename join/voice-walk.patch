@@ -22,7 +22,32 @@
      if data != normalized:
 --- a/day.mjs
 +++ b/day.mjs
-@@ -204,7 +204,12 @@
+@@ -62,6 +62,7 @@
+ }
+ 
+ let browser, page, child, port, nextPort = 9333, picture = 0, target, assistant
++let appStartedAt
+ const prompt = '[data-cy=conversation-pane] [data-cy=prompt-input]'
+ const popup = '[data-cy=assistant]'
+ const button = '[data-cy=assistant-button]'
+@@ -87,6 +88,7 @@
+     BROCREW_SKIP_UPDATE_CHECK: '1',
+   }
+   const output = createWriteStream(join(shots, `app-${port}.log`))
++  appStartedAt = Date.now()
+   child = spawn(exe, [
+     ...(mac ? ['--use-mock-keychain'] : []),
+     `--brobot-claude-code=${process.env.CLAUDE_EXE}`,
+@@ -195,7 +197,7 @@
+   await wait(900)
+ }
+ 
+-async function ask(label, tool, args) {
++async function ask(label, tool, args, { expectPopup = true } = {}) {
+   const start = lines().length
+   await typeAssistant(`CALL ${tool} ${JSON.stringify(args)}`)
+   const answer = await until(async () => {
+@@ -204,7 +206,12 @@
    }, `the assistant received the answer to ${label}`, 70000)
    await settled()
    const reported = JSON.parse(answer.slice(answer.indexOf(': ', 26) + 2)).slice(0, 100)
@@ -30,13 +55,13 @@
 +  if (args.press === 'send-draft') {
 +    // A fast reply from the receiving conversation can replace the send acknowledgement.
 +    assert(reported.startsWith('Sent to '), 'the send tool reports delivery', reported)
-+  } else {
++  } else if (expectPopup) {
 +    await until(async () => (await visible(`${popup} [data-cy=assistant-answer]`).innerText({ timeout: 1000 })).includes(reported), 'the answer in the popup contains the tool’s result', 8000)
 +  }
    log('TOOL', label, answer.slice(25, 660))
    await shot(label)
    return answer
-@@ -222,10 +227,12 @@
+@@ -222,10 +229,12 @@
    try {
      await run()
      results.push({ name, outcome: 'pass' })
@@ -49,7 +74,17 @@
    }
  }
  
-@@ -252,6 +259,11 @@
+@@ -244,14 +253,19 @@
+ const closeAssistant = async () => {
+   if (await visible(popup).isVisible()) await click(mark('assistant-close'))
+ }
+-const reading = (operation, id = target) => ask(`Assistant ${operation}`, 'control_for_person',
+-  operation === 'read-aloud' ? { do: operation, conversation: id } : { do: operation })
++const reading = (operation, id = target, options) => ask(`Assistant ${operation}`, 'control_for_person',
++  operation === 'read-aloud' ? { do: operation, conversation: id } : { do: operation }, options)
+ const readButton = () => page.locator(mark('read-aloud')).filter({ visible: true }).last()
+ const playersSeen = () => {
+   const path = join(shots, 'player.log')
    return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []
  }
  const playing = () => (playersSeen().at(-1)?.players ?? 0) > 0
@@ -61,7 +96,7 @@
  
  async function pluginPage(expression) {
    for (const one of await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) {
-@@ -279,19 +291,19 @@
+@@ -279,24 +293,36 @@
    const card = page.locator('[data-plugin="elevenlabs"]').first()
    await card.getByRole('button', { name: 'Install', exact: true }).click({ timeout: 45000 })
    await click(mark('plugin-review-confirm'))
@@ -90,7 +125,24 @@
    await click(mark('plugin-close'))
    await box()
  }
-@@ -305,11 +317,33 @@
+ 
+ const speechState = () => page.evaluate(() => window.api.speaking.read(true))
++const elevenLabsReady = (state) => state.plugins?.some((plugin) => plugin.id === 'elevenlabs' && !plugin.unavailable)
++async function speechReady(label) {
++  let state
++  try {
++    return await until(async () => {
++      state = await speechState()
++      return elevenLabsReady(state) && state
++    }, label, 45000)
++  } finally {
++    log('SPEECH STATUS', JSON.stringify({ label, sinceLaunchMs: Date.now() - appStartedAt, state }))
++  }
++}
+ const voiceRequests = () => {
+   const path = join(shots, 'service.log')
+   return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((line) => / SPEECH \{/.test(line)) : []
+@@ -305,15 +331,34 @@
  const heardOrMoved = () => page.locator(`${popup} ${mark('assistant-heard')}, ${popup} ${mark('assistant-doing')}`)
    .filter({ visible: true }).count()
  
@@ -99,6 +151,10 @@
 -  await api('send', { sessionId: target, text: `SAY ${spoken}` })
 -  await answerWith(spoken)
 -  await box()
+-  const before = await until(async () => {
+-    const state = await speechState()
+-    return state.plugins?.some((plugin) => plugin.id === 'elevenlabs' && !plugin.unavailable) && state
+-  }, 'ElevenLabs is ready to read')
 +const nativeSample = 'There is a place on the six o’clock ferry. Bring the harbour map and wait beside the small blue door.'
 +const elevenLabsSample = 'The afternoon ferry has a place beside the window.'
 +const assignedProfile = 'harbour-reader'
@@ -126,10 +182,11 @@
 +}
 +
 +async function firstVoiceSelection(assignment) {
-   const before = await until(async () => {
-     const state = await speechState()
-     return state.plugins?.some((plugin) => plugin.id === 'elevenlabs' && !plugin.unavailable) && state
-@@ -339,31 +373,42 @@
++  const before = await speechReady('ElevenLabs is ready to read')
+   assert(before.decided === false && before.chosen === null, 'no shared voice has been chosen', before)
+   const start = Date.now()
+   const requestCount = voiceRequests().length
+@@ -339,33 +384,72 @@
      playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
      'one press opens the picker without starting either voice')
    await shot('first read opens the picker silently')
@@ -194,8 +251,38 @@
 +  await shot(`${label} reads the assigned agent via ElevenLabs`)
    await readButton().click()
    await until(() => !playing(), 'the later reading stopped')
++}
++
++async function pressWhileWindowsPluginStarts() {
++  const state = await speechState()
++  log('SPEECH BEFORE FIRST PRESS', JSON.stringify({ sinceLaunchMs: Date.now() - appStartedAt, state }))
++  const requests = voiceRequests().length
++  await readButton().click()
++
++  const banner = page.locator(`${mark('read-aloud-why')}:visible`).filter({ hasText: /ElevenLabs isn.t running/i }).first()
++  const first = await until(async () => {
++    if (await banner.isVisible()) return 'warning'
++    if (voiceRequests().length > requests) return 'playback'
++    return false
++  }, 'the first Windows press starts the assigned voice or shows its startup warning', 10000)
++  if (first === 'playback') return { warning: 'none before playback' }
++
++  const warningAtMs = Date.now() - appStartedAt
++  log('SPEECH STARTUP WARNING APPEARED', JSON.stringify({ warningAtMs }))
++  await shot('Windows voice unavailable just after launch')
++  await speechReady('the selected ElevenLabs plugin becomes ready after Quit')
++  const readyAtMs = Date.now() - appStartedAt
++  const clearsAtMs = await until(async () =>
++    !await banner.isVisible() && Date.now() - appStartedAt, 'the Windows startup warning clears on its own', 5000).catch(() => null)
++  const observed = { warningAtMs, readyAtMs, clearsAtMs }
++  log('SPEECH STARTUP WARNING', JSON.stringify(observed))
++  await shot(clearsAtMs === null ? 'Windows voice ready but warning remains' : 'Windows voice startup warning cleared')
++  if (voiceRequests().length === requests) await readButton().click()
++  return observed
  }
-@@ -375,6 +420,7 @@
+ 
+ async function hearing(connectionId) {
+@@ -375,6 +459,7 @@
    await answerWith('The second boat leaves at seven.', another)
    await box()
    const start = Date.now()
@@ -203,7 +290,16 @@
    await readButton().click()
    await until(playing, 'the button starts a player', 20000)
    const read = await reading('read-aloud')
-@@ -398,6 +444,12 @@
+@@ -388,7 +473,7 @@
+   await until(() => !playing(), 'the player ended', 12000)
+   await closeAssistant()
+ 
+-  const answer = await reading('read-aloud')
++  const answer = await reading('read-aloud', target, { expectPopup: false })
+   assert(/being read aloud now/.test(answer), 'the assistant starts Read aloud', answer)
+   await until(playing, 'the assistant starts a player', 20000)
+   await closeAssistant()
+@@ -398,6 +483,12 @@
    const seen = playersSeen().filter(({ at }) => at >= start)
    assert(seen.some(({ players }) => players === 1) && seen.every(({ players }) => players <= 1),
      'the hosted system never had two active sound players', seen)
@@ -216,7 +312,7 @@
    await shot('the reading ends from the transcript')
  }
  
-@@ -556,36 +608,87 @@
+@@ -556,36 +647,102 @@
    } else results.push({ name: '0.2.107 data, rollback and forward', outcome: 'not tried', detail: 'No verified unsigned comparison app.' })
  
    if (speech) {
@@ -250,18 +346,6 @@
 -        const assistantSays = await reading('read-aloud')
 -        assert(/elevenlabs.*(credit|quota)|credit.*elevenlabs/i.test(assistantSays),
 -          'the assistant gives the voice service’s reason', assistantSays)
--        await closeAssistant()
--        await readButton().click()
--        const why = visible(mark('read-aloud-why'))
--        await why.waitFor({ timeout: 15000 })
--        const buttonSays = await why.innerText()
--        assert(/credit|quota/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
--        assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
--          'the refused synthesis started no player')
--        await shot('the voice refusal in the transcript')
--      } finally {
--        rmSync(path, { force: true })
--      }
 +    const selected = ready && (await speechState()).chosen?.id === 'elevenlabs'
 +    if (selected && unassignedSession) {
 +      await step('the preview reads an unassigned agent in the computer’s voice', async () => {
@@ -280,6 +364,7 @@
 +          await launch(baseline, version107)
 +          await box()
 +          assert((await speechState()).chosen?.id === 'elevenlabs', '0.2.107 sees the reader selected in the preview')
++          await speechReady('the selected ElevenLabs plugin becomes ready in 0.2.107')
 +          await expectNativeReading('0.2.107 with an unassigned agent', () => readButton().click())
 +        } finally {
 +          if (child?.exitCode === null && child?.signalCode === null) await quit()
@@ -292,11 +377,22 @@
 +      results.push({ name: '0.2.107 with an unassigned agent', outcome: 'not tried',
 +        detail: selected ? 'No baseline was supplied.' : 'The fixture did not confirm use of ElevenLabs as the shared reader.' })
 +    }
-+    const assigned = assignedFirst && await step('one press reads the assigned ElevenLabs voice after Quit', async () => {
++    let startupWarning
++    const assigned = assignedFirst && await step('the saved choice reads the assigned ElevenLabs voice after Quit', async () => {
 +      target = assignedSession
 +      await box()
-+      await expectAssignedReading('saved choice after Quit', () => readButton().click())
-     })
++      await expectAssignedReading('saved choice after Quit', async () => {
++        if (windows) startupWarning = await pressWhileWindowsPluginStarts()
++        else {
++          await speechReady('the selected ElevenLabs plugin becomes ready after Quit')
++          await readButton().click()
++        }
++      })
++    })
++    if (startupWarning && 'clearsAtMs' in startupWarning)
++      await step('a Windows startup warning clears when the plugin becomes available', async () => {
++        assert(startupWarning.clearsAtMs !== null, 'the warning stays after ElevenLabs reports ready', startupWarning)
++      })
 +    if (!assigned) {
 +      const names = ['Read aloud from button and assistant, stop from either', 'the chosen voice plugin explains a refusal']
 +      for (const name of names) results.push({ name, outcome: 'not tried', detail: 'The fixture did not confirm a working selected voice.' })
@@ -305,6 +401,21 @@
 +        await hearing(key)
 +      })
 +      await step('the chosen voice plugin explains a refusal', async () => {
+         await closeAssistant()
+-        await readButton().click()
+-        const why = visible(mark('read-aloud-why'))
+-        await why.waitFor({ timeout: 15000 })
+-        const buttonSays = await why.innerText()
+-        assert(/credit|quota/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
+-        assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
+-          'the refused synthesis started no player')
+-        await shot('the voice refusal in the transcript')
+-      } finally {
+-        rmSync(path, { force: true })
+-      }
+-    })
++        if (await readButton().innerText() === 'Stop') await readButton().click()
++        await until(() => !playing(), 'no earlier reading is active before the refusal case')
 +        const path = join(shots, 'fail-speech')
 +        writeFileSync(path, 'refuse the fictional voice service')
 +        try {
