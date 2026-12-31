@@ -31,14 +31,18 @@ function copied(host: Element): string {
   return selection.toString()
 }
 
-/** Where an item's words begin, and where each of their rows begins. */
-function rowsOf(item: Element): number[] {
+/** The first words beside a checklist box or a bullet. */
+function wordsOf(item: Element): Range {
   const range = document.createRange()
   const words = [...item.childNodes].find(
     (one) => one.nodeType === Node.TEXT_NODE && one.textContent!.trim() !== '',
   )!
   range.selectNodeContents(words)
-  return [...range.getClientRects()].map((rect) => Math.round(rect.left))
+  return range
+}
+
+function rowsOf(item: Element): number[] {
+  return [...wordsOf(item).getClientRects()].map((rect) => Math.round(rect.left))
 }
 
 describe.each(surfaces)('a checklist in %s', (_name, show) => {
@@ -136,6 +140,34 @@ describe.each(surfaces)('a checklist in %s', (_name, show) => {
     const boxes = boxesIn(show('- [x] One\n\n- [ ] Two\n'))
     expect(boxes.map((box) => box.getAttribute('aria-label'))).toEqual(['done', 'not done'])
   })
+})
+
+it('keeps checkboxes on the list side and clear of words in either direction', () => {
+  const arabic = 'راجع الملف.'
+  const french = 'Lire le plan.'
+  for (const first of [arabic, french]) {
+    const other = first === arabic ? french : arabic
+    const text = [
+      `- [x] ${first}`,
+      `- [ ] ${other}`,
+      `  - [ ] ${first}`,
+      `  - [x] ${other}`,
+      '',
+      `1. [ ] ${first}`,
+      '',
+      `2. [x] ${other}`,
+    ].join('\n')
+    const { host } = mount(MarkdownWords, { text }, { width: 320 })
+    const boxes = boxesIn(host)
+    expect(boxes).toHaveLength(6)
+    for (const box of boxes) {
+      const mark = box.getBoundingClientRect()
+      const words = wordsOf(box.closest('li, p')!).getBoundingClientRect()
+      expect(words.width).toBeGreaterThan(0)
+      if (first === arabic) expect(mark.left).toBeGreaterThan(words.right)
+      else expect(mark.right).toBeLessThan(words.left)
+    }
+  }
 })
 
 it.each([12, 15, 24])('keeps the box inside the text at %i px, so no fold cuts it', (size) => {
