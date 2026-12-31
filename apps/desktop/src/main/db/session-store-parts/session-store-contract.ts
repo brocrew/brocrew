@@ -130,6 +130,13 @@ import type {
 import type { PersonDocumentStore } from '../../database/sqlite/workspace/person-documents'
 import type { ScheduledWorkStore } from '../../database/sqlite/workspace/scheduled-work'
 
+/** Which messages found waiting at a launch go at their conversation's next start. */
+export interface StillGoes {
+  goesAfterACrash(sessionId: string, messageId: string): boolean
+  /** Told of every conversation the launch reads in which a message may still wait. */
+  aMessageWaitsIn(sessionId: string): void
+}
+
 export interface SessionStore
   extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared, SessionModelsStore {
   scheduledWork(): ScheduledWorkStore
@@ -403,18 +410,26 @@ export interface SessionStore
   startupRepairOwners(
     phase?: 'builds' | 'runs' | 'requests' | 'work' | 'unfinished',
   ): readonly string[]
+  /**
+   * Records what a launch found waiting as not sent, except what still goes at a start: `stillGoes`
+   * is not asked about a message that was already being handed over.
+   */
   settleStrandedMessagesInSteps(
     at: number,
     running: ReadonlySet<string>,
     unread?: RowsUnread,
     owners?: ReadonlySet<string>,
+    stillGoes?: StillGoes,
   ): Generator<() => void, number>
   settleStrandedMessages(
     at: number,
     running: ReadonlySet<string>,
     unread?: RowsUnread,
     owners?: ReadonlySet<string>,
+    stillGoes?: StillGoes,
   ): number
+  /** Each conversation whose newest held message came after `since` and after a quit closed it. */
+  whereAMessageCameAfter(since: number): readonly string[]
   messagesWaitingIn(
     sessionId: string,
     unread?: RowsUnread,

@@ -21,6 +21,7 @@ import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { permissionCardOn } from './helpers/permission-card-on'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 describe('557 · work that stalls with nobody left to tell', () => {
   const world = aToolWatchingWorld({
@@ -373,6 +374,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
       await world.host.send(pm, 'said before the close', world.window)
       await world.host.close(pm, world.window)
       world.window.alive = false
+      world.clock += MORE_THAN_A_WEEK
       const next = buildHost(createSessionStore(world.db, tick))
 
       expect(idsNamedToAPerson(next)).toEqual([unfinished])

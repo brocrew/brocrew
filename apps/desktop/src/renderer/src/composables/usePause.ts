@@ -1,10 +1,11 @@
-import { ref } from 'vue'
+import { readonly, ref } from 'vue'
 import type { PauseAct } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import { readableError } from '../lib/session-record'
 
 /** Whether the person paused every conversation, as main last said; shared by the bar and the strip. */
 const paused = ref(false)
+export const everyoneIsPaused = readonly(paused)
 /** How many presses of Stop now or Emergency stop main is still carrying out. */
 const stopping = ref(0)
 /** Why the last press failed, until the next one. */
