@@ -2,16 +2,16 @@ name: Private preview builds and packaged checks
 
 on:
   push:
-    branches: [scratch-private-preview-final-builds]
+    branches: [scratch-private-preview-combined-builds]
 
 permissions:
   contents: read
   actions: read
 
 env:
-  PREVIEW_SOURCE: 90c66d629987ace0b67f398bbee5f3850ca236d5
+  PREVIEW_SOURCE: 13a18b150784f30a9d9028906c4478abe134d694
   WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
-  PREVIEW_TREE: 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
+  PREVIEW_TREE: 47178186a090081a9da1786044d7f7246b067e6b
   PACKAGE_VERSION: '0.2.108'
   BROCREW_RELEASE_BUILD: '0'
   WINDOWS_SIGNING_ENABLED: 'false'
@@ -53,6 +53,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/preview-package.sh join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           git show HEAD:join/downstream-pause-cases.mjs > "$RUNNER_TEMP/join-evidence/downstream-pause-cases.mjs"
+          git show HEAD:join/phone-file-tap-walk.mjs > "$RUNNER_TEMP/join-evidence/phone-file-tap-walk.mjs"
           python join/build_private_preview.py
           test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
           test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
@@ -201,8 +202,30 @@ jobs:
         uses: ./.private-walk-action
         with:
           joined-executable: ${{ env.PREVIEW_APP }}
+      - name: Tap the server file name on a phone-sized screen
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.package.outcome == 'success' }}
+        id: phone-walk
+        run: |
+          set -euo pipefail
+          export APP_EXE="$PREVIEW_APP" WALK_TARGET="$PREVIEW_SOURCE"
+          test -x "$APP_EXE"
+          case "$APP_EXE" in /*.app/Contents/MacOS/BroCrew) ;; *) exit 2 ;; esac
+          kit="$PWD/phone-walk/folders"
+          export WALK_ROOT="$RUNNER_TEMP/folders" WALK_PROOF="$RUNNER_TEMP/evidence/folders"
+          mkdir -p "$kit" "$WALK_PROOF"
+          git fetch --no-tags origin "$WALK_KIT_COMMIT"
+          git -c core.autocrlf=false archive "$WALK_KIT_COMMIT:private-walk/folders" | tar -xf - -C "$kit"
+          cp "$RUNNER_TEMP/join-evidence/phone-file-tap-walk.mjs" "$kit/folder-walk.mjs"
+          test "$(git hash-object --no-filters "$kit/folder-walk.mjs")" = e91f46ea0c3a1d854e40a5e24857555ce43a7eaa
+          node --check "$kit/folder-walk.mjs"
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/walk-browsers"
+          npm install --prefix phone-walk --no-audit --no-fund playwright-core@1.56.1
+          node phone-walk/node_modules/playwright-core/cli.js install chromium
+          if ! command -v qemu-system-aarch64 >/dev/null; then brew install qemu; fi
+          export WALK_RELAY_SCRIPT="$kit/relay.mjs" FOLDER_WALK_SDK_VERSION=0.3.358
+          bash "$kit/linux-on-hosted-mac.sh" v24.22.0 node "$kit/folder-walk.mjs" > "$RUNNER_TEMP/evidence/folders-step.log" 2>&1
       - name: Seal the walk evidence
-        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.walk-kit.outcome == 'success' || steps.phone-walk.outcome == 'success' || steps.phone-walk.outcome == 'failure') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -223,7 +246,7 @@ jobs:
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
             -in "$archive" -out "$RUNNER_TEMP/private-walk-evidence/walk.cms" "$RUNNER_TEMP/join-evidence/envelope-recipient.pem"
       - name: Keep the sealed walk evidence
-        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
+        if: ${{ !cancelled() && (steps.walk-kit.outcome == 'success' || steps.phone-walk.outcome == 'success' || steps.phone-walk.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
           name: sealed-walk-${{ matrix.target }}

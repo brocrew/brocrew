@@ -1,0 +1,21 @@
+diff --git a/apps/desktop/src/main/runtime/host-split/reopen-and-attach-host.ts b/apps/desktop/src/main/runtime/host-split/reopen-and-attach-host.ts
+index ade76a33a..a41900996 100644
+--- a/apps/desktop/src/main/runtime/host-split/reopen-and-attach-host.ts
++++ b/apps/desktop/src/main/runtime/host-split/reopen-and-attach-host.ts
+@@ -10,7 +10,6 @@ import type {
+ } from '../../../shared/runtime-ipc'
+ import type { RegistrationAndLedger } from './registration-and-ledger'
+ import type { HostedSession } from './hosted-session'
+-import type { HeldQueue } from './held-queue'
+ import type { KeptPromptStart } from '../../../shared/instruction-contracts'
+ import type {
+   ReopenedEvent,
+@@ -80,7 +79,7 @@ export interface ReopenAndAttachHost {
+     event: ReopenedEvent | LaunchedEvent | PendingCompactionEvent,
+   ): void
+   renewalNotice(provider: Provider, renewed: boolean): { readonly loginRenewed?: string }
+-  putBackWhatWaitedForThisStart: HeldQueue['putBackWhatWaitedForThisStart']
++  putBackWhatWaitedForThisStart(session: HostedSession, flush?: boolean): void
+   providerLimitDisclosures(
+     ...args: Parameters<ProviderLimitReads['providerLimitDisclosures']>
+   ): ReturnType<ProviderLimitReads['providerLimitDisclosures']>
