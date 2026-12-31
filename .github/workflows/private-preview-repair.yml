@@ -2,14 +2,14 @@ name: Private preview sign-in repair checks
 
 on:
   push:
-    branches: [scratch-private-preview-final-full]
+    branches: [scratch-private-preview-combined-full]
 
 permissions:
   contents: read
 
 env:
-  PREVIEW_SOURCE: 90c66d629987ace0b67f398bbee5f3850ca236d5
-  PREVIEW_TREE: 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
+  PREVIEW_SOURCE: 13a18b150784f30a9d9028906c4478abe134d694
+  PREVIEW_TREE: 47178186a090081a9da1786044d7f7246b067e6b
   LANDED_BASE: 8cceba027eede3d9fad049d7b51186f891b5b6fc
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
