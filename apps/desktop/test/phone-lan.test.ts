@@ -26,7 +26,18 @@ import { phoneStarredEntry } from './helpers/phone-starred-entry'
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   'pairs one browser, reads and answers through the existing queue, and disconnects',
-  async () => {
+  async ({ onTestFailed }) => {
+    let phase = 'preparing the phone server'
+    let openedSockets = 0
+    let closedSockets = 0
+    const steps: string[] = []
+    onTestFailed(() => {
+      console.error(
+        `Phone pairing stopped while ${phase}.`,
+        `Sockets opened: ${openedSockets}, closed: ${closedSockets}.`,
+        `Recent events: ${steps.slice(-10).join(' | ')}`,
+      )
+    })
     const asked = askedOfAPerson({ requestId: 'req_fictional', askedBy: 'sess_fictional' })
     const question = routedProviderQuestion(asked, () => 'Ada', undefined, {
       raisedBy: 'this-app',
@@ -218,6 +229,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       })
       const origin = new URL(access.scanUrl).origin
       expect(access.qr.startsWith('data:image/png;base64,')).toBe(true)
+      phase = 'launching Chromium'
       const browser = await chromium.launch()
       try {
         const paired = await browser.newPage({ viewport: { width: 390, height: 844 } })
@@ -236,7 +248,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             }
           `,
         })
-        const steps: string[] = []
+        paired.on('websocket', (socket) => {
+          openedSockets += 1
+          socket.on('close', () => {
+            closedSockets += 1
+          })
+        })
         const pageErrors: string[] = []
         paired.on('response', (reply) => {
           const path = new URL(reply.url()).pathname
@@ -246,6 +263,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           steps.push(error.message)
           pageErrors.push(error.message)
         })
+        phase = 'checking the unpaired browser'
         const unpaired = await browser.newPage()
         const refuseUnpaired = async (data: object) => {
           const reply = await unpaired.request.post(origin + '/api/command', {
@@ -268,6 +286,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         })
         expect(upload.status()).toBe(401)
         expect(answer).toBeUndefined()
+        phase = 'pairing the browser'
         await paired.goto(access.scanUrl).catch(() => {
           throw new Error('The fictional scan could not open the phone view.')
         })
@@ -277,6 +296,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           throw new Error(`Phone did not connect. ${steps.join('; ')}`)
         }
         expect(new URL(paired.url()).hash).toBe('')
+        phase = 'answering from Waiting on you'
         const waitingOnYou = paired.locator('section[aria-label="Waiting on you"]')
         const allow = waitingOnYou.locator('[data-permission-decision="allow"]')
         await paired.getByRole('button', { name: /^Waiting on you/ }).click()
@@ -303,6 +323,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           approvalStarted = true
           deliver({ sessionId: approvalId, ...permission })
           access.publish({ kind: 'change', message: { what: 'persons' } })
+          phase = 'waiting for the Mac to answer the held conversation read'
           await handoverSampled.promise
           deliver({
             sessionId: approvalId,
@@ -313,6 +334,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         } finally {
           releaseHandover.resolve()
         }
+        phase = 'releasing the held conversation read'
         await paired.unrouteAll({ behavior: 'wait' })
         await paired.getByRole('button', { name: /^Waiting on you/ }).click()
         const openApproval = paired.locator(`[data-cy="persons-queue-go-${approvalId}:${REQUEST}"]`)
@@ -335,6 +357,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         try {
           const transcript = paired.locator('section[aria-label="Conversation"]')
           await transcript.locator('[data-permission-decision="allow"]').click()
+          phase = 'waiting for the phone to send its permission answer'
           await approvalSent.promise
           await paired.getByRole('button', { name: 'Back', exact: true }).click()
           expect(await offered()).toBe(false)
@@ -353,10 +376,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         } finally {
           releaseApproval.resolve()
         }
+        phase = 'releasing the held permission answer'
         await paired.unrouteAll({ behavior: 'wait' })
         await expect.poll(() => approved).toBe(true)
         const option = paired.getByRole('button', { name: 'Meet the crew', includeHidden: true })
         await option.waitFor()
+        phase = 'reconnecting after two failed socket attempts'
         const afterDrop = paired.waitForEvent('websocket')
         await paired.evaluate(`(() => {
           window.testPhoneFailures = 2
@@ -380,6 +405,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             window.dispatchEvent(new Event('online'))
           })()`)
           await reopened
+          phase = 'waiting for the list request after reconnect'
           await reloading.promise
           await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
           const held = option.locator('xpath=ancestor::*[@inert or @data-held-while-away]')
@@ -388,6 +414,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           releaseListing.resolve()
         }
         await paired.getByTitle('Computer · Connected', { exact: true }).waitFor()
+        phase = 'replying to the outstanding question'
         await option.click()
         await expect
           .poll(() => answer)
@@ -396,6 +423,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             answers: { answer: ['Meet the crew'] },
           })
         await refuseUnpaired({ kind: 'personsQueue' })
+        phase = 'opening the conversation list'
         await paired.getByRole('button', { name: 'Conversations', exact: true }).click()
         const conversations = paired.getByRole('region', { name: 'Conversations', exact: true })
         const groups = conversations.locator('.rail-group')
@@ -435,6 +463,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         listOrdinary = true
         listingSeq += 1
         access.publish({ kind: 'change', message: { what: 'conversations' } })
+        phase = 'reading the selected conversation'
         const worker = conversations.getByRole('button', { name: /worker/i })
         await worker.waitFor()
         listWorker = false
@@ -478,6 +507,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await worker.click()
         await paired.getByText('While another conversation was open', { exact: true }).waitFor()
+        phase = 'attaching and sending a file'
         const chooser = paired.waitForEvent('filechooser')
         await paired.getByRole('button', { name: 'Attach files' }).click()
         await (
@@ -500,6 +530,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await conversations.getByRole('button', { name: /reviewer/i }).click()
         await paired.getByText('Other fictional conversation', { exact: true }).waitFor()
         afterSleep = true
+        phase = 'restoring the connection after phone sleep'
         const woke = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await woke
@@ -512,6 +543,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await conversations.waitFor()
         await paired.getByRole('button', { name: /^\d+ working$/ }).click()
         refuseLook = true
+        phase = 'checking the connection after a refused open'
         const restoredSocket = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
         await restoredSocket
@@ -519,6 +551,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await conversations.waitFor()
         expect(pageErrors).toEqual([])
+        phase = 'disconnecting the paired browser'
         await access.stop()
         await paired.getByTitle('Computer · Disconnected', { exact: true }).waitFor()
       } finally {
