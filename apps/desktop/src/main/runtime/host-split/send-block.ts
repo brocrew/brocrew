@@ -727,7 +727,9 @@ export class SendBlock {
       const drives = theDriveOfTheTurn(theMessagesOf(event))
       session.itsTurnDrives =
         event.askedForTheStop === true && session.itsTurnDrives !== drives ? null : drives
-      session.aPersonsWordsOpenedIt = theMessagesOf(event).some(aPersonsOwnWords)
+      session.aPersonsWordsOpenedIt = theMessagesOf(event).some(
+        (message) => message.movedFrom !== undefined || aPersonsOwnWords(message),
+      )
       if (session.aPersonsWordsOpenedIt) session.aPersonLastWroteAt = this.host.now()
     }
     if (event.type === 'user_turn') {

@@ -27,7 +27,7 @@ import {
   ASK_WHO_ARGUMENT,
   type AskQuestionArguments,
 } from './question-arguments'
-import { INLINE_TEXT_CHARS, LONG_TEXT_SAID } from '../../../shared/text-budgets'
+import { LONG_TEXT_SAID } from '../../../shared/text-budgets'
 
 export function createAskQuestionTool(
   host: Pick<AgentToolHost, 'raiseAQuestion' | 'questionDestination'>,
@@ -72,7 +72,7 @@ export function createAskQuestionTool(
       question: z
         .string()
         .describe(
-          `With move_to, write the hand-over in your own words, within 2,000 characters. Say what should move, what is already known or done, and what is still open. Keep it to the work being moved. The person sees these exact words before pressing Move, and the receiving agent gets them unchanged. Otherwise, write what you need answered in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
+          `With move_to, write a short hand-over in your own words. Say what should move, what is already known or done, and what is still open. Keep it to the work being moved. The person sees these exact words before pressing Move, and the receiving agent gets them unchanged. Otherwise, write what you need answered in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
         ),
       resources: sendResourcesInput,
       who_answers: documentedToolEnum(
@@ -130,15 +130,6 @@ export function createAskQuestionTool(
           problem(
             'move_excerpt',
             'use move_to and copy a non-blank passage of the person’s message',
-          )
-        if (
-          moveTo !== undefined &&
-          typeof question === 'string' &&
-          question.length > INLINE_TEXT_CHARS
-        )
-          problem(
-            'question',
-            'keep the hand-over within 2,000 characters so it fits on the Move card',
           )
         if (
           moveTo !== undefined &&

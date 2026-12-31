@@ -572,7 +572,7 @@ export class QuestionsItRaises {
     const files = await this.host.prepareFilesForSend(speaking, input.resources ?? [], piece?.piece)
     if (!files.ok) return { ok: false, refusal: files.refusal, resourceFailure: true }
     const prepared: PreparedSendText =
-      input.action === undefined
+      input.action === undefined && move === undefined
         ? await this.host.prepareTextForSend(speaking, 'question', input.question, piece?.piece)
         : { ok: true, text: input.question }
     if (!prepared.ok) return { ok: false, refusal: prepared.refusal, resourceFailure: true }

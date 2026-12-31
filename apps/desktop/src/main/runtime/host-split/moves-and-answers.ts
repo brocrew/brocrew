@@ -547,7 +547,7 @@ export class MovesAndAnswers {
                     relayedFromProfile: queued.relayedFromProfile,
                   }),
             },
-            ...(queued.relayedFrom === undefined ? { origin: THE_PERSON_AT_A_WINDOW } : {}),
+            origin: THE_PERSON_AT_A_WINDOW,
           })
         this.host.publishStateIfChanged(session)
         this.host.flushQueued(session)

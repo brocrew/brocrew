@@ -210,7 +210,7 @@ export class TurnHandover {
   ): ProviderHandover {
     session.aPersonsWordsOpenedIt = from?.who === 'a-person'
     const whose: WhoseTurnItIs = {
-      aPersons: aPersonsOwnWords(authorship),
+      aPersons: authorship.movedFrom !== undefined || aPersonsOwnWords(authorship),
       names: thePiecesTheTurnNames([
         {
           ...(handing === null ? {} : { piece: handing.piece }),
@@ -264,7 +264,8 @@ export class TurnHandover {
     const framed = this.frameOneMessage(session, {
       words: this.withWhereItWasMovedFrom(text, authorship.movedFrom),
       paths: handed,
-      origin: from,
+      origin:
+        authorship.movedFrom !== undefined && authorship.relayedFrom !== undefined ? null : from,
       handing,
       drives,
       about,

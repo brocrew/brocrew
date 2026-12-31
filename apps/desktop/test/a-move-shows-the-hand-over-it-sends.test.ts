@@ -8,7 +8,8 @@ describe('a move shows the hand-over it sends', () => {
 
   it('the Move Ask receipt returns the recorded files and keeps the hand-over inline', async () => {
     const { world, host, source, target, targetWords } = move()
-    const question = 'Check the notes that this conversation has already collected.'
+    const question =
+      'Check the notes that this conversation has already collected.' + ' Keep each detail.'.repeat(120)
     const file = join(realpathSync(world.folder), 'fictional-notes.md')
     writeFileSync(file, 'Fictional notes.')
     const answered = await throughMoveTool(host, source, {
@@ -32,11 +33,9 @@ describe('a move shows the hand-over it sends', () => {
     expect(targetWords()).toHaveLength(0)
   })
 
-  it('refuses a hand-over too long to show in full or an excerpt that changes the person’s words', async () => {
+  it('refuses an excerpt that changes the person’s words', async () => {
     const { world, host, source, target, targetWords } = move()
     const shape = { who_answers: 'a-person', move_to: target }
-    const tooLong = await throughMoveTool(host, source, { ...shape, question: 'Q'.repeat(2_001) })
-    expect(tooLong.structured).toMatchObject({ outcome: 'refused', rail: 'malformed-request' })
     const wrongQuote = await throughMoveTool(host, source, {
       ...shape,
       question: 'Review the release notes.',
@@ -63,7 +62,7 @@ describe('a move shows the hand-over it sends', () => {
       world.window,
       [{ path: originalAttachment, kind: 'file', outsideCwd: false }],
     )
-    const question = 'Please check the attached figures. The totals are still open.'
+    const question = 'Please check the attached figures. '.repeat(60) + 'The totals are still open.'
     const offered = await throughMoveTool(host, source, {
       question,
       who_answers: 'a-person',
@@ -91,11 +90,14 @@ describe('a move shows the hand-over it sends', () => {
     const card = world.store.questionsRaisedIn(source).get(requestId)
     expect(card?.prompt).toBe(question)
     expect(card?.files).toEqual([{ name: 'figures.md', resource: expect.any(String) }])
+    await host.pause('pause', world.window)
     const result = await host.decideMoveRequest(
       { sessionId: source, requestId, decision: 'move' },
       world.window,
     )
     expect(result.outcome).toBe('moved')
+    expect(targetWords()).toHaveLength(0)
+    await host.pause('resume', world.window)
     await expect.poll(targetWords).toHaveLength(1)
     const [turn] = targetWords()
     expect(turn).toMatchObject({

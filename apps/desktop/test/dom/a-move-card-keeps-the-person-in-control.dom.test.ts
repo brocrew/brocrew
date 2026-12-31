@@ -67,7 +67,10 @@ afterEach(unmountAll)
 
 describe('the person decides on the move card', () => {
   it('shows the full hand-over and its selected file before Move', () => {
-    const words = 'Check the figures.\n\n' + 'Keep the earlier decision in view. '.repeat(14)
+    const words =
+      'Check the figures.\n\n' +
+      'Keep the earlier decision in view. '.repeat(65) +
+      'Verify the final total.'
     const m = mount(
       QuestionCard,
       {
@@ -83,7 +86,7 @@ describe('the person decides on the move card', () => {
     )
     const prompt = m.q('question-words')
     expect(prompt.getAttribute('data-folded')).toBe('false')
-    expect(prompt.textContent).toContain('Check the figures.')
+    expect(prompt.textContent).toContain(words)
     expect(m.host.textContent).toContain('figures.md')
     expect(m.q('move-it').textContent).toContain('Move it')
   })
