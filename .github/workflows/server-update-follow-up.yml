@@ -1,0 +1,92 @@
+name: Server conversation after installer update
+
+on:
+  push:
+    branches: [scratch/server-update-follow-up]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  walk:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - version: '0.2.98'
+            source: 326ccff463eab7a6cbe958de6df85f25e13998aa
+          - version: '0.2.99'
+            source: c3e74c1acb738f7b639fc8289dddd2c719e4288e
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.source }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: Build the starting installer
+        shell: bash
+        env:
+          SOURCE: ${{ matrix.source }}
+          PACKAGE_VERSION: ${{ matrix.version }}
+          BROCREW_RELEASE_BUILD: '0'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          pnpm --filter @brobot2/desktop package:mac-beta "-c.extraMetadata.version=$PACKAGE_VERSION" --publish never
+          mkdir -p public
+          cp apps/desktop/dist/*.dmg public/
+      - uses: actions/checkout@v7
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: brobot-macos
+          path: candidate
+          run-id: '52894822076'
+          github-token: ${{ github.token }}
+      - name: Prepare the disposable server and model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          test -f candidate/BroCrew-0.2.107-arm64-2de9523.dmg
+          shasum -a 256 public/*.dmg candidate/*.dmg > out/installers.txt
+          printf '%s\n' 'Target application source 2de95234c7b4aae789771be8ad7e35ed0cee667b' >> out/installers.txt
+          npm install --prefix harness/walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
+          bash harness/walk-kit/start-linux.sh > out/linux-setup.log 2>&1
+          printf '[]\n' > empty-fixture.json
+          bash harness/walk-kit/start-fixture.sh empty-fixture.json
+      - name: Continue the existing server conversation
+        run: node harness/walk-kit/january-walk.mjs
+      - name: Collect the focused receipt and stop the guest
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p receipt
+          for name in installers.txt result.json; do
+            if [ -f "out/$name" ]; then cp "out/$name" receipt/; fi
+          done
+          for picture in same-conversation-follow-up fresh-conversation-control stopped; do
+            if [ -f "out/$picture.png" ]; then cp "out/$picture.png" receipt/; fi
+          done
+          if [ -f out/walk.txt ]; then
+            grep -E 'Installing |Walk |put away|put-away|Incomplete|did not|stayed open|No BroCrew' out/walk.txt > receipt/stages.txt || true
+          fi
+          if [ -f out/app.log ]; then
+            grep -Ei 'Could not put away|put-away on its server|can.t be reached just now' out/app.log > receipt/server-timeout.txt || true
+          fi
+          if [ -f out/linux-setup.log ]; then tail -n 24 out/linux-setup.log > receipt/guest-setup.txt; fi
+          if [ -f "$RUNNER_TEMP/fictional-linux/qemu.pid" ]; then
+            kill "$(cat "$RUNNER_TEMP/fictional-linux/qemu.pid")" || true
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: server-update-${{ matrix.version }}
+          path: receipt
+          retention-days: 5
