@@ -216,7 +216,7 @@ it.each([
       expect(input.profileId).toBe(profileId)
       if (folder === undefined) expect(input).not.toHaveProperty('cwd')
       else expect(input.cwd).toBe(folder)
-      expect(send).toHaveBeenCalledWith(sessionId, words, 'now', [])
+      expect(send).toHaveBeenCalledWith(sessionId, words, 'now', [], undefined, undefined)
     } finally {
       send.mockRestore()
     }

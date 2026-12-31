@@ -472,6 +472,11 @@ export class AgentKnowledgeAndSettings {
     return undefined
   }
 
+  /** Where a new conversation with nothing named would start. */
+  usualProvider(): Provider | undefined {
+    return this.theLatestPick()?.provider
+  }
+
   private theLatestPick(): ThePick | undefined {
     const pick = this.lastPick()
     return pick === 'deleted' ? undefined : pick

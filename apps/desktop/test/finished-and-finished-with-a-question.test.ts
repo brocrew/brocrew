@@ -852,7 +852,7 @@ describe('406 · finished, and finished with a question', () => {
         [],
         // ⚑ No new brief of the piece was held for its holder as it answered.
         false,
-      )
+      ).text
       expect(sentence).toContain('That agent said a person has to act before this can go further.')
     })
   })

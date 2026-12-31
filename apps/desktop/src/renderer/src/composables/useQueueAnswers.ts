@@ -162,6 +162,7 @@ export function useQueueAnswers({
   async function answerFromTheQueue(
     row: PersonsQueueRow,
     response: UserInputResponse,
+    onTaken?: () => void,
   ): Promise<string | null> {
     const answering = store()
     if (answering === null) return null
@@ -173,6 +174,7 @@ export function useQueueAnswers({
       undefined,
       () => {
         taken = true
+        onTaken?.()
       },
     )
     await look('action')

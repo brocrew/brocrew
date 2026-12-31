@@ -1,4 +1,4 @@
-import type { GivenSkill } from '../../../shared/what-this-agent-was-given'
+import type { GivenSkill, GivenTool } from '../../../shared/what-this-agent-was-given'
 import type { InputMessage } from './agent-inputs'
 
 /** One piece of a row's body, in the order it was sent. */
@@ -12,8 +12,12 @@ export type Piece =
   | { readonly kind: 'missing'; readonly text: string }
   | { readonly kind: 'notice'; readonly text: string; readonly cy: string }
   | { readonly kind: 'tools'; readonly tools: readonly { name: string; text: string }[] }
-  /** This app's tools, each with its arguments. */
-  | { readonly kind: 'brobot-tools' }
+  /** Some or all of this app's tools, each with its arguments, and how the provider hands them over. */
+  | {
+      readonly kind: 'brobot-tools'
+      readonly tools: readonly GivenTool[]
+      readonly says: string | null
+    }
   /** The tools' namespace line, as the provider was handed it. */
   | { readonly kind: 'namespace'; readonly text: string }
   /** What of a provider part differs from one agent to another. */

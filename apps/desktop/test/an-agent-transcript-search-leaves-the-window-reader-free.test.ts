@@ -158,3 +158,36 @@ it('quits with a transcript inside SQLite and both kinds of agent read queued', 
     await host.closeAll()
   }
 }, 30_000)
+
+it('reads the latest words of a conversation whole through that reader', async () => {
+  const { directory, file, store, create, append } = world()
+  const caller = 'fictional-reader'
+  const session = 'fictional-conversation'
+  create(caller)
+  create(session)
+  const report = `${'The survey goes well. '.repeat(200)}Two halls are left.`
+  append(session, { type: 'user_turn', text: 'How far is the survey?' })
+  append(session, { type: 'assistant_message', text: report })
+  append(session, { type: 'turn', state: 'completed' })
+  const entry = await bundleAWorker(
+    'src/main/db/past-work-search.worker.ts',
+    directory,
+    'latest-words.cjs',
+  )
+  const reader = new PastWorkSearchReader(() => new Worker(entry, { workerData: { file } }))
+  const host = aLibraryHost(directory, {
+    store,
+    pastWorkSearchReader: reader,
+    readAgentTranscript: (target, read) => reader.readTranscript(target, read),
+    afterFirstWindowLoad: new Promise(() => {}),
+  })
+  try {
+    const answer = await answerOn(agentToolsFor(host, caller), 'read_transcript', {
+      agent: session,
+      last_answer: true,
+    })
+    expect(answer.text).toContain(report)
+  } finally {
+    await host.closeAll()
+  }
+}, 30_000)
