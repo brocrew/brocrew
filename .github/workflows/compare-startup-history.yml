@@ -1,0 +1,80 @@
+name: Compare startup history on Apple silicon
+on:
+  push:
+    branches: [scratch/compare-startup-history]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 95
+    env:
+      BROCREW_RELEASE_BUILD: '0'
+      BROCREW_SKIP_UPDATE_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Check the disposable runner and isolate the provider hosts
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = arm64
+          df -h "$RUNNER_TEMP"
+          echo '127.0.0.1 api.anthropic.com platform.claude.com console.anthropic.com claude.ai claude.com api.openai.com auth.openai.com chatgpt.com openai.com' | sudo tee -a /etc/hosts >/dev/null
+          for host in api.anthropic.com api.openai.com; do
+            test "$(dscacheutil -q host -a name "$host" | awk '/ip_address:/ { print $2; exit }')" = 127.0.0.1
+          done
+      - run: pnpm install --frozen-lockfile
+      - name: Check the affected startup and renderer behavior
+        run: |
+          set -o pipefail
+          git rev-parse HEAD 'HEAD^' 'HEAD^^'
+          git diff --name-only HEAD^^ HEAD^ | xargs pnpm exec prettier --check
+          git diff --name-only HEAD^^ HEAD^ | xargs pnpm exec eslint
+          pnpm run setup:browser
+          pnpm exec vitest run --project dom apps/desktop/test/dom/runtime-screen-behaviour.dom.test.ts
+          pnpm exec vitest run --project desktop apps/desktop/test/startup-repairs-follow-the-first-list.test.ts
+      - name: Build each version and seed one workspace
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          comparison="$RUNNER_TEMP/startup-comparison"
+          mkdir -p "$comparison"/{data,home,results}
+          export STARTUP_FIXTURE="$comparison/data/brobot2.sqlite"
+          available=$(df -Pk "$comparison" | awk 'END { print $4 }')
+          turns=$(( (available - 6 * 1024 * 1024) / 410000 ))
+          if [ "$turns" -gt 59 ]; then turns=59; fi
+          if [ "$turns" -lt 30 ]; then
+            echo 'The hosted runner cannot hold a workspace larger than its page cache.'
+            exit 1
+          fi
+          export STARTUP_FIXTURE_TURNS="$turns"
+          pnpm exec vitest run --project desktop apps/desktop/test/zz-startup-fixture.test.ts
+          cp measure/compare-mac-starts.mjs measure/stub-codex.mjs "$comparison/"
+          candidate=$(git rev-parse HEAD^)
+          baseline=$(git rev-parse HEAD^^)
+          git switch --detach "$candidate"
+          pnpm run build
+          mv apps/desktop/out "$comparison/preview-out"
+          git switch --detach "$baseline"
+          pnpm run build
+          mv apps/desktop/out "$comparison/main-out"
+          node "$comparison/stub-codex.mjs"
+      - name: Measure five warm and five cold starts per build
+        run: |
+          set -o pipefail
+          comparison="$RUNNER_TEMP/startup-comparison"
+          node "$comparison/compare-mac-starts.mjs" "$comparison" | tee "$comparison/results/starts.txt"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: apple-silicon-starts
+          path: ${{ runner.temp }}/startup-comparison/results
+          if-no-files-found: ignore
+          retention-days: 3
