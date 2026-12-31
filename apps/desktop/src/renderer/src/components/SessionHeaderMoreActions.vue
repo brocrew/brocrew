@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
+import { useSwitchInPlaceOfArchive } from '../composables/useAssistantConversation'
 import { handBackOffer } from '../lib/handing-it-back'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 
@@ -22,6 +23,14 @@ const emit = defineEmits<{
 const handBack = computed(() =>
   props.desktopActions === false ? null : handBackOffer(props.session),
 )
+
+const { says: switchSays, press: pressSwitch } = useSwitchInPlaceOfArchive(
+  () => props.session?.sessionId ?? null,
+)
+async function switchIt(): Promise<void> {
+  emit('archiveRefusal', null)
+  emit('archiveRefusal', await pressSwitch())
+}
 
 const moreId = `conversation-more-${useId()}`
 
@@ -89,6 +98,18 @@ async function archiveIt(): Promise<void> {
       </button>
       <template v-if="session && props.archive">
         <button
+          v-if="switchSays && props.desktopActions !== false"
+          class="bb-menu-item"
+          type="button"
+          :popovertarget="moreId"
+          popovertargetaction="hide"
+          data-cy="switch-assistant"
+          @click="switchIt"
+        >
+          <svg class="icon"><use href="#i-mic" /></svg>{{ switchSays }}
+        </button>
+        <button
+          v-if="!switchSays"
           class="bb-menu-item"
           type="button"
           :disabled="archiving"

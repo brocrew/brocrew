@@ -1,6 +1,6 @@
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
 import type { SessionSnapshot, SessionStore } from '../lib/session-store'
-import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../lib/window-places'
+import { isWindowPlace, WINDOW_PLACES, type PlaceWord } from '../../../shared/window-places'
 
 /**
  * Which surface is on screen and who may change it. An election that finds no conversation

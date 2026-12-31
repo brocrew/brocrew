@@ -15,7 +15,9 @@ describe('the signed upgrade knows every state file a recovery copy carries', ()
 
   it('so is its list of the files a restore puts back', () => {
     expect([...RESTORED_STATE_FILES]).toEqual(
-      APP_STATE_FILES.filter((one) => one.restore === 'with-the-database').map((one) => one.name),
+      APP_STATE_FILES.filter((one) => one.restore === 'with-the-database' && !one.unlisted).map(
+        (one) => one.name,
+      ),
     )
   })
 })

@@ -51,6 +51,7 @@ export function createAgentMcpServer(
             }
           }
         },
+        one.readyFromTheStart ? { alwaysLoad: true } : undefined,
       ),
     ),
   })

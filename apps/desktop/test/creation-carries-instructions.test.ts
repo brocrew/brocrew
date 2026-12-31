@@ -533,30 +533,30 @@ describe('618 · creation carries instructions', () => {
   // §4 · the bound, and it is asked before anything is minted
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§4 · 16,000 characters', () => {
+  describe('§4 · 20,000 characters', () => {
     /**
      * ⛔ **LITERALS, deliberately** — `a-bound-written-as-the-constant-cannot-pin-it`. ⚑ A test
      * written as `OWN_INSTRUCTIONS_CHARS + 1` moves with whatever the constant becomes and can
-     * never say what the bound IS; these two numbers pin 16,000 and go red when it moves, which is
+     * never say what the bound IS; these two numbers pin 20,000 and go red when it moves, which is
      * the moment somebody should be looking.
      */
-    it('⚑ exactly 16,000 characters is taken whole, and the launch carries all of it', async () => {
+    it('⚑ exactly 20,000 characters is taken whole, and the launch carries all of it', async () => {
       const { tools } = await brobot()
-      const long = 'x'.repeat(16_000)
+      const long = 'x'.repeat(20_000)
       expect(
         (await callOn(tools, 'create_agent', { profile_slug: 'archivist', rules: long }))['rules'],
       ).toBe('written')
-      expect(store.ownInstructionsOf('archivist').versions[0]?.text).toHaveLength(16_000)
+      expect(store.ownInstructionsOf('archivist').versions[0]?.text).toHaveLength(20_000)
       const first = await personOpens('archivist')
-      expect(seen.at(-1)?.configured).toHaveLength(16_000)
+      expect(seen.at(-1)?.configured).toHaveLength(20_000)
       await host.close(first, window)
     })
 
-    it('🔴 16,001 is refused with a reason a model can classify — and NOTHING is created', async () => {
+    it('🔴 20,001 is refused with a reason a model can classify — and NOTHING is created', async () => {
       const { tools } = await brobot()
       const refused = await callOn(tools, 'create_agent', {
         profile_slug: 'archivist',
-        rules: 'x'.repeat(16_001),
+        rules: 'x'.repeat(20_001),
       })
       expect(refused['outcome']).toBe('refused')
       // ⛔ **A RAIL word and a permanence, never a transport error** (`307`): a model can tell
@@ -567,7 +567,7 @@ describe('618 · creation carries instructions', () => {
       const problems = problemsOf(refused)
       expect(problems).toHaveLength(1)
       expect(problems[0]).toContain('rules')
-      expect(problems[0]).toContain('16000')
+      expect(problems[0]).toContain('20000')
 
       // 🔴 **The half that matters most**: the bound is asked ABOVE the mint, so a refused
       // creation leaves no durable identity behind — criterion 12's own failure mode, arriving

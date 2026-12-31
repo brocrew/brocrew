@@ -208,6 +208,7 @@ interface HostedSession extends LiveHistoryState {
   pendingTurnBlock: {
     readonly next: TurnBlockSnapshot
     readonly words: string
+    readonly onScreen: string | null
   } | null
   sentOrdinal: number | null
   /** Derives live / silent / ended / errored from this session's own stream. */
