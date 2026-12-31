@@ -234,7 +234,7 @@ for (const md of [renderer, chatRenderer]) {
   }
 
   md.renderer.rules.link_open = (tokens, index, options, env, self) => {
-    if (env?.streaming) return '<span>'
+    if (env?.streaming) return '<span dir="ltr">'
     const token = tokens[index]
     const href = token?.attrGet('href')?.trim() ?? ''
     if (/^brocrew:/i.test(href) || token?.meta?.messageLink === true) {
@@ -270,7 +270,9 @@ export function renderChatMarkdownAsWritten(source: string, lead?: string): stri
 function withLead(html: string, lead: string | undefined): string {
   if (!lead) return html
   const label = `<span class="md-lead">${chatRenderer.utils.escapeHtml(lead)}</span>`
-  return html.startsWith('<p>') ? `<p>${label} ${html.slice(3)}` : `<p>${label}</p>\n${html}`
+  if (!html.startsWith('<p>')) return `<p>${label}</p>\n${html}`
+  const words = html.slice(3).replace('</p>', '</span></p>')
+  return `<p>${label} <span dir="auto">${words}`
 }
 
 function plainChatWords(source: string): string {

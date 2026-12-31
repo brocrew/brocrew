@@ -202,6 +202,30 @@ h2:focus-visible,
   margin-bottom: 0;
 }
 
+/* Typed lines keep their newlines, even when two adjacent lines read opposite ways. */
+.msg.user .msg-body,
+.msg.queued .msg-body {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+.md-chat :is(p, li, blockquote, h1, h2, h3, h4, h5, h6),
+.markdown-words[dir='auto'],
+.exchange-preview,
+.r-preview,
+.sch-asks {
+  text-align: start;
+}
+
+.md-chat .md-task-box:dir(ltr) {
+  direction: inherit;
+}
+
+.message-path {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 .md-chat p {
   margin: 0 0 var(--space-4);
 }
@@ -209,7 +233,19 @@ h2:focus-visible,
 .md-chat ul,
 .md-chat ol {
   margin: 0 0 var(--space-4);
-  padding-left: var(--space-9);
+  padding-inline-start: var(--space-9);
+}
+
+/* Markers follow the list. Each item's words keep their own punctuation order. */
+.md-chat li,
+.md-chat li > p:first-child {
+  unicode-bidi: plaintext;
+  text-align: left;
+}
+
+.md-chat li:dir(rtl),
+.md-chat li:dir(rtl) > p:first-child {
+  text-align: right;
 }
 
 .md-chat li {
@@ -382,7 +418,7 @@ code .message-path-text {
   overflow: hidden;
   width: var(--task-box);
   height: var(--task-box);
-  margin-right: var(--space-2);
+  margin-inline-end: var(--space-2);
   border: var(--border-width) solid currentcolor;
   border-radius: var(--radius-2xs);
   text-indent: 2em;
@@ -400,7 +436,7 @@ code .message-path-text {
 
 ol > .md-task > .md-task-box,
 ol > .md-task > p:first-child > .md-task-box {
-  margin-left: var(--space-1);
+  margin-inline-start: var(--space-1);
 }
 
 ul > .md-task {
@@ -409,7 +445,7 @@ ul > .md-task {
 
 ul > .md-task > .md-task-box,
 ul > .md-task > p:first-child > .md-task-box {
-  margin-left: calc(-1 * var(--task-box) - var(--space-2));
+  margin-inline-start: calc(-1 * var(--task-box) - var(--space-2));
 }
 
 /* An image is markdown too, and `html: false` does not disable `![…](…)`. Unconstrained, a wide
@@ -422,8 +458,9 @@ ul > .md-task > p:first-child > .md-task-box {
 
 .md-chat blockquote {
   margin: 0 0 var(--space-4);
-  padding: var(--space-1) 0 var(--space-1) var(--space-5);
-  border-left: var(--border-accent-width) solid var(--line-strong);
+  padding: var(--space-1) 0;
+  padding-inline-start: var(--space-5);
+  border-inline-start: var(--border-accent-width) solid var(--line-strong);
   color: var(--muted);
 }
 
@@ -442,7 +479,7 @@ ul > .md-task > p:first-child > .md-task-box {
 .md-chat td {
   padding: var(--space-2) var(--space-4);
   border: var(--border-width) solid var(--line);
-  text-align: left;
+  text-align: start;
 }
 
 /* Static status labels remain visible when motion is reduced. */

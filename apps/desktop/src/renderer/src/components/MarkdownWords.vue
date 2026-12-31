@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Directive } from 'vue'
 import { renderChatMarkdown, renderChatMarkdownAsWritten } from '../lib/markdown'
 import { headingLinkPressed } from '../lib/heading-links'
 import { documentClicked, documentsNamedIn } from '../lib/the-documents-a-reply-names'
@@ -41,6 +41,21 @@ const rendered = computed(() =>
     : marked.mark(documentsNamedIn(html.value, props.documents ?? []), written.value),
 )
 
+// The browser reads through the first paragraph of a loose item to choose the
+// direction of the list. Later paragraphs and nested lists choose independently.
+const vReadingDirection: Directive<HTMLElement, string> = (el, { value, oldValue }) => {
+  if (value === oldValue) return
+  const literals = 'pre, code, a, .message-link, .message-path, .md-task-box'
+  for (const literal of el.querySelectorAll(literals)) {
+    literal.setAttribute('dir', 'ltr')
+  }
+  if (props.compact) return
+  const blocks = el.querySelectorAll('p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6, th, td')
+  for (const block of blocks) {
+    if (!block.matches(':is(li, blockquote) > p:first-child')) block.setAttribute('dir', 'auto')
+  }
+}
+
 function clicked(event: MouseEvent): void {
   // Links keep their own action when these words are inside a navigable preview.
   if (event.target instanceof Element && event.target.closest('.md-chat a, .md-chat button'))
@@ -54,9 +69,19 @@ function clicked(event: MouseEvent): void {
 </script>
 
 <template>
-  <div class="markdown-words" :class="{ compact }" @click="clicked">
+  <div
+    class="markdown-words"
+    :dir="compact ? 'auto' : undefined"
+    :class="{ compact }"
+    @click="clicked"
+  >
     <!-- eslint-disable-next-line vue/no-v-html -- the shared chat renderer disables author HTML. -->
-    <div class="md-chat" v-html="rendered"></div>
+    <div
+      :key="compact ? 'preview' : 'full'"
+      v-reading-direction="rendered"
+      class="md-chat"
+      v-html="rendered"
+    ></div>
     <PathFailure :why="marked.failure.value" />
   </div>
 </template>
@@ -88,7 +113,7 @@ function clicked(event: MouseEvent): void {
 
 /* All items stand on one line here, so there is no bullet's place to move a box to. */
 .markdown-words.compact :deep(.md-task-box) {
-  margin-left: 0;
+  margin-inline-start: 0;
 }
 
 .markdown-words.compact :deep(br) {

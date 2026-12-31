@@ -90,7 +90,7 @@ function openTranscript(): void {
         </span>
         <template v-if="layout === 'details' && detail">
           <span v-if="card.running && card.lastTool" aria-hidden="true"> · </span>
-          <span class="detail" data-cy="subagent-title">{{ detail }}</span>
+          <span class="detail" dir="auto" data-cy="subagent-title">{{ detail }}</span>
         </template>
       </div>
       <div v-if="$slots.metadata" class="metadata"><slot name="metadata" /></div>

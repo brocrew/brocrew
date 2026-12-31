@@ -276,7 +276,7 @@ function provenance(): string {
         </template>
       </ConversationRow>
 
-      <p v-if="entry.preview" class="r-preview">{{ entry.preview }}</p>
+      <p v-if="entry.preview" class="r-preview" dir="auto">{{ entry.preview }}</p>
 
       <RecordingBehind
         v-if="behind(entry) || canRebuild(entry)"

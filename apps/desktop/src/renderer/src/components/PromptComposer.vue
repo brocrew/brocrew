@@ -704,6 +704,7 @@ defineExpose({
       <textarea
         ref="box"
         v-model="text"
+        dir="auto"
         rows="1"
         :disabled="!canType"
         :placeholder="
