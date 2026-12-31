@@ -148,6 +148,9 @@ it('opens and listens while it is held, and sends the words by themselves', asyn
   expect(f.assistant.getReady).toHaveBeenCalled()
   expect(f.assistant.stop, 'whoever speaks is heard now').toHaveBeenCalledOnce()
 
+  await f.tell({ phase: 'listening', heard: 'فين كاين الملف ديال PDF؟' })
+  expect(getComputedStyle(f.m.q('assistant-heard')).direction).toBe('rtl')
+  expect(getComputedStyle(f.m.q('assistant')).direction).toBe('ltr')
   await f.tell({ phase: 'listening', level: 0.8, heard: 'What is on' })
   expect(f.look()).toBe('listening')
   expect(f.m.q('assistant-doing').textContent).toBe('Listening…')

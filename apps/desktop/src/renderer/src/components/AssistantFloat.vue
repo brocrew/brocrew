@@ -341,12 +341,13 @@ const chord = chordSaid(platformHere(), 'J')
       <p
         v-if="heard"
         class="heard"
+        dir="auto"
         :class="{ now: look === 'listening' }"
         data-cy="assistant-heard"
       >
         “{{ heard }}{{ look === 'listening' || look === 'cancelling' ? '' : '”' }}
       </p>
-      <p class="doing" role="status" data-cy="assistant-doing">{{ doing }}</p>
+      <p class="doing" dir="auto" role="status" data-cy="assistant-doing">{{ doing }}</p>
       <div v-if="shown" class="answer" data-cy="assistant-answer" @click.capture="pressedInAnswer">
         <AssistantMessage
           :item="shown"
