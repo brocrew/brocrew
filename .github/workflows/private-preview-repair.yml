@@ -2,14 +2,14 @@ name: Private preview sign-in repair checks
 
 on:
   push:
-    branches: [scratch-private-preview-repair-full]
+    branches: [scratch-private-preview-owner-full]
 
 permissions:
   contents: read
 
 env:
-  PREVIEW_SOURCE: cc4225fe23dd2b93b19c0e4078a1564c62fbd5c2
-  PREVIEW_TREE: 4a9f6ef0cee99ecd078a9ee27557ce63119168f9
+  PREVIEW_SOURCE: 3303680f4b0f81c9deef55aa342efcfa943c36aa
+  PREVIEW_TREE: a23474e0e550277175ce9972a02909ad234bde88
   LANDED_BASE: 8cceba027eede3d9fad049d7b51186f891b5b6fc
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Verify the repaired head, exact tree and all three removals
+      - name: Verify the repaired head, exact tree and removal variants
         run: |
           set -euo pipefail
           python join/build_private_preview.py
