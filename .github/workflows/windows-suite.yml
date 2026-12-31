@@ -2,7 +2,7 @@ name: Windows suite
 
 on:
   push:
-    branches: [scratch-private-preview-combined-full]
+    branches: [scratch-private-preview-combined-windows]
 
 permissions:
   contents: read

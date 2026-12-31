@@ -26,14 +26,14 @@ def apply_reviewed_contract():
         git("read-tree", HEAD, env=index)
         git(
             "-c", "core.autocrlf=false", "apply", "--cached", "--binary",
-            data=Path("join/sign-in-contract.patch").read_bytes(), env=index,
+            data=subprocess.check_output(["git", "show", "HEAD:join/sign-in-contract.patch"]), env=index,
         )
         tree = git("write-tree", env=index)
     if tree != REPAIR_TREE:
         raise RuntimeError(f"Unexpected dependency repair tree: {tree}")
     head = git(
         "hash-object", "-t", "commit", "-w", "--stdin",
-        data=Path("join/sign-in-contract.commit").read_bytes(),
+        data=subprocess.check_output(["git", "show", "HEAD:join/sign-in-contract.commit"]),
     )
     if (
         head != REPAIR_HEAD
