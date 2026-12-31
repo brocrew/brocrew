@@ -2,7 +2,7 @@ name: Private preview sign-in repair checks
 
 on:
   push:
-    branches: [scratch-private-preview-repair-full]
+    branches: [scratch-private-preview-formatted-checks]
 
 permissions:
   contents: read
