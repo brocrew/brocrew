@@ -1,0 +1,186 @@
+--- a/entry.sh
++++ b/entry.sh
+@@ -2,8 +2,8 @@
+ set -euo pipefail
+ [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || exit 9
+ test "$#" = 2
+-PRODUCT=7b791704165c39b791218de7f60aecb0382d799f
+-PRODUCT_TREE=0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
++PRODUCT=3303680f4b0f81c9deef55aa342efcfa943c36aa
++PRODUCT_TREE=a23474e0e550277175ce9972a02909ad234bde88
+ BASE=2de95234c7b4aae789771be8ad7e35ed0cee667b
+ BASE_TREE=13d8a3cbc1c7d6332225fad0c3f3563c3057005b
+ test "$(git rev-parse HEAD)" = "$PRODUCT"
+@@ -32,6 +32,8 @@
+ 
+ # Git for Windows may export a tree-relative archive with CRLF. WSL runs these scripts as Unix files.
+ for script in Path("private-walk").rglob("*.sh"):
++    if script == Path("private-walk/entry.sh"):
++        continue  # Bash is still reading this file.
+     data = script.read_bytes()
+     normalized = data.replace(b"\r\n", b"\n")
+     if data != normalized:
+--- a/day.mjs
++++ b/day.mjs
+@@ -222,10 +222,12 @@
+   try {
+     await run()
+     results.push({ name, outcome: 'pass' })
++    return true
+   } catch (error) {
+     log('FAILED', name, error.message)
+     results.push({ name, outcome: 'fail', detail: error.message })
+     if (page && !page.isClosed()) await shot(`failed ${name}`).catch(() => {})
++    return false
+   }
+ }
+ 
+@@ -279,19 +281,19 @@
+   const card = page.locator('[data-plugin="elevenlabs"]').first()
+   await card.getByRole('button', { name: 'Install', exact: true }).click({ timeout: 45000 })
+   await click(mark('plugin-review-confirm'))
+-  await until(() => pluginPage('true'), 'speech plugin settings opened', 60000)
++  await until(() => pluginPage(`Boolean(document.querySelector('#key').getClientRects().length &&
++    !document.querySelector('#key').matches(':disabled'))`), 'the visible fictional key form is ready', 60000)
+   await shot('plugin installed without an account')
+ }
+ 
+ async function configureSpeech() {
+-  await closeAssistant()
+-  await click(mark('rail-settings'))
+-  await page.getByRole('tab', { name: 'Plugins', exact: true }).click({ timeout: 15000 })
+-  const card = page.locator('[data-plugin="elevenlabs"]').first()
+-  await card.locator(mark('plugin-configure')).click({ timeout: 15000 })
+-  await until(() => pluginPage('true'), 'speech settings are visible')
+-  await pluginPage("(document.querySelector('#key').value = 'made-up-key', document.querySelector('#key-form').requestSubmit(), true)")
+-  await until(async () => /Works/.test(await pluginPage('document.body.innerText')), 'the fictional voice account is ready')
++  assert(await pluginPage("(document.querySelector('#key').value = 'made-up-key', document.querySelector('#key-form').requestSubmit(), true)"),
++    'the fixture submitted the fictional key')
++  await until(async () => {
++    const result = await pluginPage("document.querySelector('#key-result').textContent")
++    if (result && result !== 'Works') throw new Error(result)
++    return result === 'Works'
++  }, 'the fictional voice account is ready')
+   await click(mark('plugin-close'))
+   await box()
+ }
+@@ -556,36 +558,40 @@
+   } else results.push({ name: '0.2.107 data, rollback and forward', outcome: 'not tried', detail: 'No verified unsigned comparison app.' })
+ 
+   if (speech) {
+-    await step('first Read aloud choice and a short blue-button press', async () => {
++    const ready = await step('the fictional speech account is ready', async () => {
+       await openPlugin()
+-      await click(mark('plugin-close'))
+       await configureSpeech()
+-      await firstVoiceSelection()
+     })
+-    await step('Read aloud from button and assistant, stop from either', async () => {
+-      await hearing(key)
+-    })
+-    await step('the chosen voice plugin explains a refusal', async () => {
+-      const path = join(shots, 'fail-speech')
+-      writeFileSync(path, 'refuse the fictional voice service')
+-      try {
+-        const start = Date.now()
+-        const assistantSays = await reading('read-aloud')
+-        assert(/elevenlabs.*(credit|quota)|credit.*elevenlabs/i.test(assistantSays),
+-          'the assistant gives the voice service’s reason', assistantSays)
+-        await closeAssistant()
+-        await readButton().click()
+-        const why = visible(mark('read-aloud-why'))
+-        await why.waitFor({ timeout: 15000 })
+-        const buttonSays = await why.innerText()
+-        assert(/credit|quota/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
+-        assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
+-          'the refused synthesis started no player')
+-        await shot('the voice refusal in the transcript')
+-      } finally {
+-        rmSync(path, { force: true })
+-      }
+-    })
++    const selected = ready && await step('first Read aloud choice and a short blue-button press', firstVoiceSelection)
++    if (!selected) {
++      const names = ['Read aloud from button and assistant, stop from either', 'the chosen voice plugin explains a refusal']
++      for (const name of names) results.push({ name, outcome: 'not tried', detail: 'The fixture did not confirm a working selected voice.' })
++    } else {
++      await step('Read aloud from button and assistant, stop from either', async () => {
++        await hearing(key)
++      })
++      await step('the chosen voice plugin explains a refusal', async () => {
++        const path = join(shots, 'fail-speech')
++        writeFileSync(path, 'refuse the fictional voice service')
++        try {
++          const start = Date.now()
++          const assistantSays = await reading('read-aloud')
++          assert(/credits are used up|quota.exceeded/i.test(assistantSays),
++            'the assistant gives the voice service’s reason', assistantSays)
++          await closeAssistant()
++          await readButton().click()
++          const why = visible(mark('read-aloud-why'))
++          await why.waitFor({ timeout: 15000 })
++          const buttonSays = await why.innerText()
++          assert(/credits are used up|quota.exceeded/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
++          assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
++            'the refused synthesis started no player')
++          await shot('the voice refusal in the transcript')
++        } finally {
++          rmSync(path, { force: true })
++        }
++      })
++    }
+   }
+   await quit()
+ } catch (error) {
+--- a/folders/folder-walk.mjs
++++ b/folders/folder-walk.mjs
+@@ -120,10 +120,46 @@
+     await row.click()
+     return false
+   }, 180)
+-  await ui.begin('transfer', 'claude', connection, scripted('ready', heading), {
+-    folder: guestCwd, mode: 'auto', answered: 0, picture: false,
+-  })
++  const existing = new Set(await ui.ids())
++  await q('new-conversation').first().click()
++  const picker = q('model-picker-panel')
++  const face = q('model-picker-face').first()
++  const provider = picker.locator(select('model-picker-choose-claude'))
++  const remote = picker.locator(select('model-picker-connection')).filter({ hasText: connection })
++  const radio = remote.locator('input')
++  const choice = picker.locator(`${select('model-picker-row')}[data-model*="haiku" i] input:enabled`).first()
++  const retryModels = picker.getByRole('button', { name: 'Try again', exact: true }).last()
++  let retries = 0
++  await waitFor('Remote Haiku in the model picker', async () => {
++    if (!await picker.isVisible()) {
++      await face.click({ timeout: 5000 })
++      return false
++    }
++    if (await provider.isVisible() && !await provider.isChecked()) {
++      await provider.check({ timeout: 5000 })
++      return false
++    }
++    if (!await radio.isVisible()) return false
++    if (!await radio.isChecked()) {
++      await radio.check({ timeout: 5000 })
++      return false
++    }
++    if (await choice.isVisible()) return true
++    if (retries < 3 && await retryModels.isVisible()) {
++      retries++
++      await retryModels.click({ timeout: 5000 })
++    }
++    return false
++  }, 180)
++  await choice.check()
++  await picker.locator(select('model-picker-take')).click()
++  await q('server-folder').fill(guestCwd)
++  await q('choose-auto').first().click()
++  await send('ready', heading)
+   await q('assistant-message').getByText(heading, { exact: false }).first().waitFor({ timeout: 90000 })
++  const created = (await ui.ids()).filter((id) => !existing.has(id))
++  assert.equal(created.length, 1, 'one conversation opened on the selected remote model')
++  ui.conv.transfer = created[0]
+ }
+ 
+ async function walk() {
