@@ -42,7 +42,6 @@ async function asks(files: Files, screen: 'window' | 'phone', more: Partial<Aske
   } as unknown as TranscriptEvent)
   applyEvent(talk.transcript, { type: 'status', state: 'waiting_permission' } as TranscriptEvent)
   await nextTick()
-  await new Promise((resolve) => setTimeout(resolve, 80))
   const text = (cy: string) =>
     m.host.querySelector(`[data-cy="${cy}"]`)?.textContent?.trim() ?? null
   return { m, text }
@@ -65,6 +64,7 @@ describe.each(['window', 'phone'] as const)('on a %s', (screen) => {
     // The empty line between them stands there too.
     const heights = [...m.host.querySelectorAll('.dl')].map((one) => one.clientHeight)
     expect(new Set(heights).size).toBe(1)
+    await expect.poll(() => m.q('permission-detail').style.maxHeight).toBe('none')
     expect(text('cut-text-more')).toBeNull()
     expect(text('permission-detail-omitted')).toBeNull()
   })
@@ -75,6 +75,7 @@ describe.each(['window', 'phone'] as const)('on a %s', (screen) => {
       [{ path: PATH, status: 'modified', lines, linesOmitted: 1234 }],
       screen,
     )
+    await expect.poll(() => m.all('cut-text-end')).toHaveLength(1)
     const box = m.q('permission-detail')
     const [start, end] = [box, m.q('cut-text-end')].map((one) =>
       Math.round(one.clientHeight / parseFloat(getComputedStyle(one).lineHeight)),
@@ -197,7 +198,7 @@ it('a deletion is seen beside a long change, without a press', async () => {
     ],
     'window',
   )
-  expect(text('cut-text-more')).toContain('more lines')
+  await expect.poll(() => text('cut-text-more')).toContain('more lines')
   const name = m.host.querySelector('[data-cy="permission-detail"] .name')!
   expect(name.textContent).toContain('Delete: /w/gone')
   const box = m.q('permission-detail').getBoundingClientRect()
