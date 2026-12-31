@@ -40,6 +40,9 @@ case "$2" in
     test "${#packages[@]}" -eq 1
     test -f "$executable"
     printf '%s\n' "${packages[0]}" > "$evidence/package-path.txt"
+    app="$GITHUB_WORKSPACE/$executable"
+    if [[ "$target" == win32-x64 ]]; then app="$(cygpath -aw "$app")"; fi
+    printf 'PREVIEW_APP=%s\n' "$app" >> "$GITHUB_ENV"
     ;;
   seal)
     artifact_root="$RUNNER_TEMP/private-package"
