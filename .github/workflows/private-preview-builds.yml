@@ -12,8 +12,6 @@ env:
   PREVIEW_SOURCE: 90c66d629987ace0b67f398bbee5f3850ca236d5
   WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
   PREVIEW_TREE: 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
-  BASELINE_SOURCE: 2de95234c7b4aae789771be8ad7e35ed0cee667b
-  BASELINE_TREE: 13d8a3cbc1c7d6332225fad0c3f3563c3057005b
   PACKAGE_VERSION: '0.2.108'
   BROCREW_RELEASE_BUILD: '0'
   WINDOWS_SIGNING_ENABLED: 'false'
@@ -54,6 +52,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/preview-package.sh join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
+          git show HEAD:join/downstream-pause-cases.mjs > "$RUNNER_TEMP/join-evidence/downstream-pause-cases.mjs"
           python join/build_private_preview.py
           test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
           test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
@@ -75,38 +74,6 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         id: package
         run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" build
-      - name: Get the existing exact 0.2.107 Mac disk image
-        if: ${{ !cancelled() && runner.os == 'macOS' && steps.package.outcome == 'success' }}
-        id: baseline-image
-        uses: actions/download-artifact@v4
-        with:
-          name: brobot-macos
-          path: ${{ runner.temp }}/baseline-image
-          run-id: 52894822076
-          github-token: ${{ github.token }}
-      - name: Prepare exact 0.2.107 for the same-data rollback
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && (runner.os == 'Windows' || steps.baseline-image.outcome == 'success') }}
-        id: baseline
-        run: |
-          set -euo pipefail
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" rollback-baseline
-            exit
-          fi
-          root="$RUNNER_TEMP/rollback-baseline"
-          mount="$RUNNER_TEMP/baseline-mount"
-          mkdir -p "$root" "$mount"
-          image="$RUNNER_TEMP/baseline-image/BroCrew-0.2.107-arm64-2de9523.dmg"
-          test -f "$image"
-          hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount"
-          trap 'hdiutil detach "$mount"' EXIT
-          ditto "$mount/BroCrew.app" "$root/BroCrew.app"
-          exe="Contents/MacOS/BroCrew"
-          test -x "$root/BroCrew.app/$exe"
-          version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$root/BroCrew.app/Contents/Info.plist")"
-          test "$version" = '0.2.107'
-          printf 'ROLLBACK_BASELINE_APP=%s\n' "$root/BroCrew.app/$exe" >> "$GITHUB_ENV"
-          printf 'PREVIEW_APP=%s\n' "$GITHUB_WORKSPACE/apps/desktop/dist/mac-arm64/BroCrew.app/$exe" >> "$GITHUB_ENV"
       - name: Install the tested Claude Code version for a version check
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         id: claude
@@ -148,13 +115,15 @@ jobs:
           if (Test-Path -LiteralPath $savedRoot) { throw 'Fixture destination already exists' }
           if (Test-Path -LiteralPath $appRoot) { Move-Item -LiteralPath $appRoot -Destination $savedRoot }
       - name: Prepare the pinned walk with sealed evidence
-        if: ${{ !cancelled() && steps.baseline.outcome == 'success' && (runner.os == 'macOS' || steps.save-default-fixture.outcome == 'success') }}
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && (runner.os == 'macOS' || steps.save-default-fixture.outcome == 'success') }}
         id: walk-kit
         run: |
           set -euo pipefail
           git fetch --no-tags origin "$WALK_KIT_COMMIT"
           mkdir -p .private-walk-action
           git archive "$WALK_KIT_COMMIT:private-walk" | tar -xf - -C .private-walk-action
+          cp "$RUNNER_TEMP/join-evidence/downstream-pause-cases.mjs" .private-walk-action/auth/cases.mjs
+          test "$(git hash-object --no-filters .private-walk-action/auth/cases.mjs)" = afbd65c0c14c1673197b6e747363779f3c9f8794
           python -I - <<'PYTHON'
           from pathlib import Path
 
@@ -174,17 +143,33 @@ jobs:
           loop = 'for script in Path("private-walk").rglob("*.sh"):\n'
           assert script.count(loop) == 1
           script = script.replace(loop, loop + '    if script.name == "entry.sh":\n        continue\n')
+          script = script.replace('test "$#" = 2', 'test "$#" = 1')
+          for obsolete in (
+              'BASE_EXE=$(absolute_executable "$2")\n',
+              'test "$APP_EXE" != "$BASE_EXE"\n',
+          ):
+              assert script.count(obsolete) == 1
+              script = script.replace(obsolete, "")
+          script = script.replace(
+              """  printf 'APP_EXE=%s\\nBASE_EXE=%s\\n' "$APP_EXE" "$BASE_EXE" """.rstrip(),
+              """  printf 'APP_EXE=%s\\n' "$APP_EXE" """.rstrip(),
+          )
+          assert "$BASE_EXE" not in script
           entry.write_bytes(script.encode("utf-8"))
 
           action = Path(".private-walk-action/action.yml")
           source = action.read_text()
+          baseline_input = source.index("  baseline-executable:\n")
+          source = source[:baseline_input] + source[source.index("runs:\n", baseline_input):]
+          source = source.replace("        WALK_BASELINE_EXE: '${{ inputs.baseline-executable }}'\n", "")
+          source = source.replace(' "$WALK_BASELINE_EXE"', "")
           day = "    - name: Same-fixture update and return, drafts across Quit, Arabic and Read aloud\n"
           sign_in = "    - name: Renewed fictional sign-in, Pause and Resume\n"
           folders = "      uses: Vampire/setup-wsl@v7\n"
           assert source.count(day) == source.count(sign_in) == source.count(folders) == 1
           folder_steps = source.rindex("    - if:", 0, source.index(folders))
           source = source[:source.index(day)] + source[source.index(sign_in):folder_steps]
-          prepare = '        bash private-walk/entry.sh "$WALK_JOINED_EXE" "$WALK_BASELINE_EXE"'
+          prepare = '        bash private-walk/entry.sh "$WALK_JOINED_EXE"'
           assert source.count(prepare) == 1
           source = source.replace(
               prepare,
@@ -203,7 +188,6 @@ jobs:
         uses: ./.private-walk-action
         with:
           joined-executable: ${{ env.PREVIEW_APP }}
-          baseline-executable: ${{ env.ROLLBACK_BASELINE_APP }}
       - name: Seal the walk evidence
         if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
         shell: bash
