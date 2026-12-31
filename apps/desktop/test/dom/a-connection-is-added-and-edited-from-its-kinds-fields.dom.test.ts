@@ -1,4 +1,6 @@
 import { expect, it, vi } from 'vitest'
+import { ref } from 'vue'
+import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
 import type { ConnectionView } from '../../src/shared/connection-views'
 import { endpointKindFixture, localKindFixture } from '../../look/fixtures/connection-reads'
 import { providersBridge } from '../../look/fixtures/providers'
@@ -9,9 +11,10 @@ connectionsCardCleanUp()
 const ADDRESS = 'http://localhost:11434/v1'
 
 /** A page whose kinds take an address, with or without a key. The window reads kinds once. */
-function addressPage(listed: ConnectionView[] = []) {
+function addressPage(listed: ConnectionView[] = [], checkCostUnsaid = false) {
   providersBridge()
   let views = listed
+  const hasKey = listed.some(({ kind }) => kind === 'codex-endpoint')
   const added = vi.fn(
     async (input: { kindId: string; name: string; fields: Record<string, string> }) => {
       const id = `codex:fictional-${input.kindId}`
@@ -43,16 +46,36 @@ function addressPage(listed: ConnectionView[] = []) {
   )
   const keyChecks = vi.fn(window.api.runtime.checkApiKey)
   Object.assign(window.api.runtime, {
-    connectionKinds: async () => [localKindFixture('codex'), endpointKindFixture('codex')],
+    connectionKinds: async () => [
+      localKindFixture('codex'),
+      {
+        ...endpointKindFixture('codex'),
+        ...(checkCostUnsaid ? { checkCostUnsaid: true as const } : {}),
+      },
+    ],
     connectionViews: async () => views,
     providerConnections: async () => [],
     addProviderConnection: added,
     updateProviderConnection: updated,
     checkProviderAuth: checks,
     checkApiKey: keyChecks,
+    apiKeyStatus: async () => ({
+      provider: 'codex' as const,
+      set: hasKey,
+      setAt: hasKey ? 1 : null,
+      inUse: hasKey,
+    }),
     onProvidersChanged: () => () => {},
   })
-  const m = mountConnections('codex', { signInAuth: { state: 'absent', reason: 'No login.' } })
+  const m = mountConnections(
+    'codex',
+    {
+      signInAuth: { state: 'absent', reason: 'No login.' },
+      apiKey: { checkSpends: ref('Free check.'), keySaid: ref(null) },
+    },
+    {},
+    { ...desktopProviderApi },
+  )
   return { m, added, updated, checks, keyChecks }
 }
 
@@ -61,6 +84,15 @@ const sheet = () => document.querySelector('[data-cy=connection-key-sheet]')
 const inSheet = <T extends Element = HTMLElement>(cy: string) =>
   sheet()!.querySelector<T & Element>(`[data-cy=${cy}]`)!
 const labels = () => [...sheet()!.querySelectorAll('label')].map((label) => said(label))
+
+it.each([false, true])('shows the check cost only when known (unstated: %s)', async (unstated) => {
+  const { m } = addressPage([], unstated)
+  await settle()
+  m.q('connection-add-api-key').click()
+  await settle()
+  expect(said(sheet())).toContain('API key')
+  expect(said(sheet())?.includes('Free check.')).toBe(!unstated)
+})
 
 it('adds an address with no key', async () => {
   const { m, added, keyChecks } = addressPage()
@@ -124,6 +156,21 @@ const SAVED: ConnectionView = {
   fields: { baseUrl: ADDRESS },
   status: { state: 'unknown', reason: 'Not checked.' },
 }
+
+it.each([false, true])('states a saved key check cost only when known (%s)', async (unstated) => {
+  const { m } = addressPage([{ ...SAVED, kind: 'codex-endpoint' }], unstated)
+  await settle()
+  expect(said(m.q('provider-connection'))?.includes('Free check.')).toBe(!unstated)
+})
+
+it.each([false, true])('states a replacement check cost only when known (%s)', async (unstated) => {
+  const { m } = addressPage([{ ...SAVED, kind: 'codex-endpoint' }], unstated)
+  await settle()
+  m.q('provider-key-replace').click()
+  await settle()
+  expect(labels()).toEqual(['API key'])
+  expect(said(sheet())?.includes('Free check.')).toBe(!unstated)
+})
 
 it('changes a saved address where the name is changed, and checks it again', async () => {
   const { m, updated, checks } = addressPage([SAVED])

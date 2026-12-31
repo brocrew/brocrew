@@ -1,7 +1,9 @@
-import { defineComponent, h, nextTick, ref, type Component, type VNode } from 'vue'
+import { defineComponent, h, nextTick, provide, ref, type Component, type VNode } from 'vue'
 import { afterEach, vi } from 'vitest'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import ProviderConnections from '../../src/renderer/src/components/ProviderConnections.vue'
+import type { ClientApi } from '../../src/shared/client-api'
+import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { providerConnectionFixtures } from '../../look/fixtures/providers'
 import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll } from './harness'
@@ -30,11 +32,13 @@ export function mountConnections(
   provider: Provider,
   props: Record<string, unknown> = {},
   slots: Record<string, () => VNode> = {},
+  client?: ClientApi,
 ) {
   const component: Component = ProviderConnections
   return mount(
-    defineComponent(
-      () => () =>
+    defineComponent(() => {
+      if (client) provide(CLIENT_PROVIDERS, client)
+      return () =>
         h(
           component,
           {
@@ -50,8 +54,8 @@ export function mountConnections(
             ...props,
           },
           slots,
-        ),
-    ),
+        )
+    }),
     {},
   )
 }

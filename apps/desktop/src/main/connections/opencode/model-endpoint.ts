@@ -59,9 +59,14 @@ export const opencodeApiKey: ConnectionKind<OpencodeStart> = {
   provider: 'opencode',
   label: 'API key endpoint',
   fields: [
-    { ...baseUrlField, placeholder: 'https://models.example.com/v1' },
+    {
+      ...baseUrlField,
+      label: 'Address from your provider',
+      placeholder: 'https://api.deepseek.com',
+    },
     { name: 'key', label: 'API key', secret: true, placeholder: 'Paste the API key' },
   ],
+  checkCostUnsaid: true,
   modelUrl,
   async prepare({ record, secret }) {
     const start = startOf(record)

@@ -74,6 +74,8 @@ export interface ConnectionKindView {
   readonly note?: string
   /** A link to help: beside the note in its add form, and on a server's row beside its command. */
   readonly help?: { readonly label: string; readonly url: string }
+  /** What checking one of its keys costs is not known, so its form says nothing of it. */
+  readonly checkCostUnsaid?: true
   /** Its own status words. "Ready", "Couldn't check" and "Not checked" are every kind's. */
   readonly attention: AttentionWords
 }

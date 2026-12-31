@@ -272,7 +272,7 @@ function add(kind: ConnectionKindView): void {
   else openSheet(kind)
 }
 
-const { addingAs, addingKind, addBusy, addSaid, checksAKey, openSheet, saveNew } = useAddConnection(
+const { addingAs, addingKind, addBusy, addSaid, sheetFacts, openSheet, saveNew } = useAddConnection(
   client,
   {
     provider: () => props.provider,
@@ -505,6 +505,7 @@ function status(row: ConnectionView): string {
             <ProviderKeyPart
               v-else-if="offers(row, 'replace-key') && !props.missing"
               :api-key="keys.of(row.id).apiKey"
+              :kind="kindOf(row)"
               half="said"
               @checked="emit('checkProgram', row.id)"
             />
@@ -636,11 +637,8 @@ function status(row: ConnectionView): string {
       title="Add connection"
       :subtitle="`${props.name} · ${addingKind?.label ?? ''}`"
       :name="props.name"
-      :fields="addingKind?.fields"
-      :note="addingKind?.note"
-      :help="addingKind?.help"
+      v-bind="sheetFacts"
       :suggested-name="addingAs"
-      :check-spends="checksAKey ? props.apiKey.checkSpends.value : undefined"
       :busy="addBusy"
       :said="addSaid"
       @save="saveNew"

@@ -195,7 +195,8 @@ describe('the installed OpenCode', () => {
       (await opencodeVersionReader(program, async () => printed)()).program?.standing
     expect(await at('opencode v2.4.5\n')).toBe('tested')
     expect(await at('2.6.7\n')).toBe('tested')
-    expect(await at('2.6.8\n')).toBe('newer-than-tested')
+    expect(await at('opencode v2.7.0\n')).toBe('tested')
+    expect(await at('2.7.1\n')).toBe('newer-than-tested')
     expect(await at('2.1.2\n')).toBe('older-than-tested')
     expect(await at('nothing')).toBe('unreadable')
 
@@ -203,6 +204,12 @@ describe('the installed OpenCode', () => {
     const installed = () => ({ ...program(), from: 'native-installer' as const })
     expect(await opencodeVersionReader(installed, async () => '2.4.5')()).toMatchObject({
       program: { installerLabel: 'OpenCode’s installer' },
+    })
+    expect(await opencodeVersionReader(installed, async () => 'opencode v2.7.0')()).toMatchObject({
+      program: {
+        tested: { oldest: '2.4.5', newest: '2.7.0' },
+        said: expect.stringContaining('Tested with 2.7.0.'),
+      },
     })
 
     const missing = await opencodeVersionReader(() => {
