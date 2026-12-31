@@ -43,7 +43,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/preview-package.sh join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
-          git show HEAD:join/emeka-windows-packaged-launch.patch >"$RUNNER_TEMP/join-evidence/emeka-windows-packaged-launch.patch"
+          git show HEAD:join/windows-folder-launch.mjs > "$RUNNER_TEMP/join-evidence/windows-folder-launch.mjs"
           python join/build_private_preview.py
           test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
           test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
@@ -64,17 +64,29 @@ jobs:
           set -euo pipefail
           kit=apps/desktop/measure/prepared-servers-walk
           mkdir -p "$kit" "$RUNNER_TEMP/servers-walk-evidence"
-          git fetch --no-tags origin "$WALK_KIT_COMMIT"
-          git archive "$WALK_KIT_COMMIT:$kit" | tar -xf - -C "$kit"
-          git -c core.autocrlf=false apply "$RUNNER_TEMP/join-evidence/emeka-windows-packaged-launch.patch"
-          test "$(git hash-object --no-filters "$kit/folder-walk.mjs")" = aabdee62b2bfc3adbca3e33bbf07ca8e4861fc92
-          test "$(git hash-object --no-filters "$kit/windows.ps1")" = "$(git rev-parse "$WALK_KIT_COMMIT:$kit/windows.ps1")"
-          node --check "$kit/folder-walk.mjs"
-          node --check "$kit/relay.mjs"
-          node "$kit/folder-walk.mjs" --check-fixture
-          bash -n "$kit/servers.sh"
-          bash -n "$kit/linux-on-hosted-mac.sh"
-          printf '%s %s\n' "$PREVIEW_SOURCE" "$PREVIEW_TREE" > "$RUNNER_TEMP/servers-walk-evidence/pins.txt"
+          (
+            printf '%s %s\n' "$PREVIEW_SOURCE" "$PREVIEW_TREE" > "$RUNNER_TEMP/servers-walk-evidence/pins.txt"
+            echo 'Fetching the pinned server fixture'
+            git fetch --no-tags origin "$WALK_KIT_COMMIT"
+            echo 'Extracting the original server fixture'
+            git archive "$WALK_KIT_COMMIT:$kit" | tar -xf - -C "$kit"
+            echo 'Installing the byte-verified packaged launcher'
+            cp "$RUNNER_TEMP/join-evidence/windows-folder-launch.mjs" "$kit/folder-walk.mjs"
+            expected_driver=aabdee62b2bfc3adbca3e33bbf07ca8e4861fc92
+            expected_script="$(git rev-parse "$WALK_KIT_COMMIT:$kit/windows.ps1")"
+            actual_driver="$(git hash-object --no-filters "$kit/folder-walk.mjs")"
+            actual_script="$(git hash-object --no-filters "$kit/windows.ps1")"
+            printf 'driver actual=%s expected=%s\n' "$actual_driver" "$expected_driver"
+            printf 'script actual=%s expected=%s\n' "$actual_script" "$expected_script"
+            test "$actual_driver" = "$expected_driver"
+            test "$actual_script" = "$expected_script"
+            echo 'Checking the original fixture and adapted launcher'
+            node --check "$kit/folder-walk.mjs"
+            node --check "$kit/relay.mjs"
+            node "$kit/folder-walk.mjs" --check-fixture
+            bash -n "$kit/servers.sh"
+            bash -n "$kit/linux-on-hosted-mac.sh"
+          ) > "$RUNNER_TEMP/servers-walk-evidence/prepare.log" 2>&1
       - uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
