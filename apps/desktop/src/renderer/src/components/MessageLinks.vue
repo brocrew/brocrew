@@ -431,7 +431,7 @@ onBeforeUnmount(() => {
 .message-link .message-link-indicator {
   width: 0.85em;
   height: 0.85em;
-  margin-right: 0.2em;
+  margin-inline-end: 0.2em;
   vertical-align: -0.08em;
 }
 .message-link-unavailable {
