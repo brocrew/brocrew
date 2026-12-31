@@ -134,13 +134,52 @@
  } catch (error) {
 --- a/folders/folder-walk.mjs
 +++ b/folders/folder-walk.mjs
-@@ -120,10 +120,46 @@
-     await row.click()
-     return false
-   }, 180)
--  await ui.begin('transfer', 'claude', connection, scripted('ready', heading), {
--    folder: guestCwd, mode: 'auto', answered: 0, picture: false,
--  })
+@@ -2,8 +2,8 @@
+ import { execFileSync, spawn } from 'node:child_process'
+ import { chromium } from 'playwright-core'
+ import { networkInterfaces } from 'node:os'
+-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+-import { basename, join } from 'node:path'
++import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
++import { basename, dirname, join } from 'node:path'
+ import { pathToFileURL } from 'node:url'
+ import { checkFolder, seedFolder } from './walk-fixture.mjs'
+ 
+@@ -113,17 +113,72 @@
+   await q('connection-new-name').fill(connection)
+   await q('connection-field-host').fill(serverAlias)
+   await q('connection-key-save').click()
+-  await waitFor('Ready Linux server', async () => {
+-    const row = q('connection-row').filter({ hasText: connection }).first()
+-    if (!await row.isVisible()) return false
+-    if ((await row.innerText()).includes('Ready')) return true
+-    await row.click()
++  const row = q('connection-row').filter({ hasText: connection }).first()
++  const status = q('connection-status').first()
++  try {
++    await waitFor('Ready Linux server', async () => {
++      if (!await row.isVisible()) return false
++      if (await row.getAttribute('aria-current') !== 'true') await row.click()
++      return (await status.innerText({ timeout: 3000 })).trim() === 'Ready'
++    }, 180)
++  } catch (error) {
++    await ui.shot('server-setup-refusal')
++    console.log('Server setup:', await ui.words(select('provider-connection') + ':visible'))
++    throw error
++  }
++  const saved = (await ui.connections()).filter((entry) => entry.provider === 'claude' && entry.name === connection)
++  assert.equal(saved.length, 1, 'one named remote Claude connection was saved')
++  assert.equal(saved[0].host, serverAlias, 'the saved connection points to the disposable server')
++  const id = saved[0].id
++  const entry = `"$HOME/.brocrew/c/"${quote(id + '/server.mjs')}`
++  const service = quote(`brocrew-server-${id}.service`)
++  const control = nativeWindows ? serverAlias : env.FOLDER_WALK_CONTROL
++  await waitFor('Installed and active agent host for the saved connection', () =>
++    execFileSync('ssh', ['-o', 'BatchMode=yes', control,
++      `test -s ${entry} && systemctl --user is-active ${service}`],
++    { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] }).trim() === 'active', 30)
++  result.cases.serverSetup = { saved: true, entry: 'present', service: 'active' }
++  await ui.shot('server-ready-before-the-picker')
 +  const existing = new Set(await ui.ids())
 +  await q('new-conversation').first().click()
 +  const picker = q('model-picker-panel')
@@ -170,8 +209,11 @@
 +      retries++
 +      await retryModels.click({ timeout: 5000 })
 +    }
-+    return false
-+  }, 180)
+     return false
+   }, 180)
+-  await ui.begin('transfer', 'claude', connection, scripted('ready', heading), {
+-    folder: guestCwd, mode: 'auto', answered: 0, picture: false,
+-  })
 +  await choice.check()
 +  await picker.locator(select('model-picker-take')).click()
 +  await q('server-folder').fill(guestCwd)
@@ -184,3 +226,13 @@
  }
  
  async function walk() {
+@@ -237,6 +292,9 @@
+ 
+ const electron = env.APP_EXE
+ assert.ok(electron && serverAlias)
++const resources = nativeWindows ? join(dirname(electron), 'resources') : join(dirname(dirname(electron)), 'Resources')
++const bundledAgentHost = statSync(join(resources, 'brocrew-server', 'server.mjs'), { throwIfNoEntry: false })
++result.bundledAgentHostBytes = bundledAgentHost?.isFile() ? bundledAgentHost.size : 0
+ 
+ const log = openSync(join(proof, 'app.log'), 'a')
+ const child = spawn(electron, [
