@@ -119,13 +119,18 @@ export function useRuntimeNavigation({
     (value): value is string => typeof value === 'string',
   )
   const conversationAtStartup = lastConversation.value
+  type LinkedHistoryReading = { sessionId: string; title: string; history: WindowState }
+  const startupHistory = ref<Pick<LinkedHistoryReading, 'sessionId' | 'history'> | null>(null)
 
   watch(onScreenNow, (sessionId) => {
     if (sessionId !== null) lastConversation.value = sessionId
   })
 
-  const cancelStartupRestore = (): void => {
+  const cancelStartupRestore = (event?: Event): void => {
+    // Once there is text to read, actual navigation ends this view.
+    if (event !== undefined && startupHistory.value !== null) return
     conversationRequests += 1
+    startupHistory.value = null
   }
   const stopHearingStartupIntent = (): void => {
     window.removeEventListener('click', cancelStartupRestore, true)
@@ -144,18 +149,48 @@ export function useRuntimeNavigation({
     // Hear the gesture before a link lookup or a new conversation begins its own wait.
     window.addEventListener('click', cancelStartupRestore, true)
     window.addEventListener('keydown', cancelStartupRestore, true)
+    let restoring = true
+    const stillRestoring = (): boolean => {
+      const now = view()
+      return (
+        restoring &&
+        conversationRequests === requestedAt &&
+        arrivals === arrivedAt &&
+        now.place === asked.place &&
+        now.activeId === asked.activeId &&
+        now.launchersOpened === asked.launchersOpened
+      )
+    }
     try {
-      const opened = await store.look(conversationAtStartup)
-      if (opened === null) return
-      if (conversationRequests === requestedAt && arrivals === arrivedAt)
-        showConversation(opened, asked)
+      const handover = store.look(conversationAtStartup)
+      // The handover waits for restart repair. Only draw saved history while that work is pending.
+      void runtime().latestHistory({ sessionId: conversationAtStartup }).then(
+        (page) => {
+          if (!stillRestoring() || page.entries.length === 0) return
+          const history = createWindow()
+          openAt(history, page, conversationAtStartup)
+          startupHistory.value = {
+            sessionId: conversationAtStartup,
+            history,
+          }
+        },
+        () => {},
+      )
+      const opened = await handover
+      if (opened === null) {
+        if (startupHistory.value !== null && stillRestoring())
+          say(refusedToOpen(store.lookError.value))
+        return
+      }
+      if (stillRestoring()) showConversation(opened, asked)
       if (opened !== onScreenNow.value) store.forget(opened)
     } finally {
+      restoring = false
+      startupHistory.value = null
       stopHearingStartupIntent()
     }
   })
 
-  type LinkedHistoryReading = { sessionId: string; title: string; history: WindowState }
   interface MessageLinkPlace {
     view: ReturnType<typeof view>
     history: LinkedHistoryReading | null
@@ -421,7 +456,10 @@ export function useRuntimeNavigation({
     (now) => {
       if (now === null) return
       const was = places.current()?.place
-      if (!showingFromHistory && (was?.key !== now.key || was.tab !== now.tab)) arrivals += 1
+      if (!showingFromHistory && (was?.key !== now.key || was.tab !== now.tab)) {
+        arrivals += 1
+        startupHistory.value = null
+      }
       places.arrive(now, scrollNow)
       historyMoved.value += 1
     },
@@ -709,6 +747,7 @@ export function useRuntimeNavigation({
     pressed,
     readFromTheLibrary,
     reading,
+    startupHistory,
     stayAtThisNavigation,
   }
 }
