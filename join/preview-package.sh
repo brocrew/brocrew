@@ -2,6 +2,7 @@
 set -euo pipefail
 
 target=$1
+if [[ "$target" == win32-x64 ]]; then RUNNER_TEMP="$(cygpath -m "$RUNNER_TEMP")"; fi
 evidence="$RUNNER_TEMP/join-evidence"
 run_quietly() {
   local name="$1" result=0
@@ -33,19 +34,22 @@ case "$2" in
     run_quietly recovery-tests pnpm exec vitest run --project desktop test/recovery/
     ;;
   build)
-    artifact_root="$RUNNER_TEMP/private-package"
-    mkdir -p "$artifact_root"
     run_quietly package pnpm --filter @brobot2/desktop "$package_cmd" "-c.extraMetadata.version=$PACKAGE_VERSION" --publish never
     shopt -s nullglob
     packages=(apps/desktop/dist/*."$extension")
     test "${#packages[@]}" -eq 1
     test -f "$executable"
     printf '%s\n' "${packages[0]}" > "$evidence/package-path.txt"
+    ;;
+  seal)
+    artifact_root="$RUNNER_TEMP/private-package"
+    mkdir -p "$artifact_root"
+    package=$(<"$evidence/package-path.txt")
     # Only the sealed package and a checksum receipt ever leave the runner.
     destination="$artifact_root/BroCrew-$PACKAGE_VERSION-$target.$extension.cms"
     openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
-      -in "${packages[0]}" -out "$destination" "$evidence/envelope-recipient.pem"
-    python -I - "${packages[0]}" "$destination" <<'PY' | tee "$artifact_root/receipt.txt"
+      -in "$package" -out "$destination" "$evidence/envelope-recipient.pem"
+    python -I - "$package" "$destination" <<'PY' | tee "$artifact_root/receipt.txt"
 import hashlib
 import os
 from pathlib import Path
@@ -59,6 +63,21 @@ for name in sys.argv[1:]:
         digest = hashlib.file_digest(artifact, "sha256").hexdigest()
     print(path.name, path.stat().st_size, digest)
 PY
+    ;;
+  rollback-baseline)
+    baseline="$RUNNER_TEMP/rollback-baseline"
+    git fetch --no-tags origin "$BASELINE_SOURCE"
+    git worktree add --detach "$baseline" "$BASELINE_SOURCE"
+    test "$(git -C "$baseline" rev-parse HEAD)" = "$BASELINE_SOURCE"
+    test "$(git -C "$baseline" rev-parse 'HEAD^{tree}')" = "$BASELINE_TREE"
+    install_flags=(--frozen-lockfile)
+    if [[ "$target" == win32-x64 ]]; then install_flags+=(--config.package-import-method=copy); fi
+    run_quietly baseline-dependencies pnpm --dir "$baseline" install "${install_flags[@]}"
+    run_quietly baseline-build pnpm --dir "$baseline" --filter @brobot2/desktop "$package_cmd" --dir "-c.extraMetadata.version=0.2.107" --publish never
+    test -f "$baseline/$executable"
+    printf 'ROLLBACK_BASELINE_APP=%s\n' "$baseline/$executable" >> "$GITHUB_ENV"
+    printf 'PREVIEW_APP=%s\n' "$GITHUB_WORKSPACE/$executable" >> "$GITHUB_ENV"
+    printf 'Rollback baseline %s %s: built\n' "$BASELINE_SOURCE" "$BASELINE_TREE"
     ;;
   packaged)
     if [[ "$target" == darwin-arm64 ]]; then

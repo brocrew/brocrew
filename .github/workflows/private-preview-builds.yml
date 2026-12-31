@@ -9,7 +9,10 @@ permissions:
 
 env:
   PREVIEW_SOURCE: 7b791704165c39b791218de7f60aecb0382d799f
+  WALK_KIT_COMMIT: 1852cce9efab2b347d982af81aea36e0a57052e8
   PREVIEW_TREE: 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
+  BASELINE_SOURCE: 2de95234c7b4aae789771be8ad7e35ed0cee667b
+  BASELINE_TREE: 13d8a3cbc1c7d6332225fad0c3f3563c3057005b
   PACKAGE_VERSION: '0.2.108'
   BROCREW_RELEASE_BUILD: '0'
   WINDOWS_SIGNING_ENABLED: 'false'
@@ -19,7 +22,7 @@ jobs:
   package:
     name: Build and check ${{ matrix.target }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 55
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -67,18 +70,80 @@ jobs:
         run: pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }}
       - name: Run recovery tests before packaging
         run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" recovery-tests
-      - name: Package the exact app and seal it for private delivery
+      - name: Package the exact app
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         id: package
         run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" build
-      - name: Keep the sealed package only
+      - name: Build exact 0.2.107 for the same-data rollback
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        id: baseline
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" rollback-baseline
+      - name: Prepare the pinned walk with sealed evidence
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        id: walk-kit
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$WALK_KIT_COMMIT"
+          mkdir -p .private-walk-action
+          git archive "$WALK_KIT_COMMIT:private-walk" | tar -xf - -C .private-walk-action
+          python -I - <<'PYTHON'
+          from pathlib import Path
+
+          action = Path(".private-walk-action/action.yml")
+          source = action.read_text()
+          public_evidence = "    - if: always()\n      uses: actions/upload-artifact@v7"
+          assert source.count(public_evidence) == 1
+          source = source.split(public_evidence, 1)[0]
+          for phase in ("day", "sign-in"):
+              step = f"run: bash private-walk/rehearse.sh {phase}"
+              assert source.count(step) == 1
+              source = source.replace(step, step + f' >"$RUNNER_TEMP/evidence/{phase}.log" 2>&1')
+          windows = "run: ./private-walk/folders/windows.ps1"
+          assert source.count(windows) == 1
+          source = source.replace(
+              windows,
+              windows + " *> (Join-Path $env:RUNNER_TEMP 'evidence/folders-step.log')",
+          )
+          mac = 'node "$kit/folder-walk.mjs"'
+          assert source.count(mac) == 1
+          source = source.replace(mac, mac + ' >"$RUNNER_TEMP/evidence/folders-step.log" 2>&1')
+          action.write_text(source)
+          PYTHON
+      - name: Walk both exact app versions on the same fictional data
+        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
+        id: walk
+        uses: ./.private-walk-action
+        with:
+          joined-executable: ${{ env.PREVIEW_APP }}
+          baseline-executable: ${{ env.ROLLBACK_BASELINE_APP }}
+      - name: Seal the walk evidence
+        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then RUNNER_TEMP="$(cygpath -m "$RUNNER_TEMP")"; fi
+          mkdir -p "$RUNNER_TEMP/private-walk-evidence"
+          archive="$RUNNER_TEMP/walk-evidence.tar.gz"
+          python -I - "$RUNNER_TEMP" "$archive" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          temp = Path(sys.argv[1])
+          with tarfile.open(sys.argv[2], "w:gz") as archive:
+              for name in ("evidence", "servers-walk-evidence"):
+                  if (temp / name).is_dir():
+                      archive.add(temp / name, arcname=name)
+          PYTHON
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
+            -in "$archive" -out "$RUNNER_TEMP/private-walk-evidence/walk.cms" "$RUNNER_TEMP/join-evidence/envelope-recipient.pem"
+      - name: Keep the sealed walk evidence
+        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
-          name: sealed-private-preview-${{ matrix.target }}
-          path: ${{ runner.temp }}/private-package/
+          name: sealed-walk-${{ matrix.target }}
+          path: ${{ runner.temp }}/private-walk-evidence/*.cms
           if-no-files-found: error
-          compression-level: 0
           retention-days: 2
       - name: Install the tested Claude Code version for a version check
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
@@ -122,6 +187,19 @@ jobs:
       - name: Check that a failed silent install is explained on the next start
         if: ${{ !cancelled() && steps.nsis.outcome == 'success' }}
         run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" installer-next-start
+      - name: Seal the app for private delivery
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        id: sealed
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" seal
+      - name: Keep the sealed package only
+        if: ${{ !cancelled() && steps.sealed.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sealed-private-preview-${{ matrix.target }}
+          path: ${{ runner.temp }}/private-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
       - name: Seal diagnostic logs for the owners
         if: failure()
         run: |
@@ -131,10 +209,16 @@ jobs:
           shopt -s nullglob
           logs=("$evidence"/*.log)
           test "${#logs[@]}" -gt 0 || exit 0
-          names=()
-          for log in "${logs[@]}"; do names+=("${log##*/}"); done
           archive="$RUNNER_TEMP/private-diagnostics.tar.gz"
-          tar -czf "$archive" -C "$evidence" "${names[@]}"
+          python -I - "$archive" "${logs[@]}" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          with tarfile.open(sys.argv[1], "w:gz") as archive:
+              for name in sys.argv[2:]:
+                  archive.add(name, arcname=Path(name).name)
+          PYTHON
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
             -in "$archive" -out "$RUNNER_TEMP/private-diagnostics/logs.cms" "$evidence/envelope-recipient.pem"
       - name: Keep sealed diagnostics when a check fails
