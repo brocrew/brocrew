@@ -2,7 +2,7 @@ name: Windows suite
 
 on:
   push:
-    branches: [scratch-private-preview-windows]
+    branches: [scratch-private-preview-repair-full]
 
 permissions:
   contents: read
@@ -59,9 +59,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 7b791704165c39b791218de7f60aecb0382d799f
-          test "$(git rev-parse 'HEAD^{tree}')" = 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
-          printf 'PREVIEW_SOURCE=%s\n' 7b791704165c39b791218de7f60aecb0382d799f >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 670e830127dee8824ccb054b597305cc3de3bef8
+          test "$(git rev-parse 'HEAD^{tree}')" = b376d47a718e37bee2c37adda9e4c71bbb5ef2b8
+          printf 'PREVIEW_SOURCE=%s\n' 670e830127dee8824ccb054b597305cc3de3bef8 >> "$GITHUB_ENV"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -164,10 +164,16 @@ jobs:
           shopt -s nullglob
           logs=("$evidence"/check.*)
           test "${#logs[@]}" -gt 0 || exit 0
-          names=()
-          for log in "${logs[@]}"; do names+=("${log##*/}"); done
           archive="$RUNNER_TEMP/failure.tar.gz"
-          tar -czf "$archive" -C "$evidence" "${names[@]}"
+          python -I - "$archive" "${logs[@]}" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          with tarfile.open(sys.argv[1], "w:gz") as archive:
+              for name in sys.argv[2:]:
+                  archive.add(name, arcname=Path(name).name)
+          PYTHON
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
             -in "$archive" -out "$RUNNER_TEMP/failure.cms" "$evidence/envelope-recipient.pem"
       - name: Keep the sealed failure report
@@ -229,9 +235,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 7b791704165c39b791218de7f60aecb0382d799f
-          test "$(git rev-parse 'HEAD^{tree}')" = 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
-          printf 'PREVIEW_SOURCE=%s\n' 7b791704165c39b791218de7f60aecb0382d799f >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 670e830127dee8824ccb054b597305cc3de3bef8
+          test "$(git rev-parse 'HEAD^{tree}')" = b376d47a718e37bee2c37adda9e4c71bbb5ef2b8
+          printf 'PREVIEW_SOURCE=%s\n' 670e830127dee8824ccb054b597305cc3de3bef8 >> "$GITHUB_ENV"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -313,10 +319,16 @@ jobs:
           shopt -s nullglob
           logs=("$evidence"/check.*)
           test "${#logs[@]}" -gt 0 || exit 0
-          names=()
-          for log in "${logs[@]}"; do names+=("${log##*/}"); done
           archive="$RUNNER_TEMP/failure.tar.gz"
-          tar -czf "$archive" -C "$evidence" "${names[@]}"
+          python -I - "$archive" "${logs[@]}" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          with tarfile.open(sys.argv[1], "w:gz") as archive:
+              for name in sys.argv[2:]:
+                  archive.add(name, arcname=Path(name).name)
+          PYTHON
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
             -in "$archive" -out "$RUNNER_TEMP/failure.cms" "$evidence/envelope-recipient.pem"
       - name: Keep the sealed failure report
@@ -351,9 +363,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 7b791704165c39b791218de7f60aecb0382d799f
-          test "$(git rev-parse 'HEAD^{tree}')" = 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
-          printf 'PREVIEW_SOURCE=%s\n' 7b791704165c39b791218de7f60aecb0382d799f >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 670e830127dee8824ccb054b597305cc3de3bef8
+          test "$(git rev-parse 'HEAD^{tree}')" = b376d47a718e37bee2c37adda9e4c71bbb5ef2b8
+          printf 'PREVIEW_SOURCE=%s\n' 670e830127dee8824ccb054b597305cc3de3bef8 >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v6
         with:
           version: '10.11.0'
@@ -431,6 +443,7 @@ jobs:
         run: |
           try {
             & {
+                $env:GITHUB_SHA = $env:PREVIEW_SOURCE
                 node scripts/test/chrome-native-birth-windows.mjs $env:BROCREW_CHROME_TEST_ARTIFACT windows-suite-native
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             } *> (Join-Path $env:RUNNER_TEMP 'private-check.log')
@@ -470,10 +483,16 @@ jobs:
           shopt -s nullglob
           logs=("$evidence"/check.*)
           test "${#logs[@]}" -gt 0 || exit 0
-          names=()
-          for log in "${logs[@]}"; do names+=("${log##*/}"); done
           archive="$RUNNER_TEMP/failure.tar.gz"
-          tar -czf "$archive" -C "$evidence" "${names[@]}"
+          python -I - "$archive" "${logs[@]}" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          with tarfile.open(sys.argv[1], "w:gz") as archive:
+              for name in sys.argv[2:]:
+                  archive.add(name, arcname=Path(name).name)
+          PYTHON
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
             -in "$archive" -out "$RUNNER_TEMP/failure.cms" "$evidence/envelope-recipient.pem"
       - name: Keep the sealed failure report
@@ -501,9 +520,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 7b791704165c39b791218de7f60aecb0382d799f
-          test "$(git rev-parse 'HEAD^{tree}')" = 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
-          printf 'PREVIEW_SOURCE=%s\n' 7b791704165c39b791218de7f60aecb0382d799f >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 670e830127dee8824ccb054b597305cc3de3bef8
+          test "$(git rev-parse 'HEAD^{tree}')" = b376d47a718e37bee2c37adda9e4c71bbb5ef2b8
+          printf 'PREVIEW_SOURCE=%s\n' 670e830127dee8824ccb054b597305cc3de3bef8 >> "$GITHUB_ENV"
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis --version=3.11 -y --no-progress
@@ -530,10 +549,16 @@ jobs:
           shopt -s nullglob
           logs=("$evidence"/check.*)
           test "${#logs[@]}" -gt 0 || exit 0
-          names=()
-          for log in "${logs[@]}"; do names+=("${log##*/}"); done
           archive="$RUNNER_TEMP/failure.tar.gz"
-          tar -czf "$archive" -C "$evidence" "${names[@]}"
+          python -I - "$archive" "${logs[@]}" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          with tarfile.open(sys.argv[1], "w:gz") as archive:
+              for name in sys.argv[2:]:
+                  archive.add(name, arcname=Path(name).name)
+          PYTHON
           openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
             -in "$archive" -out "$RUNNER_TEMP/failure.cms" "$evidence/envelope-recipient.pem"
       - name: Keep the sealed failure report
