@@ -277,7 +277,7 @@ import type {
   SessionRef,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
-import { aServerNotReached, mayHaveArrived, ServerNotReached } from '@brobot2/runtime/remote'
+import { ServerNotReached } from '@brobot2/runtime/remote'
 import {
   onAServer,
   providerDescriptor,
@@ -539,7 +539,6 @@ import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, keptFileOf } from './host-split/wh
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import { ReopenAndAttach } from './host-split/reopen-and-attach'
 import {
-  AStartAfterItsWordsWereKept,
   isRunnableHeldMessage,
   somethingRunnableIsHeld,
   type OwedQuestion,
@@ -2165,7 +2164,7 @@ export class RuntimeHost implements LiveHost {
     currentConversation: (id) => this.deliveryAndWindow.theOneInItsPlace(id),
     name: (id) => this.whatToCallTheConversation(id),
     conversationLine: (id) => this.nameByItsWork(id),
-    named: (id) => this.asItsHeaderNames(id),
+    named: (id) => this.perAnswerReads.asItsHeaderNames(id),
     held: (id) => {
       if (this.finalizeAndArchive.keptStopped(id)) return 'archived'
       if (this.deps.store.recordedOne(id) === null) return 'unavailable'
@@ -2183,7 +2182,7 @@ export class RuntimeHost implements LiveHost {
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
     ledger: () => this.ledgerWrites,
     tell: (...args) => this.pieceEndings.holdANoticeForItsNextInput(...args),
-    tellNow: (...args) => this.tellNow(...args),
+    tellNow: (...args) => this.sendNotices.tellNow(...args),
     isArchived: (conversation) => this.isArchivedOrBeing(conversation),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
@@ -5329,6 +5328,10 @@ export class RuntimeHost implements LiveHost {
       nameByItsWork: (...args) => this.nameByItsWork(...args),
       holdANoticeForItsNextInput: (...args) =>
         this.pieceEndings.holdANoticeForItsNextInput(...args),
+      queueNotice: (conversation, words, facts) =>
+        this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts),
+      keepNotice: (conversation, words, facts) =>
+        this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice'),
     })
   }
 
@@ -6659,48 +6662,20 @@ export class RuntimeHost implements LiveHost {
     return this.assistant.stands()
   }
 
-  /**
-   * The window asks this as it opens, before the program starts: its rules are the newest then.
-   * While it is off too, for when it is switched on again.
-   */
-  async assistantAsTheWindowOpens(): Promise<AssistantStands> {
-    const conversation = this.assistant.evenWhileOff()
-    if (conversation !== null)
-      await this.assistantMaking.bringItsRulesUpToDate(conversation).catch((error: unknown) => {
-        console.warn(`The assistant keeps the rules it has: ${errorMessage(error)}`)
-      })
-    return this.assistant.stands()
+  assistantAsTheWindowOpens(): Promise<AssistantStands> {
+    return this.assistant.asTheWindowOpens()
   }
 
   isTheAssistant(by: Caller): boolean {
-    const speaking = sessionSpeakingAs(by)
-    return speaking !== null && this.assistant.isIt(speaking)
+    return this.assistant.isCaller(by)
   }
 
   switchAssistant(on: boolean): AssistantStands {
-    const stands = this.assistant.switch(on)
-    this.theWorldMoved('agents')
-    return stands
+    return this.assistant.switch(on)
   }
 
-  /** Two presses in a row make one assistant. */
   startAssistant(): Promise<AssistantStarted> {
-    return (this.assistantBeingMade ??= this.readyTheAssistant().finally(() => {
-      this.assistantBeingMade = null
-    }))
-  }
-  private assistantBeingMade: Promise<AssistantStarted> | null = null
-
-  private async readyTheAssistant(): Promise<AssistantStarted> {
-    const stands = this.assistant.stands()
-    if (!stands.on || stands.conversation !== null) return stands
-    const made = await this.assistantMaking.make()
-    if (made === null) return { noProvider: true }
-    // Switched off meanwhile: it is there for the next time.
-    const now = this.assistant.isNow(this.assistant.stands().on, made)
-    this.theWorldMoved('conversations')
-    this.theWorldMoved('agents')
-    return now
+    return this.assistant.start()
   }
 
   private readonly assistantMaking = new AssistantMaking({
@@ -6720,61 +6695,35 @@ export class RuntimeHost implements LiveHost {
     this.assistant.sees(sessionId, onScreen)
   }
 
-  /** "W2.1 · Weekly report". */
-  private asItsHeaderNames(id: string): string {
-    const { address, title } = this.perAnswerReads.conversationForRead(id)
-    return `${address} · ${title}`
-  }
-
-  /** A notice that starts a turn there, or goes as its next. */
-  private async tellNow(
-    conversation: string,
-    words: string,
-    facts: FactsAQueueCarries,
-  ): Promise<void> {
-    try {
-      await this.queueMessage(conversation, words, THE_APP_ITSELF, [], 'notice', facts)
-    } catch (error) {
-      // Kept already: it goes when its start is tried again. What may have arrived is not said
-      // twice.
-      if (error instanceof AStartAfterItsWordsWereKept || mayHaveArrived(error)) return
-      if (aServerNotReached(error) === null) throw error
-      // Held, it goes by itself once the server is met again.
-      await this.serviceStarts.keptUntilItStarts(conversation, words, facts, 'notice')
-    }
-  }
-
-  private readonly assistant = new TheAssistant({
-    kept: () => this.deps.assistant,
-    now: (conversation) => {
-      const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
-      return this.deps.store.recordedOne(now) === null || this.archived.has(now) ? null : now
+  private readonly assistant = new TheAssistant(
+    {
+      kept: () => this.deps.assistant,
+      now: (conversation) => {
+        const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
+        return this.deps.store.recordedOne(now) === null || this.archived.has(now) ? null : now
+      },
+      bringBack: (conversation) => {
+        const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
+        if (!this.archived.has(now)) return
+        const ended = this.restoreConversation(now)
+        if (!ended.done) throw new Error(ended.refusal)
+      },
+      stopOnceIdle: (conversation, why) => {
+        if (this.slots.has(conversation)) this.conversationIdle.stopOnceIdle(conversation, why)
+      },
+      named: (id) =>
+        `${this.whatToCallTheConversation(id)} (${this.perAnswerReads.asItsHeaderNames(id)})`,
+      lastExchange: (id) => this.deps.store.lastExchange(id),
+      changed: (what) => this.theWorldMoved(what),
+      closed: () => this.launches.closed,
+      tellNow: (...args) => this.sendNotices.tellNow(...args),
+      keepNotice: (...args) => this.sendNotices.keepNotice(...args),
+      aCutStillGoesOn: (id) => this.restartCuts.aCutStillGoesOn(id),
+      isReopening: (id) => this.aReopenIsBeingDecidedFor.has(id),
+      keepsForResume: (...args) => this.everythingPaused.keepsForResume(...args),
     },
-    bringBack: (conversation) => {
-      const now = this.deliveryAndWindow.theOneInItsPlace(conversation)
-      if (!this.archived.has(now)) return
-      const ended = this.restoreConversation(now)
-      if (!ended.done) throw new Error(ended.refusal)
-    },
-    stopOnceIdle: (conversation, why) => {
-      if (this.slots.has(conversation)) this.conversationIdle.stopOnceIdle(conversation, why)
-    },
-    named: (id) => `${this.whatToCallTheConversation(id)} (${this.asItsHeaderNames(id)})`,
-    lastExchange: (id) => this.deps.store.lastExchange(id),
-    tellNow: async (conversation, { text, agents }) => {
-      const facts = {
-        appNotice: 'what-was-passed-on-was-answered',
-        agentsWords: agents,
-      } as const
-      if (!this.launches.closed) return this.tellNow(conversation, text, facts)
-      await this.serviceStarts.keptUntilItStarts(conversation, text, facts, 'notice')
-    },
-    // Only a kept cut goes on once the app has been closed.
-    goesOnByItself: (id) =>
-      this.restartCuts.aCutStillGoesOn(id) ||
-      (!this.launches.closed &&
-        (this.aReopenIsBeingDecidedFor.has(id) || this.goesOnAfterResume.has(id))),
-  })
+    this.assistantMaking,
+  )
 
   private agentToolsForSession(sessionId: string): AgentToolset {
     return agentToolsFor(
@@ -6783,9 +6732,7 @@ export class RuntimeHost implements LiveHost {
       this.agentBookAndModels.theListsAsLastRead(sessionId),
       () => this.agentBookAndModels.connectionsForAgents(sessionId),
       (one) => this.modelCatalogues.theListsAsLastRead(one.provider, one.id)[one.provider],
-      this.deps.askWindow && this.assistant.isIt(sessionId)
-        ? this.assistant.asking(sessionId, this.deps.askWindow)
-        : undefined,
+      this.assistant.asking(sessionId, this.deps.askWindow),
     )
   }
 
@@ -6863,10 +6810,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly agentKnowledge = new AgentKnowledge(() => this.deps, {
-    theAssistantApart: () => {
-      const conversation = this.assistant.evenWhileOff()
-      return conversation === null ? null : this.assistantMaking.apart(conversation)
-    },
+    theAssistantApart: () => this.assistant.apart(),
     slots: () => this.slots,
     closing: () => this.closing,
     profileExecution: () => this.roster.read,
@@ -7897,13 +7841,9 @@ export class RuntimeHost implements LiveHost {
     return this.signInReopening.doReopenOnARenewedSignIn(session)
   }
 
-  /** Where a cut turn is kept to go on by itself at Resume. */
-  private readonly goesOnAfterResume = new Set<string>()
-
   /** Says that a turn kept for Resume has had its go, whether it went on or not. */
   private itNoLongerWaitsForResume(sessionId: string): void {
-    this.goesOnAfterResume.delete(sessionId)
-    this.assistant.whatWasPassedOnEnded(sessionId)
+    this.assistant.noLongerWaitsForResume(sessionId)
     try {
       const recovery = this.deps.store.reconciliationRecovery(sessionId)
       if (recovery?.phase === 'sent') this.ledgerWrites.writeIntoItsLedger(sessionId, recovery)
@@ -7969,13 +7909,8 @@ export class RuntimeHost implements LiveHost {
       ends()
       return true
     }
-    const waits = (): boolean => {
-      if (!this.everythingPaused.keepsForResume(ends, again)) return false
-      this.goesOnAfterResume.add(sessionId)
-      return true
-    }
     if (stopped()) return
-    if (waits()) return 'after-resume'
+    if (this.assistant.keepsForResume(sessionId, ends, again)) return 'after-resume'
     const before = itMay()
     if (before === null) return
     try {
@@ -7986,7 +7921,7 @@ export class RuntimeHost implements LiveHost {
       return
     }
     if (stopped()) return
-    if (waits()) return 'after-resume'
+    if (this.assistant.keepsForResume(sessionId, ends, again)) return 'after-resume'
     const session = itMay()
     if (session !== before) return
     const turn: UserTurnEvent = {
