@@ -116,6 +116,49 @@ jobs:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      # The release's own Mac upgrade check, from the public version to this build. It runs after the
+      # action above has uploaded the image and removed the signing credentials, and only tells:
+      # nothing here fails the run.
+      - name: Clear what the build checks left on this machine
+        id: clear
+        continue-on-error: true
+        env:
+          MACHINE: ${{ runner.environment }}
+        run: |
+          [ "$MACHINE" = github-hosted ] || { echo "Not GitHub's own machine: nothing is removed."; exit 1; }
+          rm -rf "$HOME/Library/Application Support/@brobot2"
+      - name: Fetch the public version, as released
+        id: public
+        if: steps.clear.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          mkdir predecessor
+          for file in BroCrew-0.2.82-arm64.dmg latest-mac.yml; do
+            curl -fsSL --retry 3 -o "predecessor/$file" \
+              "https://github.com/brocrew/brocrew/releases/download/v0.2.82/$file"
+          done
+      - name: Update from the public version to this build, and check the data
+        id: upgrade
+        if: steps.public.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: >-
+          node scripts/mac-signed-upgrade.mjs --predecessor predecessor
+          --predecessor-source 3ff63c046b8f42e565fbb758aedde04d57c638c5
+          --candidate apps/desktop/dist --evidence mac-upgrade-evidence
+      - name: RESULT of the Mac upgrade check
+        env:
+          CLEAR: ${{ steps.clear.outcome }}
+          FETCH: ${{ steps.public.outcome }}
+          CHECK: ${{ steps.upgrade.outcome }}
+        run: |
+          if [ "$CHECK" = success ]; then
+            echo "RESULT mac-upgrade-check: held"
+          else
+            echo "RESULT mac-upgrade-check: did not hold (clear: $CLEAR, fetch: $FETCH, check: $CHECK)"
+            echo "::warning::The Mac upgrade check did not hold. The signed build above is not affected."
+          fi
 
   macos:
     name: Build the Mac app (dmg, Apple silicon, signed ad hoc)
