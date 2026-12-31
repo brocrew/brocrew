@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [scratch-private-preview-owner-full]
+    branches: [scratch-private-preview-final-full]
 
 permissions:
   contents: read
@@ -30,9 +30,9 @@ jobs:
         run: |
           set -euo pipefail
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 3303680f4b0f81c9deef55aa342efcfa943c36aa
-          test "$(git rev-parse 'HEAD^{tree}')" = a23474e0e550277175ce9972a02909ad234bde88
-          printf 'PREVIEW_SOURCE=%s\n' 3303680f4b0f81c9deef55aa342efcfa943c36aa >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 90c66d629987ace0b67f398bbee5f3850ca236d5
+          test "$(git rev-parse 'HEAD^{tree}')" = 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
+          printf 'PREVIEW_SOURCE=%s\n' 90c66d629987ace0b67f398bbee5f3850ca236d5 >> "$GITHUB_ENV"
 
       - name: Install pinned pnpm
         uses: pnpm/action-setup@v6
@@ -87,9 +87,9 @@ jobs:
         run: |
           set -euo pipefail
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 3303680f4b0f81c9deef55aa342efcfa943c36aa
-          test "$(git rev-parse 'HEAD^{tree}')" = a23474e0e550277175ce9972a02909ad234bde88
-          printf 'PREVIEW_SOURCE=%s\n' 3303680f4b0f81c9deef55aa342efcfa943c36aa >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 90c66d629987ace0b67f398bbee5f3850ca236d5
+          test "$(git rev-parse 'HEAD^{tree}')" = 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
+          printf 'PREVIEW_SOURCE=%s\n' 90c66d629987ace0b67f398bbee5f3850ca236d5 >> "$GITHUB_ENV"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -135,9 +135,9 @@ jobs:
         run: |
           set -euo pipefail
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 3303680f4b0f81c9deef55aa342efcfa943c36aa
-          test "$(git rev-parse 'HEAD^{tree}')" = a23474e0e550277175ce9972a02909ad234bde88
-          printf 'PREVIEW_SOURCE=%s\n' 3303680f4b0f81c9deef55aa342efcfa943c36aa >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 90c66d629987ace0b67f398bbee5f3850ca236d5
+          test "$(git rev-parse 'HEAD^{tree}')" = 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
+          printf 'PREVIEW_SOURCE=%s\n' 90c66d629987ace0b67f398bbee5f3850ca236d5 >> "$GITHUB_ENV"
 
       - &test-pnpm
         name: Install pnpm
@@ -187,9 +187,9 @@ jobs:
         run: |
           set -euo pipefail
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 3303680f4b0f81c9deef55aa342efcfa943c36aa
-          test "$(git rev-parse 'HEAD^{tree}')" = a23474e0e550277175ce9972a02909ad234bde88
-          printf 'PREVIEW_SOURCE=%s\n' 3303680f4b0f81c9deef55aa342efcfa943c36aa >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 90c66d629987ace0b67f398bbee5f3850ca236d5
+          test "$(git rev-parse 'HEAD^{tree}')" = 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
+          printf 'PREVIEW_SOURCE=%s\n' 90c66d629987ace0b67f398bbee5f3850ca236d5 >> "$GITHUB_ENV"
       - *test-pnpm
       - *test-node
       - *test-install
