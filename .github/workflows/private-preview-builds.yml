@@ -2,15 +2,16 @@ name: Private preview builds and packaged checks
 
 on:
   push:
-    branches: [scratch-private-preview-builds]
+    branches: [scratch-private-preview-owner-builds]
 
 permissions:
   contents: read
+  actions: read
 
 env:
-  PREVIEW_SOURCE: 7b791704165c39b791218de7f60aecb0382d799f
-  WALK_KIT_COMMIT: 1852cce9efab2b347d982af81aea36e0a57052e8
-  PREVIEW_TREE: 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
+  PREVIEW_SOURCE: 3303680f4b0f81c9deef55aa342efcfa943c36aa
+  WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
+  PREVIEW_TREE: a23474e0e550277175ce9972a02909ad234bde88
   BASELINE_SOURCE: 2de95234c7b4aae789771be8ad7e35ed0cee667b
   BASELINE_TREE: 13d8a3cbc1c7d6332225fad0c3f3563c3057005b
   PACKAGE_VERSION: '0.2.108'
@@ -74,12 +75,80 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         id: package
         run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" build
-      - name: Build exact 0.2.107 for the same-data rollback
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+      - name: Get the existing exact 0.2.107 Mac disk image
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.package.outcome == 'success' }}
+        id: baseline-image
+        uses: actions/download-artifact@v4
+        with:
+          name: brobot-macos
+          path: ${{ runner.temp }}/baseline-image
+          run-id: 52894822076
+          github-token: ${{ github.token }}
+      - name: Prepare exact 0.2.107 for the same-data rollback
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && (runner.os == 'Windows' || steps.baseline-image.outcome == 'success') }}
         id: baseline
-        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" rollback-baseline
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" rollback-baseline
+            exit
+          fi
+          root="$RUNNER_TEMP/rollback-baseline"
+          mount="$RUNNER_TEMP/baseline-mount"
+          mkdir -p "$root" "$mount"
+          image="$RUNNER_TEMP/baseline-image/BroCrew-0.2.107-arm64-2de9523.dmg"
+          test -f "$image"
+          hdiutil attach "$image" -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          ditto "$mount/BroCrew.app" "$root/BroCrew.app"
+          exe="Contents/MacOS/BroCrew"
+          test -x "$root/BroCrew.app/$exe"
+          version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$root/BroCrew.app/Contents/Info.plist")"
+          test "$version" = '0.2.107'
+          printf 'ROLLBACK_BASELINE_APP=%s\n' "$root/BroCrew.app/$exe" >> "$GITHUB_ENV"
+          printf 'PREVIEW_APP=%s\n' "$GITHUB_WORKSPACE/apps/desktop/dist/mac-arm64/BroCrew.app/$exe" >> "$GITHUB_ENV"
+      - name: Install the tested Claude Code version for a version check
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        id: claude
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./apps/desktop/src/main/providers/claude/claude-code-tested.json').newest")"
+          prefix="${RUNNER_TEMP//\\//}/claude-code"
+          npm install --prefix "$prefix" --no-audit --no-fund "@anthropic-ai/claude-code@$version"
+          program="$prefix/node_modules/.bin/claude"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            program="$prefix/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+          fi
+          test -f "$program"
+          printf 'program=%s\n' "$program" >> "$GITHUB_OUTPUT"
+      - name: Verify the default profile is fresh before the packaged check on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.claude.outcome == 'success' }}
+        id: fresh-windows-profile
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath (Join-Path $env:APPDATA '@brobot2')) {
+            throw 'The default-path fixture requires a fresh hosted profile'
+          }
+      - name: Check the built app
+        if: ${{ !cancelled() && steps.claude.outcome == 'success' && (runner.os == 'macOS' || steps.fresh-windows-profile.outcome == 'success') }}
+        env:
+          BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" packaged
+
+      - name: Put the disposable Windows default-path fixture aside
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.fresh-windows-profile.outcome == 'success' }}
+        id: save-default-fixture
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'This fixture may run only on GitHub-hosted Windows'
+          }
+          $appRoot = Join-Path $env:APPDATA '@brobot2'
+          $savedRoot = Join-Path $env:APPDATA 'private-preview-default-check'
+          if (Test-Path -LiteralPath $savedRoot) { throw 'Fixture destination already exists' }
+          if (Test-Path -LiteralPath $appRoot) { Move-Item -LiteralPath $appRoot -Destination $savedRoot }
       - name: Prepare the pinned walk with sealed evidence
-        if: ${{ !cancelled() && steps.baseline.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' && (runner.os == 'macOS' || steps.save-default-fixture.outcome == 'success') }}
         id: walk-kit
         run: |
           set -euo pipefail
@@ -89,6 +158,17 @@ jobs:
           python -I - <<'PYTHON'
           from pathlib import Path
 
+          entry = Path(".private-walk-action/entry.sh")
+          script = entry.read_text()
+          pins = {
+              "PRODUCT": ("7b791704165c39b791218de7f60aecb0382d799f", "3303680f4b0f81c9deef55aa342efcfa943c36aa"),
+              "PRODUCT_TREE": ("0bea9b80da9e9f4734ac55ee06fa31c203bb5d98", "a23474e0e550277175ce9972a02909ad234bde88"),
+          }
+          for label, (old, new) in pins.items():
+              previous = f"{label}={old}\n"
+              assert script.count(previous) == 1
+              script = script.replace(previous, f"{label}={new}\n")
+          entry.write_text(script)
           action = Path(".private-walk-action/action.yml")
           source = action.read_text()
           public_evidence = "    - if: always()\n      uses: actions/upload-artifact@v7"
@@ -109,6 +189,7 @@ jobs:
           source = source.replace(mac, mac + ' >"$RUNNER_TEMP/evidence/folders-step.log" 2>&1')
           action.write_text(source)
           PYTHON
+          test "$(git hash-object .private-walk-action/entry.sh)" = e52c4388f097f3d25041c084cd29093eb33ec741
       - name: Walk both exact app versions on the same fictional data
         if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
         id: walk
@@ -145,25 +226,19 @@ jobs:
           path: ${{ runner.temp }}/private-walk-evidence/*.cms
           if-no-files-found: error
           retention-days: 2
-      - name: Install the tested Claude Code version for a version check
-        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        id: claude
+      - name: Restore the disposable Windows default-path fixture
+        if: ${{ always() && runner.os == 'Windows' && steps.save-default-fixture.outcome == 'success' }}
+        shell: pwsh
         run: |
-          set -euo pipefail
-          version="$(node -p "require('./apps/desktop/src/main/providers/claude/claude-code-tested.json').newest")"
-          prefix="${RUNNER_TEMP//\\//}/claude-code"
-          npm install --prefix "$prefix" --no-audit --no-fund "@anthropic-ai/claude-code@$version"
-          program="$prefix/node_modules/.bin/claude"
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            program="$prefix/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
-          fi
-          test -f "$program"
-          printf 'program=%s\n' "$program" >> "$GITHUB_OUTPUT"
-      - name: Check the built app
-        if: ${{ !cancelled() && steps.claude.outcome == 'success' }}
-        env:
-          BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
-        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" packaged
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'This fixture may run only on GitHub-hosted Windows'
+          }
+          $appRoot = Join-Path $env:APPDATA '@brobot2'
+          $savedRoot = Join-Path $env:APPDATA 'private-preview-default-check'
+          $walkRoot = Join-Path $env:APPDATA 'private-preview-walk-data'
+          if (Test-Path -LiteralPath $walkRoot) { throw 'Walk output destination already exists' }
+          if (Test-Path -LiteralPath $appRoot) { Move-Item -LiteralPath $appRoot -Destination $walkRoot }
+          if (Test-Path -LiteralPath $savedRoot) { Move-Item -LiteralPath $savedRoot -Destination $appRoot }
       - name: Exercise the packaged app's recovery entry in an isolated fixture
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" recovery-entry
