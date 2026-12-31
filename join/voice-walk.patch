@@ -1,0 +1,341 @@
+--- a/entry.sh
++++ b/entry.sh
+@@ -2,8 +2,8 @@
+ set -euo pipefail
+ [ "${GITHUB_ACTIONS:-}" = true ] && [ "${RUNNER_ENVIRONMENT:-}" = github-hosted ] || exit 9
+ test "$#" = 2
+-PRODUCT=7b791704165c39b791218de7f60aecb0382d799f
+-PRODUCT_TREE=0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
++PRODUCT=3303680f4b0f81c9deef55aa342efcfa943c36aa
++PRODUCT_TREE=a23474e0e550277175ce9972a02909ad234bde88
+ BASE=2de95234c7b4aae789771be8ad7e35ed0cee667b
+ BASE_TREE=13d8a3cbc1c7d6332225fad0c3f3563c3057005b
+ test "$(git rev-parse HEAD)" = "$PRODUCT"
+@@ -32,6 +32,8 @@
+ 
+ # Git for Windows may export a tree-relative archive with CRLF. WSL runs these scripts as Unix files.
+ for script in Path("private-walk").rglob("*.sh"):
++    if script == Path("private-walk/entry.sh"):
++        continue  # Bash is still reading this file.
+     data = script.read_bytes()
+     normalized = data.replace(b"\r\n", b"\n")
+     if data != normalized:
+--- a/day.mjs
++++ b/day.mjs
+@@ -204,7 +204,12 @@
+   }, `the assistant received the answer to ${label}`, 70000)
+   await settled()
+   const reported = JSON.parse(answer.slice(answer.indexOf(': ', 26) + 2)).slice(0, 100)
+-  await until(async () => (await visible(`${popup} [data-cy=assistant-answer]`).innerText({ timeout: 1000 })).includes(reported), 'the answer in the popup contains the tool’s result', 8000)
++  if (args.press === 'send-draft') {
++    // A fast reply from the receiving conversation can replace the send acknowledgement.
++    assert(reported.startsWith('Sent to '), 'the send tool reports delivery', reported)
++  } else {
++    await until(async () => (await visible(`${popup} [data-cy=assistant-answer]`).innerText({ timeout: 1000 })).includes(reported), 'the answer in the popup contains the tool’s result', 8000)
++  }
+   log('TOOL', label, answer.slice(25, 660))
+   await shot(label)
+   return answer
+@@ -222,10 +227,12 @@
+   try {
+     await run()
+     results.push({ name, outcome: 'pass' })
++    return true
+   } catch (error) {
+     log('FAILED', name, error.message)
+     results.push({ name, outcome: 'fail', detail: error.message })
+     if (page && !page.isClosed()) await shot(`failed ${name}`).catch(() => {})
++    return false
+   }
+ }
+ 
+@@ -252,6 +259,10 @@
+   return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []
+ }
+ const playing = () => (playersSeen().at(-1)?.players ?? 0) > 0
++const playerTrace = () => {
++  const path = join(dirname(shots), 'voice-player.jsonl')
++  return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []
++}
+ 
+ async function pluginPage(expression) {
+   for (const one of await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) {
+@@ -279,19 +290,19 @@
+   const card = page.locator('[data-plugin="elevenlabs"]').first()
+   await card.getByRole('button', { name: 'Install', exact: true }).click({ timeout: 45000 })
+   await click(mark('plugin-review-confirm'))
+-  await until(() => pluginPage('true'), 'speech plugin settings opened', 60000)
++  await until(() => pluginPage(`Boolean(document.querySelector('#key').getClientRects().length &&
++    !document.querySelector('#key').matches(':disabled'))`), 'the visible fictional key form is ready', 60000)
+   await shot('plugin installed without an account')
+ }
+ 
+ async function configureSpeech() {
+-  await closeAssistant()
+-  await click(mark('rail-settings'))
+-  await page.getByRole('tab', { name: 'Plugins', exact: true }).click({ timeout: 15000 })
+-  const card = page.locator('[data-plugin="elevenlabs"]').first()
+-  await card.locator(mark('plugin-configure')).click({ timeout: 15000 })
+-  await until(() => pluginPage('true'), 'speech settings are visible')
+-  await pluginPage("(document.querySelector('#key').value = 'made-up-key', document.querySelector('#key-form').requestSubmit(), true)")
+-  await until(async () => /Works/.test(await pluginPage('document.body.innerText')), 'the fictional voice account is ready')
++  assert(await pluginPage("(document.querySelector('#key').value = 'made-up-key', document.querySelector('#key-form').requestSubmit(), true)"),
++    'the fixture submitted the fictional key')
++  await until(async () => {
++    const result = await pluginPage("document.querySelector('#key-result').textContent")
++    if (result && result !== 'Works') throw new Error(result)
++    return result === 'Works'
++  }, 'the fictional voice account is ready')
+   await click(mark('plugin-close'))
+   await box()
+ }
+@@ -305,8 +316,29 @@
+ const heardOrMoved = () => page.locator(`${popup} ${mark('assistant-heard')}, ${popup} ${mark('assistant-doing')}`)
+   .filter({ visible: true }).count()
+ 
++const nativeSample = 'There is a place on the six o’clock ferry. Bring the harbour map and wait beside the small blue door.'
++const elevenLabsSample = 'The afternoon ferry has a place beside the window.'
++
++async function expectNativeReading(label, press) {
++  const previous = playerTrace().length
++  const requests = voiceRequests().length
++  await press()
++  await until(() => playerTrace().slice(previous).some(({ kind, event }) => kind === 'native' && event === 'starting'),
++    `${label}: the plugin starts the computer’s voice`, 20000)
++  await until(async () => await readButton().innerText() === 'Stop', `${label}: the reading button shows Stop`, 3000)
++  const visibleReason = await page.locator(`${mark('read-aloud-why')}:visible, [role='alert']:visible`).allInnerTexts()
++  log('NATIVE READING SCREEN', JSON.stringify({ label, reasonBesideReading: visibleReason }))
++  await shot(`${label} computer voice while reading`)
++  const ended = await until(() => playerTrace().slice(previous).find(({ kind, event }) =>
++    kind === 'native' && event !== 'starting'), `${label}: the computer voice ended`, 35000)
++  assert(ended.event === 'finished', `${label}: the computer voice completed playback`, ended)
++  assert(voiceRequests().length === requests && playerTrace().slice(previous).every(({ kind }) => kind === 'native'),
++    `${label}: no answer text was sent for ElevenLabs synthesis`)
++  await shot(`${label} computer voice finished`)
++}
++
+ async function firstVoiceSelection() {
+-  const spoken = 'There is a place on the six o’clock ferry.'
++  const spoken = nativeSample
+   await api('send', { sessionId: target, text: `SAY ${spoken}` })
+   await answerWith(spoken)
+   await box()
+@@ -339,31 +371,30 @@
+     playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
+     'one press opens the picker without starting either voice')
+   await shot('first read opens the picker silently')
+-
+-  await choice.click()
+-  await until(() => voiceRequests().slice(requestCount).some((line) => line.includes(spoken)),
+-    'choosing the plugin starts the same answer', 20000)
+-  await until(playing, 'choosing starts the sound player')
+-  assert(voiceRequests().slice(requestCount).filter((line) => line.includes(spoken)).length === 1 &&
+-    await readButton().innerText() === 'Stop', 'the answer starts exactly once on the choice')
+-  await shot('choice starts the same answer')
+-  await readButton().click()
+-  await until(() => !playing(), 'the computer stopped reading')
+-
+-  await quit()
+-  await launch()
++  await expectNativeReading('preview with an unassigned agent', () => choice.click())
++  assert((await speechState()).chosen?.id === 'elevenlabs', 'ElevenLabs remains the shared reader after fallback')
++}
++
++async function assignElevenLabsVoice() {
++  const at = lines().length
++  await api('send', { sessionId: target, text: `PLUGIN elevenlabs choose_voice {"voice_id":"v1"}\nSAY ${elevenLabsSample}` })
++  const receipt = await until(() => lines().slice(at).find((line) =>
++    / of mcp__elevenlabs__choose_voice:/.test(line) && /Birch|v1/.test(line)), 'the answer author chose the fictional voice', 65000)
++  log('VOICE ASSIGNMENT', receipt.slice(25, 650))
++  await answerWith(elevenLabsSample)
+   await box()
+-  await until(async () => (await speechState()).chosen?.id === 'elevenlabs',
+-    'the reader choice survives Quit')
++}
++
++async function alreadySelectedElevenLabs() {
+   const reopened = voiceRequests().length
+   await readButton().click()
+-  await until(() => voiceRequests().slice(reopened).some((line) => line.includes(spoken)),
+-    'one press after reopen starts the same answer', 20000)
+-  await until(playing, 'the player starts after reopen')
++  await until(() => voiceRequests().slice(reopened).some((line) => line.includes(elevenLabsSample)),
++    'one press starts the assigned agent’s answer via ElevenLabs', 20000)
++  await until(playing, 'the ElevenLabs player starts')
+   assert(!await visible(mark('speaking-menu')).isVisible() &&
+-    voiceRequests().slice(reopened).filter((line) => line.includes(spoken)).length === 1,
+-    'the saved choice reads once without showing the picker')
+-  await shot('one press reads after reopen')
++    voiceRequests().slice(reopened).filter((line) => line.includes(elevenLabsSample)).length === 1,
++    'the chosen ElevenLabs voice reads once without showing the picker')
++  await shot('one press reads the assigned agent via ElevenLabs')
+   await readButton().click()
+   await until(() => !playing(), 'the later reading stopped')
+ }
+@@ -375,6 +406,7 @@
+   await answerWith('The second boat leaves at seven.', another)
+   await box()
+   const start = Date.now()
++  const previous = playerTrace().length
+   await readButton().click()
+   await until(playing, 'the button starts a player', 20000)
+   const read = await reading('read-aloud')
+@@ -398,6 +430,12 @@
+   const seen = playersSeen().filter(({ at }) => at >= start)
+   assert(seen.some(({ players }) => players === 1) && seen.every(({ players }) => players <= 1),
+     'the hosted system never had two active sound players', seen)
++  let active = 0
++  for (const { event } of playerTrace().slice(previous)) {
++    active += event === 'starting' ? 1 : -1
++    assert(active >= 0 && active <= 1, 'the player trace shows no overlapping voices', { event, active })
++  }
++  assert(active === 0, 'the player trace confirms every started player stopped')
+   await shot('the reading ends from the transcript')
+ }
+ 
+@@ -556,36 +594,64 @@
+   } else results.push({ name: '0.2.107 data, rollback and forward', outcome: 'not tried', detail: 'No verified unsigned comparison app.' })
+ 
+   if (speech) {
+-    await step('first Read aloud choice and a short blue-button press', async () => {
++    const ready = await step('the fictional speech account is ready', async () => {
+       await openPlugin()
+-      await click(mark('plugin-close'))
+       await configureSpeech()
+-      await firstVoiceSelection()
+     })
+-    await step('Read aloud from button and assistant, stop from either', async () => {
+-      await hearing(key)
++    const unassigned = ready && await step('first Read aloud choice and the preview voice fallback', firstVoiceSelection)
++    const selected = ready && (await speechState()).chosen?.id === 'elevenlabs'
++    if (selected && baseline) {
++      await step('0.2.107 with ElevenLabs chosen and an unassigned agent', async () => {
++        await quit()
++        try {
++          await launch(baseline, version107)
++          await box()
++          assert((await speechState()).chosen?.id === 'elevenlabs', '0.2.107 sees the reader selected in the preview')
++          await expectNativeReading('0.2.107 with an unassigned agent', () => readButton().click())
++        } finally {
++          if (child?.exitCode === null && child?.signalCode === null) await quit()
++          await launch()
++          await box()
++          assert((await speechState()).chosen?.id === 'elevenlabs', 'the shared reader survived the version switches')
++        }
++      })
++    } else {
++      results.push({ name: '0.2.107 with an unassigned agent', outcome: 'not tried',
++        detail: unassigned ? 'No baseline was supplied.' : 'The fixture did not confirm use of ElevenLabs as the shared reader.' })
++    }
++    const assigned = selected && await step('one press reads an assigned ElevenLabs voice', async () => {
++      await assignElevenLabsVoice()
++      await alreadySelectedElevenLabs()
+     })
+-    await step('the chosen voice plugin explains a refusal', async () => {
+-      const path = join(shots, 'fail-speech')
+-      writeFileSync(path, 'refuse the fictional voice service')
+-      try {
+-        const start = Date.now()
+-        const assistantSays = await reading('read-aloud')
+-        assert(/elevenlabs.*(credit|quota)|credit.*elevenlabs/i.test(assistantSays),
+-          'the assistant gives the voice service’s reason', assistantSays)
+-        await closeAssistant()
+-        await readButton().click()
+-        const why = visible(mark('read-aloud-why'))
+-        await why.waitFor({ timeout: 15000 })
+-        const buttonSays = await why.innerText()
+-        assert(/credit|quota/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
+-        assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
+-          'the refused synthesis started no player')
+-        await shot('the voice refusal in the transcript')
+-      } finally {
+-        rmSync(path, { force: true })
+-      }
+-    })
++    if (!assigned) {
++      const names = ['Read aloud from button and assistant, stop from either', 'the chosen voice plugin explains a refusal']
++      for (const name of names) results.push({ name, outcome: 'not tried', detail: 'The fixture did not confirm a working selected voice.' })
++    } else {
++      await step('Read aloud from button and assistant, stop from either', async () => {
++        await hearing(key)
++      })
++      await step('the chosen voice plugin explains a refusal', async () => {
++        const path = join(shots, 'fail-speech')
++        writeFileSync(path, 'refuse the fictional voice service')
++        try {
++          const start = Date.now()
++          const assistantSays = await reading('read-aloud')
++          assert(/credits are used up|quota.exceeded/i.test(assistantSays),
++            'the assistant gives the voice service’s reason', assistantSays)
++          await closeAssistant()
++          await readButton().click()
++          const why = visible(mark('read-aloud-why'))
++          await why.waitFor({ timeout: 15000 })
++          const buttonSays = await why.innerText()
++          assert(/credits are used up|quota.exceeded/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
++          assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
++            'the refused synthesis started no player')
++          await shot('the voice refusal in the transcript')
++        } finally {
++          rmSync(path, { force: true })
++        }
++      })
++    }
+   }
+   await quit()
+ } catch (error) {
+--- a/tools.sh
++++ b/tools.sh
+@@ -13,8 +13,11 @@
+   cli="$PWD/$cli"
+ fi
+ printf 'CLAUDE_EXE=%s\n' "$cli" >> "$GITHUB_ENV"
++trace="$T/evidence/voice-player.jsonl"
++if [ "$RUNNER_OS" = Windows ]; then trace="$(cygpath -aw "$trace")"; fi
+ (
+   cd plugin-source
++  python3 ../private-walk/voice-player-trace.py "$trace"
+   python3 -c 'from pathlib import Path; p = Path("plugins/elevenlabs/src/elevenlabs.ts"); s = p.read_text(); assert "https://api.elevenlabs.io" in s; p.write_text(s.replace("https://api.elevenlabs.io", "http://127.0.0.1:8777"))'
+   npm ci --prefix plugins/elevenlabs --ignore-scripts --no-audit --no-fund
+   node scripts/build-plugin-release.mjs elevenlabs "$T/speech-package"
+--- /dev/null
++++ b/voice-player-trace.py
+@@ -0,0 +1,38 @@
++from json import dumps
++from pathlib import Path
++from sys import argv
++
++player = Path('plugins/shared/speaking/player.ts')
++source = player.read_text()
++assert source.count("import { accessSync, constants } from 'node:fs'") == 1
++source = source.replace("import { accessSync, constants } from 'node:fs'",
++                        "import { accessSync, appendFileSync, constants } from 'node:fs'")
++needle = '  return {\n    introAvailable() {'
++assert source.count(needle) == 1
++trace = f'''  const observed = async (kind: 'native' | 'elevenlabs', command: Command, signal: AbortSignal) => {{
++    const file = {dumps(argv[1])}
++    const mark = (event: string) => appendFileSync(file, JSON.stringify({{ kind, event, at: Date.now() }}) + '\\n')
++    mark('starting')
++    try {{
++      await execute(command, childEnv, signal)
++      mark('finished')
++    }} catch (error) {{
++      mark(signal.aborted ? 'stopped' : 'failed')
++      throw error
++    }}
++  }}
++
++'''
++source = source.replace(needle, trace + needle)
++needle = '      return execute(command, childEnv, signal)'
++assert source.count(needle) == 1
++source = source.replace(needle, "      return observed('native', command, signal)")
++needle = '''      return execute(
++        windows ? powerCommand(playScript, file) : { file: macPlay, args: [file] },
++        childEnv,
++        signal,
++      )'''
++assert source.count(needle) == 1
++source = source.replace(needle, '''      const command = windows ? powerCommand(playScript, file) : { file: macPlay, args: [file] }
++      return observed('elevenlabs', command, signal)''')
++player.write_text(source, newline='\n')
