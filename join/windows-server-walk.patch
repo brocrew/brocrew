@@ -140,28 +140,21 @@
  import { networkInterfaces } from 'node:os'
 -import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 -import { basename, join } from 'node:path'
-+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
++import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 +import { basename, dirname, join } from 'node:path'
  import { pathToFileURL } from 'node:url'
  import { checkFolder, seedFolder } from './walk-fixture.mjs'
  
-@@ -15,12 +15,14 @@
- const nativeWindows = process.platform === 'win32'
- const home = join(root, 'app-home')
- const data = join(root, 'data')
-+const roaming = join(home, 'Roaming')
-+const localAppData = join(home, 'Local')
- const evidence = join(proof, 'folder-results.json')
- const connection = 'Folder walk'
+@@ -20,7 +20,7 @@
  const guestCwd = env.WALK_FOLDER_CWD ?? '/home/walk/shelf'
  const serverAlias = env.WALK_FOLDER_SERVER
  mkdirSync(proof, { recursive: true })
 -for (const path of [home, data, join(home, 'Roaming'), join(home, 'Local')])
-+for (const path of [home, data, roaming, localAppData])
++for (const path of [home, data])
    mkdirSync(path, { recursive: true })
  const result = { target, platform: process.platform, cases: {} }
  
-@@ -96,7 +98,7 @@
+@@ -96,7 +96,7 @@
  }
  function inGuestFixture(code) {
    return guest(`${quote(guestNode || '/usr/bin/node')} --input-type=module -e ${quote(
@@ -170,7 +163,7 @@
    )}`)
  }
  
-@@ -113,17 +115,83 @@
+@@ -113,17 +113,83 @@
    await q('connection-new-name').fill(connection)
    await q('connection-field-host').fill(serverAlias)
    await q('connection-key-save').click()
@@ -262,24 +255,17 @@
  }
  
  async function walk() {
-@@ -237,6 +305,39 @@
+@@ -237,6 +303,29 @@
  
  const electron = env.APP_EXE
  assert.ok(electron && serverAlias)
-+const windowsEnv = nativeWindows ? Object.fromEntries(Object.entries(env).filter(([name]) =>
-+  !/^path$|TOKEN|SECRET|PASSWORD|CREDENTIAL|API_KEY|^ACTIONS_|^GITHUB_|^ELECTRON_RUN_AS_NODE$|^NODE_OPTIONS$/i.test(name))) : {}
 +const appEnvironment = {
-+  ...windowsEnv,
-+  HOME: home,
-+  CFFIXED_USER_HOME: home,
 +  ...(nativeWindows ? {
-+    USERPROFILE: home,
-+    APPDATA: roaming,
-+    LOCALAPPDATA: localAppData,
-+    BROCREW_QA: '1',
-+    PATH: ['System32/OpenSSH', 'System32', '', 'System32/Wbem', 'System32/WindowsPowerShell/v1.0']
-+      .map((part) => join(env.SystemRoot ?? 'C:\\Windows', part)).join(';'),
-+  } : { PATH: env.PATH }),
++    SystemRoot: env.SystemRoot, WINDIR: env.WINDIR, USERPROFILE: env.USERPROFILE, HOME: env.HOME,
++    APPDATA: env.APPDATA, LOCALAPPDATA: env.LOCALAPPDATA, TEMP: env.TEMP, TMP: env.TMP,
++    COMSPEC: env.COMSPEC, PATHEXT: env.PATHEXT,
++  } : { HOME: home, CFFIXED_USER_HOME: home }),
++  PATH: env.PATH,
 +  BROCREW_SKIP_UPDATE_CHECK: '1',
 +}
 +const resources = nativeWindows ? join(dirname(electron), 'resources') : join(dirname(dirname(electron)), 'Resources')
@@ -287,9 +273,6 @@
 +result.bundledAgentHostBytes = bundledAgentHost?.isFile() ? bundledAgentHost.size : 0
 +
 +if (nativeWindows) {
-+  const config = join(home, '.ssh')
-+  mkdirSync(config, { recursive: true })
-+  copyFileSync(join(root, 'ssh', 'config'), join(config, 'config'))
 +  const sshOptions = { env: appEnvironment, encoding: 'utf8', timeout: 20000 }
 +  result.windowsSsh = {
 +    program: execFileSync('where.exe', ['ssh'], sshOptions).trim().split(/\r?\n/)[0],
@@ -302,7 +285,7 @@
  
  const log = openSync(join(proof, 'app.log'), 'a')
  const child = spawn(electron, [
-@@ -245,15 +346,7 @@
+@@ -245,21 +334,16 @@
    '--remote-debugging-port=18767',
  ], {
    stdio: ['ignore', log, log],
@@ -318,4 +301,14 @@
 +  env: appEnvironment,
  })
  closeSync(log)
++child.once('error', (error) => { result.launchError = error.message })
++child.once('exit', (code, signal) => { result.launchExit = { code, signal } })
  let browser
+ try {
+-  await waitFor('built app debugging port', async () =>
++  await waitFor('built app debugging port or exit', async () => result.launchError || result.launchExit ||
+     (await fetch('http://127.0.0.1:18767/json/version').catch(() => null))?.ok, 90)
++  assert.ok(!result.launchError && !result.launchExit, `The packaged app exited before opening its debugging port: ${JSON.stringify(result.launchError ?? result.launchExit)}`)
+   browser = await chromium.connectOverCDP('http://127.0.0.1:18767')
+   await waitFor('built app window', async () => {
+     for (const page of browser.contexts().flatMap((context) => context.pages())) {

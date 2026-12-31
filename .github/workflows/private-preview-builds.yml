@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 env:
-  PREVIEW_SOURCE: 3303680f4b0f81c9deef55aa342efcfa943c36aa
-  PREVIEW_TREE: a23474e0e550277175ce9972a02909ad234bde88
+  PREVIEW_SOURCE: a0c3dd5378a8ba7947bd09083f4cdb2818d3e1fe
+  PREVIEW_TREE: f3342e558edbe5d42f28cb48c885594dbca31515
   WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
   PACKAGE_VERSION: '0.2.108'
   BROCREW_RELEASE_BUILD: '0'
@@ -79,7 +79,7 @@ jobs:
                   path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
           PYTHON
           git -c core.autocrlf=false apply --directory=private-walk "$RUNNER_TEMP/join-evidence/windows-server-walk.patch"
-          test "$(git hash-object --no-filters private-walk/folders/folder-walk.mjs)" = 38b416b29a1c02575b5c367a021ddd250cbae8cc
+          test "$(git hash-object --no-filters private-walk/folders/folder-walk.mjs)" = 3d4e7000ccd8c6ac54f589a64fc701e778eea314
           evidence="$RUNNER_TEMP/servers-walk-evidence"
           printf '%s %s\n' "$PREVIEW_SOURCE" "$PREVIEW_TREE" > "$evidence/pins.txt"
           npm install --prefix private-walk --no-audit --no-fund playwright-core@1.56.1 > "$evidence/browser-setup.log" 2>&1

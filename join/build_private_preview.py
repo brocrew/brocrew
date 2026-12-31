@@ -31,15 +31,23 @@ def merged_tree(step, current):
     if set(conflicts) != set(step["conflicts"]):
         raise RuntimeError(f"Unexpected conflicts on {step['source']}: {conflicts}")
     patch = step.get("resolution")
-    if not patch:
+    fixture = step.get("fixture")
+    if not patch and not fixture:
         return tree
     with tempfile.TemporaryDirectory() as temporary:
         index = dict(os.environ, GIT_INDEX_FILE=str(Path(temporary) / "index"))
         git("read-tree", tree, env=index)
-        git(
-            "-c", "core.autocrlf=false", "apply", "--cached", "--binary",
-            data=patch.encode("utf-8"), env=index,
-        )
+        if patch:
+            git(
+                "-c", "core.autocrlf=false", "apply", "--cached", "--binary",
+                data=patch.encode("utf-8"), env=index,
+            )
+        if fixture:
+            content = git("show", f"HEAD:{fixture['source']}")
+            blob = object_id("hash-object", "-w", "--stdin", data=content)
+            if blob != fixture["blob"]:
+                raise RuntimeError(f"Unexpected replacement fixture: {blob}")
+            git("update-index", "--cacheinfo", fixture["mode"], blob, fixture["path"], env=index)
         return object_id("write-tree", env=index)
 
 
