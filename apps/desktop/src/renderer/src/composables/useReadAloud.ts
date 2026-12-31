@@ -140,6 +140,7 @@ export function provideReadAloud(
   const { state, read, choose } = useSpeakingChoice(client)
   const whoReadsNow = async (): Promise<SpeechPlugin | null | undefined> => {
     await read()
+    if (whoReads(state.value).discovering) await read(true)
     const chosen = state.value.chosen
     return whoReads(state.value).inUse === null || (!chosen && !hasOwnVoice()) ? undefined : chosen
   }
@@ -166,7 +167,9 @@ export function provideReadAloud(
           }
           const slug = foldProfileName(conversation().meta?.profileId || DEFAULT_PROFILE_ID)
           const agent = { slug, name: agentName.value?.trim() || slug }
-          if (who.inUse === null || (!own && !state.value.chosen)) return haveThemChoose()
+          if (!who.discovering && (who.inUse === null || (!own && !state.value.chosen))) {
+            return haveThemChoose()
+          }
           void begin(
             key,
             whoReadsNow,
