@@ -69,8 +69,8 @@ describe('a Codex sign-in Codex refused is said as signed out, never Ready', () 
     applyMigrations(db, migrations)
     codex = new KeptCodex()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    // Farah and Ilse share account A; Kofi is on account B.
-    onAccount('farah', 'acct-fictional-a')
+    // Cedar and Ilse share account A; Kofi is on account B.
+    onAccount('cedar', 'acct-fictional-a')
     onAccount('ilse', 'acct-fictional-a')
     onAccount('kofi', 'acct-fictional-b')
     const ops: ProviderAuthOps = {
@@ -124,40 +124,40 @@ describe('a Codex sign-in Codex refused is said as signed out, never Ready', () 
   }
 
   it('🔴 a refused sign-in is said as needing a sign-in on its account, not Ready', async () => {
-    expect(await check('farah')).toEqual(ready)
-    await refusedOnItsSignIn('farah')
-    for (const profileId of ['farah', 'ilse']) {
+    expect(await check('cedar')).toEqual(ready)
+    await refusedOnItsSignIn('cedar')
+    for (const profileId of ['cedar', 'ilse']) {
       expect(await check(profileId)).toEqual({
         state: 'stale',
         reason: 'Codex refused this sign-in. Sign in again.',
       })
     }
     // A person's check reads the same file, so it cannot end it.
-    expect((await check('farah', true)).state).toBe('stale')
-    expect((await check('farah')).state).toBe('stale')
+    expect((await check('cedar', true)).state).toBe('stale')
+    expect((await check('cedar')).state).toBe('stale')
   })
 
   it('🔴 another account’s agents stay Ready, and its working turn ends nothing', async () => {
-    await refusedOnItsSignIn('farah')
+    await refusedOnItsSignIn('cedar')
     expect(await check('kofi')).toEqual(ready)
     const { handle } = await aConversationOf('kofi')
     aTurnWorks(handle)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    expect((await check('farah')).state).toBe('stale')
+    expect((await check('cedar')).state).toBe('stale')
   })
 
   it('🔴 a sign-in ends it only on its own account', async () => {
-    await refusedOnItsSignIn('farah')
+    await refusedOnItsSignIn('cedar')
     await host.signInProvider('codex', 'kofi')
-    expect((await check('farah')).state).toBe('stale')
+    expect((await check('cedar')).state).toBe('stale')
     await host.signInProvider('codex', 'ilse')
-    expect(await check('farah')).toEqual(ready)
+    expect(await check('cedar')).toEqual(ready)
   })
 
   it('⚑ a turn that works on that account ends it', async () => {
-    await refusedOnItsSignIn('farah')
+    await refusedOnItsSignIn('cedar')
     const { handle } = await aConversationOf('ilse')
     aTurnWorks(handle)
-    await vi.waitFor(async () => expect(await check('farah')).toEqual(ready))
+    await vi.waitFor(async () => expect(await check('cedar')).toEqual(ready))
   })
 })

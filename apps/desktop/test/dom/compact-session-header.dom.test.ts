@@ -50,7 +50,7 @@ it.each([320, 390])('keeps Back and a two-line title in one header at %i px', as
       desktopActions: false,
       compact: true,
       agentName: 'Site builder',
-      fallbackTitle: 'Tidy the landing page header and make the logo larger on small screens',
+      fallbackTitle: 'Lay out the bakery menu header and make the hours clearer on small screens',
       goBack: () => returns++,
     },
     { width, height: 250 },
