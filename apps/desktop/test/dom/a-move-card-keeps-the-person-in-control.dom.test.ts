@@ -86,7 +86,7 @@ describe('the person decides on the move card', () => {
     )
     const prompt = m.q('question-words')
     expect(prompt.getAttribute('data-folded')).toBe('false')
-    expect(prompt.textContent).toContain(words)
+    expect(prompt.textContent?.replace(/\s+/g, ' ').trim()).toBe(words.replace(/\s+/g, ' '))
     expect(m.host.textContent).toContain('figures.md')
     expect(m.q('move-it').textContent).toContain('Move it')
   })

@@ -9,7 +9,8 @@ describe('a move shows the hand-over it sends', () => {
   it('the Move Ask receipt returns the recorded files and keeps the hand-over inline', async () => {
     const { world, host, source, target, targetWords } = move()
     const question =
-      'Check the notes that this conversation has already collected.' + ' Keep each detail.'.repeat(120)
+      'Check the notes that this conversation has already collected.' +
+      ' Keep each detail.'.repeat(120)
     const file = join(realpathSync(world.folder), 'fictional-notes.md')
     writeFileSync(file, 'Fictional notes.')
     const answered = await throughMoveTool(host, source, {
