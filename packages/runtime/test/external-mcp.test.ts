@@ -17,6 +17,7 @@ import { discoverExternalMcpTools, type ExternalMcpReach } from '../src/external
 import { CLAUDE_TOOL_NAMING } from '../src/claude/tool-naming'
 import { qualifyWith } from '../src/tool-inventory'
 import { ClaudeRuntime, type ClaudeQuery } from '../src/claude'
+import { CLAUDE_TOOLS_TURNED_OFF } from '../src/claude/claude-runtime'
 import { type AgentToolset } from '../src/index'
 
 /**
@@ -275,7 +276,7 @@ describe('516 §4 · what a launch is actually handed', () => {
       const internalTool = qualifyWith(CLAUDE_TOOL_NAMING, TOOLSET.server, 'spawn_agent')
       expect(externalTool).toBe('mcp__jira__spawn_agent')
       expect(externalTool).not.toBe(internalTool)
-      expect(options.disallowedTools, launch).toEqual(['AskUserQuestion'])
+      expect(options.disallowedTools, launch).toEqual(CLAUDE_TOOLS_TURNED_OFF)
     }
   })
 
@@ -294,10 +295,10 @@ describe('516 §4 · what a launch is actually handed', () => {
 
   it('⚑ a launch with no grant names no server but BroBot’s, and denies none of another server’s tools', async () => {
     // ⛔ **The control that keeps `516` invisible to every session nobody granted anything.** With
-    // no grant, the only name denied is Claude's own question tool, which every launch turns off.
+    // no grant, the deny list is still the same built-in tools turned off for every launch.
     const options = await capturedOptions('start')
     expect(Object.keys(options.mcpServers ?? {})).toEqual(['brobot'])
-    expect(options.disallowedTools).toEqual(['AskUserQuestion'])
+    expect(options.disallowedTools).toEqual(CLAUDE_TOOLS_TURNED_OFF)
   })
 })
 

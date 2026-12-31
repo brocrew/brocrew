@@ -9,6 +9,8 @@ import { TODO_TOOLS } from '../src/claude/todo-plan'
 import { expectSilentProbeToGiveUp } from './helpers/silent-probe'
 import { FakeQuery, init, collect, has, toolOpts, startFake } from './fake-claude-query'
 
+const TOOLS_OFF = ['AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup']
+
 describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
   function captureOptions(): { start: () => Promise<unknown>; get: () => Options } {
     let captured: Options | undefined
@@ -82,8 +84,8 @@ describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
       'settings-sources': o.settingSources,
       'memory-folder': (o.settings as { autoMemoryDirectory?: string }).autoMemoryDirectory,
       'built-in-tools': o.tools,
-      'denied-tools': ['AskUserQuestion'],
-      'tools-off': ['AskUserQuestion'],
+      'denied-tools': TOOLS_OFF,
+      'tools-off': TOOLS_OFF,
       mode: 'plan',
       connectors: false,
       attribution: 'provider-default',
@@ -219,7 +221,7 @@ describe('ClaudeRuntime — config-independent prompting (007 P1-6)', () => {
   })
 })
 
-describe('ClaudeRuntime — every launch keeps Claude’s own sub-agents (D-014), and turns its question tool off', () => {
+describe('ClaudeRuntime — every launch keeps Claude’s own sub-agents (D-014), and turns off built-in questions and timers', () => {
   async function capturedOptions(launch: 'start' | 'resume', byAgent = false): Promise<Options> {
     const query = new FakeQuery()
     let captured: Options | undefined
@@ -260,11 +262,10 @@ describe('ClaudeRuntime — every launch keeps Claude’s own sub-agents (D-014)
     }
   })
 
-  it('⛔ turns Claude’s own question tool off on a fresh and a resumed launch, and nothing plan mode needs', async () => {
+  it('⛔ turns off built-in questions and timers on fresh and resumed launches', async () => {
     for (const launch of ['start', 'resume'] as const) {
       const options = await capturedOptions(launch)
-      // ⚑ With no other name to deny, the question tool is the whole list.
-      expect(options.disallowedTools, launch).toEqual(['AskUserQuestion'])
+      expect(options.disallowedTools, launch).toEqual(TOOLS_OFF)
       // ⛔ A plan is approved through `ExitPlanMode`, and `EnterPlanMode` asks nobody: both stay.
       for (const tool of ['ExitPlanMode', 'EnterPlanMode']) {
         expect(options.disallowedTools, `${launch} withholds ${tool}`).not.toContain(tool)
