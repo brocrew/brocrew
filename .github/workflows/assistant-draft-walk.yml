@@ -1,0 +1,94 @@
+name: Assistant drafts across Quit
+on: { push: { branches: ['tmp/assistant-packaged-current-carry'] } }
+permissions: { contents: read }
+concurrency: { group: 'assistant-draft-${{ github.ref }}', cancel-in-progress: true }
+defaults: { run: { shell: bash } }
+env:
+  PRODUCT: '44c81a21c3c8da2c18f89305b37952f619729cde'
+  BROCREW_RELEASE_BUILD: '0'
+  BROCREW_SKIP_UPDATE_CHECK: '1'
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+jobs:
+  walk:
+    runs-on: macos-15
+    timeout-minutes: 43
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - name: Check out the exact product commit
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          cp -R draft-walk "$RUNNER_TEMP/draft-walk"
+          git checkout --detach "$PRODUCT"
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(git rev-parse HEAD^{tree})" = a4db3c99cc7f0ce287edb8bfc3612f5e42041988
+          git show -s --format='%H %T' | tee "$RUNNER_TEMP/evidence/source.txt"
+          cp -R "$RUNNER_TEMP/draft-walk" draft-walk
+      - uses: ./.github/actions/setup-desktop
+        env: { npm_config_package_import_method: copy }
+      - name: Package the native app and prepare the stand-in
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = Windows ]; then
+            T="$(cygpath -u "$T")"
+            pnpm --filter @brobot2/desktop package:win --dir -c.extraMetadata.version=0.2.120 --publish never > "$T/evidence/build.log" 2>&1 || { tail -80 "$T/evidence/build.log"; exit 1; }
+            echo "APP_EXE=$(cygpath -w "$PWD/apps/desktop/dist/win-unpacked/BroCrew.exe")" >> "$GITHUB_ENV"
+          else
+            pnpm --filter @brobot2/desktop package:mac-beta --dir -c.extraMetadata.version=0.2.120 --publish never > "$T/evidence/build.log" 2>&1 || { tail -80 "$T/evidence/build.log"; exit 1; }
+            A=("$PWD"/apps/desktop/dist/mac-arm64/*.app)
+            test -d "${A[0]}"
+            echo "APP_EXE=${A[0]}/Contents/MacOS/BroCrew" >> "$GITHUB_ENV"
+          fi
+          npm install --prefix "$T/draft-tools" --no-audit --no-fund playwright-core@1.56.1 @anthropic-ai/claude-code@2.1.358
+          mkdir -p draft-walk/node_modules
+          cp -R "$T/draft-tools/node_modules/playwright-core" draft-walk/node_modules/
+          C="$(find "$T/draft-tools/node_modules/@anthropic-ai" -type f \( -name claude -o -name claude.exe \) -size +10M -print -quit)"
+          test -x "$C"
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p '/c/Program Files/ClaudeCode'
+            node scripts/lib/scripted-claude.mjs managed-settings 8765 > '/c/Program Files/ClaudeCode/managed-settings.json'
+            echo "CLAUDE_EXE=$(cygpath -w "$C")" >> "$GITHUB_ENV"
+          else
+            sudo mkdir -p '/Library/Application Support/ClaudeCode'
+            node scripts/lib/scripted-claude.mjs managed-settings 8765 | sudo tee '/Library/Application Support/ClaudeCode/managed-settings.json' > /dev/null
+            echo "CLAUDE_EXE=$C" >> "$GITHUB_ENV"
+          fi
+      - name: Wall off real provider and update addresses
+        run: |
+          set -euo pipefail
+          H='brocrew.app github.com api.github.com raw.githubusercontent.com auth.openai.com api.openai.com chatgpt.com openai.com platform.openai.com api.anthropic.com claude.ai claude.com platform.claude.com console.anthropic.com api.elevenlabs.io'
+          if [ "$RUNNER_OS" = Windows ]; then
+            F=/c/Windows/System32/drivers/etc/hosts
+            cp "$F" "$RUNNER_TEMP/hosts-before-drafts"
+            for h in $H; do printf '127.0.0.1 %s\r\n::1 %s\r\n' "$h" "$h" >> "$F"; done
+            ipconfig //flushdns > /dev/null
+          else
+            sudo cp /etc/hosts "$RUNNER_TEMP/hosts-before-drafts"
+            for h in $H; do printf '127.0.0.1 %s\n::1 %s\n' "$h" "$h"; done | sudo tee -a /etc/hosts > /dev/null
+            sudo dscacheutil -flushcache
+          fi
+          for h in $H; do for proto in https http; do
+            ip="$(curl --noproxy '*' -sk -m 3 -o /dev/null -w '%{remote_ip}' "$proto://$h/" || true)"
+            case "$ip" in ''|127.*|::1) ;; *) echo "Outside address reached for $h"; exit 9 ;; esac
+          done; done
+      - name: Walk through real Quit and reopen
+        run: |
+          set -o pipefail
+          if [ "$RUNNER_OS" = Windows ] && [ -e "$APPDATA/@brobot2" ]; then echo 'Runner already has BroCrew data'; exit 9; fi
+          node draft-walk/deadline.mjs 780 draft-walk/box.mjs "$RUNNER_TEMP/evidence" 2>&1 | tee "$RUNNER_TEMP/evidence/walk.log"
+      - name: Restore name resolution
+        if: always()
+        run: |
+          test -f "$RUNNER_TEMP/hosts-before-drafts" || exit 0
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp "$RUNNER_TEMP/hosts-before-drafts" /c/Windows/System32/drivers/etc/hosts
+            ipconfig //flushdns > /dev/null
+          else
+            sudo cp "$RUNNER_TEMP/hosts-before-drafts" /etc/hosts
+            sudo dscacheutil -flushcache
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'drafts-${{ runner.os }}', path: '${{ runner.temp }}/evidence', retention-days: 7, if-no-files-found: warn }
