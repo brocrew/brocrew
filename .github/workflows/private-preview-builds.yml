@@ -1,4 +1,4 @@
-name: Private preview Windows server walk
+name: Private preview Windows server walk with the verified harness
 
 on:
   push:
@@ -10,9 +10,10 @@ permissions:
 env:
   PREVIEW_SOURCE: a0c3dd5378a8ba7947bd09083f4cdb2818d3e1fe
   PREVIEW_TREE: f3342e558edbe5d42f28cb48c885594dbca31515
-  WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
+  WALK_KIT_COMMIT: 8d030f304d909fd0990895e0b56e2cf5e1d7e18e
   PACKAGE_VERSION: '0.2.108'
   BROCREW_RELEASE_BUILD: '0'
+  BROCREW_SKIP_UPDATE_CHECK: '1'
   WINDOWS_SIGNING_ENABLED: 'false'
   PYTHONUTF8: '1'
 
@@ -20,7 +21,7 @@ jobs:
   server:
     name: Walk the saved server in the packaged Windows app
     runs-on: windows-2022
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -42,21 +43,15 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/preview-package.sh join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
-          git show HEAD:join/windows-server-walk.patch >"$RUNNER_TEMP/join-evidence/windows-server-walk.patch"
+          git show HEAD:join/emeka-windows-packaged-launch.patch >"$RUNNER_TEMP/join-evidence/emeka-windows-packaged-launch.patch"
           python join/build_private_preview.py
           test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
           test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
+      - uses: ./.github/actions/setup-desktop
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.2'
           cache-dependency-path: plugins/whatsapp/bridge/go.sum
-      - name: Install locked build dependencies
-        run: pnpm install --frozen-lockfile --config.package-import-method=copy
       - name: Package the exact Windows app
         id: package
         run: |
@@ -64,28 +59,22 @@ jobs:
           app="$(cygpath -aw apps/desktop/dist/win-unpacked/BroCrew.exe)"
           test -f "$(cygpath -au "$app")"
           printf 'APP_EXE=%s\nWALK_TARGET=%s\n' "$app" "$PREVIEW_SOURCE" >> "$GITHUB_ENV"
-      - name: Prepare the server fixture and Chromium
-        id: prepare
+      - name: Prepare the exact Windows server harness
         run: |
           set -euo pipefail
-          mkdir -p private-walk "$RUNNER_TEMP/servers-walk-evidence"
+          kit=apps/desktop/measure/prepared-servers-walk
+          mkdir -p "$kit" "$RUNNER_TEMP/servers-walk-evidence"
           git fetch --no-tags origin "$WALK_KIT_COMMIT"
-          git archive "$WALK_KIT_COMMIT:private-walk" | tar -xf - -C private-walk
-          python -I - <<'PYTHON'
-          from pathlib import Path
-
-          for path in Path("private-walk").rglob("*"):
-              if path.is_file() and path.suffix in (".sh", ".mjs", ".ps1"):
-                  path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
-          PYTHON
-          git -c core.autocrlf=false apply --directory=private-walk "$RUNNER_TEMP/join-evidence/windows-server-walk.patch"
-          test "$(git hash-object --no-filters private-walk/folders/folder-walk.mjs)" = 3d4e7000ccd8c6ac54f589a64fc701e778eea314
-          evidence="$RUNNER_TEMP/servers-walk-evidence"
-          printf '%s %s\n' "$PREVIEW_SOURCE" "$PREVIEW_TREE" > "$evidence/pins.txt"
-          npm install --prefix private-walk --no-audit --no-fund playwright-core@1.56.1 > "$evidence/browser-setup.log" 2>&1
-          export PLAYWRIGHT_BROWSERS_PATH="$(cygpath -am "$RUNNER_TEMP/walk-browsers")"
-          node private-walk/node_modules/playwright-core/cli.js install chromium >> "$evidence/browser-setup.log" 2>&1
-          printf 'PLAYWRIGHT_BROWSERS_PATH=%s\n' "$PLAYWRIGHT_BROWSERS_PATH" >> "$GITHUB_ENV"
+          git archive "$WALK_KIT_COMMIT:$kit" | tar -xf - -C "$kit"
+          git -c core.autocrlf=false apply "$RUNNER_TEMP/join-evidence/emeka-windows-packaged-launch.patch"
+          test "$(git hash-object --no-filters "$kit/folder-walk.mjs")" = aabdee62b2bfc3adbca3e33bbf07ca8e4861fc92
+          test "$(git hash-object --no-filters "$kit/windows.ps1")" = "$(git rev-parse "$WALK_KIT_COMMIT:$kit/windows.ps1")"
+          node --check "$kit/folder-walk.mjs"
+          node --check "$kit/relay.mjs"
+          node "$kit/folder-walk.mjs" --check-fixture
+          bash -n "$kit/servers.sh"
+          bash -n "$kit/linux-on-hosted-mac.sh"
+          printf '%s %s\n' "$PREVIEW_SOURCE" "$PREVIEW_TREE" > "$RUNNER_TEMP/servers-walk-evidence/pins.txt"
       - uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
@@ -93,7 +82,15 @@ jobs:
       - name: Open the saved server and walk folder transfer
         shell: pwsh
         run: |
-          ./private-walk/folders/windows.ps1 *> (Join-Path $env:RUNNER_TEMP 'servers-walk-evidence/server-step.log')
+          $ErrorActionPreference = 'Stop'
+          $kit = Join-Path $env:GITHUB_WORKSPACE 'apps\desktop\measure\prepared-servers-walk'
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            "$kit/windows.ps1", [ref]$tokens, [ref]$errors
+          ) | Out-Null
+          if ($errors.Count) { throw 'The pinned folder walk script does not parse' }
+          & "$kit/windows.ps1" *> (Join-Path $env:RUNNER_TEMP 'servers-walk-evidence/server-step.log')
       - name: Seal the private runner evidence
         if: ${{ !cancelled() }}
         id: sealed
