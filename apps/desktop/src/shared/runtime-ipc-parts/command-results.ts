@@ -209,7 +209,6 @@ export interface RuntimeCommandResults {
   readScheduledWork: readonly ScheduledWorkRow[]
   cancelScheduledWork: boolean
   dismissScheduledReminder: boolean
-  claimScheduledReminderToast: boolean
   /** What each running conversation was last told it is doing. */
   whatIsBeingDone: WhatIsBeingDone
   whatEachConversationIsWaitingOn: WhatEachConversationIsWaitingOn

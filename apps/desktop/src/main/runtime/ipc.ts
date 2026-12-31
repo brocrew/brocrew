@@ -300,10 +300,6 @@ export async function executeRuntimeCommand(
       ) satisfies Answer<'cancelScheduledWork'>
     case 'dismissScheduledReminder':
       return host.dismissScheduledReminder(command) satisfies Answer<'dismissScheduledReminder'>
-    case 'claimScheduledReminderToast':
-      return host.claimScheduledReminderToast(
-        command,
-      ) satisfies Answer<'claimScheduledReminderToast'>
     case 'whatEachConversationIsWaitingOn':
       return host.readForWindow(() => {
         return host.whatEachConversationIsWaitingOn()

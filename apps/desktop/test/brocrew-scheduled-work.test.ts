@@ -205,12 +205,7 @@ describe('BroCrew scheduled work', () => {
     ).toHaveLength(1)
     const person = read().find((item) => item.kind === 'reminder' && item.to.kind === 'person')!
     const occurrence = { id: person.id, dueAt: at }
-    expect(
-      await executeRuntimeCommand(world.host, world.window, {
-        kind: 'claimScheduledReminderToast',
-        ...occurrence,
-      }),
-    ).toBe(true)
+    expect(world.host.claimScheduledReminderToast(occurrence)).toBe(true)
     expect(world.host.claimScheduledReminderToast(occurrence)).toBe(false)
     expect(read().find((item) => item.id === person.id)?.lastDelivery?.dismissed).toBe(false)
     expect(world.host.dismissScheduledReminder(occurrence)).toBe(true)

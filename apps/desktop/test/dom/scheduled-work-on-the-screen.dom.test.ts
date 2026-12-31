@@ -15,6 +15,7 @@ import { clockTime, dayAndClockFormat } from '../../src/shared/clock'
 import { readLocalTimeFrom } from '../../src/shared/local-time'
 import type { ClientApi } from '../../src/shared/client-api'
 import type {
+  ScheduledOccurrence,
   ScheduledWorkClient,
   ScheduledWorkRow,
 } from '../../src/shared/scheduled-work-contract'
@@ -111,6 +112,7 @@ const STANDUP_DUE = `daily-standup@${String(at(0, 6))}`
 
 interface Stub extends ScheduledWorkClient {
   rows: readonly ScheduledWorkRow[]
+  claimDesktopReminderToast(occurrence: ScheduledOccurrence): Promise<boolean>
   changed(): void
 }
 
@@ -123,7 +125,7 @@ function stub(rows: readonly ScheduledWorkRow[], claim = true): Stub {
     readScheduledWork: vi.fn(async () => made.rows),
     cancelScheduledWork: vi.fn(async () => true),
     dismissScheduledReminder: vi.fn(async () => true),
-    claimScheduledReminderToast: vi.fn(async ({ id, dueAt }) => {
+    claimDesktopReminderToast: vi.fn(async ({ id, dueAt }) => {
       const key = `${id}@${String(dueAt)}`
       const won = claim && !claimed.has(key)
       claimed.add(key)
@@ -138,9 +140,15 @@ function stub(rows: readonly ScheduledWorkRow[], claim = true): Stub {
   return made
 }
 
-function under(component: Component, scheduledWork: ScheduledWorkClient): Component {
+function under(component: Component, scheduledWork: Stub): Component {
   const client = Object.create(desktopProviderApi, {
     scheduledWork: { get: () => scheduledWork },
+    desktop: {
+      get: () => ({
+        ...desktopProviderApi.desktop,
+        claimDesktopReminderToast: scheduledWork.claimDesktopReminderToast,
+      }),
+    },
   }) as ClientApi
   return defineComponent({
     inheritAttrs: false,
@@ -578,7 +586,7 @@ describe('a reminder for the person comes due', () => {
   it('shows the usual toast once, for a claim that succeeds', async () => {
     const work = stub([due])
     await screen(work)
-    expect(work.claimScheduledReminderToast).toHaveBeenCalledWith({
+    expect(work.claimDesktopReminderToast).toHaveBeenCalledWith({
       id: 'ada-to-you',
       dueAt: at(0, 9),
     })
@@ -593,11 +601,11 @@ describe('a reminder for the person comes due', () => {
       { ...due, reminderOccurrences: [occurrence(at(-1, 9), true), occurrence(at(0, 9), true)] },
     ])
     await screen(work)
-    expect(work.claimScheduledReminderToast).toHaveBeenCalledWith({
+    expect(work.claimDesktopReminderToast).toHaveBeenCalledWith({
       id: 'ada-to-you',
       dueAt: at(-1, 9),
     })
-    expect(work.claimScheduledReminderToast).toHaveBeenCalledWith({
+    expect(work.claimDesktopReminderToast).toHaveBeenCalledWith({
       id: 'ada-to-you',
       dueAt: at(0, 9),
     })
@@ -607,7 +615,7 @@ describe('a reminder for the person comes due', () => {
   it('shows nothing for a claim another window won', async () => {
     const work = stub([due], false)
     await screen(work)
-    expect(work.claimScheduledReminderToast).toHaveBeenCalledTimes(1)
+    expect(work.claimDesktopReminderToast).toHaveBeenCalledTimes(1)
     expect(toasts()).toEqual([])
   })
 

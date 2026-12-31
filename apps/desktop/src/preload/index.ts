@@ -317,8 +317,6 @@ const runtime: RuntimeBridge = Object.freeze({
     command({ kind: 'cancelScheduledWork', ...input }),
   dismissScheduledReminder: (input: ScheduledOccurrence) =>
     command({ kind: 'dismissScheduledReminder', ...input }),
-  claimScheduledReminderToast: (input: ScheduledOccurrence) =>
-    command({ kind: 'claimScheduledReminderToast', ...input }),
   whatIsBeingDone: (): Promise<WhatIsBeingDone> => command({ kind: 'whatIsBeingDone' }),
   whatEachConversationIsWaitingOn: (): Promise<WhatEachConversationIsWaitingOn> =>
     command({

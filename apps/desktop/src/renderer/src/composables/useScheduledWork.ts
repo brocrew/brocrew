@@ -70,9 +70,7 @@ function scheduledWorkOver(
         if (!due.needsToast) continue
         // The claim is atomic, so a window or read that asks again after the winner gets false.
         const occurrence = { id: row.id, dueAt: due.dueAt }
-        const claim =
-          claimDesktopToast?.(occurrence) ?? client.claimScheduledReminderToast(occurrence)
-        claim.then(
+        claimDesktopToast?.(occurrence).then(
           (won) => {
             if (won) notify(dueToastWords(row))
           },

@@ -71,7 +71,6 @@ function fixture() {
     readScheduledWork: vi.fn<RuntimeBridge['readScheduledWork']>(),
     cancelScheduledWork: vi.fn<RuntimeBridge['cancelScheduledWork']>(),
     dismissScheduledReminder: vi.fn<RuntimeBridge['dismissScheduledReminder']>(),
-    claimScheduledReminderToast: vi.fn<RuntimeBridge['claimScheduledReminderToast']>(),
     onChanged: vi.fn<RuntimeBridge['onChanged']>(() => off),
   }
   const runtime = vi.fn(() => transport)
