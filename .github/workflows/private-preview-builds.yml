@@ -52,13 +52,6 @@ jobs:
         with:
           go-version: '1.27.2'
           cache-dependency-path: plugins/whatsapp/bridge/go.sum
-      - name: Package the exact Windows app
-        id: package
-        run: |
-          bash "$RUNNER_TEMP/join-evidence/preview-package.sh" win32-x64 build
-          app="$(cygpath -aw apps/desktop/dist/win-unpacked/BroCrew.exe)"
-          test -f "$(cygpath -au "$app")"
-          printf 'APP_EXE=%s\nWALK_TARGET=%s\n' "$app" "$PREVIEW_SOURCE" >> "$GITHUB_ENV"
       - name: Prepare the exact Windows server harness
         run: |
           set -euo pipefail
@@ -68,8 +61,18 @@ jobs:
             printf '%s %s\n' "$PREVIEW_SOURCE" "$PREVIEW_TREE" > "$RUNNER_TEMP/servers-walk-evidence/pins.txt"
             echo 'Fetching the pinned server fixture'
             git fetch --no-tags origin "$WALK_KIT_COMMIT"
-            echo 'Extracting the original server fixture'
-            git archive "$WALK_KIT_COMMIT:$kit" | tar -xf - -C "$kit"
+            echo 'Reading the original server fixture blobs without line-ending conversion'
+            git ls-tree -r --name-only "$WALK_KIT_COMMIT:$kit" |
+              while IFS= read -r name; do
+                source="$WALK_KIT_COMMIT:$kit/$name"
+                file="$kit/$name"
+                mkdir -p "$(dirname "$file")"
+                git cat-file blob "$source" > "$file"
+                expected="$(git rev-parse "$source")"
+                actual="$(git hash-object --no-filters "$file")"
+                printf '%s actual=%s expected=%s\n' "$name" "$actual" "$expected"
+                test "$actual" = "$expected"
+              done
             echo 'Installing the byte-verified packaged launcher'
             cp "$RUNNER_TEMP/join-evidence/windows-folder-launch.mjs" "$kit/folder-walk.mjs"
             expected_driver=aabdee62b2bfc3adbca3e33bbf07ca8e4861fc92
@@ -87,6 +90,13 @@ jobs:
             bash -n "$kit/servers.sh"
             bash -n "$kit/linux-on-hosted-mac.sh"
           ) > "$RUNNER_TEMP/servers-walk-evidence/prepare.log" 2>&1
+      - name: Package the exact Windows app
+        id: package
+        run: |
+          bash "$RUNNER_TEMP/join-evidence/preview-package.sh" win32-x64 build
+          app="$(cygpath -aw apps/desktop/dist/win-unpacked/BroCrew.exe)"
+          test -f "$(cygpath -au "$app")"
+          printf 'APP_EXE=%s\nWALK_TARGET=%s\n' "$app" "$PREVIEW_SOURCE" >> "$GITHUB_ENV"
       - uses: Vampire/setup-wsl@v7
         with:
           distribution: Ubuntu-24.04
