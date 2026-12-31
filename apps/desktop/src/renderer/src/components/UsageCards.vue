@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
-import type { ConnectionUsage, UsageTotals } from '../composables/useConnectionUsage'
+import {
+  stillOnThePreviousAccount,
+  type ConnectionUsage,
+  type UsageTotals,
+} from '../composables/useConnectionUsage'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { agoWords } from '../lib/clock'
 import { isNotCurrent, usageWindowLine } from '../lib/usage-limit'
@@ -8,6 +12,7 @@ import ProviderLabel from './ProviderLabel.vue'
 import ProviderLimitLines from './ProviderLimitLines.vue'
 import UsageWindows from './UsageWindows.vue'
 import AgentRows from './AgentRows.vue'
+import PreviousAccount from './PreviousAccount.vue'
 import WorkingCount from './WorkingCount.vue'
 
 /**
@@ -141,7 +146,20 @@ function toggled(key: string, event: Event): void {
             {{ fact(group) }}
           </span>
         </span>
+        <span
+          v-if="props.openKey !== group.key && group.onThePreviousAccount.size > 0"
+          class="left-behind"
+          data-cy="usage-previous-account"
+        >
+          {{ stillOnThePreviousAccount(group.onThePreviousAccount.size) }}
+        </span>
       </summary>
+
+      <PreviousAccount
+        v-if="group.connectionId !== null && group.onThePreviousAccount.size > 0"
+        :connection-id="group.connectionId"
+        :count="group.onThePreviousAccount.size"
+      />
 
       <ProviderLimitLines v-if="group.atItsLimit" :usage="null" :at-its-limit="group.atItsLimit" />
       <p v-else-if="group.windows.length === 0" class="quiet">{{ fact(group) }}</p>
@@ -155,6 +173,7 @@ function toggled(key: string, event: Event): void {
 
       <AgentRows
         :agents="group.agents"
+        :on-the-previous-account="group.onThePreviousAccount"
         heading="Agent"
         none="No conversations running"
         @open="(id) => emit('open', id)"
@@ -205,8 +224,13 @@ function toggled(key: string, event: Event): void {
   margin-top: 0;
 }
 
-.at-limit {
+.at-limit,
+.left-behind {
   color: var(--waiting);
+}
+
+.left-behind {
+  font-size: var(--type-caption);
 }
 
 .head {
