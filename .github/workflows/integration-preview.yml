@@ -18,13 +18,13 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          run-id: 52860104590
+          run-id: 52863332879
           github-token: ${{ github.token }}
           name: integration-join-receipt
           path: ${{ runner.temp }}/previous-join
       - name: Apply the agreed deltas
         id: join
-        run: python3 join/landed_reminders.py
+        run: python3 join/refresh_completed_landing.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
