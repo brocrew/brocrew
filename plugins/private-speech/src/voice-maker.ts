@@ -3,7 +3,7 @@ import path from 'node:path'
 import { SpeechError } from '../../shared/speaking/errors.js'
 import type { VoiceMaker } from '../../shared/speaking/speech.js'
 import voices from '../voices/voices.json' with { type: 'json' }
-import type { engineStore } from './download.js'
+import { downloadReadiness, type engineStore } from './download.js'
 import { EngineFailed, type engineProgram, NotStarted } from './program.js'
 
 /** The voices are not on this computer yet. */
@@ -64,8 +64,8 @@ export function voiceMaker(
     // Bytes 28 to 31 of a WAV file say how many bytes it has for a second.
     seconds: (audio) => audio.length / audio.readUInt32LE(28),
     open() {
-      if (!store.files())
-        throw new NotDownloaded(['downloading', 'checking'].includes(store.state().state))
+      const readiness = downloadReadiness(store)
+      if (!readiness.ready) throw new NotDownloaded(readiness.downloading)
       return {
         voices: async () =>
           voices.map(({ id, name, detail }) => ({ id, name, labels: { sounds: detail } })),

@@ -12,7 +12,7 @@ import { packageTestHelpers } from '../../shared/test/package-helpers.mjs'
 import { startPrivateSpeech } from '../src/app.js'
 import type { Engine } from '../src/engine.js'
 
-const token = 'fictional-tool-token-'.repeat(4)
+export const token = 'fictional-tool-token-'.repeat(4)
 const adminToken = 'fictional-settings-token-'.repeat(4)
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const { cleanup, temporary, connectClient } = packageTestHelpers('fictional-private-speech-')
@@ -181,7 +181,10 @@ export async function plugin(
     act: (action: string, more: object = { part: 'speech' }) =>
       send('/v1/configuration', { configRevision: 0, payload: { action, ...more } }),
     send,
-    get: (route: string) => fetch(at + route, { headers }),
+    get: (route: string, credential: string | null = adminToken) =>
+      fetch(at + route, {
+        headers: { ...headers, Authorization: credential ? `Bearer ${credential}` : '' },
+      }),
     transcribe: (file: string, signal?: AbortSignal) => send('/v1/transcribe', { file }, signal),
     /** Waits until the engine is in the state, and gives what the page would show. */
     async until(state: string, part = 'speech') {

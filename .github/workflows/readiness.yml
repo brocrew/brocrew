@@ -1,0 +1,35 @@
+name: Speech readiness checks
+on: { push: { branches: ['scratch/speech-readiness-local'] } }
+permissions: { contents: read }
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, windows-2022] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: ./.github/actions/setup-desktop
+      - name: Plugin dependencies
+        shell: bash
+        run: npm ci --prefix plugins/private-speech --ignore-scripts --no-audit --no-fund
+      - name: Focused types, lint and format
+        shell: bash
+        run: |
+          set +e
+          pnpm exec tsc --noEmit -p plugins/private-speech/tsconfig.json
+          types=$?
+          pnpm exec eslint plugins/private-speech/src/adminRoutes.ts plugins/private-speech/src/download.ts plugins/private-speech/src/voice-maker.ts plugins/private-speech/test/readiness.test.ts plugins/private-speech/test/fixture.ts
+          lint=$?
+          pnpm exec prettier --check plugins/private-speech/src/adminRoutes.ts plugins/private-speech/src/download.ts plugins/private-speech/src/voice-maker.ts plugins/private-speech/test/readiness.test.ts plugins/private-speech/test/fixture.ts
+          format=$?
+          echo "CHECKS types=$types lint=$lint format=$format"
+          exit $((types + lint + format))
+      - name: Readiness and existing action errors
+        if: always()
+        shell: bash
+        run: pnpm exec vitest run --config plugins/private-speech/vitest.config.ts plugins/private-speech/test/readiness.test.ts plugins/private-speech/test/page.test.ts

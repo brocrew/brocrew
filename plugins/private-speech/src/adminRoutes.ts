@@ -5,7 +5,7 @@ import { NotPlayed, SpeechError } from '../../shared/speaking/errors.js'
 import { nonBlank, readAloud } from '../../shared/speaking/route.js'
 import type { speechService } from '../../shared/speaking/speech.js'
 import voices from '../voices/voices.json' with { type: 'json' }
-import type { engineStore } from './download.js'
+import { downloadReadiness, type engineStore } from './download.js'
 import { NotStarted, type engineProgram } from './program.js'
 import { Unreadable } from './recording.js'
 import type { transcriber } from './transcriber.js'
@@ -18,12 +18,26 @@ interface Part {
 }
 const COULD_NOT_START = "Private Speech couldn't start. Close other programs and try again."
 
+const speechDownloadReason = (downloading: boolean) =>
+  downloading
+    ? 'Private Speech is still downloading.'
+    : 'Download speech to text first, in Settings → Plugins → Private Speech.'
+const voicesDownloadReason = (downloading: boolean) =>
+  downloading
+    ? 'The voices are still downloading.'
+    : 'Download the voices first, in Settings → Plugins → Private Speech.'
+
+function partReadiness(
+  { store }: Part,
+  reason: (downloading: boolean) => string,
+): { ready: true } | { ready: false; reason: string } {
+  const state = downloadReadiness(store)
+  return state.ready ? { ready: true } : { ready: false, reason: reason(state.downloading) }
+}
+
 /** Why an answer could not be read aloud, said to the person who pressed the button. */
 function readingFailure(error: unknown) {
-  if (error instanceof NotDownloaded)
-    return error.downloading
-      ? 'The voices are still downloading.'
-      : 'Download the voices first, in Settings → Plugins → Private Speech.'
+  if (error instanceof NotDownloaded) return voicesDownloadReason(error.downloading)
   if (error instanceof CouldNotStart) return COULD_NOT_START
   if (error instanceof NotPlayed) return "Couldn't play the sound on this computer."
   return "Couldn't read this aloud."
@@ -51,6 +65,12 @@ export function registerAdminRoutes(
   /** How the last try of a voice went. */
   let sample = ''
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
+  app.get('/v1/speech-readiness', (_req, res) =>
+    res.json({
+      dictation: partReadiness(parts.speech, speechDownloadReason),
+      ...(speaks && { speaking: partReadiness(parts.voices, voicesDownloadReason) }),
+    }),
+  )
   app.get('/v1/configuration', (_req, res) =>
     res.json({
       speech: { ...parts.speech.store.state(), total: parts.speech.store.total },
@@ -119,14 +139,8 @@ export function registerAdminRoutes(
     const found = typeof file === 'string' ? await stat(file).catch(() => undefined) : undefined
     if (typeof file !== 'string' || !found?.isFile())
       return failed(400, "Couldn't read the recording.")
-    const { store } = parts.speech
-    if (!store.files())
-      return failed(
-        409,
-        ['downloading', 'checking'].includes(store.state().state)
-          ? 'Private Speech is still downloading.'
-          : 'Download speech to text first, in Settings → Plugins → Private Speech.',
-      )
+    const readiness = partReadiness(parts.speech, speechDownloadReason)
+    if (!readiness.ready) return failed(409, readiness.reason)
     try {
       return res.json({ text: await transcribe(file, request.signal) })
     } catch (error) {

@@ -187,3 +187,12 @@ export function engineStore(
     },
   }
 }
+
+/** Whether local setup is present; downloading includes its final file check. */
+export function downloadReadiness(store: Pick<ReturnType<typeof engineStore>, 'files' | 'state'>) {
+  if (store.files()) return { ready: true as const }
+  return {
+    ready: false as const,
+    downloading: ['downloading', 'checking'].includes(store.state().state),
+  }
+}
