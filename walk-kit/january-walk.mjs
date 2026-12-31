@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cleanup, cy, data, install, note, out, page, quit, shot, sleep, start } from './desktop.mjs'
+import { cleanup, cy, data, fakeClaude, install, note, out, page, quit, shot, sleep, start } from './desktop.mjs'
 
 const inRail = () => page.locator('[data-session-id][data-active="true"]:visible').first()
 const sessionRow = (id) => page.locator('[data-cy="open-session-' + id + '"]:visible').first()
@@ -111,7 +111,11 @@ async function run() {
   asExpected(existsSync(join(out, 'linux-ready.txt')), 'The Linux guest did not reach Ready.')
   await install('public')
   await start()
+  note('Walk setting up the fictional desktop provider.')
+  await fakeClaude()
+  note('Walk setting up the fictional saved server.')
   await addServer()
+  note('Walk sending the first message on the starting app.')
   const first = 'Please check the greenhouse slowly so I can update while you work.'
   const next = 'Please record the greenhouse door after the update.'
   const fresh = 'Please record the seed labels in this new conversation.'
@@ -123,6 +127,7 @@ async function run() {
   serverReceipt('before-quit')
   await quit()
 
+  note('Walk confirmed the first message was in flight at Quit.')
   await install('candidate')
   await start()
   await openSession(id)
@@ -161,7 +166,7 @@ async function run() {
 try {
   await run()
 } catch (error) {
-  note(error.message.split('\n')[0])
+  note('Walk stopped: ' + error.message.split('\n')[0])
   if (page) await shot('stopped').catch(() => {})
   process.exitCode = 1
 } finally {
