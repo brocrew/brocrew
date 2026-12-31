@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { panelRuns } from '../src/renderer/src/lib/panel-runs'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import {
   createTranscript,
@@ -27,13 +28,16 @@ import { busySession, feed } from './lib/a-busy-session'
 
 describe('the panel is computed from the fold, never beside it (037)', () => {
   it('reads all four sections off one TranscriptState', () => {
-    const panel = sessionPanel(busySession())
+    const state = busySession()
+    const panel = sessionPanel(state)
 
     expect(panel.permissions.map((entry) => entry.title)).toEqual(['Write'])
     expect(panel.questions.map((entry) => entry.title)).toEqual(['Which database?'])
-    expect(panel.agents.map((entry) => entry.title)).toEqual(['explore'])
-    expect(panel.todo).toMatchObject({ done: 1 })
-    expect(panel.todo?.steps).toHaveLength(2)
+    expect(panelRuns(state).active).toMatchObject([{ target: { kind: 'agent', id: 'a1' } }])
+    expect(state.items.find((item) => item.id === panel.todo)).toMatchObject({
+      kind: 'plan',
+      steps: [{ status: 'done' }, { status: 'active' }],
+    })
   })
 
   it('counts only what is blocked on the user, not what is merely happening', () => {
@@ -49,7 +53,7 @@ describe('the panel is computed from the fold, never beside it (037)', () => {
     const panel = sessionPanel(working)
     expect(panel.waiting).toBe(0)
     // …and yet there is something to look at, it just is not a demand.
-    expect(panel.agents).toHaveLength(1)
+    expect(panelRuns(working).active).toHaveLength(1)
     expect(panel.todo).not.toBeNull()
     expect(sessionPanel(busySession()).waiting).toBe(2)
   })
@@ -59,15 +63,15 @@ describe('the panel is computed from the fold, never beside it (037)', () => {
     const panel = sessionPanel(state)
     const ids = new Set(state.items.map((item) => item.id))
 
-    for (const entry of [...panel.permissions, ...panel.questions, ...panel.agents]) {
+    for (const entry of [...panel.permissions, ...panel.questions]) {
       expect(ids, `${entry.key} points at an item that is not in the transcript`).toContain(
         entry.itemId,
       )
     }
-    expect(ids).toContain(panel.todo?.itemId)
+    expect(ids).toContain(panel.todo)
     // The agent's card hangs off the tool row that dispatched it (029), so the row is where a
     // reader has to be taken — the card is not an item of its own.
-    const home = state.items.find((item) => item.id === panel.agents[0]?.itemId)
+    const home = state.items.find((item) => item.id === panelRuns(state).active[0]?.itemId)
     expect(home).toMatchObject({ kind: 'tool', callId: 'call_1' })
   })
 
@@ -94,12 +98,12 @@ describe('the panel is computed from the fold, never beside it (037)', () => {
       },
     )
 
-    const panel = sessionPanel(state)
-    expect(panel.agents.map((entry) => entry.key)).toEqual(['agent:a1', 'agent:a2'])
+    const agents = panelRuns(state).active
+    expect(agents.map((entry) => entry.key)).toEqual(['agent:a1', 'agent:a2'])
     // Both resolve to the ONE item on screen: the top-level row. A grandchild whose `subAgentHomes`
     // entry is `card:a1` would otherwise have nowhere to send a reader.
-    expect(new Set(panel.agents.map((entry) => entry.itemId)).size).toBe(1)
-    expect(state.items.some((item) => item.id === panel.agents[1]?.itemId)).toBe(true)
+    expect(new Set(agents.map((entry) => entry.itemId)).size).toBe(1)
+    expect(state.items.some((item) => item.id === agents[1]?.itemId)).toBe(true)
   })
 })
 
@@ -135,11 +139,11 @@ describe('the panel cannot drift from the transcript (037)', () => {
 
   it('an agent that ends stops being listed as running', () => {
     const state = busySession()
-    expect(sessionPanel(state).agents).toHaveLength(1)
+    expect(panelRuns(state).active).toHaveLength(1)
 
     feed(state, { type: 'sub_agent', agentId: 'a1', phase: 'ended', outcome: 'completed' })
 
-    expect(sessionPanel(state).agents).toEqual([])
+    expect(panelRuns(state).active).toEqual([])
     // The card is still on its row, with what it reported — the panel stopped claiming it is
     // running, which is a different statement from the card being gone.
     const row = state.items.find((item) => item.kind === 'tool')
@@ -162,12 +166,12 @@ describe('the panel cannot drift from the transcript (037)', () => {
       },
       { type: 'sub_agent', agentId: 'a2', phase: 'started', parentToolCallId: 'call_2' },
     )
-    expect(sessionPanel(state).agents).toHaveLength(2)
+    expect(panelRuns(state).active).toHaveLength(2)
 
     feed(state, { type: 'turn', state: 'completed' })
 
     // A sub-agent cannot outlive the turn that dispatched it, so neither can its panel row.
-    expect(sessionPanel(state).agents).toEqual([])
+    expect(panelRuns(state).active).toEqual([])
   })
 
   it('the checklist leaves when its last step is done', () => {
@@ -211,7 +215,9 @@ describe('the panel cannot drift from the transcript (037)', () => {
       { type: 'turn', state: 'completed' },
       { type: 'plan_update', steps: [{ text: 'new', status: 'active' }] },
     )
-    expect(sessionPanel(second).todo?.steps.map((step) => step.text)).toEqual(['new'])
+    expect(second.items.find((item) => item.id === sessionPanel(second).todo)).toMatchObject({
+      steps: [{ text: 'new' }],
+    })
   })
 
   it('a plan document with no checklist is not a todo (030)', () => {
@@ -232,7 +238,7 @@ describe('the panel cannot drift from the transcript (037)', () => {
     const panel = sessionPanel(state)
     // Teardown settles every pending card with a note, and the turn ending stopped the agent. The
     // checklist is the one thing that legitimately survives: it is what the turn set out to do.
-    expect({ waiting: panel.waiting, agents: panel.agents.length }).toEqual({
+    expect({ waiting: panel.waiting, agents: panelRuns(state).active.length }).toEqual({
       waiting: 0,
       agents: 0,
     })
@@ -267,7 +273,7 @@ describe('the panel is rebuilt by the same fold on replay and resume (037)', () 
     expect(panel.waiting).toBe(0)
     // Whatever the sub-agent was doing died with the process that was doing it (029). A card still
     // claiming to be running after a relaunch is a statement about now, and it is false.
-    expect(panel.agents).toEqual([])
+    expect(panelRuns(state).active).toEqual([])
   })
 
   it('a read-only recording has nothing waiting, because nothing in it can be answered (047)', () => {
@@ -275,13 +281,15 @@ describe('the panel is rebuilt by the same fold on replay and resume (037)', () 
     markReadOnly(state, 'this conversation is a recording')
 
     const panel = sessionPanel(state)
-    expect({ waiting: panel.waiting, agents: panel.agents.length }).toEqual({
+    expect({ waiting: panel.waiting, agents: panelRuns(state).active.length }).toEqual({
       waiting: 0,
       agents: 0,
     })
     // …which is why the reading pane does not mount the panel: it would be a column that is empty
     // by construction. The checklist survives with its active step returned to `pending`.
-    expect(panel.todo?.steps.map((step) => step.status)).toEqual(['done', 'pending'])
+    expect(state.items.find((item) => item.id === panel.todo)).toMatchObject({
+      steps: [{ status: 'done' }, { status: 'pending' }],
+    })
   })
 })
 
@@ -293,8 +301,6 @@ describe('the panel subscribes to nothing', () => {
       questions: [],
       permissions: [],
       assets: [],
-      agents: [],
-      workflows: [],
       todo: null,
       waiting: 0,
       unrouted: 0,

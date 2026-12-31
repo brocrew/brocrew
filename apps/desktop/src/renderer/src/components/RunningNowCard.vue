@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { panelRuns, type PanelRun, type OpenPanelRun } from '../lib/panel-runs'
+import { panelRuns, type OpenPanelRun, type RunTarget } from '../lib/panel-runs'
 import type { TranscriptState, PlanItem } from '../lib/transcript'
 import { droppedNote } from '../lib/background-work'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
@@ -22,14 +22,12 @@ const props = withDefaults(
     canStop?: boolean
     onStop?: (id: string) => Promise<boolean>
     onOpenRun?: OpenPanelRun
-    canNavigate?: (itemId: string) => boolean
     showSchedule?: boolean
     /** `false` while the conversation's jobs have not been read: an empty list then is not zero. */
     read?: boolean
   }>(),
   { showSchedule: true, read: true },
 )
-const emit = defineEmits<{ navigate: [itemId: string] }>()
 const openStep = useOpenStep()
 const runs = computed(() => panelRuns(props.state, openStep))
 /** While the server is away nothing here is known to run. */
@@ -101,15 +99,11 @@ async function stop(id: string): Promise<void> {
     asked.value = next
   }
 }
-async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
+async function open(target: RunTarget): Promise<void> {
   historyOpen.value = false
   const conversation = props.conversation
-  if (run.target && props.onOpenRun) {
-    const opened = await props.onOpenRun(run.target)
-    if (conversation !== props.conversation || opened) return
-  }
-  if (!props.onOpenRun && run.itemId) emit('navigate', run.itemId)
-  else unavailable.value = true
+  const opened = await props.onOpenRun?.(target)
+  if (conversation === props.conversation && !opened) unavailable.value = true
 }
 </script>
 <template>
@@ -139,13 +133,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
           class="history"
           type="button"
           data-cy="checklist-open"
-          :disabled="!onOpenRun && canNavigate?.(checklist.id) === false"
-          @click="
-            open({
-              itemId: checklist.id,
-              target: { kind: 'checklist', id: checklist.id, label: 'Checklist' },
-            })
-          "
+          @click="open({ kind: 'checklist', id: checklist.id, label: 'Checklist' })"
         >
           Open
         </button>
@@ -159,17 +147,10 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
         :key="run.key"
         :run="run"
         :conversation="conversation"
-        :disabled="!onOpenRun && !!run.itemId && canNavigate?.(run.itemId) === false"
-        :title="
-          onOpenRun
-            ? run.target?.kind === 'agent'
-              ? 'Open transcript'
-              : 'Open run'
-            : 'Show this in the conversation'
-        "
+        :title="run.target.kind === 'agent' ? 'Open transcript' : 'Open run'"
         :can-stop="canStop && !!onStop"
         :stopping="!!run.stopId && asked.has(run.stopId)"
-        @open="void open(run)"
+        @open="void open(run.target)"
         @stop="void stop(run.stopId!)"
       />
       <CardEmpty
@@ -187,7 +168,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
     </template>
     <template v-if="recent">
       <p class="subheading">Recently ended</p>
-      <PanelRunRow :conversation="conversation" :run="recent" @open="void open(recent)" />
+      <PanelRunRow :conversation="conversation" :run="recent" @open="void open(recent.target)" />
     </template>
     <div class="footer">
       <button class="history" type="button" data-cy="past-runs-open" @click="historyOpen = true">
@@ -200,7 +181,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
       :conversation="conversation"
       :runs="runs.past"
       @close="historyOpen = false"
-      @open="void open($event)"
+      @open="void open($event.target)"
   /></OverlayHost>
   <OverlayHost v-if="unavailable" label="Run output" @close="unavailable = false"
     ><section class="missing">

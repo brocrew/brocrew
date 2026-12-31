@@ -9,6 +9,7 @@ import {
   type TranscriptState,
   type WorkflowRunCard,
 } from '../src/renderer/src/lib/transcript'
+import { panelRuns } from '../src/renderer/src/lib/panel-runs'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { workflowAgentFacets, workflowRunFacets } from '../src/renderer/src/lib/agent-state'
 import type { WorkflowAgent } from '../src/shared/runtime-ipc'
@@ -229,11 +230,9 @@ describe('the drawer: one row, and never amber (108)', () => {
     )
 
   it('a 22-agent run is ONE row in the Open tab, not twenty-two', () => {
-    const panel = sessionPanel(busy())
-    expect(panel.workflows).toHaveLength(1)
-    expect(panel.workflows[0]?.title).toBe('demo-panel')
-    // The children are emphatically not in the agents list either — that is for real sub-agents.
-    expect(panel.agents).toHaveLength(0)
+    expect(panelRuns(busy()).active).toMatchObject([
+      { target: { kind: 'workflow', label: 'demo-panel' } },
+    ])
   })
 
   it('a busy workflow is not a wait, so it marks nothing', () => {
@@ -265,19 +264,19 @@ describe('the drawer: one row, and never amber (108)', () => {
     const panel = sessionPanel(state)
     expect(panel.waiting).toBe(1)
     // Still one workflow row — the permission did not turn into a second one.
-    expect(panel.workflows).toHaveLength(1)
+    expect(panelRuns(state).active).toMatchObject([{ target: { kind: 'workflow' } }])
   })
 
   it('a running workflow is not "nothing is happening", even though it needs nothing', () => {
     // The asymmetry stated: counted as HAPPENING, never as WAITING.
-    expect(sessionPanel(busy()).workflows.length).toBeGreaterThan(0)
+    expect(panelRuns(busy()).active.length).toBeGreaterThan(0)
     expect(sessionPanel(busy()).waiting).toBe(0)
   })
 
   it('a finished workflow leaves the Open tab', () => {
     const state = busy()
     applyEvent(state, frame({ outcome: 'completed', source: 'task_notification' }))
-    expect(sessionPanel(state).workflows).toHaveLength(0)
+    expect(panelRuns(state).active).toHaveLength(0)
   })
 
   it('the run row can never carry a needing — the type forbids it', () => {
