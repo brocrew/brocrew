@@ -1,4 +1,10 @@
-import { disposeRuntimeScreenFixture, installRuntimeScreenFixture } from './runtime-screen-fixture'
+import {
+  disposeRuntimeScreenFixture,
+  installRuntimeScreenFixture,
+  runtime,
+  sessions,
+} from './runtime-screen-fixture'
+import { page } from 'vitest/browser'
 import { afterEach, beforeEach, expect, type Mock } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import type { AsksWindow, CHANGES } from '../../src/shared/asked-of-window'
@@ -34,6 +40,21 @@ export async function askedScreen(): Promise<Mounted> {
   const m = mount(RuntimeScreen, {}, { width: 1200, height: 800 })
   await expect.poll(() => ask).toBeDefined()
   await settleFrames()
+  return m
+}
+
+/** The window with an available conversation that is not open in it. */
+export async function askedConversation(sessionId: string, title: string): Promise<Mounted> {
+  await page.viewport(1200, 800)
+  await sessions.attachOpen()
+  const m = await askedScreen()
+  runtime.resolveLink.mockResolvedValue({
+    state: 'available',
+    kind: 'conversation',
+    title,
+    status: 'Idle',
+    opens: { sessionId },
+  })
   return m
 }
 

@@ -86,6 +86,7 @@ export {
   askedQuestionItemIn,
   briefItemIn,
   appendUserMessage,
+  theLastAnswer,
 } from './transcript-parts/messages'
 export { cardHomes, acceptWorkAncestry, everyCard, restoreSubAgent } from './transcript-parts/cards'
 
