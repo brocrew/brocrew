@@ -29,7 +29,7 @@ export interface PanelRun {
   time?: string
   itemId?: string
   stopId?: string
-  target?: RunTarget
+  target: RunTarget
   workflow?: WorkflowRunCard
 }
 export interface PanelRuns {

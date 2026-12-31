@@ -15,6 +15,7 @@ import {
 // asleep ruling, since this app starts a stopped conversation in time for its jobs.
 import { SCHEDULED, scheduleHeld, somethingRunning } from '../src/shared/agent-state'
 import { scheduleHead } from '../src/renderer/src/lib/scheduled-work'
+import { panelRuns } from '../src/renderer/src/lib/panel-runs'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import {
@@ -477,13 +478,14 @@ describe('250 · the predicate every surface asks (223)', () => {
   })
 
   it('⛔ background work is counted as HAPPENING and never as WAITING (229/108)', () => {
-    const panel = sessionPanel(liveSession(...TURN_OVER).control)
+    const state = liveSession(...TURN_OVER).control
     // The queue that freezes the composer, badges the drawer and raises 205's bar must not move.
-    expect(panel.waiting).toBe(0)
-    // …and it adds no ROW here: the bar above the composer is the one place it is listed, and the
-    // only place it can be stopped (035).
-    expect(panel.agents).toEqual([])
-    expect(panel.workflows).toEqual([])
+    expect(sessionPanel(state).waiting).toBe(0)
+    expect(
+      panelRuns(state).active.filter(
+        ({ target }) => target.kind === 'agent' || target.kind === 'workflow',
+      ),
+    ).toEqual([])
   })
 })
 
@@ -762,12 +764,14 @@ describe('258 §3 · the schedule the person could not see, and every surface th
   })
 
   it('⛔ a schedule is counted as HAPPENING LATER and never as WAITING (229)', () => {
-    const panel = sessionPanel(liveSession(...TURN_SCHEDULED).control)
+    const state = liveSession(...TURN_SCHEDULED).control
     // The queue that freezes the composer, badges the drawer and raises 205's bar must not move: a
     // cron asks nothing of anybody, and it is not even happening yet.
-    expect(panel.waiting).toBe(0)
-    // …and it adds no ROW here either (035): the bar above the composer is where it is listed.
-    expect(panel.agents).toEqual([])
-    expect(panel.workflows).toEqual([])
+    expect(sessionPanel(state).waiting).toBe(0)
+    expect(
+      panelRuns(state).active.filter(
+        ({ target }) => target.kind === 'agent' || target.kind === 'workflow',
+      ),
+    ).toEqual([])
   })
 })

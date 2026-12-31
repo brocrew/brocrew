@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import WorkflowEntry from '../../src/renderer/src/components/WorkflowEntry.vue'
 import type { WorkflowRunCard } from '../../src/renderer/src/lib/transcript'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
+import type { RunTarget } from '../../src/renderer/src/lib/panel-runs'
 import SessionPanel from '../../src/renderer/src/components/SessionPanel.vue'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 import type {
@@ -573,12 +574,7 @@ describe("the drawer's workflow row (108)", () => {
     return state
   }
 
-  it('⚠️ is CLICKABLE — the row that shipped permanently disabled', () => {
-    // ⚠️ **108 review, HIGH.** `SECTIONS` gained a fourth entry and `reachable` still built its set
-    // from the other three by hand, so every workflow row rendered `disabled`, wearing "this part of
-    // the conversation is not on screen" about a tool row that was right there. A disabled button
-    // dispatches no click, so the one thing the row exists for could not be done — and nothing
-    // failed, because no test had ever clicked one.
+  it('lists one keyboard-accessible row for the whole workflow', () => {
     const view = mount(SessionPanel, { state: withWorkflow() }, { width: 360 })
     const section = view.q('running-now-rows')
     const rows = [...section.querySelectorAll<HTMLButtonElement>('[data-cy=panel-row]')]
@@ -589,26 +585,27 @@ describe("the drawer's workflow row (108)", () => {
     )
     expect(rows[0]!.getAttribute('role')).toBe('button')
     expect(rows[0]!.tabIndex).toBe(0)
-    expect(rows[0]!.getAttribute('title')).toBe('Show this in the conversation')
+    expect(rows[0]!.getAttribute('title')).toBe('Open run')
     expect(rows[0]!.textContent).toContain('demo-panel')
   })
 
-  it('and the click actually reaches the conversation', () => {
-    // The paired positive for the assertion above: not merely enabled, but wired.
-    const navigated: string[] = []
+  it('opens the workflow in the run viewer', () => {
+    const opened: RunTarget[] = []
     const view = mount(
       SessionPanel,
       {
         state: withWorkflow(),
-
-        onNavigate: (itemId: string) => navigated.push(itemId),
+        fromPane: {
+          onOpenRun: async (target: RunTarget) => {
+            opened.push(target)
+            return true
+          },
+        },
       },
       { width: 360 },
     )
     view.q('running-now-rows').querySelector<HTMLButtonElement>('[data-cy=panel-row]')!.click()
-    expect(navigated).toHaveLength(1)
-    // It points at the `Workflow` tool row, which is where the tree is.
-    expect(navigated[0]).toMatch(/^tool_/)
+    expect(opened).toEqual([{ kind: 'workflow', id: 'wq1demo', label: 'demo-panel' }])
   })
 
   it('a busy workflow leaves the panel’s own waiting count at zero', () => {

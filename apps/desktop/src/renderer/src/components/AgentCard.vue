@@ -238,7 +238,7 @@ const tasks = computed(() =>
 )
 const checklist = computed(() =>
   props.state.items.find(
-    (item): item is PlanItem => item.kind === 'plan' && item.id === props.panel.todo?.itemId,
+    (item): item is PlanItem => item.kind === 'plan' && item.id === props.panel.todo,
   ),
 )
 /** The latest answer to the person, which stays until the next one is there. */
@@ -318,8 +318,6 @@ const reachable = computed(() => {
   const within = props.fromPane?.shown ?? props.state
   for (const section of SECTIONS)
     for (const entry of view[section.key] as PanelEntry[]) wanted.add(entry.itemId)
-  for (const entry of [...view.agents, ...view.workflows]) wanted.add(entry.itemId)
-  if (view.todo) wanted.add(view.todo.itemId)
 
   // Walked over what is RENDERED, which is a different fold from the one listed above whenever the
   // reader has scrolled off the tail. The two folds have their own id spaces, so nothing from the
@@ -591,10 +589,8 @@ const sections = computed(() => {
         :can-stop="props.fromPane?.canStopBackgroundWork === true"
         :on-stop="props.fromPane?.onStopBackgroundWork"
         :on-open-run="props.fromPane?.onOpenRun"
-        :can-navigate="canReach"
         :show-schedule="scheduleShown"
         :read="props.fromPane?.jobsRead !== false"
-        @navigate="emit('navigate', $event)"
       />
       <slot name="agents" />
     </div>
