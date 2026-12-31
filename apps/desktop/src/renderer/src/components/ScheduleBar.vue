@@ -149,6 +149,7 @@ function cellTitle(caveat: string, shown: { full: string }): string {
             </span>
             <span
               class="sch-asks"
+              dir="auto"
               :data-cy="`schedule-asks-${line.id}`"
               :title="
                 [line.notStarted?.detail, line.asks ? cellTitle(ASKS_TITLE, line.asks) : undefined]

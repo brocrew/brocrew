@@ -13,6 +13,11 @@ const props = defineProps<{
 const text = computed(() =>
   props.item.kind === 'turnSummary' ? turnSummaryLine(props.item) : props.item.description,
 )
+const lead = computed(() =>
+  props.item.kind === 'turnSummary' && props.item.status !== undefined
+    ? `${props.item.status} ·`
+    : undefined,
+)
 const { open, toggle, linePressed } = useLineFold()
 </script>
 
@@ -43,7 +48,8 @@ const { open, toggle, linePressed } = useLineFold()
         class="line-words"
         data-cy="summary-words"
         :title="text"
-        :text="text"
+        :lead="lead"
+        :text="lead ? text.slice(lead.length + 1) : text"
       />
       <span
         v-if="item.at !== undefined"
