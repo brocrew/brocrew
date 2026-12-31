@@ -8,7 +8,33 @@ import { powershellPath } from '../../../resources/plugin-host/process-groups.mj
  */
 const ASK = `$ErrorActionPreference = 'Stop'
 $volume = (Get-Volume -DriveLetter $env:BROCREW_DRIVE).UniqueId -replace '.*({.*}).*', '$1'
-$bin = Get-ItemProperty ('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\' + $volume)
+$key = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\BitBucket\\Volume\\' + $volume
+$bin = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+if ($null -eq $bin.MaxCapacity -and -not $bin.NukeOnDelete) {
+  # A read from the Shell materializes the default quota for a drive Windows has not initialized.
+  Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+
+public static class RecycleBinDefaults {
+  [StructLayout(LayoutKind.Sequential)]
+  private struct BinInfo {
+    internal uint Size;
+    internal long UsedBytes;
+    internal long Items;
+  }
+
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+  private static extern int SHQueryRecycleBinW(string path, ref BinInfo info);
+
+  public static int Read(string path) {
+    var info = new BinInfo { Size = (uint)Marshal.SizeOf(typeof(BinInfo)) };
+    return SHQueryRecycleBinW(path, ref info);
+  }
+}
+'@
+  if ([RecycleBinDefaults]::Read($env:BROCREW_DRIVE + ':\\') -ne 0) { return }
+  $bin = Get-ItemProperty -LiteralPath $key
+}
 $mine = $env:BROCREW_DRIVE + ':\\$Recycle.Bin\\' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $used = 0
 if (Test-Path -LiteralPath $mine) {
