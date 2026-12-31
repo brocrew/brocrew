@@ -14,7 +14,13 @@ export function fictionalPlugins(installed = true) {
       installed,
       state: installed ? 'Running' : 'Available',
     },
-    { id: 'fictional-maps', name: 'Fictional Maps', installed: false, state: 'Available' },
+    {
+      id: 'fictional-maps',
+      name: 'Fictional Maps',
+      installed: false,
+      state: 'Available',
+      kinds: ['Read aloud'],
+    },
   ]
   const calls: PluginSettingsRequest[] = [],
     closed = new Set<(screenId: string) => void>()

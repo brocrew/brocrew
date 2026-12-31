@@ -80,7 +80,14 @@ async function openAndSend(
     hooks.restore(sessionId, text, attachments)
     return true
   }
-  const accepted = await store.send(sessionId, text, 'now', attachments)
+  const accepted = await store.send(
+    sessionId,
+    text,
+    'now',
+    attachments,
+    undefined,
+    input.passedOnBy,
+  )
   const home = firstMessageBelongsTo({
     opened: sessionId,
     launchError: null,

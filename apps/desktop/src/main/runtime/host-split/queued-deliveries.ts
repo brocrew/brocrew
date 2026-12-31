@@ -204,6 +204,7 @@ interface QueuedDeliveriesHost {
     Provider,
     ReadonlyMap<string, Pick<ProviderHomesReprovision['profiles'][number], 'state'>>
   >
+  isTheAssistant(conversation: string): boolean
 }
 
 /** Queue handover and the ledger records it writes when it delivers work. */
@@ -715,6 +716,10 @@ export class QueuedDeliveries {
       from?.who === 'a-caller-with-an-id' && says !== null
         ? this.host.theReceiverOf(session.id, facts)
         : {}
+    const whose = () => {
+      const assistant = this.host.isTheAssistant(session.id) ? session.id : null
+      return whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined, assistant)
+    }
     const messageToHold = (
       authorship: QueuedMessage['authorship'],
       drives: string | null,
@@ -760,10 +765,7 @@ export class QueuedDeliveries {
         }
         if (giving !== null && mayHaveArrived(error)) {
           // An agent there may be at it already: the piece stands, and its brief is not sent again.
-          const sent = messageToHold(
-            whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined),
-            this.host.thePieceTheseWordsDrive(session.id, facts),
-          )
+          const sent = messageToHold(whose(), this.host.thePieceTheseWordsDrive(session.id, facts))
           this.recordTheGive(session, giving, sent.id, null, { queued: rowOfHeldMessage(sent) })
           this.host.tellGiverOfItsUnstartedBrief(session.id, sent, sent.id, 'handoff-unconfirmed')
           this.host.heldQueue().endItUnsent(session, sent, { reason: 'handover' })
@@ -806,10 +808,7 @@ export class QueuedDeliveries {
     }
     if (onAStop !== undefined && this.host.itStoppedUnder(session)) return onAStop(sessionId)
     this.host.assertAcceptsMessages(session, 'queue')
-    const held = messageToHold(
-      whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined),
-      this.host.thePieceTheseWordsDrive(session.id, facts),
-    )
+    const held = messageToHold(whose(), this.host.thePieceTheseWordsDrive(session.id, facts))
     const { id } = held
     const queued = rowOfHeldMessage(held)
     if (giving !== null) {

@@ -19,6 +19,19 @@ export interface PluginInstructionSource {
   /** A synchronous reading of the controller's current verified catalogue and install state. */
   instructionCatalogue(): readonly PluginInstructionEntry[] | null
 }
+/** The same reading, where agents get no tools of the plugins that are `silent`. */
+export const withoutToolsOf = (
+  silent: () => readonly string[],
+  source: PluginInstructionSource,
+): PluginInstructionSource => ({
+  instructionCatalogue() {
+    const without = silent()
+    const entries = source.instructionCatalogue()
+    return (
+      entries?.map((one) => (without.includes(one.id) ? { ...one, tools: 'none' } : one)) ?? null
+    )
+  },
+})
 export const PLUGINS_HEADING = 'Plugins'
 const PLUGIN_SUGGESTION =
   'When an available plugin would help, suggest it; the person installs it in Settings → Plugins.'

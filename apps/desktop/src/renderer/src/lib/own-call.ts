@@ -1,5 +1,6 @@
 import { MAYBE_CARRIED_OUT, NOT_CARRIED_OUT } from '@brobot2/shared/call-not-reached'
 import { toolWords } from '@brobot2/shared/tool-naming'
+import { NOT_SENT_YET } from '../../../shared/asked-of-window'
 import { hasDirectRefusalOpening } from '../../../shared/tool-outcome'
 import { TOOL_OUTCOMES_DONE, toolOutcome } from './tool-outcome'
 import type { ToolItem, Undone } from './transcript-tool-contracts'
@@ -45,6 +46,14 @@ const WHAT_IT_DOES: Readonly<Record<string, readonly [what: string, done: string
   // A file, a folder or a web address: what was shown stands in the answer.
   show_to_person: ['', 'shown'],
   find_shown: ['shown files', 'searched'],
+  waiting_for_person: ['what waits', 'read'],
+  open_in_window: ['', 'opened'],
+  answer_for_person: ['answer', 'sent'],
+  write_for_person: ['message', 'sent'],
+  press_for_person: ['', 'done'],
+  change_for_person: ['', 'done'],
+  control_for_person: ['', 'done'],
+  transcribe_recording: ['recording', 'turned into text'],
 }
 /** A tool an older version had. */
 const ANY_CALL = ['call', 'done'] as const
@@ -69,6 +78,8 @@ export const asAHeading = (words: string): string => words.charAt(0).toUpperCase
 export function callWords(item: ToolItem): string {
   if (item.undone !== undefined) return item.undone.says
   if (item.own === undefined) return item.toolSaid ?? item.name
+  if (item.own === 'write_for_person' && item.result?.summary.startsWith(NOT_SENT_YET))
+    return 'message written, not sent'
   const done = TOOL_OUTCOMES_DONE.includes(toolOutcome(item)) ? WHAT_IT_DOES[item.own] : undefined
   return done?.join(' ').trimStart() ?? toolWords(item.own)
 }
@@ -79,6 +90,10 @@ export const callHeading = (item: ToolItem): string =>
     ? callWords(item)
     : asAHeading(callWords(item))
 
+/** The rules under which a call may have been carried out all the same. */
+export const mayBeDone = (rail?: string): rail is 'that-server-may-have-it' | 'not-known' =>
+  rail === 'that-server-may-have-it' || rail === 'not-known'
+
 /**
  * What an answer of one of this app's tools says of a call that did nothing: refused, never
  * arrived, or lost on the way. All of them answer ok.
@@ -88,8 +103,7 @@ export function undoneBy(
 ): Undone | undefined {
   if (item.result?.ok !== true) return undefined
   const answer = item.result.summary
-  if (answer.startsWith(MAYBE_CARRIED_OUT) || item.refusalRail === 'that-server-may-have-it')
-    return 'not-known'
+  if (answer.startsWith(MAYBE_CARRIED_OUT) || mayBeDone(item.refusalRail)) return 'not-known'
   return answer.startsWith(NOT_CARRIED_OUT) ||
     item.told !== undefined ||
     hasDirectRefusalOpening(answer) ||

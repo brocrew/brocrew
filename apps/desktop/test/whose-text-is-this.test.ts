@@ -363,7 +363,7 @@ describe('§3 · the compiled bundle splits where the composer says it does (583
    * ⚠️ **The spans are JS STRING indices into a file read back off a disk in UTF-8**, so the two
    * places a partition could come apart are a section that renders EMPTY and text outside the Basic
    * Multilingual Plane, where a character is two code units and a byte count is not an index.
-   * ⚑ A person's own rules are 16,000 characters of anything they like. ⚠️ D-016 · the project
+   * ⚑ A person's own rules are 20,000 characters of anything they like. ⚠️ D-016 · the project
    * section went from the composer (the factory text has no project lines), and with it the two
    * arms that were about it — an explicitly empty description and no project at all — and the
    * astral project title.

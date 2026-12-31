@@ -41,6 +41,7 @@ interface LedgerWritesHost {
   startupRepairs(): ReadonlySet<string>
   repairingStartup(): boolean
   profileOf(conversation: string): string | null
+  isTheAssistant(conversation: string): boolean
   closeOffersForRecordedHandoff(session: HostedSession, handoff?: object): void
   sayWhenItsWorkMoved(conversation: string): void
   askOnceTheQueueLeftItUndriven(session: HostedSession): void
@@ -353,6 +354,7 @@ export class LedgerWrites {
         this.host.profileOf,
         facts,
         left === undefined ? WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS : left.says,
+        this.host.isTheAssistant(sessionId) ? sessionId : null,
       ),
       ...rebriefs,
       ...providerFailure,

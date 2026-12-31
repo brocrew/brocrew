@@ -8,6 +8,7 @@ import { KeptFiles, type FilesToKeep, type TitledFile } from '../kept-files'
 import { describeConversation } from '../../../shared/conversation-address'
 import { outboundQuestionText } from '../outbound-question-words'
 import { questionPromptForModel } from '../send-overflow'
+import { anAgents, putTogether, type WordsPutTogether } from '../agents-words'
 import type { SendReceipt, SendRecipientState } from '../../../shared/tool-outcome'
 import type { ItsLedger, QuestionLedger, StateLedger } from '../work-records'
 import {
@@ -147,14 +148,14 @@ export class QuestionDelivery {
     asker: string,
     receiver: string,
     request: Parameters<typeof questionText>[1] & { readonly piece?: string | null },
-  ): string {
+  ): WordsPutTogether {
     const { address, line } = this.questionConversation(asker)
     const task = request.piece == null ? null : this.host.onePieceAsItStandsNow(request.piece)
     return outboundQuestionText(
       { called: this.host.whatToCallTheConversation(asker), address, line },
       {
         ...request,
-        prompt: questionPromptForModel(request.prompt, request.files),
+        prompt: putTogether([anAgents(request.prompt), questionPromptForModel('', request.files)]),
         label: request.label ?? task?.label,
         taskTitle: task?.title,
       },
@@ -184,20 +185,23 @@ export class QuestionDelivery {
     const facts = { carriedFor: asked, ...about }
     let to = this.host.theOneInItsPlace(parent)
     try {
-      const wordsFor = (recipient: string): string =>
-        this.outboundQuestionWords(asked, recipient, verdict)
+      const wordsFor = (recipient: string) => {
+        const { text, agents } = this.outboundQuestionWords(asked, recipient, verdict)
+        return { text, facts: { ...facts, agentsWords: agents } }
+      }
       const deliveryState = (outcome: QueueOutcome): SendRecipientState =>
         outcome.outcome === 'sent'
           ? { kind: 'started' }
           : this.host.stateOfARecordedMessage(to, outcome.messageId)
       const deliverNow = async (): Promise<SendRecipientState> => {
+        const words = wordsFor(to)
         const outcome = await this.host.queueMessage(
           to,
-          wordsFor(to),
+          words.text,
           THE_APP_ITSELF,
           [],
           'question',
-          facts,
+          words.facts,
         )
         to = this.host.theOneInItsPlace(to)
         return deliveryState(outcome)
@@ -208,7 +212,8 @@ export class QuestionDelivery {
           async () => {
             to = this.host.theOneInItsPlace(to)
             if (this.host.takesADeliveryNow(to)) return null
-            const kept = await this.host.keptUntilItStarts(to, wordsFor(to), facts, 'question')
+            const { text, facts: itsFacts } = wordsFor(to)
+            const kept = await this.host.keptUntilItStarts(to, text, itsFacts, 'question')
             await this.host.ensureRunning(to, null)
             await this.host.slots().get(to)?.session?.flushing
             return deliveryState(kept)

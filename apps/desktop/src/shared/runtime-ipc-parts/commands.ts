@@ -75,6 +75,9 @@ export type RuntimeCommand =
   | ({ kind: 'decideMoveRequest' } & DecideMoveRequestInput)
   | ({ kind: 'interrupt' } & SessionInput)
   | { kind: 'pause'; act: PauseAct }
+  | { kind: 'assistant' }
+  | { kind: 'switchAssistant'; on: boolean }
+  | { kind: 'startAssistant' }
   | ({ kind: 'stopBackgroundWork' } & StopBackgroundWorkInput)
   | ({ kind: 'close' } & SessionInput)
   | ({ kind: 'refreshConfig' } & SessionInput)
