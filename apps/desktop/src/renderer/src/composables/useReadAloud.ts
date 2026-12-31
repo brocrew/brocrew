@@ -42,12 +42,13 @@ export const isReadingAloud = computed(
 )
 let current: { readonly end: AbortController; readonly over: Promise<unknown> } | null = null
 
-function stop(): void {
+/** Ends what this window reads aloud. */
+export function stopReading(): void {
   current?.end.abort()
   pressed.value = null
 }
 // Before the microphone opens, so that it hears the person and not what is read.
-watch(microphoneIsOpen, (isOpen) => isOpen && stop(), { flush: 'sync' })
+watch(microphoneIsOpen, (isOpen) => isOpen && stopReading(), { flush: 'sync' })
 
 function why(result: Extract<SpokenResult, { ok: false }>, plugin: SpeechPlugin | null): string {
   if (result.error !== null) return result.error
@@ -82,6 +83,9 @@ async function throughThe(
   }
 }
 
+/** `stopped` also where another text took its place; `unchosen` where a person has to choose first. */
+type Ended = 'read' | 'stopped' | 'failed' | 'unchosen'
+
 async function begin(
   key: string,
   /** Who reads now, null for the computer's own voice; undefined where a person has to choose. */
@@ -90,23 +94,18 @@ async function begin(
     who: SpeechPlugin | null,
     signal: AbortSignal,
     phase: (now: SpeakingPhase) => void,
-  ) => Promise<SpokenResult>,
-  haveThemChoose: () => void,
-): Promise<void> {
+  ) => Promise<SpokenResult | 'stopped'>,
+): Promise<Ended> {
   const before = current
   before?.end.abort()
   const end = new AbortController()
   let who: SpeechPlugin | null | undefined
-  const mine = (async (): Promise<SpokenResult> => {
+  const mine = (async (): Promise<SpokenResult | 'stopped'> => {
     // The line to the plugin is free again before the next text takes it.
     await before?.over
     // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
     who = await whoReadsNow()
-    if (end.signal.aborted) return { ok: true }
-    if (who === undefined) {
-      haveThemChoose()
-      return { ok: true }
-    }
+    if (end.signal.aborted || who === undefined) return { ok: true }
     return read(who, end.signal, (now) => {
       if (!end.signal.aborted) pressed.value = { key, now }
     })
@@ -114,20 +113,86 @@ async function begin(
   current = { end, over: mine }
   pressed.value = { key, now: 'starting' }
   const result = await mine
-  if (end.signal.aborted) return
+  if (end.signal.aborted) return 'stopped'
   current = null
+  // Another window's text ended it: the computer's own voice is one for all windows.
+  if (result === 'stopped') {
+    pressed.value = null
+    return result
+  }
   pressed.value = result.ok ? null : { key, now: 'failed', why: why(result, who ?? null) }
+  if (who === undefined) return 'unchosen'
+  return result.ok ? 'read' : 'failed'
 }
 
-interface ReadAloud {
-  readonly who: ReturnType<typeof whoReads>
-  readonly choose: (plugin: string | null) => Promise<void>
-  /** Asks again who there is. */
+/** Whose words a text is. */
+export interface Speaker {
+  readonly sessionId: string
+  readonly profileId: string | null | undefined
+  /** The agent's name, where it is known. */
+  readonly name: string | null
+}
+const keyOf = (sessionId: string, item: Words): string => `${sessionId} ${item.ordinal ?? item.id}`
+
+/** What is read aloud of these words: none in the middle of a turn. */
+export const readable = ({ endsTurn, streaming, text }: Words): string[] =>
+  endsTurn && !streaming ? spokenParagraphs(text) : []
+
+/** What a press beside a text does, whoever asked for it; null where nothing here can read aloud. */
+export function useReader() {
+  const client = useClientApi().desktop?.speaking
+  const { state, read, choose } = useSpeakingChoice(client)
+  const whoReadsNow = async (): Promise<SpeechPlugin | null | undefined> => {
+    await read()
+    return whoReads(state.value).inUse === null ? undefined : state.value.chosen
+  }
+  return computed(() => {
+    if (!client) return null
+    const who = whoReads(state.value)
+    // Without a voice of the computer's own, a plugin that speaks can still be chosen here.
+    if (!hasOwnVoice() && who.choices.length === 1) return null
+    return {
+      who,
+      choose,
+      /** Asks again who there is. */
+      look: read,
+      now: (sessionId: string, item: Words): Reading | 'failed' | null => {
+        const key = keyOf(sessionId, item)
+        return pressed.value?.key === key ? pressed.value.now : null
+      },
+      whyNot: () => pressed.value?.why,
+      /** Reads it, in place of what this window reads now; answers when it is over. */
+      start(by: Speaker, item: Words): Promise<Ended> {
+        const paragraphs = readable(item)
+        const slug = foldProfileName(by.profileId || DEFAULT_PROFILE_ID)
+        const agent = { slug, name: by.name?.trim() || slug }
+        return begin(keyOf(by.sessionId, item), whoReadsNow, async (chosen, signal, phase) =>
+          chosen
+            ? throughThe(chosen, client, paragraphs, agent, signal, phase)
+            : readWithOwnVoice(paragraphs, signal, () => phase('playing')),
+        )
+      },
+    }
+  })
+}
+type AReader = NonNullable<ReturnType<typeof useReader>['value']>
+
+/** Once these words sound or wait for an agent to finish speaking; never, where they end before. */
+export const onceHeard = (reader: AReader, sessionId: string, item: Words): Promise<Reading> =>
+  new Promise((resolve) => {
+    const end = watch(pressed, () => {
+      const now = reader.now(sessionId, item)
+      if (now === 'starting') return
+      end()
+      if (now === 'playing' || now === 'waiting') resolve(now)
+    })
+  })
+
+interface ReadAloud extends Pick<AReader, 'who' | 'whyNot' | 'choose'> {
   readonly look: () => void
   readonly of: (item: Words) => Reading | 'failed' | null
-  readonly whyNot: () => string | undefined
   /** Reads it, or ends that; has the person choose with `choose` first, where nobody has yet. */
-  readonly press: (item: Words, paragraphs: readonly string[], choose: () => void) => void
+  readonly press: (item: Words, choose: () => void) => void
 }
 const READ_ALOUD: InjectionKey<ComputedRef<ReadAloud | null>> = Symbol('reads a text aloud')
 
@@ -136,44 +201,26 @@ export function provideReadAloud(
   conversation: () => { sessionId: string; meta: { profileId?: string | null } | null },
   agentName: Readonly<Ref<string | null>>,
 ): void {
-  const client = useClientApi().desktop?.speaking
-  const { state, read, choose } = useSpeakingChoice(client)
-  const whoReadsNow = async (): Promise<SpeechPlugin | null | undefined> => {
-    await read()
-    return whoReads(state.value).inUse === null ? undefined : state.value.chosen
-  }
-  const keyOf = (item: Words): string => `${conversation().sessionId} ${item.ordinal ?? item.id}`
+  const reader = useReader()
   provide(
     READ_ALOUD,
     computed(() => {
-      if (!client) return null
-      const who = whoReads(state.value)
-      // Without a voice of the computer's own, a plugin that speaks can still be chosen here.
-      if (!hasOwnVoice() && who.choices.length === 1) return null
+      if (!reader.value) return null
+      const { who, choose, look, now, whyNot, start } = reader.value
+      const of = (item: Words) => now(conversation().sessionId, item)
       return {
         who,
         choose,
-        look: () => void read(),
-        of: (item) => (pressed.value?.key === keyOf(item) ? pressed.value.now : null),
-        whyNot: () => pressed.value?.why,
-        press(item, paragraphs, haveThemChoose) {
-          const key = keyOf(item)
-          if (pressed.value?.key === key && pressed.value.now !== 'failed') {
-            stop()
-            return
-          }
-          const slug = foldProfileName(conversation().meta?.profileId || DEFAULT_PROFILE_ID)
-          const agent = { slug, name: agentName.value?.trim() || slug }
+        look: () => void look(),
+        of,
+        whyNot,
+        async press(item, haveThemChoose) {
+          const reading = of(item)
+          if (reading !== null && reading !== 'failed') return stopReading()
           if (who.inUse === null) return haveThemChoose()
-          void begin(
-            key,
-            whoReadsNow,
-            async (chosen, signal, phase) =>
-              chosen
-                ? throughThe(chosen, client, paragraphs, agent, signal, phase)
-                : readWithOwnVoice(paragraphs, signal, () => phase('playing')),
-            haveThemChoose,
-          )
+          const { sessionId, meta } = conversation()
+          const by = { sessionId, profileId: meta?.profileId, name: agentName.value }
+          if ((await start(by, item)) === 'unchosen') haveThemChoose()
         },
       }
     }),
@@ -192,13 +239,10 @@ export function useReadAloud(words: () => Words): ComputedRef<
   | null
 > {
   const aloud = inject(READ_ALOUD, null)
-  const paragraphs = computed(() => {
-    const { endsTurn, streaming, text } = words()
-    return endsTurn && !streaming ? spokenParagraphs(text) : []
-  })
+  const hasWords = computed(() => readable(words()).length > 0)
   return computed(() => {
     const reader = aloud?.value
-    if (!reader || paragraphs.value.length === 0) return null
+    if (!reader || !hasWords.value) return null
     const now = reader.of(words())
     return {
       who: reader.who,
@@ -207,7 +251,7 @@ export function useReadAloud(words: () => Words): ComputedRef<
       now,
       why: now === 'failed' ? reader.whyNot() : undefined,
       canPress: !microphoneIsOpen.value,
-      press: (choose) => reader.press(words(), paragraphs.value, choose),
+      press: (choose) => reader.press(words(), choose),
     }
   })
 }

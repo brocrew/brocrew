@@ -260,6 +260,11 @@ export const CONTROLS_INPUT = toolInputVocabulary(CONTROLS, {
     "'stop-now' pauses and stops every agent, you too. Say first that you do it: your turn can end before you hear how it went.",
   'emergency-stop': "'emergency-stop' does the same and ends their programs and commands.",
   setting: "'setting' sets one thing on the page General in Settings.",
+  'read-aloud':
+    "'read-aloud' reads the last answer in a conversation aloud, your own if you name none. Anything you speak yourself then waits until it is over.",
+  'stop-reading': "'stop-reading' ends that.",
+  'who-reads':
+    "'who-reads' chooses who reads aloud on this computer: the computer itself or a plugin. If the name is not one of them, the answer lists those.",
 })
 
 export const SETTINGS_INPUT = toolInputVocabulary(SETTINGS, {
