@@ -20,7 +20,7 @@ export interface SpeakingAgent {
 }
 export interface SpeakingClient {
   /** What is known now, at once; the plugins are asked beside it, and a change is told. */
-  read(): Promise<SpeakingState>
+  read(fresh?: true): Promise<SpeakingState>
   choose(plugin: string | null): Promise<SpeakingState>
   onChanged(listener: () => void): () => void
   /** Has the plugin named read a text of this agent aloud; answers when it ends. */

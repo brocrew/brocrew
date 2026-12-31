@@ -195,6 +195,52 @@ async function messageBox(
   }
 }
 
+it('does not offer a previously ready plugin while the picker refresh is pending', async () => {
+  const old = { chosen: SPEECH, plugins: [SPEECH] }
+  const b = await messageBox(old, true)
+  const unavailable = 'Set up the fictional plugin to dictate.'
+  let answer!: (state: DictationState) => void
+  const fresh = new Promise<DictationState>((resolve) => (answer = resolve))
+  b.dictation.read.mockImplementation((wait?: true) => (wait ? fresh : Promise.resolve(old)))
+
+  await b.press('dictation-who')
+  await expect.poll(b.menuIsOpen).toBe(true)
+  expect(b.dictation.read).toHaveBeenCalledWith(true)
+  expect(b.m.all(`dictation-choose-${SPEECH.id}`)).toEqual([])
+  expect(b.m.q('dictation-choose-own').textContent).toContain('This Mac')
+  answer({ chosen: { ...SPEECH, unavailable }, plugins: [{ ...SPEECH, unavailable }] })
+  await expect.poll(() => b.m.q('dictation-menu').textContent).toContain(unavailable)
+  expect(b.m.all(`dictation-choose-${SPEECH.id}`)).toEqual([])
+})
+
+it('shows the chosen plugin’s reason at the microphone without starting a recording', async () => {
+  const reason = 'Set up the fictional plugin to dictate.'
+  const b = await messageBox({
+    chosen: { ...SPEECH, unavailable: reason },
+    plugins: [{ ...SPEECH, unavailable: reason }],
+  })
+  await b.press('voice-mic')
+  await expect.poll(b.menuIsOpen).toBe(true)
+  await expect.poll(() => b.m.q('dictation-menu').textContent).toContain(reason)
+  expect(b.m.all(`dictation-choose-${SPEECH.id}`)).toEqual([])
+  expect(b.dictation.microphone).not.toHaveBeenCalled()
+  expect(b.dictation.choose).not.toHaveBeenCalled()
+})
+
+it('can check again from the microphone when every plugin needs setup', async () => {
+  const b = await messageBox(
+    {
+      chosen: null,
+      plugins: [{ ...SPEECH, unavailable: 'Finish the fictional setup.' }],
+    },
+    true,
+  )
+  b.quietly({ chosen: null, plugins: [SPEECH] })
+  await b.press('dictation-who')
+  await expect.poll(b.menuIsOpen).toBe(true)
+  await expect.poll(() => b.m.all(`dictation-choose-${SPEECH.id}`).length).toBe(1)
+})
+
 it('shows on a Mac only the microphone until there are two to choose from, then who it is', async () => {
   const b = await messageBox({ chosen: null, plugins: [] }, true)
   expect(b.mic().title).toBe('Speech becomes text on this Mac.')
@@ -217,6 +263,7 @@ it('shows on a Mac only the microphone until there are two to choose from, then 
   expect(b.menuIsOpen()).toBe(false)
   expect(b.mic().title).toBe(SPEECH.note)
   await b.press('dictation-who')
+  await expect.poll(() => b.m.all('dictation-choose-own').length).toBe(1)
   await b.press('dictation-choose-own')
   await expect.poll(b.who).toEqual(['This Mac'])
   expect(b.dictation.choose).toHaveBeenLastCalledWith(null)
@@ -424,6 +471,7 @@ it('gives a kept recording to whoever is chosen now, and only when the person pr
   await b.speak()
   await b.answer({ ok: false, error: null })
   await b.press('dictation-who')
+  await expect.poll(() => b.m.all(`dictation-choose-${other.id}`).length).toBe(1)
   await b.press(`dictation-choose-${other.id}`)
   await expect.poll(b.who).toEqual([other.name])
   expect(asked()).toEqual([SPEECH.id])

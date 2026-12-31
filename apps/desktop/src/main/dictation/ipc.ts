@@ -12,9 +12,9 @@ export function registerDictationIpc(
   const only = (event: IpcMainInvokeEvent): void => {
     if (!isAppWindow(event)) throw new Error('Dictation is for the app’s own windows.')
   }
-  ipc.handle(DICTATION_CHANNELS.read, (event) => {
+  ipc.handle(DICTATION_CHANNELS.read, (event, fresh: unknown) => {
     only(event)
-    return service.state()
+    return fresh === true ? service.refresh() : service.state()
   })
   ipc.handle(DICTATION_CHANNELS.choose, (event, plugin: unknown) => {
     only(event)
