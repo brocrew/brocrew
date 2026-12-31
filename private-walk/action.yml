@@ -1,0 +1,62 @@
+name: Walk the existing hosted desktop packages
+description: Exercise the pinned private preview and unsigned comparison using fictional data and services
+inputs:
+  joined-executable:
+    description: Path to the packaged 0.2.108 executable in the current runner
+    required: true
+  baseline-executable:
+    description: Path to the packaged 0.2.107 executable in the current runner
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: 3ea15f438c6170092259aa2ea945e4d00bf7b81d
+        path: plugin-source
+        persist-credentials: false
+    - name: Prepare the fictional walk
+      shell: bash
+      env:
+        WALK_KIT: '${{ github.action_path }}'
+        WALK_JOINED_EXE: '${{ inputs.joined-executable }}'
+        WALK_BASELINE_EXE: '${{ inputs.baseline-executable }}'
+      run: |
+        test ! -e private-walk
+        mkdir private-walk
+        cp -R "$WALK_KIT/." private-walk/
+        bash private-walk/entry.sh "$WALK_JOINED_EXE" "$WALK_BASELINE_EXE"
+    - if: runner.os == 'Windows'
+      uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+    - name: Same-fixture update and return, drafts across Quit, Arabic and Read aloud
+      shell: bash
+      run: bash private-walk/rehearse.sh day
+    - name: Renewed fictional sign-in, Pause and Resume
+      if: ${{ !cancelled() && env.WALK_PREPARED == '1' }}
+      shell: bash
+      run: bash private-walk/rehearse.sh sign-in
+    - if: ${{ !cancelled() && runner.os == 'Windows' && env.WALK_PREPARED == '1' }}
+      uses: Vampire/setup-wsl@v7
+      with: { distribution: Ubuntu-24.04, wsl-version: 2 }
+    - name: Server file and folder on the desktop and paired phone page
+      if: ${{ !cancelled() && runner.os == 'Windows' && env.WALK_PREPARED == '1' }}
+      shell: pwsh
+      run: ./private-walk/folders/windows.ps1
+    - name: Server file and folder on the desktop and paired phone page
+      if: ${{ !cancelled() && runner.os == 'macOS' && env.WALK_PREPARED == '1' }}
+      shell: bash
+      run: |
+        if ! command -v qemu-system-aarch64 >/dev/null; then brew install qemu; fi
+        kit="$PWD/private-walk/folders"
+        export WALK_ROOT="$RUNNER_TEMP/folders" WALK_PROOF="$RUNNER_TEMP/evidence/folders"
+        export WALK_RELAY_SCRIPT="$kit/relay.mjs" FOLDER_WALK_SDK_VERSION=0.3.358
+        bash "$kit/linux-on-hosted-mac.sh" v24.22.0 node "$kit/folder-walk.mjs"
+    - if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: 'composition-walk-${{ runner.os }}'
+        path: |
+          ${{ runner.temp }}/evidence/
+          ${{ runner.temp }}/servers-walk-evidence/
+        retention-days: 7
+        if-no-files-found: warn
