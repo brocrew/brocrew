@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, expect } from 'vitest'
-import { agentCallerId } from '../../src/main/runtime/agent-tools'
+import { agentCallerId, agentToolsFor } from '../../src/main/runtime/agent-tools'
+import { answerCodexToolCall } from '../../../../packages/runtime/src/codex/agent-tools'
+import type { AgentToolAnswer } from '@brobot2/runtime'
 import { archivedConversationsIn } from '../../src/main/archived-file'
 import type { RuntimeHost } from './test-host'
 import { aServiceWorld, type AServiceWorld } from './a-service-world'
 
 export const ORIGINAL = 'Please check the fictional release notes.'
-export const HANDOVER = 'The target owns this subject.'
+const HANDOVER = 'The target owns this subject.'
 export const movedWords = (original = ORIGINAL) =>
   `Hand-over from the offering agent:\n\n${HANDOVER}\n\nThe person’s own words:\n\n> ${original}`
 
@@ -72,4 +74,36 @@ export function aHandoverRowThatFails(
     append(id, ordinal, event, at)
   }
   return { attempts: () => attempts, restore: () => (world.store.append = append) }
+}
+
+export async function throughMoveTool(
+  host: RuntimeHost,
+  source: string,
+  args: Record<string, unknown>,
+) {
+  const final = agentToolsFor(host, source)
+  let seen: AgentToolAnswer | undefined
+  const wrapped = {
+    ...final,
+    tools: final.tools.map((tool) =>
+      tool.name !== 'ask_question'
+        ? tool
+        : {
+            ...tool,
+            call: async (input: Record<string, unknown>) => {
+              seen = await tool.call(input)
+              return seen
+            },
+          },
+    ),
+  }
+  const carrier = await answerCodexToolCall(wrapped, {
+    namespace: final.server,
+    tool: 'ask_question',
+    arguments: args,
+  })
+  expect(seen).toBeDefined()
+  expect(carrier.success).toBe(true)
+  expect(carrier.contentItems).toEqual([{ type: 'inputText', text: seen!.text }])
+  return seen!
 }

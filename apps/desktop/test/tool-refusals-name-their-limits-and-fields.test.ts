@@ -40,7 +40,7 @@ describe('tool refusals name their limits and fields without keeping caller text
       'What the conversation that gave you this needs to read. Anything over 2,000 characters arrives as a file the reader is pointed to.',
     )
     expect(z.globalRegistry.get(tool('ask_question').input.question!)?.description).toBe(
-      'What you need answered, in your own words. Anything over 2,000 characters arrives as a file the reader is pointed to. It shows under Waiting on you with Markdown: **bold**, lists, `code` for ids and paths, and links to files.',
+      'With move_to, write the hand-over in your own words, within 2,000 characters. Say what should move, what is already known or done, and what is still open. Keep it to the work being moved. The person sees these exact words before pressing Move, and the receiving agent gets them unchanged. Otherwise, write what you need answered in your own words. Anything over 2,000 characters arrives as a file the reader is pointed to. It shows under Waiting on you with Markdown: **bold**, lists, `code` for ids and paths, and links to files.',
     )
     expect(z.globalRegistry.get(tool('request_action').input.action!)?.description).toBe(
       'What the person should do, in plain words. Anything over 2,000 characters arrives as a file the reader is pointed to. It shows under Waiting on you with Markdown: **bold**, lists, `code` for ids and paths, and links to files.',

@@ -184,7 +184,7 @@ describe('agent tool replies keep their text without generated navigation links'
     }
     const offer = tools.find((one) => one.name === 'ask_question')?.input['move_to']
     expect(offer === undefined ? undefined : z.globalRegistry.get(offer)?.description).toContain(
-      "Reuse relevant work here; offer move_to when continuing there helps. Only the person's press moves the request.",
+      "Only the person’s press moves the request.",
     )
   })
 

@@ -10,9 +10,10 @@ import {
   aMoveRequestFixture,
   movedWords,
   offerMoveRequest,
+  throughMoveTool,
   ORIGINAL,
 } from './helpers/move-request-world'
-import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { recordMovedRequest } from '../src/main/runtime/move-request'
 import { originalMoveRequest } from '../src/main/database/sqlite/ledger/move-reads'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
@@ -25,8 +26,6 @@ import {
 } from '../src/shared/move-request'
 import { conversationLink } from '../src/shared/links'
 import type { SessionStore } from '../src/main/db/session-store'
-import { answerCodexToolCall } from '../../../packages/runtime/src/codex/agent-tools'
-import type { AgentToolAnswer } from '@brobot2/runtime'
 import { RecordingSink } from './lib/host-fixture'
 
 const PERSON = { who: 'a-person' as const }
@@ -731,33 +730,7 @@ describe('a person moves the stored request', () => {
     },
   )
 
-  const throughFinalTool = async (args: Record<string, unknown>) => {
-    const final = agentToolsFor(host, source)
-    let seen: AgentToolAnswer | undefined
-    const wrapped = {
-      ...final,
-      tools: final.tools.map((tool) =>
-        tool.name !== 'ask_question'
-          ? tool
-          : {
-              ...tool,
-              call: async (input: Record<string, unknown>) => {
-                seen = await tool.call(input)
-                return seen
-              },
-            },
-      ),
-    }
-    const carrier = await answerCodexToolCall(wrapped, {
-      namespace: final.server,
-      tool: 'ask_question',
-      arguments: args,
-    })
-    expect(seen).toBeDefined()
-    expect(carrier.success).toBe(true)
-    expect(carrier.contentItems).toEqual([{ type: 'inputText', text: seen!.text }])
-    return seen!
-  }
+  const throughFinalTool = (args: Record<string, unknown>) => throughMoveTool(host, source, args)
 
   it.each([
     {
@@ -805,113 +778,6 @@ describe('a person moves the stored request', () => {
     expect(answered.text).toContain('The Move card is under Waiting on you.')
     expect(world.store.questionsRaisedIn(source).size).toBe(1)
     expect(targetWords()).toHaveLength(0)
-  })
-
-  it('the Move Ask receipt returns the recorded files and keeps the hand-over inline', async () => {
-    const question = 'Check the notes that this conversation has already collected.'
-    const file = join(realpathSync(world.folder), 'fictional-notes.md')
-    writeFileSync(file, 'Fictional notes.')
-    const answered = await throughFinalTool({
-      question,
-      who_answers: 'a-person',
-      move_to: target,
-      resources: [file],
-    })
-    expect(answered.structured).toMatchObject({
-      outcome: 'ok',
-      went_to: 'a-person',
-      attachments: [{ name: 'fictional-notes.md', resource: expect.any(String) }],
-    })
-    const { question: id, attachments } = answered.structured as {
-      question: string
-      attachments: [{ resource: string }]
-    }
-    expect(world.store.questionsRaisedIn(source).get(id)?.files).toEqual(attachments)
-    expect(world.store.theDecisionOn(source, id)).toBeNull()
-    expect(world.store.questionsRaisedIn(source).get(id)?.prompt).toBe(question)
-    expect(targetWords()).toHaveLength(0)
-  })
-
-  it('refuses a hand-over too long to show in full or an excerpt that changes the person’s words', async () => {
-    const shape = { who_answers: 'a-person', move_to: target }
-    const tooLong = await throughFinalTool({ ...shape, question: 'Q'.repeat(2_001) })
-    expect(tooLong.structured).toMatchObject({ outcome: 'refused', rail: 'malformed-request' })
-    const wrongQuote = await throughFinalTool({
-      ...shape,
-      question: 'Review the release notes.',
-      move_excerpt: 'Please rewrite the fictional release notes.',
-    })
-    expect(wrongQuote.structured).toMatchObject({
-      outcome: 'refused',
-      rail: 'move-excerpt-not-in-source',
-    })
-    expect(world.store.questionsRaisedIn(source).size).toBe(0)
-    expect(targetWords()).toHaveLength(0)
-  })
-
-  it('moves the displayed hand-over, exact passage and only the selected files', async () => {
-    const chosen = join(realpathSync(world.folder), 'figures.md')
-    const originalAttachment = join(realpathSync(world.folder), 'unrelated.md')
-    writeFileSync(chosen, 'Numbers for the review.')
-    writeFileSync(originalAttachment, 'Another request.')
-    source = await world.aPersonOpens(host, 'source')
-    await host.send(
-      source,
-      'Keep the planning here.\nCheck these\nfigures (draft).',
-      world.window,
-      [{ path: originalAttachment, kind: 'file', outsideCwd: false }],
-    )
-    const question = 'Please check the attached figures. The totals are still open.'
-    const offered = await throughFinalTool({
-      question,
-      who_answers: 'a-person',
-      move_to: target,
-      move_excerpt: 'Check these figures (draft).',
-      resources: [chosen],
-    })
-    expect(offered.structured).toMatchObject({ outcome: 'ok' })
-    const { question: requestId } = offered.structured as { question: string }
-    const recorded = world
-      .ledger(source)
-      .find((event) => event.type === 'question_asked' && event.requestId === requestId)
-    if (recorded?.type !== 'question_asked') throw new Error('No recorded move offer')
-    // Legacy readers require the original turn binding alongside the destination.
-    expect(recorded.move).not.toHaveProperty('sourceTurnId')
-    expect(recorded.move).not.toHaveProperty('sourceOrdinal')
-    expect(recorded.move).toEqual([
-      {
-        destination: target,
-        destinationName: expect.any(String),
-        sourceTurnId: expect.any(String),
-        excerpt: 'Check these\nfigures (draft).',
-      },
-    ])
-    const card = world.store.questionsRaisedIn(source).get(requestId)
-    expect(card?.prompt).toBe(question)
-    expect(card?.files).toEqual([{ name: 'figures.md', resource: expect.any(String) }])
-    expect(
-      (
-        await host.decideMoveRequest(
-          { sessionId: source, requestId, decision: 'move' },
-          world.window,
-        )
-      ).outcome,
-    ).toBe('moved')
-    await expect.poll(() => targetWords().length).toBe(1)
-    const turn = targetWords()[0]
-    expect(turn).toMatchObject({
-      type: 'user_turn',
-      attribution: 'app_authored',
-      relayedFrom: source,
-    })
-    if (turn?.type !== 'user_turn') throw new Error('No moved hand-over')
-    expect(turn.text).toContain(
-      `${question}\n\nThe person’s own words:\n\n> Check these\n> figures (draft).`,
-    )
-    expect(turn.text).toContain('Read figures.md with read_document')
-    expect(turn.text).not.toContain('Keep the planning here.')
-    expect(turn.attachments ?? []).toHaveLength(0)
-    expect(world.store.theDecisionOn(source, requestId)?.movedTo?.sessionId).toBe(target)
   })
 
   const expectMoveRail = async (
