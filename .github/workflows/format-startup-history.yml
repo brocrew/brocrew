@@ -1,0 +1,40 @@
+name: Prepare startup history
+on:
+  push:
+    branches: [scratch/format-startup-history]
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - name: Format and keep the exact diff
+        run: |
+          mkdir -p "$RUNNER_TEMP/startup-preparation"
+          git diff --name-only HEAD^^ HEAD^ | xargs pnpm exec prettier --write
+          git diff --binary > "$RUNNER_TEMP/startup-preparation/format.patch"
+      - name: Check startup history and the underlying repair
+        run: |
+          pnpm run typecheck
+          pnpm run setup:browser
+          pnpm exec vitest run --project dom apps/desktop/test/dom/runtime-screen-behaviour.dom.test.ts
+          pnpm exec vitest run --project desktop apps/desktop/test/startup-repairs-follow-the-first-list.test.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: startup-format
+          path: ${{ runner.temp }}/startup-preparation
+          if-no-files-found: ignore
+          retention-days: 3
