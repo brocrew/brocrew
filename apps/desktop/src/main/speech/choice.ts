@@ -23,6 +23,8 @@ export class PluginChoice {
   /** The plugins there were to choose from when that was last known. */
   private known: readonly SpeechPlugin[] | null = null
   private asking: Promise<void> | undefined
+  private reading: Promise<boolean> | undefined
+  private installed: readonly string[] = []
   constructor(private readonly deps: ChoiceDeps) {}
 
   /**
@@ -32,10 +34,12 @@ export class PluginChoice {
    */
   now(): SpeechChoice {
     const kept = this.deps.kept()
+    if (!kept || this.known === null) return { chosen: kept, plugins: this.known }
     const chosen =
-      kept === null || this.known === null
-        ? kept
-        : (this.known.find((one) => one.id === kept.id) ?? null)
+      this.known.find(({ id }) => id === kept.id) ??
+      (this.installed.includes(kept.id)
+        ? { ...kept, unavailable: 'This plugin doesn’t offer this here.' }
+        : null)
     return { chosen, plugins: this.known }
   }
 
@@ -47,30 +51,38 @@ export class PluginChoice {
     return this.now()
   }
 
-  /** One that is installed and no longer offers this stays chosen until the person picks another. */
-  private withTheChosen(
-    installed: readonly string[],
-    plugins: readonly SpeechPlugin[],
-  ): readonly SpeechPlugin[] {
-    const kept = this.deps.kept()
-    const silent = kept && installed.includes(kept.id) && !plugins.some(({ id }) => id === kept.id)
-    return silent ? [...plugins, kept] : plugins
+  async refresh(): Promise<SpeechChoice> {
+    if (!(await this.askOnce())) this.state()
+    return this.now()
   }
 
   private async askThePlugins(): Promise<void> {
     for (let tries = 0; tries < TRIES && !this.deps.ending.aborted; tries++) {
       if (tries > 0) await new Promise((again) => setTimeout(again, ASK_AGAIN).unref())
-      const before = JSON.stringify(this.known)
-      const list = await this.deps.list()?.catch(() => undefined)
-      if (list?.complete) this.known = this.withTheChosen(list.installed, list.plugins)
-      if (JSON.stringify(this.known) !== before) this.deps.changed()
-      if (list?.complete) return
+      if (await this.askOnce()) return
     }
   }
 
+  private askOnce(): Promise<boolean> {
+    return (this.reading ??= this.readList().finally(() => {
+      this.reading = undefined
+    }))
+  }
+
+  private async readList(): Promise<boolean> {
+    const list = await this.deps.list()?.catch(() => undefined)
+    if (!list?.complete) return false
+    const before = JSON.stringify(this.now())
+    this.known = list.plugins
+    this.installed = list.installed
+    if (JSON.stringify(this.now()) !== before) this.deps.changed()
+    return true
+  }
+
   choose(id: string | null): void {
-    const plugin = id === null ? null : this.known?.find((one) => one.id === id)
-    if (plugin === undefined) throw new Error('This plugin is not there to choose.')
+    const plugin = id === null ? null : this.now().plugins?.find((one) => one.id === id)
+    if (plugin === undefined || plugin?.unavailable !== undefined)
+      throw new Error('This plugin is not there to choose.')
     this.deps.keep(plugin)
     this.deps.changed()
   }

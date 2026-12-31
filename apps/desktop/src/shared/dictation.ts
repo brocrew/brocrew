@@ -21,7 +21,7 @@ export type DictationResult =
 
 export interface DictationClient {
   /** What is known now, at once; the plugins are asked beside it, and a change is told. */
-  read(): Promise<DictationState>
+  read(fresh?: true): Promise<DictationState>
   choose(plugin: string | null): Promise<DictationState>
   onChanged(listener: () => void): () => void
   /**

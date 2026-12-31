@@ -51,9 +51,10 @@ const Line = z.object({
 
 /** The installed plugins that speak, whether they run or not. */
 export const speakingPlugins = (
-  controller: Pick<PluginLifecycleController, 'status' | 'declarations'>,
+  controller: Pick<PluginLifecycleController, 'status' | 'declarations' | 'screen'>,
   visible: (id: string) => boolean,
-): Promise<SpeechPlugins> => pluginsWith(controller, visible, speakingNote)
+  handle?: LifecycleWorkspace,
+): Promise<SpeechPlugins> => pluginsWith(controller, visible, speakingNote, 'speaking', handle)
 
 /** Has a running plugin of this workspace read the text in `file` aloud. */
 export async function speakWith(
@@ -70,10 +71,12 @@ export async function speakWith(
 }
 
 /** The app's side of both: what it asks over its line to the plugin host. */
-export function speakingOver(channel: PersonChannel) {
+export function speakingOver(channel: PersonChannel, readiness = false) {
   return {
     async speakingPlugins(): Promise<SpeechPlugins> {
-      return SpeechPluginsShape.parse(await channel.call({ kind: 'speaking-plugins' }))
+      return SpeechPluginsShape.parse(
+        await channel.call({ kind: 'speaking-plugins', ...(readiness ? { readiness } : {}) }),
+      )
     },
     async speak(
       pluginId: string,

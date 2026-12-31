@@ -73,6 +73,9 @@ export class DictationService {
     return this.choice.state()
   }
 
+  refresh(): Promise<DictationState> {
+    return this.choice.refresh()
+  }
   choose(id: string | null): DictationState {
     this.choice.choose(id)
     return this.choice.now()

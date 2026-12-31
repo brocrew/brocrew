@@ -26,6 +26,7 @@ import { PluginPackageVault } from './vault'
 import { ConsumerCommand, connectPersonPluginControl } from './person-control'
 import { DICTATION_FEATURE, dictationOver } from './dictation'
 import { SPEAKING_FEATURE, speakingOver } from './speaking'
+import { SPEECH_READINESS_FEATURE } from './speech'
 import { KINDS_FEATURE } from '../plugin-kinds'
 import type { PersonProjection } from './types'
 import { Installation } from '../state/format'
@@ -846,8 +847,12 @@ export async function connectPluginSettings(options: {
           },
         }
       : {}),
-    ...(features.includes(DICTATION_FEATURE) ? dictationOver(channel) : {}),
-    ...(features.includes(SPEAKING_FEATURE) ? speakingOver(channel) : {}),
+    ...(features.includes(DICTATION_FEATURE)
+      ? dictationOver(channel, features.includes(SPEECH_READINESS_FEATURE))
+      : {}),
+    ...(features.includes(SPEAKING_FEATURE)
+      ? speakingOver(channel, features.includes(SPEECH_READINESS_FEATURE))
+      : {}),
     async install(pluginId, consent) {
       await mutate('install', pluginId, consent)
     },

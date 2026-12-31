@@ -16,6 +16,24 @@ Settings → Plugins shows beside a plugin's name which jobs the app would give 
 
 For an installed plugin they come from its own manifest. Before installing, the app reads the manifest beside the archive, at the archive's address with `.json` in place of `.tar` or `.tar.gz`, and checks it against the list's `manifestSha256`. The page never waits for that file, and without it there are no words. The list itself says nothing about jobs: app versions refuse a list with a field they don't know.
 
+### Speech choices
+
+A package with a supported speech hook and its own explanatory text can appear in the
+microphone picker (Speech to text), or in the picker beside Read aloud (Read aloud).
+These choices live beside the actions. The filters in Settings → Plugins describe
+the package's capabilities.
+
+For those declared directions, the app asks the installed plugin's admin server
+for `GET /v1/speech-readiness` with the existing workspace header. The reply is
+a JSON object with optional `dictation` and `speaking` fields. Each is either
+`{"ready":true}` or `{"ready":false,"reason":"Set up the plugin to dictate."}`.
+Use a short reason a person can act on. Readiness describes known local setup.
+The app refreshes the plugin choices on opening the picker. An explicit unready
+reply removes that direction from the choices. A missing or unusable reply leaves the
+declared hook offered. A saved selection stays selected, with the plugin's reason
+shown when available. If setup changes before use, return the reason from the
+ordinary speech or transcription action.
+
 ## Download and install
 
 The list URL and host policy are app-owned. Archive URLs must be credential-free HTTPS port 443 GitHub release URLs under `/brocrew/<repo>/releases/download/<tag>/<asset>`. The shared downloader allows at most three redirects. Only chains starting at an allowed BroCrew release URL may use the exact asset hosts `release-assets.githubusercontent.com` and `objects.githubusercontent.com`; neither asset host is a starting URL. Every return to GitHub must still use an allowed BroCrew release path. The fixed raw list URL may redirect only to itself, never to another URL or host. No runtime GitHub token, cookies, Authorization header, referrer or URL/query logging. Each request has one deadline and consuming byte cap. List loading is bounded to five seconds; archive transfers stop only after thirty seconds without receiving bytes, not after a fixed total duration. An archive must match its exact list size/SHA256 before staging, then its manifest and every payload file are checked by the existing bounded USTAR/gzip verifier.

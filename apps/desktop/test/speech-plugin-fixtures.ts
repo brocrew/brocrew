@@ -18,9 +18,22 @@ export async function cleanupSpeechPlugins(): Promise<void> {
 export type PluginAnswer = (request: IncomingMessage, response: ServerResponse) => void
 
 /** A plugin's own server on this computer, which answers a recording with `answer`. */
-export async function pluginServer(answer: PluginAnswer) {
+export async function pluginServer(
+  answer: PluginAnswer,
+  readiness: PluginAnswer = (_, response) => json(response, 404, {}),
+) {
+  const checked: Array<{ method?: string; workspace?: string; authorization?: string }> = []
   const asked: { url?: string; authorization?: string; file: string; agent?: unknown }[] = []
   const server = createServer((request, response) => {
+    if (request.url === '/v1/speech-readiness') {
+      checked.push({
+        method: request.method,
+        workspace: request.headers['x-brocrew-workspace'] as string | undefined,
+        authorization: request.headers.authorization,
+      })
+      readiness(request, response)
+      return
+    }
     let body = ''
     request.on('data', (part) => (body += String(part)))
     request.on('end', () => {
@@ -41,7 +54,7 @@ export async function pluginServer(answer: PluginAnswer) {
       }),
   )
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`
-  return { asked, admin: () => ({ url, headers: { Authorization: 'Bearer fictional' } }) }
+  return { asked, checked, admin: () => ({ url, headers: { Authorization: 'Bearer fictional' } }) }
 }
 export const json = (response: ServerResponse, status: number, body: unknown) => {
   response.writeHead(status, { 'Content-Type': 'application/json' })
@@ -53,9 +66,10 @@ export async function connectedPlugin(
   id: string,
   declared: (manifest: PluginManifest) => PluginManifest,
   answer: PluginAnswer,
+  readiness?: PluginAnswer,
 ) {
   const f = await fixture({}, id)
-  const plugin = await pluginServer(answer)
+  const plugin = await pluginServer(answer, readiness)
   const pkg = packageFixture({ manifest: declared(f.pkg.manifest) })
   const start = f.opts.runtime.start.bind(f.opts.runtime)
   const controller = await PluginLifecycleController.open({

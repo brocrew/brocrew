@@ -51,6 +51,9 @@ export class SpeakingService {
   state(): SpeakingState {
     return this.with(this.choice.state())
   }
+  async refresh(): Promise<SpeakingState> {
+    return this.with(await this.choice.refresh())
+  }
   choose(id: string | null): SpeakingState {
     this.choice.choose(id)
     return this.with(this.choice.now())
@@ -60,7 +63,6 @@ export class SpeakingService {
   silent(): readonly string[] {
     const chosen = this.chosen()
     if (chosen === undefined) return []
-    // Not known yet: asked now, for the next message.
     const known = this.choice.now().plugins ?? this.choice.state().plugins ?? []
     return known.map(({ id }) => id).filter((id) => id !== chosen?.id)
   }
