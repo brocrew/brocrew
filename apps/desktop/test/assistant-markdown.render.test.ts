@@ -87,10 +87,10 @@ describe('the chat preset is tuned for what an agent writes', () => {
 
   it('keeps a plain lead in the first paragraph without parsing it as markdown or HTML', () => {
     expect(renderChatMarkdown('The customer is in **Germany**.', 'Added:')).toBe(
-      '<p><span class="md-lead">Added:</span> The customer is in <strong>Germany</strong>.</p>\n',
+      '<p><span class="md-lead">Added:</span> <span dir="auto">The customer is in <strong>Germany</strong>.</span></p>\n',
     )
     expect(renderChatMarkdown('A note.', '<img src=x> **label**')).toBe(
-      '<p><span class="md-lead">&lt;img src=x&gt; **label**</span> A note.</p>\n',
+      '<p><span class="md-lead">&lt;img src=x&gt; **label**</span> <span dir="auto">A note.</span></p>\n',
     )
   })
 
@@ -102,7 +102,9 @@ describe('the chat preset is tuned for what an agent writes', () => {
     }
     expect(
       renderChatMarkdown('[draft]: https://example.test\n\nRead [draft].', 'Added:'),
-    ).toContain('<p><span class="md-lead">Added:</span> Read <a href="https://example.test"')
+    ).toContain(
+      '<p><span class="md-lead">Added:</span> <span dir="auto">Read <a href="https://example.test"',
+    )
   })
 
   it('a single newline is a line break — a settled reply keeps the shape it streamed with', () => {

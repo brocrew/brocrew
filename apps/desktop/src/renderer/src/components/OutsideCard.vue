@@ -142,6 +142,7 @@ const heading = computed(() => {
           <span
             v-if="!expanded || !exchange.hidePreviewWhenExpanded"
             class="exchange-preview"
+            dir="auto"
             data-cy="exchange-preview"
             >{{ preview }}</span
           >

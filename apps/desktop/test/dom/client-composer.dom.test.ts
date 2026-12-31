@@ -166,3 +166,21 @@ it('requests a pathless paste during dispatch, leaves text paste alone, and show
   )
   expect(composer.pasteImage).toHaveBeenCalledOnce()
 })
+
+it('follows new words in the same box without moving the caret or the controls', async () => {
+  const { view } = screen(operations())
+  const box = view.q('prompt-input') as HTMLTextAreaElement
+  box.focus()
+  for (const [words, direction] of [
+    ['واش نخليو PDF؟', 'rtl'],
+    ['Oui, merci.', 'ltr'],
+  ] as const) {
+    box.value = words
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+    await nextTick()
+    expect(getComputedStyle(box).direction).toBe(direction)
+    expect(getComputedStyle(box.parentElement!).direction).toBe('ltr')
+    expect(box.selectionStart).toBe(words.length)
+    expect(box.selectionEnd).toBe(words.length)
+  }
+})

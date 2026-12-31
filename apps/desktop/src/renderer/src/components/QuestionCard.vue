@@ -534,6 +534,7 @@ watch(
           <span
             v-if="part.header"
             class="header"
+            dir="auto"
             :data-cy="item ? `user-input-header-${part.id}` : undefined"
             >{{ part.header }}</span
           >{{ ' '
@@ -596,7 +597,7 @@ watch(
               >
                 <use href="#i-check" />
               </svg>
-              {{ option.label }}
+              <bdi>{{ option.label }}</bdi>
             </button>
             <MarkdownWords
               v-if="option.description"
@@ -622,7 +623,7 @@ watch(
             data-cy="question-option"
             :data-option="option.label"
           >
-            {{ option.label }}
+            <bdi>{{ option.label }}</bdi>
             <MarkdownWords
               v-if="readOnly && option.description"
               :text="option.description"
@@ -637,6 +638,7 @@ watch(
           <input
             v-if="item"
             class="box"
+            dir="auto"
             type="text"
             :data-cy="boxHook(part)"
             :aria-labelledby="answerLabels[index]"
@@ -650,6 +652,7 @@ watch(
           <textarea
             v-else
             class="box"
+            dir="auto"
             rows="1"
             data-cy="question-box"
             :aria-labelledby="answerLabels[index]"
