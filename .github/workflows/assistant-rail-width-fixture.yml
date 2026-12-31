@@ -1,0 +1,41 @@
+name: Check the rail fixture at the app width
+on:
+  push:
+    branches: ['tmp/assistant-rail-width-fixture']
+permissions:
+  contents: read
+jobs:
+  rail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Use the fixture candidate
+        run: |
+          git switch --detach HEAD^
+          git log -1 --format='Fixture candidate %H, tree %T'
+      - uses: ./.github/actions/setup-desktop
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Rail geometry with the app's column width
+        run: >-
+          pnpm exec vitest run --project dom
+          a-list-names-the-server-and-says-it-is-away
+          every-string-a-rail-row-does-not-draw rail-rhythm
+      - name: Control with the original fixture
+        if: ${{ !cancelled() }}
+        run: |
+          git switch --detach d5332eeb1940f5898de5a5e3fdfc53ae861ebb19
+          if pnpm exec vitest run --project dom a-list-names-the-server-and-says-it-is-away; then
+            echo 'Original fixture also passed'
+            exit 1
+          fi
