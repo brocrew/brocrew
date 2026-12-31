@@ -18,6 +18,8 @@ const APP_WAITS = HOST_WAITS + 60_000
 /** A plugin's sentences travel over the app's line, which a frame over 16 KiB ends. */
 export const LONGEST_SENTENCE = 300
 const LONGEST_NOTE = 200
+export const SPEECH_READINESS_FEATURE = 'speech-readiness-v1'
+const READINESS_WAIT = 2_000
 export const cut = (words: string, longest: number): string =>
   words.length > longest ? words.slice(0, longest - 1).trimEnd() + '…' : words
 
@@ -41,6 +43,7 @@ const SpeechPluginShape = z.strictObject({
   id: z.string(),
   name: z.string(),
   note: z.string().max(LONGEST_NOTE),
+  unavailable: z.string().max(LONGEST_SENTENCE).optional(),
 })
 export const SpeechPluginsShape = z.strictObject({
   complete: z.boolean(),
@@ -57,9 +60,11 @@ export interface SpeechPlugins {
 
 /** The installed plugins with such a sentence, whether they run or not. */
 export async function pluginsWith(
-  controller: Pick<PluginLifecycleController, 'status' | 'declarations'>,
+  controller: Pick<PluginLifecycleController, 'status' | 'declarations' | 'screen'>,
   visible: (id: string) => boolean,
   noteOf: (manifest: PluginManifest) => string | null,
+  direction: 'dictation' | 'speaking',
+  handle?: LifecycleWorkspace,
 ): Promise<SpeechPlugins> {
   const { cards, evidence } = await controller.status()
   const installed = cards.filter((card) => card.installed && visible(card.id))
@@ -70,7 +75,11 @@ export async function pluginsWith(
       const manifest = await controller.declarations(id)
       if (!manifest) complete = false
       const note = manifest ? noteOf(manifest) : null
-      return note === null ? [] : [{ id, name, note }]
+      if (note === null) return []
+      const reason = handle
+        ? await speechUnavailable(controller, handle, id, noteOf, direction).catch(() => undefined)
+        : undefined
+      return [{ id, name, note, ...(reason === undefined ? {} : { unavailable: reason }) }]
     }),
   )
   return { complete, installed: installed.map(({ id }) => id), plugins: plugins.flat() }
@@ -162,6 +171,37 @@ export async function withItsServer<T>(
         asked.end(body === undefined ? undefined : JSON.stringify(body))
       }),
   )
+}
+
+const Unready = z.object({ ready: z.literal(false), reason: z.string().trim().min(1) })
+const ReadinessReply = z.object({
+  dictation: z.unknown().optional(),
+  speaking: z.unknown().optional(),
+})
+
+/** Only an explicit refusal removes a declared capability from the choices. */
+async function speechUnavailable(
+  controller: Pick<PluginLifecycleController, 'screen'>,
+  handle: LifecycleWorkspace,
+  id: string,
+  noteOf: (manifest: PluginManifest) => string | null,
+  direction: keyof z.infer<typeof ReadinessReply>,
+): Promise<string | undefined> {
+  const plugin = runningPlugin(controller, handle, id, noteOf)
+  if ('off' in plugin) return
+  const reason = await withItsServer(
+    plugin.connection,
+    plugin.workspaceId,
+    new AbortController().signal,
+    READINESS_WAIT,
+    async (ask) => {
+      const reply = await ask('/speech-readiness')
+      if (!reply.ok) return
+      const said = Unready.safeParse(ReadinessReply.parse(JSON.parse(reply.body))[direction])
+      if (said.success) return cut(said.data.reason, LONGEST_SENTENCE)
+    },
+  )
+  return typeof reason === 'string' ? reason : undefined
 }
 
 /** The app's side: one call to the plugin host that `signal` can end. */

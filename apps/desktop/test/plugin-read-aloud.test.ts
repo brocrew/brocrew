@@ -51,8 +51,8 @@ it('says that a plugin that is not running was given nothing', async () => {
 })
 
 describe('a text over the line to the plugins', () => {
-  async function connected(answer: PluginAnswer) {
-    const f = await connectedPlugin(ID, voiced, answer)
+  async function connected(answer: PluginAnswer, readiness?: PluginAnswer) {
+    const f = await connectedPlugin(ID, voiced, answer, readiness)
     const phases: SpeakingPhase[] = []
     const signal = new AbortController()
     const send = () =>
@@ -137,7 +137,24 @@ describe('a text over the line to the plugins', () => {
     await f.lineStands()
   })
 
-  it('lists the plugin without asking it anything', async () => {
+  it('lists readiness by direction and keeps speech action errors on the normal path', async () => {
+    const reason = 'Choose a fictional voice first.'
+    const f = await connected(
+      (_, response) => json(response, 400, { error: reason }),
+      (_, response) =>
+        json(response, 200, { dictation: { ready: true }, speaking: { ready: false, reason } }),
+    )
+    expect(await f.client.speakingPlugins!()).toMatchObject({
+      complete: true,
+      plugins: [{ id: ID, unavailable: reason }],
+    })
+    expect(await f.send()).toEqual({ error: reason })
+    expect(f.plugin.asked).toHaveLength(1)
+    expect(f.plugin.checked).toHaveLength(1)
+    expect(f.phases).toEqual([])
+  })
+
+  it('lists a legacy plugin from its declaration when readiness is unsupported', async () => {
     const f = await connected((_request, response) => json(response, 404, {}))
     expect(await f.client.speakingPlugins!()).toEqual({
       complete: true,
@@ -145,5 +162,6 @@ describe('a text over the line to the plugins', () => {
       plugins: [{ id: ID, name: 'Fictional Speech', note: NOTE }],
     })
     expect(f.plugin.asked).toEqual([])
+    expect(f.plugin.checked).toHaveLength(1)
   })
 })

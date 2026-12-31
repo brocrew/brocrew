@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, useId, useTemplateRef } from 'vue'
 import type { DictationState } from '../../../shared/dictation'
-import { usePlaceNavigator } from '../composables/usePlaceNavigator'
 import { whoHears } from '../composables/useSpeechChoice'
 import LoadingCards from './LoadingCards.vue'
 import SpeechMenu from './SpeechMenu.vue'
@@ -12,6 +11,7 @@ import SpeechMenu from './SpeechMenu.vue'
  */
 const props = defineProps<{
   state: DictationState
+  look: () => Promise<void>
   /** Whether this computer has a way of its own. */
   own: boolean
   listening: boolean
@@ -21,21 +21,17 @@ const props = defineProps<{
   /** The assistant's: a round blue microphone, red while it listens. */
   round?: boolean
 }>()
-const emit = defineEmits<{ press: []; look: []; choose: [plugin: string | null] }>()
+const emit = defineEmits<{ press: []; choose: [plugin: string | null] }>()
 
 const hears = computed(() => whoHears(props.state, props.own))
 const inUse = computed(() => hears.value.inUse)
+const unavailable = computed(() => props.state.chosen?.unavailable)
 const plugins = computed(() => hears.value.plugins)
 const choices = computed(() => hears.value.choices)
 
-const navigator = usePlaceNavigator()
 const menuId = `dictation-${useId()}`
 const menu = useTemplateRef('menu')
 defineExpose({ openMenu: () => menu.value?.open() })
-function openPlugins(): void {
-  menu.value?.close()
-  navigator?.openPlugins()
-}
 </script>
 
 <template>
@@ -56,7 +52,7 @@ function openPlugins(): void {
       <svg class="icon" aria-hidden="true"><use href="#i-mic" /></svg>
     </button>
     <button
-      v-if="inUse && choices.length > 1"
+      v-if="inUse && (choices.length > 1 || hears.pluginsUnavailable)"
       type="button"
       class="who"
       :disabled="locked"
@@ -74,22 +70,15 @@ function openPlugins(): void {
       heading="Dictation on this computer"
       :choices="choices"
       :in-use="inUse?.id"
+      :reason="unavailable"
       cy="dictation"
-      @look="emit('look')"
+      :look="look"
       @choose="(id) => emit('choose', id)"
     >
       <template v-if="choices.length === 0">
         <!-- Where the plugins never answer, their own page says why. -->
         <LoadingCards v-if="plugins === null" :count="1" />
-        <p v-else>Needs a plugin that turns speech into text.</p>
-        <button
-          class="bb-button"
-          type="button"
-          data-cy="dictation-open-plugins"
-          @click="openPlugins"
-        >
-          Open Plugins
-        </button>
+        <p v-else-if="!hears.pluginsUnavailable">Needs a plugin that turns speech into text.</p>
       </template>
     </SpeechMenu>
   </div>

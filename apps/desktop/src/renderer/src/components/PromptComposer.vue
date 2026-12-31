@@ -197,13 +197,18 @@ const voice = useVoiceInput({
 })
 /** Counts the presses, so that one taken back while it still reads the choice starts nothing. */
 let presses = 0
-async function dictate(): Promise<void> {
+async function dictate(showChoice = true): Promise<void> {
   const began = handing.value
   const press = ++presses
   // Another BroCrew on this computer may have changed the choice, and doesn't tell this one.
   await dictation.read()
   // Meanwhile the person may have left this message box, or it holds another draft.
-  if (mounted && press === presses && handing.value === began) await voice.start()
+  if (!mounted || press !== presses || handing.value !== began) return
+  if (speechPlugin.value?.unavailable !== undefined) {
+    if (showChoice) control.value?.openMenu()
+    return
+  }
+  await voice.start()
 }
 const control = ref<InstanceType<typeof DictationControl> | null>(null)
 /**
@@ -556,7 +561,7 @@ defineExpose({
   async dictateEarly(isStillWanted: () => boolean): Promise<void> {
     const bridge = speechPlugin.value ? recorder : composer.voice
     beforeEarly = voice.version.value
-    if (!voiceActive.value && (await bridge.isAllowed?.()) && isStillWanted()) await dictate()
+    if (!voiceActive.value && (await bridge.isAllowed?.()) && isStillWanted()) await dictate(false)
   },
   /** Ends the recording and has it written down. */
   stopDictating: () => voice.stop(),
@@ -764,7 +769,7 @@ defineExpose({
           :locked="voiceActive"
           :round="aside"
           @press="voicePhase === 'listening' ? voice.stop() : dictate()"
-          @look="dictation.read()"
+          :look="() => dictation.read(true)"
           @choose="(plugin) => dictation.choose(plugin)"
         />
         <template v-if="state === 'busy' && !props.awaitingSend">

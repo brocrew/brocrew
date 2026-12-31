@@ -12,9 +12,9 @@ export function registerSpeakingIpc(
   const only = (event: IpcMainInvokeEvent): void => {
     if (!isAppWindow(event)) throw new Error('Reading aloud is for the app’s own windows.')
   }
-  ipc.handle(SPEAKING_CHANNELS.read, (event) => {
+  ipc.handle(SPEAKING_CHANNELS.read, (event, fresh: unknown) => {
     only(event)
-    return service.state()
+    return fresh === true ? service.refresh() : service.state()
   })
   ipc.handle(SPEAKING_CHANNELS.choose, (event, plugin: unknown) => {
     only(event)

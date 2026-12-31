@@ -158,16 +158,51 @@ it('does not count in another workspace of this computer, which has no such plug
   expect(s.transcribe).not.toHaveBeenCalled()
 })
 
-it('keeps a chosen plugin that is installed and no longer offers this, until another is picked', async () => {
+it('keeps a saved choice whose installed version lacks dictation out of the picker', async () => {
   const s = service()
   await known(s)
   s.service.choose(SPEECH.id)
   s.list.mockResolvedValue({ complete: true, installed: [SPEECH.id], plugins: [] })
   const later = s.open()
   await known(s, later)
-  expect(later.state()).toEqual({ chosen: SPEECH, plugins: [SPEECH] })
+  expect(later.state()).toEqual({
+    chosen: { ...SPEECH, unavailable: 'This plugin doesn’t offer this here.' },
+    plugins: [],
+  })
+  expect(() => later.choose(SPEECH.id)).toThrow()
   later.choose(null)
   await vi.waitFor(() => expect(later.state()).toEqual({ chosen: null, plugins: [] }))
+})
+
+it('keeps the last verified choice if the service is temporarily incomplete', async () => {
+  const s = service()
+  await s.service.refresh()
+  s.service.choose(SPEECH.id)
+  s.list.mockResolvedValue({ complete: false, installed: [], plugins: [] })
+  expect(await s.service.refresh()).toEqual({ chosen: SPEECH, plugins: [SPEECH] })
+  s.service.close()
+})
+
+it('keeps a saved choice while it becomes unavailable and then ready again', async () => {
+  const s = service()
+  await known(s)
+  s.service.choose(SPEECH.id)
+  const unavailable = 'Finish the fictional setup.'
+  s.list.mockResolvedValue({
+    complete: true,
+    installed: [SPEECH.id],
+    plugins: [{ ...SPEECH, unavailable }],
+  })
+  await vi.waitFor(() =>
+    expect(s.service.state()).toEqual({
+      chosen: { ...SPEECH, unavailable },
+      plugins: [{ ...SPEECH, unavailable }],
+    }),
+  )
+  expect(() => s.service.choose(SPEECH.id)).toThrow()
+  expect(JSON.parse(readFileSync(s.settings, 'utf8')).dictation).toEqual(SPEECH)
+  s.list.mockResolvedValue({ complete: true, installed: [SPEECH.id], plugins: [SPEECH] })
+  await vi.waitFor(() => expect(s.service.state()).toEqual({ chosen: SPEECH, plugins: [SPEECH] }))
 })
 
 it('leaves Settings and Cancel their way to the plugins while recordings wait', async () => {

@@ -85,6 +85,9 @@ describe('what a plugin that turns speech into text brings', () => {
               evidence: { installed: [ID], pending },
             }) as never,
           declarations: async () => declared,
+          screen: () => {
+            throw new Error('No running plugin.')
+          },
         },
         () => true,
       )
@@ -154,8 +157,8 @@ it('says that a plugin that is not running was given nothing', async () => {
 })
 
 describe('a recording over the line to the plugins', () => {
-  async function connected(answer: PluginAnswer) {
-    const f = await connectedPlugin(ID, speaking, answer)
+  async function connected(answer: PluginAnswer, readiness?: PluginAnswer) {
+    const f = await connectedPlugin(ID, speaking, answer, readiness)
     const file = join(f.root, 'one.webm')
     await writeFile(file, 'fictional sound')
     const signal = new AbortController()
@@ -177,6 +180,87 @@ describe('a recording over the line to the plugins', () => {
       { url: '/v1/transcribe', authorization: 'Bearer fictional', file: f.file },
     ])
     await f.lineStands()
+  })
+
+  it('marks a declared plugin only when that workspace reports an unready direction', async () => {
+    const reason = 'Set up the fictional plugin to dictate.'
+    let reply: unknown = { dictation: { ready: false, reason }, speaking: 'malformed sibling' }
+    const f = await connected(
+      (_, response) => json(response, 400, { error: reason }),
+      (_, response) => json(response, 200, reply),
+    )
+    const visible = { id: ID, name: 'Fictional Speech', note: NOTE }
+    const expected = { complete: true, installed: [ID], plugins: [visible] }
+    expect(await f.client.dictationPlugins!()).toEqual({
+      ...expected,
+      plugins: [{ ...visible, unavailable: reason }],
+    })
+    expect(f.plugin.checked).toEqual([
+      {
+        method: 'GET',
+        authorization: 'Bearer fictional',
+        workspace: expect.any(String),
+      },
+    ])
+
+    expect(await f.send()).toEqual({ error: reason })
+    expect(f.plugin.asked).toHaveLength(1)
+    expect(f.plugin.checked).toHaveLength(1)
+    for (const answer of [
+      { dictation: { ready: true } },
+      { dictation: { ready: false } },
+      { speaking: 'malformed sibling' },
+      { ready: false, reason },
+    ]) {
+      reply = answer
+      expect(await f.client.dictationPlugins!()).toEqual(expected)
+    }
+    await f.lineStands()
+  })
+
+  it('keeps the declared offer if the readiness reply times out', async () => {
+    const f = await connected(
+      (_, response) => json(response, 200, { text: 'words' }),
+      () => {},
+    )
+    expect(await f.client.dictationPlugins!()).toMatchObject({
+      complete: true,
+      plugins: [{ id: ID, name: 'Fictional Speech', note: NOTE }],
+    })
+    expect(f.plugin.checked).toHaveLength(1)
+    expect(await f.send()).toEqual({ error: null })
+    expect(f.plugin.checked).toHaveLength(1)
+  })
+
+  it('gives the action its original time to connect to a starting plugin', async () => {
+    const f = await fixture()
+    const manifest = speaking(f.pkg.manifest)
+    const plugin = await pluginServer((_, response) => json(response, 200, { text: 'words' }))
+    const connecting = deferred<typeof plugin>()
+    const limit = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      const send = transcribeWith(
+        {
+          screen: () =>
+            ({
+              package: { manifest },
+              connection: connecting.promise,
+              workspaceId: 'fictional',
+            }) as never,
+        },
+        {} as never,
+        ID,
+        join(f.root, 'one.webm'),
+        new AbortController().signal,
+      )
+      expect(limit).not.toHaveBeenCalledWith(2_000)
+      connecting.resolve(plugin)
+      expect(await send).toEqual({ error: null })
+      expect(plugin.asked).toHaveLength(1)
+      expect(plugin.checked).toEqual([])
+    } finally {
+      limit.mockRestore()
+    }
   })
 
   it('brings the plugin’s own sentence, cut when no message could hold it', async () => {
