@@ -89,6 +89,28 @@ it.each(['ask', 'auto'] as const)(
 )
 
 it.each([
+  ['read', 'ask'],
+  ['unread', null],
+] as const)(
+  'says in one line all that is still to choose, and then only what is left, the default %s',
+  async (_, defaultApprovalMode) => {
+    providersBridge()
+    const m = mountLauncher(vi.fn(), {
+      defaultApprovalMode,
+      approvalDefaultChosen: false,
+      lists: listsWithLastPick('claude', undefined, false),
+    })
+    await settle()
+    const says = () => m.q('send-blocked').querySelector('.notice-words')?.textContent?.trim()
+    expect(says()).toBe('Choose Ask or Auto and a model before sending.')
+    m.q('choose-auto').click()
+    await settle()
+    expect(says()).toBe('Choose a model before sending.')
+    expect((m.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
+  },
+)
+
+it.each([
   ['codex', 'MacIntel', 'Edits this folder without asking. Asks before most other changes.'],
   ['codex', 'Win32', 'Asks when needed. May edit files or run commands without asking.'],
   ['claude', 'MacIntel', 'Asks before acting.'],
@@ -174,7 +196,14 @@ it.each([null, 'ask', 'auto'] as const)(
       m.q('choose-' + mode).click()
       await settle()
     }
+    // Once chosen, only the reading is waited for: no line for it, its reason is on the button.
+    expect(m.all('send-blocked').map((one) => one.textContent?.trim())).toEqual(
+      mode === null ? ['Choose Ask or Auto before sending.'] : [],
+    )
     const send = m.q('send-prompt') as HTMLButtonElement
+    expect(send.title).toBe(
+      mode === null ? 'Choose Ask or Auto before sending.' : 'Checking your settings…',
+    )
     expect(send.disabled).toBe(true)
     send.click()
     m.host
