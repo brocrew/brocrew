@@ -1,0 +1,113 @@
+name: Private preview sign-in repair checks
+
+on:
+  push:
+    branches: [scratch-private-preview-repair-checks]
+
+permissions:
+  contents: read
+
+env:
+  PREVIEW_SOURCE: 670e830127dee8824ccb054b597305cc3de3bef8
+  PREVIEW_TREE: b376d47a718e37bee2c37adda9e4c71bbb5ef2b8
+  LANDED_BASE: 8cceba027eede3d9fad049d7b51186f891b5b6fc
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+  PYTHONUTF8: '1'
+
+jobs:
+  focused:
+    name: Sign-in tests, types, lint and formatting
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Use the Windows profile temp path by its long name
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          if ($temp.Contains('~') -or -not (Test-Path -LiteralPath $temp -PathType Container)) {
+            throw 'No long Windows profile temp path'
+          }
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify the repaired head, exact tree and all three removals
+        run: |
+          set -euo pipefail
+          python join/build_private_preview.py
+          test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }}
+      - name: Types and lint
+        run: bash "$RUNNER_TEMP/join-evidence/check.sh" static
+      - name: Formatting
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          result=0
+          pnpm run format:check >"$RUNNER_TEMP/fmt.log" 2>&1 || result=$?
+          if [[ "$result" -ne 0 ]]; then grep -E '^\[warn\] [a-zA-Z0-9/_-]+\.ts$' "$RUNNER_TEMP/fmt.log" || true; fi
+          exit "$result"
+      - name: Renewed or refused sign-in, Stop, Resume and assistant receipt tests
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: |
+          result=0
+          pnpm exec vitest run --project desktop \
+            a-conversation-reopens-on-a-renewed-sign-in a-moved-sign-in-holds-what-agents-send \
+            a-refused-codex-sign-in-is-said-signed-out a-refused-sign-in-on-a-server \
+            a-shared-sign-in-change-reaches-every-profile-on-it a-start-refused-for-its-sign-in-is-told-by-kind \
+            a-stop-ends-what-waits-for-resume sign-in-reopens-run-one-at-a-time \
+            the-assistant-hears-one-ending-of-a-cut-turn >"$RUNNER_TEMP/focused.log" 2>&1 || result=$?
+          python -I "$RUNNER_TEMP/join-evidence/console-summary.py" "$RUNNER_TEMP/focused.log"
+          exit "$result"
+  health:
+    name: Code health against landed main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify source
+        run: |
+          python join/build_private_preview.py
+          test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
+          git merge-base --is-ancestor "$LANDED_BASE" HEAD
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install dependencies and code health tools
+        run: |
+          pnpm install --frozen-lockfile
+          for plugin in plugins/*/; do
+            if [ -f "$plugin/package-lock.json" ]; then
+              npm ci --ignore-scripts --no-audit --no-fund --prefix "$plugin"
+            fi
+          done
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/code-health
+      - name: Run the gate and report counts only
+        run: |
+          node --test scripts/code-health/gate.test.mjs
+          status=0
+          node scripts/code-health/gate.mjs --clone-base "$LANDED_BASE" --out "$RUNNER_TEMP/health" >"$RUNNER_TEMP/health.log" 2>&1 || status=$?
+          if [[ -f "$RUNNER_TEMP/health/report.md" ]]; then grep '^|' "$RUNNER_TEMP/health/report.md"; fi
+          exit "$status"
