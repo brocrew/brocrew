@@ -49,18 +49,19 @@
    }
  }
  
-@@ -252,6 +259,10 @@
+@@ -252,6 +259,11 @@
    return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []
  }
  const playing = () => (playersSeen().at(-1)?.players ?? 0) > 0
-+const playerTrace = () => {
-+  const path = join(dirname(shots), 'voice-player.jsonl')
++const voiceTrace = (name = 'player') => {
++  const path = join(dirname(shots), `voice-${name}.jsonl`)
 +  return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []
 +}
++const playerTrace = () => voiceTrace()
  
  async function pluginPage(expression) {
    for (const one of await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) {
-@@ -279,19 +290,19 @@
+@@ -279,19 +291,19 @@
    const card = page.locator('[data-plugin="elevenlabs"]').first()
    await card.getByRole('button', { name: 'Install', exact: true }).click({ timeout: 45000 })
    await click(mark('plugin-review-confirm'))
@@ -89,15 +90,23 @@
    await click(mark('plugin-close'))
    await box()
  }
-@@ -305,8 +316,29 @@
+@@ -305,11 +317,33 @@
  const heardOrMoved = () => page.locator(`${popup} ${mark('assistant-heard')}, ${popup} ${mark('assistant-doing')}`)
    .filter({ visible: true }).count()
  
+-async function firstVoiceSelection() {
+-  const spoken = 'There is a place on the six o’clock ferry.'
+-  await api('send', { sessionId: target, text: `SAY ${spoken}` })
+-  await answerWith(spoken)
+-  await box()
 +const nativeSample = 'There is a place on the six o’clock ferry. Bring the harbour map and wait beside the small blue door.'
 +const elevenLabsSample = 'The afternoon ferry has a place beside the window.'
++const assignedProfile = 'harbour-reader'
++const unassignedProfile = 'harbour-plain'
 +
 +async function expectNativeReading(label, press) {
 +  const previous = playerTrace().length
++  const routed = voiceTrace('routing').length
 +  const requests = voiceRequests().length
 +  await press()
 +  await until(() => playerTrace().slice(previous).some(({ kind, event }) => kind === 'native' && event === 'starting'),
@@ -111,16 +120,16 @@
 +  assert(ended.event === 'finished', `${label}: the computer voice completed playback`, ended)
 +  assert(voiceRequests().length === requests && playerTrace().slice(previous).every(({ kind }) => kind === 'native'),
 +    `${label}: no answer text was sent for ElevenLabs synthesis`)
++  assert(voiceTrace('routing').slice(routed).some(({ action, slug }) => action === 'read' && slug === unassignedProfile),
++    `${label}: the reader received the unassigned answer author’s profile`)
 +  await shot(`${label} computer voice finished`)
 +}
 +
- async function firstVoiceSelection() {
--  const spoken = 'There is a place on the six o’clock ferry.'
-+  const spoken = nativeSample
-   await api('send', { sessionId: target, text: `SAY ${spoken}` })
-   await answerWith(spoken)
-   await box()
-@@ -339,31 +371,30 @@
++async function firstVoiceSelection(assignment) {
+   const before = await until(async () => {
+     const state = await speechState()
+     return state.plugins?.some((plugin) => plugin.id === 'elevenlabs' && !plugin.unavailable) && state
+@@ -339,31 +373,37 @@
      playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
      'one press opens the picker without starting either voice')
    await shot('first read opens the picker silently')
@@ -137,12 +146,12 @@
 -
 -  await quit()
 -  await launch()
-+  await expectNativeReading('preview with an unassigned agent', () => choice.click())
-+  assert((await speechState()).chosen?.id === 'elevenlabs', 'ElevenLabs remains the shared reader after fallback')
++  await expectAssignedReading('first picker choice', () => choice.click(), assignment)
 +}
 +
 +async function assignElevenLabsVoice() {
 +  const at = lines().length
++  const routed = voiceTrace('routing').length
 +  await api('send', { sessionId: target, text: `PLUGIN elevenlabs choose_voice {"voice_id":"v1"}\nSAY ${elevenLabsSample}` })
 +  const receipt = await until(() => lines().slice(at).find((line) =>
 +    / of mcp__elevenlabs__choose_voice:/.test(line) && /Birch|v1/.test(line)), 'the answer author chose the fictional voice', 65000)
@@ -151,28 +160,37 @@
    await box()
 -  await until(async () => (await speechState()).chosen?.id === 'elevenlabs',
 -    'the reader choice survives Quit')
-+}
-+
-+async function alreadySelectedElevenLabs() {
-   const reopened = voiceRequests().length
-   await readButton().click()
+-  const reopened = voiceRequests().length
+-  await readButton().click()
 -  await until(() => voiceRequests().slice(reopened).some((line) => line.includes(spoken)),
 -    'one press after reopen starts the same answer', 20000)
 -  await until(playing, 'the player starts after reopen')
-+  await until(() => voiceRequests().slice(reopened).some((line) => line.includes(elevenLabsSample)),
-+    'one press starts the assigned agent’s answer via ElevenLabs', 20000)
++  return until(() => voiceTrace('routing').slice(routed).find(({ action, slug, voiceId }) =>
++    action === 'assigned' && slug === assignedProfile && voiceId === 'v1'),
++    'the plugin saved Birch against the exact answer author’s folded identity')
++}
++
++async function expectAssignedReading(label, press, assignment) {
++  const requests = voiceRequests().length
++  const routing = voiceTrace('routing').length
++  await press()
++  await until(() => voiceRequests().slice(requests).some((line) =>
++    line.includes(elevenLabsSample) && line.endsWith('VOICE v1')), `${label}: Birch plays the original answer`, 20000)
 +  await until(playing, 'the ElevenLabs player starts')
    assert(!await visible(mark('speaking-menu')).isVisible() &&
 -    voiceRequests().slice(reopened).filter((line) => line.includes(spoken)).length === 1,
 -    'the saved choice reads once without showing the picker')
 -  await shot('one press reads after reopen')
-+    voiceRequests().slice(reopened).filter((line) => line.includes(elevenLabsSample)).length === 1,
-+    'the chosen ElevenLabs voice reads once without showing the picker')
-+  await shot('one press reads the assigned agent via ElevenLabs')
++    voiceRequests().slice(requests).filter((line) => line.includes(elevenLabsSample)).length === 1,
++    `${label}: the assigned voice reads once and closes the picker`)
++  const read = voiceTrace('routing').slice(routing).find(({ action, slug }) => action === 'read' && slug === assignedProfile)
++  assert(read && (!assignment || read.pid === assignment.pid),
++    `${label}: the reader used the assigned author in the expected plugin instance`)
++  await shot(`${label} reads the assigned agent via ElevenLabs`)
    await readButton().click()
    await until(() => !playing(), 'the later reading stopped')
  }
-@@ -375,6 +406,7 @@
+@@ -375,6 +415,7 @@
    await answerWith('The second boat leaves at seven.', another)
    await box()
    const start = Date.now()
@@ -180,7 +198,7 @@
    await readButton().click()
    await until(playing, 'the button starts a player', 20000)
    const read = await reading('read-aloud')
-@@ -398,6 +430,12 @@
+@@ -398,6 +439,12 @@
    const seen = playersSeen().filter(({ at }) => at >= start)
    assert(seen.some(({ players }) => players === 1) && seen.every(({ players }) => players <= 1),
      'the hosted system never had two active sound players', seen)
@@ -193,7 +211,7 @@
    await shot('the reading ends from the transcript')
  }
  
-@@ -556,36 +594,64 @@
+@@ -556,36 +603,87 @@
    } else results.push({ name: '0.2.107 data, rollback and forward', outcome: 'not tried', detail: 'No verified unsigned comparison app.' })
  
    if (speech) {
@@ -206,30 +224,18 @@
      })
 -    await step('Read aloud from button and assistant, stop from either', async () => {
 -      await hearing(key)
-+    const unassigned = ready && await step('first Read aloud choice and the preview voice fallback', firstVoiceSelection)
-+    const selected = ready && (await speechState()).chosen?.id === 'elevenlabs'
-+    if (selected && baseline) {
-+      await step('0.2.107 with ElevenLabs chosen and an unassigned agent', async () => {
-+        await quit()
-+        try {
-+          await launch(baseline, version107)
-+          await box()
-+          assert((await speechState()).chosen?.id === 'elevenlabs', '0.2.107 sees the reader selected in the preview')
-+          await expectNativeReading('0.2.107 with an unassigned agent', () => readButton().click())
-+        } finally {
-+          if (child?.exitCode === null && child?.signalCode === null) await quit()
-+          await launch()
-+          await box()
-+          assert((await speechState()).chosen?.id === 'elevenlabs', 'the shared reader survived the version switches')
-+        }
-+      })
-+    } else {
-+      results.push({ name: '0.2.107 with an unassigned agent', outcome: 'not tried',
-+        detail: unassigned ? 'No baseline was supplied.' : 'The fixture did not confirm use of ElevenLabs as the shared reader.' })
-+    }
-+    const assigned = selected && await step('one press reads an assigned ElevenLabs voice', async () => {
-+      await assignElevenLabsVoice()
-+      await alreadySelectedElevenLabs()
++    let assignedSession, unassignedSession
++    const assignedFirst = ready && await step('first Read aloud starts the exact assigned answer', async () => {
++      const setupReader = async (profileId) => {
++        await api('createAgent', { slug: profileId, provider: 'claude', connectionId: key, model: 'haiku' })
++        return (await api('createSession', { provider: 'claude', connectionId: key, model: 'haiku',
++          profileId, approvalMode: 'auto', cwd: root })).sessionId
++      }
++      assignedSession = await setupReader(assignedProfile)
++      unassignedSession = await setupReader(unassignedProfile)
++      target = assignedSession
++      const assignment = await assignElevenLabsVoice()
++      await firstVoiceSelection(assignment)
      })
 -    await step('the chosen voice plugin explains a refusal', async () => {
 -      const path = join(shots, 'fail-speech')
@@ -251,7 +257,41 @@
 -      } finally {
 -        rmSync(path, { force: true })
 -      }
--    })
++    const selected = ready && (await speechState()).chosen?.id === 'elevenlabs'
++    if (selected && unassignedSession) {
++      await step('the preview reads an unassigned agent in the computer’s voice', async () => {
++        target = unassignedSession
++        await api('send', { sessionId: target, text: `SAY ${nativeSample}` })
++        await answerWith(nativeSample)
++        await box()
++        await expectNativeReading('preview with an unassigned agent', () => readButton().click())
++        assert((await speechState()).chosen?.id === 'elevenlabs', 'ElevenLabs remains the shared reader after fallback')
++      })
++    }
++    if (selected && baseline) {
++      await step('0.2.107 with ElevenLabs chosen and an unassigned agent', async () => {
++        await quit()
++        try {
++          await launch(baseline, version107)
++          await box()
++          assert((await speechState()).chosen?.id === 'elevenlabs', '0.2.107 sees the reader selected in the preview')
++          await expectNativeReading('0.2.107 with an unassigned agent', () => readButton().click())
++        } finally {
++          if (child?.exitCode === null && child?.signalCode === null) await quit()
++          await launch()
++          await box()
++          assert((await speechState()).chosen?.id === 'elevenlabs', 'the shared reader survived the version switches')
++        }
++      })
++    } else {
++      results.push({ name: '0.2.107 with an unassigned agent', outcome: 'not tried',
++        detail: selected ? 'No baseline was supplied.' : 'The fixture did not confirm use of ElevenLabs as the shared reader.' })
++    }
++    const assigned = assignedFirst && await step('one press reads the assigned ElevenLabs voice after Quit', async () => {
++      target = assignedSession
++      await box()
++      await expectAssignedReading('saved choice after Quit', () => readButton().click())
+     })
 +    if (!assigned) {
 +      const names = ['Read aloud from button and assistant, stop from either', 'the chosen voice plugin explains a refusal']
 +      for (const name of names) results.push({ name, outcome: 'not tried', detail: 'The fixture did not confirm a working selected voice.' })
@@ -300,7 +340,7 @@
    node scripts/build-plugin-release.mjs elevenlabs "$T/speech-package"
 --- /dev/null
 +++ b/voice-player-trace.py
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,60 @@
 +from json import dumps
 +from pathlib import Path
 +from sys import argv
@@ -339,3 +379,36 @@
 +source = source.replace(needle, '''      const command = windows ? powerCommand(playScript, file) : { file: macPlay, args: [file] }
 +      return observed('elevenlabs', command, signal)''')
 +player.write_text(source, newline='\n')
++
++routing = dumps(argv[1].replace('voice-player.jsonl', 'voice-routing.jsonl'))
++assignments = Path('plugins/shared/speaking/agent-voices.ts')
++source = assignments.read_text().replace("import { readFileSync } from 'node:fs'",
++                                         "import { appendFileSync, readFileSync } from 'node:fs'")
++needle = '    },\n    remove(slug: string) {'
++assert source.count(needle) == 1
++source = source.replace(needle, f'''      appendFileSync({routing}, JSON.stringify({{
++        action: 'assigned', slug: agent.slug, voiceId, pid: process.pid, at: Date.now(),
++      }}) + '\\n')
++''' + needle)
++assignments.write_text(source, newline='\n')
++
++route = Path('plugins/shared/speaking/route.ts')
++source = route.read_text()
++needle = '        const text = await readFile(String(file), \'utf8\')'
++assert source.count(needle) == 1
++source = "import { appendFileSync } from 'node:fs'\n" + source.replace(needle, f'''        appendFileSync({routing}, JSON.stringify({{
++          action: 'read', slug, pid: process.pid, at: Date.now(),
++        }}) + '\\n')
++''' + needle)
++route.write_text(source, newline='\n')
+--- a/service.mjs
++++ b/service.mjs
+@@ -13,7 +13,7 @@
+     note('SPEECH REFUSED quota_exceeded')
+     return res.writeHead(429, { 'content-type': 'application/json' }).end('{"detail":{"status":"quota_exceeded"}}')
+   }
+-  if (req.url.startsWith('/v1/text-to-speech/')) { note(`SPEECH ${body.toString().slice(0, 200)}`); return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(process.env.VOICE_SAMPLE ? readFileSync(process.env.VOICE_SAMPLE) : Buffer.concat(Array(760).fill(Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0xc4]), Buffer.alloc(413)])))) }
++  if (req.url.startsWith('/v1/text-to-speech/')) { const voice = new URL(req.url, 'http://127.0.0.1').pathname.split('/').at(-1); note(`SPEECH ${body.toString().slice(0, 200)} VOICE ${voice}`); return res.writeHead(200, { 'content-type': 'audio/mpeg' }).end(process.env.VOICE_SAMPLE ? readFileSync(process.env.VOICE_SAMPLE) : Buffer.concat(Array(760).fill(Buffer.concat([Buffer.from([0xff, 0xfb, 0x90, 0xc4]), Buffer.alloc(413)])))) }
+   if (!req.url.startsWith('/v1/speech-to-text')) return res.writeHead(404).end('{}')
+   let words = ''; try { words = readFileSync(`${folder}/words`, 'utf8') } catch {}
+   // Sound of a recording that still goes on comes raw: half of the words were said by then. While <folder>/fail is there, every recording is refused.

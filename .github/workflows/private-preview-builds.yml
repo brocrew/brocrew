@@ -129,7 +129,7 @@ jobs:
           from pathlib import Path
 
           action_root = Path(".private-walk-action")
-          for name in ("entry.sh", "day.mjs", "tools.sh"):
+          for name in ("entry.sh", "day.mjs", "tools.sh", "service.mjs"):
               path = action_root / name
               path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
           PYTHON
@@ -155,9 +155,10 @@ jobs:
           action.write_bytes(source.encode("utf-8"))
           PYTHON
           test "$(git hash-object --no-filters .private-walk-action/entry.sh)" = 6f3ded8f531ea0e04e222aab3ad2ed15bbed7a23
-          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = 539d565f777da0a0932476b64471a0140f31b6c1
+          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = bd5a29d9e6433af85589b7e18a6e10729374279b
           test "$(git hash-object --no-filters .private-walk-action/tools.sh)" = 19168294afa64012e4bc1336a4eb10854c736fa3
-          test "$(git hash-object --no-filters .private-walk-action/voice-player-trace.py)" = 8bb00eb8ee42501ae41d17dd16e4188b4827bbca
+          test "$(git hash-object --no-filters .private-walk-action/voice-player-trace.py)" = dbff2dbddce3012f1dfb24772db95de67cb39e6c
+          test "$(git hash-object --no-filters .private-walk-action/service.mjs)" = e0b4e8b562659ad3507a56f65e0d3fa3e2c8466d
           bash -n .private-walk-action/entry.sh
       - name: Compare local and assigned plugin voices with exact 0.2.107
         if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
