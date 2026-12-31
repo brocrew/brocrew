@@ -23,11 +23,7 @@ import type {
   UpdateWorkOutcome,
 } from './host-command-contracts'
 import type { WorkRow } from '../../db/session-store'
-import {
-  theMessagesOf,
-  TURN_ATTRIBUTION_KEYS,
-  type QueueOutcome,
-} from '../../../shared/runtime-ipc'
+import { isPersonRequest, theMessagesOf, type QueueOutcome } from '../../../shared/runtime-ipc'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import { whenTheClockShows } from '../../../shared/local-time'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
@@ -133,12 +129,7 @@ export class GivenWork {
       const opening = this.host
         .deps()
         .store.recordedTurnOpening(session.id, session.personalWorkTurn)
-      if (
-        opening === null ||
-        !theMessagesOf(opening).some((part) =>
-          TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
-        )
-      )
+      if (opening === null || !theMessagesOf(opening).some(isPersonRequest))
         return { ok: false, rail: 'no-work-of-your-own', detail: {} }
       const unread = rowsUnreadOnce()
       const owned = this.host.deps().store.piecesOwnedBy(session.id, unread)
@@ -157,9 +148,7 @@ export class GivenWork {
           return malformed(['Your current work is unclear. Name the parent in piece.'])
         parent = active.length === 1 ? this.host.deps().store.workById(active[0]!.piece) : root
       } else {
-        const personParts = theMessagesOf(opening).filter((part) =>
-          TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
-        )
+        const personParts = theMessagesOf(opening).filter(isPersonRequest)
         const driven = new Set(personParts.flatMap((part) => part.drives ?? part.piece ?? []))
         const explicit =
           driven.size === 1

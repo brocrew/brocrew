@@ -700,6 +700,14 @@ export const TURN_AUTHORSHIP_KEYS = [
 /** The observation stamp must not change existing attribution or Move admission tests. */
 export const TURN_ATTRIBUTION_KEYS = TURN_AUTHORSHIP_KEYS.filter((key) => key !== 'humanInitiated')
 
+/** A typed request or one the person chose to move, even with words added by an offering agent. */
+export function isPersonRequest(authorship: TurnAuthorship): boolean {
+  return (
+    authorship.movedFrom !== undefined ||
+    TURN_ATTRIBUTION_KEYS.every((key) => authorship[key] === undefined)
+  )
+}
+
 /** ⛔ Compiles only while {@link TURN_AUTHORSHIP_KEYS} names every key of {@link TurnAuthorship}. */
 export const TURN_AUTHORSHIP_KEYS_ARE_EXHAUSTIVE: [
   Exclude<keyof TurnAuthorship, (typeof TURN_AUTHORSHIP_KEYS)[number]>,

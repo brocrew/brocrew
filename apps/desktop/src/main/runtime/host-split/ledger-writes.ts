@@ -1,5 +1,5 @@
 import { A_BACKGROUND_TASK_ENDED } from '../../../shared/app-notice'
-import { TURN_ATTRIBUTION_KEYS, theMessagesOf } from '../../../shared/runtime-ipc'
+import { isPersonRequest, theMessagesOf } from '../../../shared/runtime-ipc'
 import { sessionDisclosures, type HeldGrant } from '../session-disclosures'
 import { livenessFor, type HostedSession, type WordsForTheNextStart } from './hosted-session'
 import type {
@@ -88,11 +88,7 @@ export class LedgerWrites {
     const event = written.event
     if (event.type === 'user_turn' && personalHandover === session.personalHandover) {
       const parts = theMessagesOf(event)
-      if (
-        parts.some((part) =>
-          TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
-        )
-      ) {
+      if (parts.some(isPersonRequest)) {
         session.personalWorkTurn = this.deps.store.theOpenTurn(session.id)?.id ?? null
       }
     }
@@ -104,7 +100,7 @@ export class LedgerWrites {
         event.type === 'user_turn' &&
         turn !== null &&
         event.parts === undefined &&
-        TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || event[key] === undefined)
+        isPersonRequest(event)
       ) {
         session.moveRequestTurn = { id: turn.id }
       }

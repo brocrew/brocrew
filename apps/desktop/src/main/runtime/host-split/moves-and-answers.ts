@@ -444,11 +444,22 @@ export class MovesAndAnswers {
     if (original === null) return { outcome: 'refused', reason: MOVE_WORDS.noOriginal }
     const excerpt = offer.handover?.excerpt
     const attachments = excerpt === undefined ? (original.event.attachments ?? []) : []
-    const handoverText =
+    const previousRequest = original.event.movedFrom?.personRequest
+    const personRequest = {
+      text: excerpt ?? previousRequest?.text ?? original.event.text,
+      files: [
+        ...(excerpt === undefined ? (previousRequest?.files ?? []) : []),
+        ...(asked.files ?? []),
+      ],
+    }
+    const handover =
       offer.handover === undefined
         ? undefined
-        : moveHandoverText(asked.prompt, excerpt ?? original.event.text, asked.files ?? [])
-    const text = handoverText ?? original.event.text
+        : {
+            text: moveHandoverText(asked.prompt, personRequest.text, personRequest.files),
+            personRequest,
+          }
+    const text = handover?.text ?? original.event.text
     if (this.host.runsNow(offer.destination)) {
       try {
         this.host.aPersonsWindowTakesIt(offer.destination, theSurfaceAsking(by))
@@ -498,7 +509,7 @@ export class MovesAndAnswers {
         at,
         {
           forNextStart,
-          handoverText,
+          handover,
           handoverProfile: this.host.profileOf()(input.sessionId),
           destinationTitle: destinationName,
           archived: this.host.archived(),

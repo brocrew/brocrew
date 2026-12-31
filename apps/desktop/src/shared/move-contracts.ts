@@ -1,3 +1,10 @@
+import type { SendReceipt } from './tool-outcome'
+
+export interface MovedPersonRequest {
+  readonly text: string
+  readonly files: SendReceipt['attachments']
+}
+
 export interface MoveOffer {
   readonly destination: string
   readonly destinationName: string
@@ -23,6 +30,7 @@ export interface MoveOrigin {
   readonly name: string
   readonly ordinal: number
   readonly requestId: string
+  readonly personRequest?: MovedPersonRequest
 }
 
 export interface MoveReceipt {

@@ -386,7 +386,10 @@ export class QuestionsItRaises {
     const excerpt =
       moveExcerpt === undefined
         ? undefined
-        : exactMoveExcerpt(original.message.event.text, moveExcerpt)
+        : exactMoveExcerpt(
+            original.message.event.movedFrom?.personRequest?.text ?? original.message.event.text,
+            moveExcerpt,
+          )
     if (moveExcerpt !== undefined && excerpt === undefined)
       return { ok: false, refusal: refuseQuestion('move-excerpt-not-in-source') }
     const target = { destination, destinationName: this.host.nameByItsWork(destination) }

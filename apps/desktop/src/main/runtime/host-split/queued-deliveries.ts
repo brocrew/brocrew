@@ -25,6 +25,7 @@ import type { WorkGivenEvent, WorkSentEvent } from '../../../shared/task-events'
 import {
   type QueueOutcome,
   TURN_ATTRIBUTION_KEYS,
+  isPersonRequest,
   type ProviderHomesReprovision,
   type RuntimeEventMessage,
   type WordsKeptForItsStart,
@@ -417,9 +418,7 @@ export class QueuedDeliveries {
           session,
           sending.length === 1 &&
             one !== undefined &&
-            TURN_ATTRIBUTION_KEYS.every(
-              (key) => key === 'movedFrom' || one.queued.authorship[key] === undefined,
-            ),
+            isPersonRequest(one.queued.authorship),
         )
         const originals = sending.flatMap(({ queued }, inputIndex): AskHandoffInput[] =>
           queued.asks?.originalOpening === undefined

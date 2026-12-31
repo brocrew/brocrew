@@ -1,4 +1,4 @@
-import type { MoveOffer, MoveReceipt } from '../../shared/move-contracts'
+import type { MoveOffer, MoveReceipt, MovedPersonRequest } from '../../shared/move-contracts'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type { QueuedMessageEvent, UserDecisionEvent } from '../../shared/conversation-events'
 import type { ActedBy } from '../../shared/who-did-it'
@@ -101,7 +101,7 @@ export async function recordMovedRequest(
     archived,
     commands = sqliteMovedRequests(store, archived),
     leavingTheArchive = [],
-    handoverText,
+    handover,
     handoverProfile,
     onRecorded = () => {},
   }: {
@@ -110,7 +110,7 @@ export async function recordMovedRequest(
     archived?: Pick<ArchivedConversations, 'has' | 'removeInTransaction'>
     commands?: MovedRequests
     leavingTheArchive?: readonly RowToAppend[]
-    handoverText?: string
+    handover?: { text: string; personRequest: MovedPersonRequest }
     handoverProfile?: string | null
     /** As the rows commit, before the command resolves: see `RowsAppended`. */
     onRecorded?: (entries: readonly RuntimeEventMessage[]) => void
@@ -137,8 +137,8 @@ export async function recordMovedRequest(
           type: 'message_queued',
           messageId,
           kind: 'work',
-          text: handoverText ?? original.event.text,
-          ...(handoverText === undefined
+          text: handover?.text ?? original.event.text,
+          ...(handover === undefined
             ? {}
             : {
                 attribution: 'app_authored' as const,
@@ -146,7 +146,13 @@ export async function recordMovedRequest(
                 ...(handoverProfile == null ? {} : { relayedFromProfile: handoverProfile }),
               }),
           ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
-          movedFrom: { sessionId: source, name: sourceName, ordinal: original.ordinal, requestId },
+          movedFrom: {
+            sessionId: source,
+            name: sourceName,
+            ordinal: original.ordinal,
+            requestId,
+            ...(handover === undefined ? {} : { personRequest: handover.personRequest }),
+          },
           ...(forNextStart ? { forItsNextStart: true as const } : {}),
         }
   const rows: RowToAppend[] =

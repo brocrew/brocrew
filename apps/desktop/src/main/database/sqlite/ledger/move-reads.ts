@@ -31,7 +31,8 @@ export function originalMoveRequest(
   const event = row.event
   if (
     event.parts !== undefined ||
-    TURN_ATTRIBUTION_KEYS.some((key) => key !== 'movedFrom' && event[key] !== undefined)
+    (typeof event.movedFrom?.personRequest?.text !== 'string' &&
+      TURN_ATTRIBUTION_KEYS.some((key) => key !== 'movedFrom' && event[key] !== undefined))
   )
     return null
   return row as PersistedEvent & { event: UserTurnEvent }
