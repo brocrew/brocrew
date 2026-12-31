@@ -1378,6 +1378,8 @@ export class RuntimeHost implements LiveHost {
     const runningNow = (): Set<string> =>
       new Set([...elsewhere, ...remoteStillOpen, ...workRunningElsewhere(this)])
     const openNow = (): Set<string> => new Set([...stillOpen, ...runningNow()])
+    this.startupAfterRestart.readWhatACrashLeft(runningNow())
+    const stillGoes = this.startupAfterRestart
     const repairTime = (): number => (deps.deferStartupUntilFirstList ? launchedAt : this.now())
     const woken = new Set<string>()
     const readSchedulesAndCuts = (): void => {
@@ -1429,7 +1431,13 @@ export class RuntimeHost implements LiveHost {
     const repair = (): void => {
       orphans += this.deps.store.clearOrphanBuilds(runningNow())
       stranded += this.deps.store.settleOrphanRuns(repairTime(), runningNow())
-      waiting += this.deps.store.settleStrandedMessages(repairTime(), openNow(), messagesSkipped)
+      waiting += this.deps.store.settleStrandedMessages(
+        repairTime(),
+        openNow(),
+        messagesSkipped,
+        undefined,
+        stillGoes,
+      )
       asked += this.deps.store.settleStrandedRequests(repairTime(), openNow(), askedSkipped)
       readSchedulesAndCuts()
       repairWork()
@@ -1484,6 +1492,7 @@ export class RuntimeHost implements LiveHost {
           open,
           messagesSkipped,
           owners,
+          stillGoes,
         )
         let message = messages.next()
         while (!message.done) {
@@ -1834,7 +1843,7 @@ export class RuntimeHost implements LiveHost {
       } else if (
         !this.launches.closed &&
         !workRunningElsewhere(this).has(conversation) &&
-        this.deps.store.whatTheQuitClosed().includes(conversation) &&
+        this.startupAfterRestart.closedByAQuitOrACrash(conversation) &&
         this.startupAfterRestart.hasABriefToWakeFor(conversation)
       ) {
         if (this.everythingPaused.paused) this.resumeStarts(conversation)
@@ -3420,6 +3429,7 @@ export class RuntimeHost implements LiveHost {
         this.workspaceAnswers.forAPerson(name, compose, complete),
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
+      paused: () => this.everythingPaused.paused,
       whatItsSignInWaitsFor: (session) => this.waitsStaleAndLevels.whatItsSignInWaitsFor(session),
       limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
       limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
@@ -5677,8 +5687,8 @@ export class RuntimeHost implements LiveHost {
       else this.noteUserCommand(id, 'closed', by)
     },
     release: (id) => this.limitHold.deliverReleasedUsageMail(id),
-    compactBeforeTheNextInput: (session) =>
-      this.compactionRequests.compactBeforeTheNextInput(session),
+    saysWhatItsWordsWaitFor: (id) => this.providerLimitReads.publishProviderLimitFactsSoon(id),
+    compactBeforeTheNextInput: (...it) => this.compactionRequests.compactBeforeTheNextInput(...it),
     endProviderReads: () => this.launches.endWhatNoConversationHolds(),
   })
 
@@ -6000,8 +6010,7 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     quitRecorded: () => this.quitRecorded,
-    aPersonEndedItsWait: (conversation) =>
-      this.cutTurnContinuations.aPersonEndedItsWait(conversation),
+    aPersonEndedItsWait: (id) => this.cutTurnContinuations.aPersonEndedItsWait(id),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
     forgetModels: (provider, connectionId) =>
@@ -7379,6 +7388,7 @@ export class RuntimeHost implements LiveHost {
     tellAboutWorkItGaveOut: (session) => this.stallNotices.tellAboutWorkItGaveOut(session),
     endWhatItsServerEnded: (...args): Promise<void> =>
       this.startupAfterRestart.endWhatItsServerEnded(...args),
+    wakeForWhatItsServerLeft: (id) => this.startupAfterRestart.wakeForWhatItsServerLeft(id),
     slot: (id) => this.slots.get(id),
     slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,

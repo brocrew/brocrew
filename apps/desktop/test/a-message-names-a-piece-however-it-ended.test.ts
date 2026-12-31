@@ -462,8 +462,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
       expect(moved.find((one) => one.text === NAMED)).toMatchObject({ about: made.piece })
       expect(moved.find((one) => one.text === PLAIN)).not.toHaveProperty('about')
       expect(world.store.messagesWaitingIn(made.helper)).toEqual([])
-      await world.host.resumeSession(next, world.window)
-      world.claimed.add(next)
+      // The app starts it for what it holds.
       await readAsEnded(next, made.label, ending)
     })
   }

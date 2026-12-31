@@ -16,6 +16,7 @@ import * as answers from '../src/shared/human-answer-contracts'
 import { DecoratingDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 /**
  * # 🔴 729 · the words that were lost, and who asked
@@ -415,6 +416,7 @@ describe('729 · the words that were lost, and who asked', () => {
     it('§1.5 a crash, repaired at the next launch', async () => {
       const { pm, worker, piece } = await aBusyGiverHoldingTheAnswer()
       expect(endingsOfTheAnswer(pm)).toEqual([])
+      clock += MORE_THAN_A_WEEK
       const next = buildHost(createSessionStore(db, tick))
       expect(endingsOfTheAnswer(pm)).toMatchObject([
         {
@@ -631,6 +633,7 @@ describe('729 · the words that were lost, and who asked', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation((...said: unknown[]) => {
         warned.push(said.map(String).join(' '))
       })
+      clock += MORE_THAN_A_WEEK
       try {
         const next = buildHost(createSessionStore(db, tick))
         expect(next).toBeDefined()
@@ -663,6 +666,7 @@ describe('729 · the words that were lost, and who asked', () => {
         { type: 'reply_undelivered', piece, parent: pm, because: 'held-then-lost' },
         tick(),
       )
+      clock += MORE_THAN_A_WEEK
       const next = buildHost(createSessionStore(db, tick))
       expect(endingsOfTheAnswer(pm)).toMatchObject([{ reason: 'abandoned' }])
       await theWordsRideOnTheRow(pm, worker, piece, next)

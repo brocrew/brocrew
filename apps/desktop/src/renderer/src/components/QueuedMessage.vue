@@ -4,7 +4,6 @@ import AttachmentChips from './AttachmentChips.vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import { MOVE_SEND_UNCONFIRMED } from '../../../shared/move-request'
-import { messageLimitDisplay } from '../lib/provider-limit-status'
 import { computed } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
@@ -24,6 +23,7 @@ import OutsideCard from './OutsideCard.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import FileRows from './FileRows.vue'
 import type { PathsHere } from '../composables/useMessagePaths'
+import { useWhatItWaitsFor } from '../composables/useWhatItWaitsFor'
 import type { FilesOnScreen } from '../lib/files-kept'
 import { wordsAndTheirFiles } from '../lib/words-and-their-files'
 import { workIsWith } from '../lib/where-the-work-is'
@@ -114,11 +114,7 @@ const props = withDefaults(
   { canRestore: true },
 )
 
-const providerHold = computed(() =>
-  props.item.outcome === null
-    ? messageLimitDisplay(props.holdDisclosure, props.limitNow ?? Date.now())
-    : null,
-)
+const providerHold = useWhatItWaitsFor(props)
 
 const emit = defineEmits<{
   openConversation: [sessionId: string]

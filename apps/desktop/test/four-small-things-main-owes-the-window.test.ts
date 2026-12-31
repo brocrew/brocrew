@@ -38,6 +38,7 @@ import type { ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 /**
  * # 689 — four small things main owes the window
@@ -389,6 +390,7 @@ describe('689 · four small things main owes the window', () => {
       expect(heldSaying(without, 'nothing attached')).not.toHaveProperty('attachments')
 
       // ⚑ **The next launch** — a second host over a SECOND store object (see `buildHost`).
+      clock += MORE_THAN_A_WEEK
       buildHost(createSessionStore(db, tick))
 
       const ending = endingSaying(withFiles, 'read these')

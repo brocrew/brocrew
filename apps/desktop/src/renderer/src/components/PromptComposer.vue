@@ -54,6 +54,7 @@ export { MISSING_ON_RESTORE } from './AttachmentChips.vue'
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useMessageBoxOnScreen } from '../composables/useMessageBoxOnScreen'
+import { everyoneIsPaused } from '../composables/usePause'
 import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } from '../lib/drafts'
 import ErrorDetails from './ErrorDetails.vue'
 import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
@@ -729,7 +730,8 @@ defineExpose({
         >
         <template v-else-if="busyChoices || state === 'frozen'">
           <template v-if="busyChoices"
-            >Not sent yet · Queue sends it when {{ who }} finishes.
+            >Not sent yet · Queue sends it
+            {{ everyoneIsPaused ? 'after Resume' : `when ${who} finishes` }}.
           </template>
           <template v-else-if="text.trim()">Not sent yet · Answer above first. </template>
           <template v-if="canInterrupt && !touch"><strong>Esc</strong> stops the agent.</template>
