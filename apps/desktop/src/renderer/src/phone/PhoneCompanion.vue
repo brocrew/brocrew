@@ -28,6 +28,8 @@ import { HELD_WHILE_AWAY } from '../lib/held-while-away'
 const props = defineProps<{
   mac: string
   connected: boolean
+  /** Not connected for so long that scanning again may be what helps. */
+  staysAway?: boolean
   coverageComplete: boolean
   minute: number
   waitingCount: number | null
@@ -229,7 +231,11 @@ defineExpose({ showConversation, screen })
       </button>
     </header>
     <p v-if="!connected" class="phone-stale" role="status">
-      Not connected. If this stays, press Show QR code on your computer and scan it.
+      {{
+        staysAway
+          ? 'Not connected. If this lasts, scan the QR code again from your computer.'
+          : 'Not connected. Trying again…'
+      }}
     </p>
     <div ref="pages" class="phone-pages">
       <section
@@ -395,6 +401,72 @@ defineExpose({ showConversation, screen })
 .phone-companion,
 .phone-companion :deep(.bb-conversation-ground) {
   background-attachment: fixed;
+}
+/* Safari zooms into a field with smaller letters, and stays there with the right edge cut off. */
+.phone-companion :deep(:is(textarea, input, select)) {
+  font-size: var(--type-touch-field);
+}
+/* The sentence under a message comes into view with the end of it, so no way to the end is offered. */
+.phone-companion :deep(.message-path-failure) {
+  scroll-margin-bottom: var(--space-20);
+}
+/* Every file from a phone lies outside the agent's folder, so saying it helps nobody here. */
+.phone-companion :deep(:is([data-cy='attached-outside'], [data-cy='queued-attached-outside'])) {
+  display: none;
+}
+/* A file's whole name opens it, and is tall enough for a finger; copying its path is the Mac's. */
+.phone-companion :deep([data-message-path-copy]) {
+  display: none;
+}
+.phone-companion :deep(.message-path:has([data-message-path])) {
+  display: inline-flex;
+  position: relative;
+  line-height: 2;
+}
+.phone-companion :deep([data-message-path]) {
+  height: 1lh;
+  align-self: flex-end;
+  font-size: var(--type-code-inline);
+  color: var(--accent-text);
+}
+.phone-companion :deep([data-message-path]::after) {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+.phone-companion :deep(.message-path:has([data-message-path]) .message-path-text) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.phone-companion :deep(.file-row:has(.opens)) {
+  justify-content: center;
+  min-height: 44px;
+}
+.phone-companion :deep(.file-row:has(.opens) .title) {
+  color: var(--accent-text);
+  font-size: var(--type-small);
+}
+.phone-companion :deep(.file-row.shown .acts :is(button, a)) {
+  min-height: 44px;
+}
+/* What a shown file is for stands whole under its title: the phone has no Files page that says it. */
+.phone-companion :deep(.file-row.shown > .what + .what:has(.words)) {
+  order: 1;
+  height: auto;
+  flex: 1 0 100%;
+  flex-wrap: nowrap;
+  align-items: baseline;
+}
+.phone-companion :deep(.file-row.shown > .what + .what:has(.words)::before) {
+  content: none;
+}
+.phone-companion :deep(.file-row.shown .words) {
+  flex: 0 1 auto;
+  white-space: normal;
+}
+.phone-companion :deep(.file-row .opens) {
+  display: block;
+  color: var(--accent-text);
 }
 .phone-head,
 .phone-tabs {

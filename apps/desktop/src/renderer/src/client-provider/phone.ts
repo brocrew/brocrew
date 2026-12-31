@@ -17,10 +17,14 @@ import {
   type PhonePressLost,
   type PhoneThemeCommand,
 } from '../../../shared/phone-commands'
+import { phoneFileUrl, shownOnThePhoneAs, type PhoneFile } from '../../../shared/phone-files'
+import { SHOWN_FAILURE_SAYS, type ShownFailure } from '../lib/shown-files'
 import type { ThemeReading, ThemeRefused } from '../../../shared/theme-library'
 import type {
   CreateSessionInput,
   DroppedPathVerdict,
+  MessagePath,
+  OpenMessagePathResult,
   ProvidersChangedMessage,
   RuntimeChangeMessage,
   RuntimeCommandResult,
@@ -78,6 +82,20 @@ export function phoneClient() {
   const messages = shallowReactive(new Map<string, PhoneMessageOnItsWay>())
   // Three beats of the last link's listener; before any link, three of its default 4 s beat.
   let silentFor = 12_000
+  /**
+   * Opens a file beside this page. In the press itself, with nothing awaited first: a browser may
+   * block a page that opens later. The new page is told nothing of this one, and says itself
+   * where the file can't be had.
+   */
+  function openFile(file: PhoneFile): void {
+    window.open(phoneFileUrl(file), '_blank', 'noopener')
+  }
+  /** Opens a file by its path, or answers why not: a kind no browser shows. */
+  function openNamed(file: { conversation: string; path: string }): ShownFailure | null {
+    if (shownOnThePhoneAs(file.path) === null) return 'on-your-computer'
+    openFile(file)
+    return null
+  }
   const post = (path: string, body: unknown, press?: string) =>
     fetch(path, {
       method: 'POST',
@@ -320,6 +338,19 @@ export function phoneClient() {
         command<'decideMoveRequest'>({ kind: 'decideMoveRequest', ...input }),
       answerAction: (input) => command<'answerAction'>({ kind: 'answerAction', ...input }),
       resolveLink: (target) => command<'resolveLink'>({ kind: 'resolveLink', target }),
+      // A folder has nothing to show on a phone, so its path stays plain words.
+      resolveMessagePaths: async (ask) =>
+        (await command<'resolveMessagePaths'>({ kind: 'resolveMessagePaths', ...ask })).map(
+          (path): MessagePath =>
+            path.found && path.kind === 'file'
+              ? { ...path, opens: true }
+              : { text: path.text, found: false },
+        ),
+      openMessagePath: async ({ sessionId, text }): Promise<OpenMessagePathResult> => {
+        const failed = openNamed({ conversation: sessionId ?? '', path: text })
+        if (failed === null) return { ok: true, did: 'opened' }
+        return { ok: false, reason: 'failed', why: SHOWN_FAILURE_SAYS[failed] }
+      },
     } satisfies Pick<
       ClientApi['sessions'],
       | 'personsQueue'
@@ -350,6 +381,8 @@ export function phoneClient() {
       | 'decideMoveRequest'
       | 'answerAction'
       | 'resolveLink'
+      | 'resolveMessagePaths'
+      | 'openMessagePath'
     >,
   }
   return {
@@ -359,6 +392,8 @@ export function phoneClient() {
     readTheme,
     themeFileUrl,
     sentPictureUrl,
+    openFile,
+    openNamed,
     messagesOnTheirWay: () => [...messages.values()],
     whatBecameOf,
     async scan(): Promise<boolean> {
@@ -444,5 +479,7 @@ export function phoneClient() {
   }
 }
 
+export type PhoneWire = ReturnType<typeof phoneClient>
+
 // The same injection as desktop. Only the domains used by the phone entry are provided.
-export const PHONE_CLIENT: InjectionKey<ReturnType<typeof phoneClient>['client']> = CLIENT_PROVIDERS
+export const PHONE_CLIENT: InjectionKey<PhoneWire['client']> = CLIENT_PROVIDERS

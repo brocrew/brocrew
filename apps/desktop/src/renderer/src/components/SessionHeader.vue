@@ -22,6 +22,7 @@ import { onAServer } from '@brobot2/shared'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 import ConversationTitleEditor from './ConversationTitleEditor.vue'
 import SessionHeaderMoreActions from './SessionHeaderMoreActions.vue'
+import WhoseConversation from './WhoseConversation.vue'
 import { useProviderConnections } from '../composables/useProviderConnections'
 
 /**
@@ -213,9 +214,11 @@ const panelToggleName = computed(() =>
           }"
           data-cy="agent-standing"
         >
-          <span v-if="compactNavigation && props.agentName" class="header-agent-name">
-            {{ props.agentName }} ·
-          </span>
+          <WhoseConversation
+            v-if="compactNavigation"
+            :address="identity?.address"
+            :agent-name="props.agentName"
+          />
           <MarkdownWords
             v-if="
               !unstarted && !(standing === 'disconnected' && liveness?.state === 'disconnected')
@@ -527,21 +530,13 @@ const panelToggleName = computed(() =>
 }
 
 .session-header.compact.with-back .agent-standing {
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
 }
 
 .session-header.compact.with-back .header-state:empty {
   display: none;
-}
-
-.header-agent-name {
-  overflow: hidden;
-  max-width: 50%;
-  flex: none;
-  color: inherit;
-  opacity: 0.76;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .session-header.compact .agent-standing .standing-word {
