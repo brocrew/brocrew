@@ -254,9 +254,15 @@ it('says that the file is gone, and nothing for the moment in which it is writte
 })
 
 it('says from when it is while its server is away', async () => {
+  const observedAt = Date.UTC(2026, 11, 31, 2, 34, 59)
+  vi.useFakeTimers({
+    toFake: ['Date', 'setInterval', 'clearInterval'],
+    now: observedAt,
+  })
   save('list.md', 'markdown', '200 cups')
   const m = await opened('beside')
-  const at = clockTime(Date.now())
+  vi.setSystemTime(observedAt + 2_000)
+  const at = clockTime(observedAt)
   amiss = 'server-unavailable'
   await look()
   expect(now(m)).toEqual([`Server unavailable. This is from ${at}.`])
