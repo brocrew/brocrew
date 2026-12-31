@@ -6,10 +6,13 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect } from 'vitest'
 
 /**
- * Compiles one Swift file of the Mac voice helper with a driver, once per test file, and gives back
+ * Compiles Swift files of the Mac voice helper with a driver, once per test file, and gives back
  * what the driver prints for an input. A failed compile fails each case by itself.
  */
-export function swiftDriver(source: string, driver: string): (input: string) => string {
+export function swiftDriver(
+  sources: string | readonly string[],
+  driver: string,
+): (input: string) => string {
   let dir = ''
   let compiled: { status: number | null; stderr: string } = { status: null, stderr: '' }
   beforeAll(() => {
@@ -22,7 +25,9 @@ export function swiftDriver(source: string, driver: string): (input: string) => 
         'swiftc',
         '-module-cache-path',
         join(dir, 'cache'),
-        fileURLToPath(new URL(`../../native/voice/${source}`, import.meta.url)),
+        ...[sources]
+          .flat()
+          .map((one) => fileURLToPath(new URL(`../../native/voice/${one}`, import.meta.url))),
         join(dir, 'main.swift'),
         '-o',
         join(dir, 'driver'),

@@ -385,6 +385,7 @@ async function expectTheRestoreAt(
     ['skills-conversion.json', false],
     ['drafts.json', true],
     ['archived.json', false],
+    ['assistant.json', false],
     ['profile-execution.json', false],
   ])
 

@@ -27,6 +27,7 @@ interface HeldMessageFields extends Pick<
   | 'relayedFromProfile'
   | 'appNotice'
   | 'answeredQuestion'
+  | 'agentsWords'
   | 'attribution'
   | 'says'
 > {

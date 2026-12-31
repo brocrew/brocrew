@@ -3,6 +3,7 @@ import type { AgentState } from '../../shared/agent-state-contracts'
 import type { Caller } from './conversation-caller'
 import { admitInterrupt, refuseInterrupt } from './interrupt-rails'
 import type { InterruptOutcome } from './message-records'
+import { anAgents, putTogether, type WordsPutTogether } from './agents-words'
 
 export interface ExplicitStopNotice {
   readonly asker: string
@@ -10,10 +11,13 @@ export interface ExplicitStopNotice {
   readonly interrupted: boolean | null
 }
 
-export function explicitStopWords(notice: ExplicitStopNotice, actor: string): string {
-  return notice.interrupted === true
-    ? `${actor}, stopped your turn: ${notice.reason}. Read what was recorded before continuing instead of redoing it.`
-    : `${actor}, asked your turn to stop: ${notice.reason}. Read what was recorded before continuing instead of redoing it.`
+export function explicitStopWords(notice: ExplicitStopNotice, actor: string): WordsPutTogether {
+  const did = notice.interrupted === true ? 'stopped your turn' : 'asked your turn to stop'
+  return putTogether([
+    `${actor}, ${did}: `,
+    anAgents(notice.reason),
+    '. Read what was recorded before continuing instead of redoing it.',
+  ])
 }
 
 interface RunningTurn {

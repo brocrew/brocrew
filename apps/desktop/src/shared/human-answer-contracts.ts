@@ -60,6 +60,10 @@ export interface UserTurnEvent {
   askHandoffAttempt?: AskLedgerReference
   /** Positive observation at the window-caller boundary. Missing on legacy/imported rows. */
   humanInitiated?: boolean
+  /** Beside `humanInitiated`: the person's assistant passed these words on. They stay the person's. */
+  viaAssistant?: true
+  /** Beside `viaAssistant`: the assistant that passed them on. It hears of the answer. */
+  passedOnBy?: string
   /** The original person message forwarded by a Move press. */
   movedFrom?: MoveOrigin
   type: 'user_turn'
@@ -129,6 +133,8 @@ export interface UserTurnEvent {
   appNotice?: AppNotice
   /** The answer this delivery carries, without the surrounding question notice. */
   answeredQuestion?: AnsweredQuestion
+  /** Kept on what the person's assistant gets: the stretches of `text` another agent wrote. */
+  agentsWords?: readonly AgentsStretch[]
   /**
    * The messages one turn delivered together, oldest first, written only with two or more.
    * Then the top level carries only the joined text, so read through `theMessagesOf`,
@@ -178,6 +184,8 @@ export interface LeadInFront {
 export type TurnAuthorship = Pick<
   UserTurnEvent,
   | 'humanInitiated'
+  | 'viaAssistant'
+  | 'passedOnBy'
   | 'attribution'
   | 'work'
   | 'relayedFrom'
@@ -185,8 +193,12 @@ export type TurnAuthorship = Pick<
   | 'appNotice'
   | 'says'
   | 'answeredQuestion'
+  | 'agentsWords'
   | 'movedFrom'
 >
+
+/** Where in a text the words begin, and where they end. */
+export type AgentsStretch = readonly [from: number, to: number]
 
 export interface AnsweredQuestion {
   readonly requestId: string

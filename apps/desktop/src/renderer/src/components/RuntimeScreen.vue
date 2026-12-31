@@ -37,6 +37,7 @@ import { useOverlays, type ProfileSection } from '../lib/overlay-store'
 import { useSessionStore } from '../composables/useSessionStore'
 import { useSurface } from '../composables/useSurface'
 import AppTitleBar from './AppTitleBar.vue'
+import AssistantFloat from './AssistantFloat.vue'
 import PausedStrip from './PausedStrip.vue'
 import DiskStrip from './DiskStrip.vue'
 import ConversationPane from './ConversationPane.vue'
@@ -64,11 +65,14 @@ import { useWorkspaceLibraries } from '../composables/useWorkspaceLibraries'
 import { useRuntimeScreenReadings } from '../composables/useRuntimeScreenReadings'
 import { useDesktopAttentionNavigation } from '../composables/useDesktopAttentionNavigation'
 import { useRuntimeQueueActions } from '../composables/useRuntimeQueueActions'
+import { useAssistantInWindow } from '../composables/useAssistantInWindow'
+import type { PlaceWord } from '../../../shared/window-places'
 import { provideConversationStars } from '../composables/useConversationStars'
 
 const client = useClientApi()
-const { refresh: refreshConversationStars } = provideConversationStars(client.sessions, () =>
-  say('Could not update star.'),
+const { refresh: refreshConversationStars, set: star } = provideConversationStars(
+  client.sessions,
+  () => say('Could not update star.'),
 )
 const runtime = (): ClientScreenApi => client.screen
 const desktop = (): ClientDesktopApi => client.desktop
@@ -85,7 +89,7 @@ const openProfile = (profileSlug: string, section: ProfileSection) =>
  */
 const agentStore = useAgentStore()
 /** Called on agents and conversations notices: other windows write identity rows too. */
-const refreshAgents = (): void => void agentStore.load()
+const refreshAgents = (): Promise<void> => agentStore.load()
 
 const persons = usePersonsQueue()
 
@@ -257,6 +261,22 @@ const firstChoice = useFirstConversationChoice(active, modelLists)
 forgetPersistentPreference('brobot2.chatLightTheme')
 const drawerOpen = usePersistentToggle('brobot2.drawerOpen', true)
 
+const conversations = useRuntimeConversations({
+  store,
+  agentStore,
+  screen,
+  rail,
+  pane,
+  persons,
+  desktop,
+  launchChoices,
+  firstChoice,
+  refreshProfiles,
+  say,
+  runtime,
+  navigation: { places, archiveKey, historyMoved },
+  library,
+})
 const {
   drafts,
   draftedConversations,
@@ -279,22 +299,7 @@ const {
   stopIt,
   cancelQueued,
   sendAnswer,
-} = useRuntimeConversations({
-  store,
-  agentStore,
-  screen,
-  rail,
-  pane,
-  persons,
-  desktop,
-  launchChoices,
-  firstChoice,
-  refreshProfiles,
-  say,
-  runtime,
-  navigation: { places, archiveKey, historyMoved },
-  library,
-})
+} = conversations
 
 function say(message: string): void {
   notice.value = message
@@ -400,25 +405,27 @@ const {
   titleRevision,
   workRevision,
 } = readings
-const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQueueActions({
-  store,
-  attention,
-  castFacts: readings.castFacts,
-  persons,
-  agentStore,
-  agentHeadingFor,
-  rail,
-  pane,
-  todoDocument,
-  openConversation,
-  conversationOpenerFromHere,
-  onScreenNow,
-  stayAtThisNavigation,
-  runtime,
-  say,
-  moveRequest,
-  takeBackForAPerson,
-})
+const { decideFromOverview, openRequest, heldHere, goToCard, goToTheWork } = useRuntimeQueueActions(
+  {
+    store,
+    attention,
+    castFacts: readings.castFacts,
+    persons,
+    agentStore,
+    agentHeadingFor,
+    rail,
+    pane,
+    todoDocument,
+    openConversation,
+    conversationOpenerFromHere,
+    onScreenNow,
+    stayAtThisNavigation,
+    runtime,
+    say,
+    moveRequest,
+    takeBackForAPerson,
+  },
+)
 
 provide(WAITING_CORNER, {
   total: computed(() => homeNeedsYou.value.total),
@@ -435,6 +442,53 @@ const { nativeDestination, finishNativeDestination, nextNativeDestination } =
     place.value = target.kind === 'reminder' ? 'scheduled' : 'waiting'
     if (target.kind !== 'reminder') return lookForWhatIsYours('action')
   })
+
+function goToPage(page: PlaceWord): void {
+  // The archived conversation read over this same page goes too.
+  linkedHistory.value = null
+  if (page === 'new') return openLauncher()
+  linkedIdentity.value = null
+  libraryReveal.value = null
+  if (!openedFromMenu(page, settingsTab.value, openSettings)) place.value = page
+}
+
+const filesPage = ref<InstanceType<typeof FilesPage> | null>(null)
+
+/** Set, never toggled: a flip would shut a side panel that is already open. */
+function showPanel(tab: DrawerTab): boolean {
+  if (onScreenNow.value === null || linkedHistory.value !== null) return false
+  drawerOpen.value = true
+  drawerTab.value = tab
+  return true
+}
+
+const { assistant, assistantName } = useAssistantInWindow({
+  store,
+  agentStore,
+  persons,
+  attention,
+  conversations,
+  modelLists,
+  personDocuments,
+  library,
+  filesPage,
+  keptFile: todoDocument,
+  place,
+  onScreenNow,
+  linkedHistory,
+  agentHeadingFor,
+  openProfile,
+  goToPage,
+  goToCard,
+  goToTheWork,
+  showPanel,
+  star,
+  resolveMessageLink,
+  pressMessageLink,
+  readIdentities: readRailIdentities,
+  readResource: readResourceForAnySurface,
+})
+
 function onKey(event: KeyboardEvent): void {
   // Back and Forward: ⌘[ and ⌘] on a Mac, Alt+← and Alt+→ elsewhere.
   const step = historyKey(event)
@@ -543,15 +597,7 @@ onUnmounted(() => {
           @read-conversation="(id) => chosen(() => openFoundConversation(id))"
           @read-starred="(entry) => chosen(() => readFromTheLibrary(entry))"
           @reveal-library-entry="revealLibraryEntry"
-          @go="
-            (destination) =>
-              chosen(() => {
-                linkedHistory = null
-                linkedIdentity = null
-                libraryReveal = null
-                if (!openedFromMenu(destination, settingsTab, openSettings)) place = destination
-              })
-          "
+          @go="(destination) => chosen(() => goToPage(destination))"
           :agents="agentStore.identities.value"
         />
 
@@ -589,7 +635,7 @@ onUnmounted(() => {
             @native-destination-opened="finishNativeDestination"
             @native-destination-missed="nextNativeDestination(true)"
           />
-          <FilesPage v-else-if="surface === 'files'" :store="store" />
+          <FilesPage v-else-if="surface === 'files'" ref="filesPage" :store="store" />
           <!-- Recent activity: what changed, in the chosen window. A line opens as a search result
                does, so an archived conversation opens in its read-only history. -->
           <RecentActivity
@@ -716,7 +762,7 @@ onUnmounted(() => {
             @move="moveFromConversation"
             @open-conversation="goToTheWork"
             @open-book="(profileSlug) => openProfile(profileSlug, 'rules')"
-            @interrupt="stopIt"
+            @interrupt="stopIt()"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
             @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
@@ -730,13 +776,7 @@ onUnmounted(() => {
             @end-plan-mode="(text) => activeId && store.endPlanMode(activeId, text)"
             @toggle-drawer="drawerOpen = !drawerOpen"
             @update:drawer-tab="(tab) => (drawerTab = tab)"
-            @show-instructions="
-              () => {
-                // Set, never toggled: a flip would shut a drawer that is already open.
-                drawerOpen = true
-                drawerTab = 'info'
-              }
-            "
+            @show-instructions="showPanel('info')"
           >
             <template #waiting>
               <WaitingOnYou
@@ -838,6 +878,22 @@ onUnmounted(() => {
 
       <div class="notice-region">
         <ToastStack :notice="notice" />
+        <AssistantFloat
+          v-if="assistant.isOn.value"
+          :assistant="assistant"
+          :who="assistantName"
+          @decide="
+            (id, decision, ordinal) =>
+              store.respondPermission(assistant.sessionId.value!, id, decision, ordinal)
+          "
+          @respond="
+            (id, response, ordinal) =>
+              store.respondUserInput(assistant.sessionId.value!, id, response, ordinal)
+          "
+          @open-document="(resource) => persons.openFile(resource)"
+          @open-conversation="goToTheWork(assistant.sessionId.value!)"
+          @open-providers="openSettings('providers')"
+        />
       </div>
       <!-- Every open popup is drawn here, newest last. -->
       <div ref="overlayLayer" class="overlay-layer" data-cy="overlay-layer"></div>

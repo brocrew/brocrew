@@ -391,7 +391,7 @@ export function createAgentKnowledgeHistory(
       }
       if (
         said.whoWroteIt === 'an-agent-direct' &&
-        (said.by.who !== 'an-agent' ||
+        ((said.by.who !== 'an-agent' && said.by.who !== 'the-app-itself') ||
           said.author === undefined ||
           said.said === null ||
           said.said.trim() === '' ||
