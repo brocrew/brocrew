@@ -1,0 +1,39 @@
+name: Check assistant with pause and recovery
+on:
+  push:
+    branches: ['tmp/assistant-group-one-check']
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Use the exact receiving tree
+        run: |
+          git switch --detach HEAD^
+          test "$(git rev-parse HEAD^{tree})" = eac4903c8649f984cff1ee69e78306877bf88c98
+          git show -s --format='Product commit %H, tree %T'
+      - uses: ./.github/actions/setup-desktop
+      - name: Assistant, Stop and crash recovery tests
+        run: >-
+          pnpm exec vitest run --project desktop
+          the-assistant-comes-with-the-app.test.ts
+          the-persons-pause-holds-every-turn.test.ts
+          quit-awaits-final-drafts.test.ts
+          a-stop-and-send-press-survives-a-crash.test.ts
+          a-message-waiting-at-a-quit-goes-once-the-app-is-open.test.ts
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Assistant, composer and queued-message browser tests
+        run: >-
+          pnpm exec vitest run --project dom
+          the-assistant-keeps-unsent-words
+          the-assistant-comes-with-brocrew
+          the-assistant-opens-and-answers
+          a-message-in-a-record-says-paused
+          words-typed-during-a-turn-say-not-sent-yet
+      - run: pnpm run typecheck
