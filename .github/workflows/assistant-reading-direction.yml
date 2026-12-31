@@ -1,0 +1,29 @@
+name: Check assistant reading direction and composer
+on:
+  push:
+    branches: ['tmp/assistant-reading-direction-check']
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Use the exact receiving tree
+        run: |
+          git switch --detach HEAD^
+          test "$(git rev-parse HEAD^{tree})" = c181d4d81511ebae89ff757158ac96698208c964
+          git show -s --format='Product commit %H, tree %T'
+      - uses: ./.github/actions/setup-desktop
+      - run: pnpm exec vitest run --project desktop assistant-markdown.render.test.ts
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Reading direction, composer and assistant message tests
+        run: >-
+          pnpm exec vitest run --project dom
+          reading-direction client-composer the-low-message-box
+          the-assistant-opens-and-answers the-assistant-keeps-unsent-words
+      - run: pnpm run typecheck
