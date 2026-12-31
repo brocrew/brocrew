@@ -188,17 +188,13 @@ export class PluginLifecycleController {
   requiresPreparedMutations(): boolean {
     return this.preparation.requiresPreparedMutations()
   }
-  mutationCatalogueDigest(): string {
-    return this.preparation.mutationCatalogueDigest()
-  }
   prepareMutation(
     handle: LifecycleWorkspace,
     action: 'install' | 'update',
     id: string,
     releaseDigest: string,
-    catalogueDigest: string,
   ): Promise<PreparedPluginMutation> {
-    return this.preparation.prepareMutation(handle, action, id, releaseDigest, catalogueDigest)
+    return this.preparation.prepareMutation(handle, action, id, releaseDigest)
   }
   private block(id: string): symbol {
     this.profiles.abort(id)
@@ -687,7 +683,6 @@ export class PluginLifecycleController {
       this.reviewNeeded.add(digest)
       return
     }
-    // In turn, also across openings: each update outdates the proof of one prepared beside it.
     await this.automaticUpdates.run('turn', async () => {
       // What waited for the last update goes first: a list read again replaces the one checked here.
       await this.options.state.withExclusive(async () => {})
@@ -696,8 +691,7 @@ export class PluginLifecycleController {
         return
       if (this.newerRelease(id)?.release.archive.sha256 !== digest) return
       if (this.options.state.readWorkspaceAdmission().pending) return
-      const listed = this.preparation.mutationCatalogueDigest()
-      const prepared = this.preparation.prepared('update', id, digest, listed, before.installId)
+      const prepared = this.preparation.prepared('update', id, digest, before.incarnation)
       await this.updateMutation(null, id, prepared, randomUUID(), undefined, preflight)
       logInfo('plugins', 'automatic update', {
         plugin: id,

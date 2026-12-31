@@ -72,8 +72,8 @@ function reviewTransfer(update = false) {
     const review: PluginWindowReview = {
       id: input.id,
       action: input.action,
-      catalogueDigest: 'd'.repeat(64),
-      consent: { reviewId: crypto.randomUUID(), displayedDetailsHash: 'b'.repeat(64) },
+
+      consent: { reviewId: crypto.randomUUID() },
       details: {
         version: '1.0.2',
         digest: 'a'.repeat(64),
@@ -109,7 +109,7 @@ it('installs only after the second Install click on the same plugin card', async
       {
         kind: 'install',
         id: 'chrome',
-        consent: { reviewId: expect.any(String), displayedDetailsHash: 'b'.repeat(64) },
+        consent: { reviewId: expect.any(String) },
       },
     ]),
   )

@@ -115,12 +115,18 @@ it('an old terminal answer cannot cancel its same-card replacement', async () =>
   expect(await second).toMatchObject({ ok: true })
 })
 
-it('an update review reads the installed release once, after the owner prepares', async () => {
+it('an update compares the installed release again after the owner prepares', async () => {
   const { f, c } = await setup()
   const read = vi.spyOn(committed, 'observeInstalledPackage')
   const prepare = vi.spyOn(MutationPreparation.prototype, 'prepared')
   const shown = await c.reviewMutation!('update', 'chrome')
   expect(read).toHaveBeenCalledOnce()
-  expect(read.mock.invocationCallOrder[0]).toBeGreaterThan(prepare.mock.invocationCallOrder.at(-1)!)
+  expect(prepare).not.toHaveBeenCalled()
   expect(shown.installed).toMatchObject({ version: f.first.release.version })
+
+  await c.update!('chrome', shown.consent)
+  expect(prepare).toHaveBeenCalledOnce()
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(prepare.mock.invocationCallOrder[0]).toBeGreaterThan(read.mock.invocationCallOrder[0]!)
+  expect(read.mock.invocationCallOrder[1]).toBeGreaterThan(prepare.mock.invocationCallOrder[0]!)
 })

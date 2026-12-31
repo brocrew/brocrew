@@ -111,14 +111,15 @@ it.skipIf(process.platform === 'win32')(
     f.peer.catalogue.mockResolvedValue([
       { id: 'whatsapp', name: 'WhatsApp', installed: false, state: 'Unavailable' },
     ])
-    expect(await f.controller.catalogue(true)).toMatchObject([
+    const cards = await f.controller.catalogue(true)
+    expect(cards).toMatchObject([
       {
         id: 'whatsapp',
         installed: true,
         state: 'Unavailable',
-        unavailableReason: undefined,
       },
     ])
+    expect(cards[0]).not.toHaveProperty('unavailableReason')
   },
 )
 

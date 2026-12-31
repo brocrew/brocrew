@@ -28,7 +28,7 @@ async function setup(installed = false) {
   return { ...f, c, a, b }
 }
 type WindowReview = Omit<DisclosureReview, 'consent'> & {
-  consent: { reviewId: string; displayedDetailsHash: string }
+  consent: { reviewId: string }
 }
 async function prepare(peer: ReturnType<typeof settingsPeer>, action: 'install' | 'update') {
   const answer = (await peer.call({ kind: 'prepare', action, id: 'chrome' })) as {
@@ -102,26 +102,21 @@ it.each(['close', 'configure'] as const)(
     expect(await f.snapshot()).toEqual(before)
   },
 )
-it.each(['reviewId', 'displayedDetailsHash'] as const)(
-  'changing displayed %s refuses and consumes the review',
-  async (field) => {
-    const f = await setup(),
-      shown = await prepare(f.a, 'install'),
-      before = await f.snapshot()
-    const consent = {
-      ...shown.consent,
-      [field]: field === 'reviewId' ? '00000000-0000-4000-8000-000000000002' : 'f'.repeat(64),
-    }
-    expect(await f.a.call({ kind: 'install', id: 'chrome', consent })).toMatchObject({
-      ok: false,
-      mutationFailure: 'policy-refused',
-    })
-    expect(await f.a.call({ kind: 'install', id: 'chrome', consent: shown.consent })).toMatchObject(
-      { ok: false, mutationFailure: 'policy-refused' },
-    )
-    expect(await f.snapshot()).toEqual(before)
-  },
-)
+it('changing the review ID refuses and consumes the review', async () => {
+  const f = await setup(),
+    shown = await prepare(f.a, 'install'),
+    before = await f.snapshot()
+  const consent = { reviewId: '00000000-0000-4000-8000-000000000002' }
+  expect(await f.a.call({ kind: 'install', id: 'chrome', consent })).toMatchObject({
+    ok: false,
+    mutationFailure: 'policy-refused',
+  })
+  expect(await f.a.call({ kind: 'install', id: 'chrome', consent: shown.consent })).toMatchObject({
+    ok: false,
+    mutationFailure: 'policy-refused',
+  })
+  expect(await f.snapshot()).toEqual(before)
+})
 it('v2 retry refreshes without preparing or committing', async () => {
   const f = await setup(),
     before = await f.snapshot(),
@@ -177,7 +172,7 @@ it.each([
   ['network', "Couldn't download this plugin. Check your connection and try again."],
   [
     'source-mismatch',
-    'Install and update are unavailable because another BroCrew window on this computer uses a different plugin list. You can still configure or uninstall installed plugins.',
+    'Install and update are unavailable until every BroCrew app on this computer is updated and restarted. You can still configure or uninstall installed plugins.',
   ],
   [
     'owner-incompatible',
@@ -203,7 +198,7 @@ it('rejects renderer-supplied details, digests and window identities before comm
   }
   expect(await f.snapshot()).toEqual(before)
 })
-it('hash input is canonical across property order and covers nested permissions and the installed side', () => {
+it('disclosure comparison is canonical across property order and preserves nested values', () => {
   const encode = canonicalPluginDisclosure
   const a = {
     action: 'update',

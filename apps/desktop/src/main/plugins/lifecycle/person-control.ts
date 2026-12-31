@@ -272,7 +272,6 @@ export async function servePersonPluginControl(options: {
               request.action,
               request.pluginId,
               request.releaseDigest,
-              options.controller.mutationCatalogueDigest(),
             )
             // One preparation per plugin per session: a new one replaces the older one.
             for (const [key, old] of session.preparations)
@@ -381,7 +380,6 @@ export async function servePersonPluginControl(options: {
             return true
           }
           case 'refresh':
-            for (const one of sessions) one.preparations.clear()
             await options.controller.refreshCatalogue(request.catalogueDigest)
             return true
           case 'update':

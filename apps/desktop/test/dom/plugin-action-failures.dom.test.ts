@@ -38,8 +38,8 @@ function actionFailures(card: Partial<PluginCard> = {}) {
   const review: PluginWindowReview = {
     id: 'chrome',
     action: cards[0]!.installed ? 'update' : 'install',
-    catalogueDigest: 'd'.repeat(64),
-    consent: { reviewId: crypto.randomUUID(), displayedDetailsHash: 'b'.repeat(64) },
+
+    consent: { reviewId: crypto.randomUUID() },
     details: {
       version: '1.0.2',
       digest: 'a'.repeat(64),
@@ -77,6 +77,19 @@ const actionRefused: PluginSettingsReply = {
   mutationFailure: 'unavailable',
   stack: 'fictional-private-stack',
 }
+
+it('only explains the upgrade needed for an uninstalled plugin the service cannot offer', async () => {
+  const f = actionFailures({
+    installed: false,
+    state: 'Unavailable',
+    mutationBlocked: 'owner-incompatible',
+  })
+  const m = mount(PluginsSection, { client: f.client })
+  await vi.waitFor(() => expect(m.q('plugin-card').textContent).toContain('every BroCrew'))
+  expect(m.all('plugin-start-error')).toHaveLength(0)
+  expect(m.all('plugin-retry')).toHaveLength(0)
+  expect(m.q('plugin-install').hasAttribute('disabled')).toBe(true)
+})
 
 it.each([
   'review-install',

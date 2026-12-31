@@ -74,7 +74,7 @@ it.each(['install', 'update'] as const)(
     expect(controller.uninstall).toHaveBeenCalledOnce()
   },
 )
-async function production(installed: boolean) {
+async function production(installed: boolean, { ownerListsOffer = true } = {}) {
   const f = await fixture(),
     manifest = {
       ...f.pkg.manifest,
@@ -112,6 +112,8 @@ async function production(installed: boolean) {
         path: peer.path,
         personKey: peer.key,
       })
+      if (!ownerListsOffer)
+        c.displayCatalogue = async () => ({ cards: [], evidence: { installed: [], pending: null } })
       vi.spyOn(c, 'install')
       if (c.update) vi.spyOn(c, 'update')
       connections.push(c)
@@ -139,6 +141,20 @@ async function production(installed: boolean) {
   expect(await controller.ready!()).toBe(true)
   return { f, peer, controller, connections, digest: admitted.sha256 }
 }
+it('returns a blocked offer while the running service does not list it', async () => {
+  const f = await production(false, { ownerListsOffer: false })
+  expect(await ipcFor(f.controller)({ kind: 'list' })).toMatchObject({
+    ok: true,
+    cards: [
+      {
+        id: 'chrome',
+        installed: false,
+        state: 'Unavailable',
+        mutationBlocked: 'owner-incompatible',
+      },
+    ],
+  })
+})
 it.each(['install', 'update'] as const)(
   'production %s and retry never send a raw or prepared mutation without disclosure',
   async (action) => {

@@ -116,6 +116,7 @@ export function receipt(value) {
           'configured',
           'removed',
           'nativeDetailsMatched',
+          'installedDigestMatched',
         ].every((k) => p[k] === true),
     )
   }

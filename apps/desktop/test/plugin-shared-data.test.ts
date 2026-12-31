@@ -20,11 +20,7 @@ import {
   SHARED_DATA_PERMISSION,
   sharedWorkspaceLabel,
 } from '../src/main/plugins/shared-data-contract'
-import {
-  releaseDisclosure,
-  disclosureChanges,
-  displayedDetailsHash,
-} from '../src/main/plugins/mutation-disclosure'
+import { releaseDisclosure, disclosureChanges } from '../src/main/plugins/mutation-disclosure'
 import { OWNER_WIRE } from '../src/main/plugins/supervisor/protocol'
 import { LaunchConfig } from '../src/main/plugins/supervisor/launch-format'
 
@@ -305,18 +301,4 @@ it('adds host-owned shared access to visible consent and marks an update as chan
     write: true,
   })
   expect(disclosureChanges(current, installed).permissions).toBe(true)
-  const display = {
-    id: 'chrome',
-    action: 'update' as const,
-    catalogueDigest: 'a'.repeat(64),
-    details: current,
-    installed,
-    changes: disclosureChanges(current, installed),
-  }
-  expect(displayedDetailsHash(display)).not.toBe(
-    displayedDetailsHash({
-      ...display,
-      details: { ...current, permissions: installed.permissions },
-    }),
-  )
 })

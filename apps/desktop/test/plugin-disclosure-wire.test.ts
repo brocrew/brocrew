@@ -5,12 +5,11 @@ import { pluginsBridge } from '../src/preload/plugins'
 import { asTheWireWouldCarry } from './lib/the-wire'
 
 it.each(['install', 'update'] as const)(
-  'the reviewed %s consent crosses the real clone as two plain primitives',
+  'the reviewed %s consent crosses the real clone as a plain value',
   (kind) => {
     const shown = reactive({
       consent: {
         reviewId: '00000000-0000-4000-8000-000000000001',
-        displayedDetailsHash: 'a'.repeat(64),
       },
     })
     expect(isProxy(shown.consent)).toBe(true)
@@ -23,7 +22,6 @@ it.each(['install', 'update'] as const)(
       id: 'chrome',
       consent: {
         reviewId: shown.consent.reviewId,
-        displayedDetailsHash: shown.consent.displayedDetailsHash,
       },
     })
     expect(isProxy(input.consent)).toBe(false)

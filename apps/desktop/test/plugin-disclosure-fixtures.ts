@@ -29,8 +29,8 @@ export async function expectUnpublishedV2Catalogue(root: string, target: PluginT
 
 export interface ReviewConsent {
   releaseDigest: string
-  preparation: string
-  displayedDetailsHash?: string
+  preparation?: string
+  reviewId?: string
 }
 interface DisclosureDetails {
   version: string
@@ -45,7 +45,6 @@ interface DisclosureDetails {
 export interface DisclosureReview {
   id: string
   action: 'install' | 'update'
-  catalogueDigest: string
   details: DisclosureDetails | null
   installed: DisclosureDetails | null
   changes: { authors: boolean; permissions: boolean } | null
@@ -63,7 +62,6 @@ export async function review(
   return {
     id: 'chrome',
     action,
-    catalogueDigest: '',
     details: null,
     installed: null,
     changes: null,
@@ -195,7 +193,6 @@ export async function disclosureFixture(
         'install',
         'chrome',
         first.release.archive.sha256,
-        pluginSha256(first.bytes),
       )
       await seed.installPrepared(handle, 'chrome', proof)
     }

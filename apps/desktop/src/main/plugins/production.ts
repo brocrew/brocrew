@@ -266,7 +266,7 @@ export function productionPluginController() {
       if (!catalogueEntries)
         throw new ManagedPluginFailure('catalogue-composition', 'invalid-reply')
       const releases = catalogueEntries.releases
-      if (connection.refreshCatalogue && !refreshFailed) {
+      if (connection.refreshCatalogue && !refreshFailed && catalogueEntries.format !== 2) {
         if (releases.some((release) => !admittedCards.some((card) => card.id === release.id)))
           throw new ManagedPluginFailure('catalogue-composition', 'invalid-reply')
       }
@@ -286,17 +286,14 @@ export function productionPluginController() {
       const cards: PluginCard[] = offered.map((entry) => {
         const card = admittedCards.find((one) => one.id === entry.id)
         if (card && (card.state !== 'Unavailable' || card.installed === true)) {
-          const { updateVersion, ...installed } = card
+          const { updateVersion, unavailableReason, ...installed } = card
           const release = releases.find((one) => one.id === card.id)
+          const reason =
+            unavailableReason ??
+            (pendingPlugin === card.id ? ('operation-pending' as const) : undefined)
           return {
             ...installed,
-            ...(card.state === 'Unavailable'
-              ? {
-                  unavailableReason:
-                    card.unavailableReason ??
-                    (pendingPlugin === card.id ? ('operation-pending' as const) : undefined),
-                }
-              : {}),
+            ...(card.state === 'Unavailable' && reason ? { unavailableReason: reason } : {}),
             ...(card.installed === true && !release && !catalogueEntries.saved
               ? { updatesUnavailable: true as const }
               : {}),
@@ -304,15 +301,19 @@ export function productionPluginController() {
           }
         }
         hints ??= unavailableCards(offered, display.evidence)
-        const hint = hints.find((one) => one.id === entry.id)!
+        const { unavailableReason: _hintReason, ...hint } = hints.find(
+          (one) => one.id === entry.id,
+        )!
+        const reason =
+          pendingPlugin === entry.id
+            ? ('operation-pending' as const)
+            : hint.installed !== false || releases.some((one) => one.id === entry.id)
+              ? card?.unavailableReason
+              : ('unsupported' as const)
         return {
           ...hint,
-          unavailableReason:
-            pendingPlugin === entry.id
-              ? 'operation-pending'
-              : hint.installed !== false || releases.some((one) => one.id === entry.id)
-                ? card?.unavailableReason
-                : 'unsupported',
+          ...(catalogueEntries.format === 2 && !card && { mutationBlocked: 'owner-incompatible' }),
+          ...(reason ? { unavailableReason: reason } : {}),
         }
       })
       entries = cards.map((card) => ({
@@ -491,7 +492,7 @@ export function productionPluginController() {
     async update(id, consent) {
       const connection = current()
       if (catalogueEntries?.format === 2 || connection.mutationRequired?.()) {
-        if (!consent?.displayedDetailsHash) throw new PluginSupervisorError('policy-refused')
+        if (!consent?.reviewId) throw new PluginSupervisorError('policy-refused')
       } else if (consent) return fail()
       if (!connection.update || !catalogueEntries?.releases.some((release) => release.id === id))
         return fail()
@@ -500,7 +501,7 @@ export function productionPluginController() {
     async install(id, consent) {
       const connection = current()
       if (catalogueEntries?.format === 2 || connection.mutationRequired?.()) {
-        if (!consent?.displayedDetailsHash) throw new PluginSupervisorError('policy-refused')
+        if (!consent?.reviewId) throw new PluginSupervisorError('policy-refused')
       } else if (consent) return fail()
       if (!catalogueEntries?.releases.some((release) => release.id === id)) return fail()
       await (consent ? connection.install(id, consent) : connection.install(id))
