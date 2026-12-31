@@ -50,7 +50,6 @@ scene('scheduled-hourly', (stage) => {
     readScheduledWork: async () => rows,
     cancelScheduledWork: async () => true,
     dismissScheduledReminder: async () => true,
-    claimScheduledReminderToast: async () => false,
     onScheduledWorkChanged: () => () => {},
   }
   const client = Object.create(desktopProviderApi, { scheduledWork: { value: scheduledWork } })

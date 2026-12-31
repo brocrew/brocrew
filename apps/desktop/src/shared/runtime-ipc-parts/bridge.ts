@@ -258,7 +258,6 @@ export interface RuntimeBridge extends ProviderBridge {
   readScheduledWork(): Promise<readonly ScheduledWorkRow[]>
   cancelScheduledWork(input: ScheduledWorkCancellation): Promise<boolean>
   dismissScheduledReminder(input: ScheduledOccurrence): Promise<boolean>
-  claimScheduledReminderToast(input: ScheduledOccurrence): Promise<boolean>
   whatIsBeingDone(): Promise<WhatIsBeingDone>
   /**
    * Polled: a wait moves when another conversation's ledger is written, which this conversation's
