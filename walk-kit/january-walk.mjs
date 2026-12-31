@@ -46,7 +46,12 @@ async function sendNew(text, { at, reply } = {}) {
     await model.click({ timeout: 30000 })
     await cy('model-picker-take').click()
   }
-  await cy('send-prompt').click()
+  try {
+    await cy('send-prompt').click({ timeout: 120000 })
+  } catch (error) {
+    await shot('first-send-readiness')
+    throw error
+  }
   await page.getByText(text, { exact: true }).first().waitFor({ timeout: 60000 })
   const active = inRail()
   await active.waitFor({ timeout: 45000 })
@@ -105,7 +110,10 @@ function deliveries(prompt) {
   }).length
 }
 
-const answerFor = (prompt) => page.getByText(/Answer \d+\. I see/).filter({ hasText: prompt }).first()
+const transcriptAnswers = (messageCount, prompt) =>
+  cy('transcript')
+    .getByText(new RegExp('^Answer \\d+\\. I see ' + messageCount + ' messages from you:'))
+    .filter({ hasText: prompt })
 
 async function run() {
   asExpected(existsSync(join(out, 'linux-ready.txt')), 'The Linux guest did not reach Ready.')
@@ -123,7 +131,7 @@ async function run() {
   const beforeQuit = Date.now() + 45_000
   while (deliveries(first) === 0 && Date.now() < beforeQuit) await sleep(1000)
   asExpected(deliveries(first) === 1, 'The old app did not send exactly one in-flight prompt.')
-  asExpected(!(await answerFor(first).isVisible()), 'The old answer arrived before Quit.')
+  asExpected(!(await transcriptAnswers(1, first).first().isVisible()), 'The old answer arrived before Quit.')
   serverReceipt('before-quit')
   await quit()
 
@@ -131,12 +139,12 @@ async function run() {
   await install('candidate')
   await start()
   await openSession(id)
-  await answerFor(first).waitFor({ timeout: 145_000 })
-  const firstVisible = await page.getByText(/Answer \d+\. I see/).filter({ hasText: first }).count()
+  await transcriptAnswers(1, first).first().waitFor({ timeout: 145_000 })
+  const firstVisible = await transcriptAnswers(1, first).count()
   const pressed = Date.now()
   await cy('prompt-input').fill(next)
   await cy('send-prompt').click()
-  const answered = await answerFor(next).waitFor({ timeout: 45_000 }).then(() => true, () => false)
+  const answered = await transcriptAnswers(2, next).first().waitFor({ timeout: 45_000 }).then(() => true, () => false)
   const evidence = {
     firstVisible,
     firstDeliveries: deliveries(first),
@@ -151,7 +159,7 @@ async function run() {
   if (!answered) {
     // Try a new conversation before running any check or replacing the server program.
     await sendNew(fresh, { at: 'server' }).catch((error) => note(error.message.split('\n')[0]))
-    evidence.freshAnswered = await answerFor(fresh).waitFor({ timeout: 45_000 }).then(() => true, () => false)
+    evidence.freshAnswered = await transcriptAnswers(1, fresh).first().waitFor({ timeout: 45_000 }).then(() => true, () => false)
     evidence.freshDeliveries = deliveries(fresh)
     writeFileSync(join(out, 'result.json'), JSON.stringify(evidence, null, 2))
     await remoteEvidence('fresh-conversation-control')

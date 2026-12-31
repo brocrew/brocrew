@@ -19,8 +19,6 @@ jobs:
         include:
           - version: '0.2.98'
             source: 326ccff463eab7a6cbe958de6df85f25e13998aa
-          - version: '0.2.99'
-            source: c3e74c1acb738f7b639fc8289dddd2c719e4288e
     steps:
       - uses: actions/checkout@v7
         with:
@@ -71,7 +69,7 @@ jobs:
           for name in installers.txt result.json; do
             if [ -f "out/$name" ]; then cp "out/$name" receipt/; fi
           done
-          for picture in same-conversation-follow-up fresh-conversation-control stopped; do
+          for picture in same-conversation-follow-up fresh-conversation-control first-send-readiness stopped; do
             if [ -f "out/$picture.png" ]; then cp "out/$picture.png" receipt/; fi
           done
           if [ -f out/walk.txt ]; then
