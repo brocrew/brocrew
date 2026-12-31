@@ -119,7 +119,7 @@ async function bar(
   return m
 }
 
-it('shows the running server connection without a local API key figure', async () => {
+it('names a running server and a running key once, with no figure for either', async () => {
   const server: ProviderConnection = {
     ...work,
     id: 'fictional-codex-server',
@@ -135,7 +135,8 @@ it('shows the running server connection without a local API key figure', async (
   const serverPill = usagePills(m).find((pill) => words(pill).includes(server.name))!
   const keyPill = usagePills(m).find((pill) => words(pill).includes(work.name))!
   expect(serverPill.querySelector('.pill-figure')).toBeNull()
-  expect(words(keyPill)).toContain('API key')
+  expect(keyPill.querySelector('.pill-figure')).toBeNull()
+  expect(words(keyPill)).not.toContain('API key')
 })
 
 it.each([{ listed: true }, { listed: false }])(
@@ -299,7 +300,7 @@ it('keeps two running connections of one provider separate and counts each agent
   expect(line.title).toContain('Claude · subscription')
   expect(line.title).toContain('Claude · work account')
   expect(line.title).toContain('42%')
-  expect(line.title).toContain('Claude · work account: no usage to show')
+  expect(line.title).toContain('Claude · work account: 1 working. No usage to show')
   expect(line.title).not.toContain('12%')
   const pills = usagePills(m)
   expect(pills.map((pill) => words(pill.querySelector('.pill-count')!)).sort()).toEqual(['1', '2'])
@@ -331,7 +332,7 @@ it('removes a stopped connection without losing the remaining provider', async (
     codex: [reading('codex:sign-in', 23)],
     opencode: [],
   })
-  expect(m.q('app-usage').title).toContain('Claude · work account: no usage to show')
+  expect(m.q('app-usage').title).toContain('Claude · work account: 1 working. No usage to show')
   expect(usagePills(m)).toHaveLength(2)
   railFacts().update({ runningConversations: [running('codex', 'codex:sign-in')] })
   await settle()
@@ -524,8 +525,9 @@ it('uses running process memory before any graph is opened, excluding stopped pr
   expect(words(m.q('usage-memory'))).toBe('2 MB')
   railFacts().update({ runningConversations: [] })
   await settle()
-  expect(m.q('app-usage').title).toContain('0 working of 0 agents open. Their memory: 0 MB')
-  expect(words(m.q('app-usage-memory'))).toBe('0 MB')
+  expect(m.q('app-usage').title).toContain('0 working of 0 agents open')
+  expect(m.q('app-usage').title).not.toContain('memory')
+  expect(m.all('app-usage-memory')).toHaveLength(0)
   expect(words(m.q('usage-memory'))).toBe('0 MB')
 })
 

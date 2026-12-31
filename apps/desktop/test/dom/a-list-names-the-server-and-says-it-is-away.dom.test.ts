@@ -60,6 +60,13 @@ function lists(rows: ResumableSessionInfo[]): void {
   })
 }
 
+function mountServerRail() {
+  const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+  // The app grid gives the rail its column width. Fill the harness flex box the same way.
+  ;(m.host.firstElementChild as HTMLElement).style.flex = '1'
+  return m
+}
+
 /** Whether nothing that clips it, up to its line, cuts `part`. */
 function whole(part: HTMLElement): boolean {
   const { left, right, width } = part.getBoundingClientRect()
@@ -91,7 +98,7 @@ it('names the server in the list and says it is disconnected', async () => {
   ]
   lists(rows)
   // The shipped rail width.
-  const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+  const m = mountServerRail()
   await expect.poll(() => m.all('open-session-there').length).toBe(1)
   for (const id of ['there', 'worker', 'named']) {
     const shown = m.q(`open-session-${id}`)
@@ -123,7 +130,7 @@ it.each([
   ]
   lists(rows)
   // The narrowest the menu gets before it folds to its icons.
-  const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+  const m = mountServerRail()
   await expect.poll(() => m.all('open-session-waits').length).toBe(1)
   await drawnReady()
   const part = (id: string, name: string) =>
@@ -238,7 +245,7 @@ it.each([
       row('here', { profileId: 'designer', called: { ...called, conversation: 'here' } }),
     ]
     lists(rows)
-    const m = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
+    const m = mountServerRail()
     await expect.poll(() => m.all('rail-address-there').length).toBe(1)
     await drawnReady()
     const cut = (box: HTMLElement) => box.scrollWidth > box.clientWidth
