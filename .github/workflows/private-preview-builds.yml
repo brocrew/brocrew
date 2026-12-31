@@ -2,7 +2,7 @@ name: Private preview builds and packaged checks
 
 on:
   push:
-    branches: [scratch-private-preview-builds]
+    branches: [scratch-private-preview-windows-package]
 
 permissions:
   contents: read
@@ -24,8 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ${{ vars.MAC_RUNNER || 'macos-15' }}
-            target: darwin-arm64
           - runner: windows-2022
             target: win32-x64
     defaults:
