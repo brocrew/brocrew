@@ -4,15 +4,7 @@ import {
   selectsDefaultPlugins,
   type PluginStorageLayout,
 } from './root-layout'
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readSync,
-  realpathSync,
-} from 'node:fs'
+import { closeSync, constants, lstatSync, openSync, readSync, realpathSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
 import { isInside } from '@brobot2/shared/paths'
@@ -33,12 +25,8 @@ const missing = (error: unknown) =>
   error instanceof Error && 'code' in error && error.code === 'ENOENT'
 const identity = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path)
 
-/** Read only a bounded, unchanged regular file. Selection never creates or repairs configuration. */
-function readRootSelectionBytes(
-  path: string,
-  limit: number,
-  expectedLinks: 1 | 2 = 1,
-): Buffer | undefined {
+/** Read a bounded regular file. Selection never creates or repairs configuration. */
+function readRootSelectionBytes(path: string, limit: number): Buffer | undefined {
   let before
   try {
     before = lstatSync(path, { bigint: true })
@@ -49,15 +37,13 @@ function readRootSelectionBytes(
   if (
     !before.isFile() ||
     before.isSymbolicLink() ||
-    before.nlink !== BigInt(expectedLinks) ||
+    before.nlink !== 1n ||
     before.size > BigInt(limit)
   )
     refuse()
   if (identity(realPath(dirname(path))) !== identity(dirname(path))) refuse()
   const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
   try {
-    const opened = fstatSync(fd, { bigint: true })
-    if (opened.dev !== before.dev || opened.ino !== before.ino) refuse()
     const bytes = Buffer.alloc(limit + 1)
     let size = 0
     while (size < bytes.length) {
@@ -65,23 +51,7 @@ function readRootSelectionBytes(
       if (!count) break
       size += count
     }
-    const after = lstatSync(path, { bigint: true }),
-      final = fstatSync(fd, { bigint: true })
-    if (
-      size > limit ||
-      after.isSymbolicLink() ||
-      after.nlink !== BigInt(expectedLinks) ||
-      final.nlink !== BigInt(expectedLinks) ||
-      after.dev !== opened.dev ||
-      after.ino !== opened.ino ||
-      final.size !== before.size ||
-      final.mtimeNs !== before.mtimeNs ||
-      final.ctimeNs !== before.ctimeNs ||
-      after.size !== final.size ||
-      after.mtimeNs !== final.mtimeNs ||
-      after.ctimeNs !== final.ctimeNs
-    )
-      refuse()
+    if (size > limit) refuse()
     return bytes.subarray(0, size)
   } finally {
     closeSync(fd)
