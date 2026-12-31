@@ -33,14 +33,12 @@ The observer is attached after the store is constructed. It aggregates numbers a
 without writing one line per commit or adding queries. The minute timer does not keep the app
 alive. On `will-quit` the last partial summary is queued without waiting for it to reach disk.
 
-Startup phase lines use the `startup` part at info level and report start, end or failure with
+Startup phase lines use the `startup` part, or `plugin-startup` for plugins, and report start, end or failure with
 phase-local `ms`, alongside launch-relative `elapsed`. Recovery, migrations, pre-open compaction
 and initial list attempts use their actual completion paths. Initial list timing covers requests
 started before the existing first accepted list; overlapping initial requests can each have a span.
 Refused or rejected attempts say failure, and later successful-list state is still owned by the
 existing `firstListAcceptedAt` hook. This measures a main-process response, not renderer paint.
-The whole launch settlement sweep still requires its runtime owner's exact hook; runtime-host
-construction is not logged as a substitute for that sweep.
 
 Live terminal output uses electron-log's existing level colours: errors red and warnings yellow.
 Redirected output stays plain. Raw console calls retain their original fallback before logging
@@ -56,7 +54,7 @@ any named facts.
 
 Debug mode is saved for each workspace. It controls file detail and shows Unmodeled event cards
 with expandable raw JSON in conversations. With Debug mode off, those cards are hidden. Unrecognized
-provider events are logged either way. The former Events tab has been removed.
+provider events are logged either way.
 
 The hidden main/renderer probe is `node scripts/renderer-logging-probe.mjs`. Its build and
 Electron dependencies belong to the desktop package; the runner declares the same esbuild version already pinned under Vite.
@@ -65,5 +63,4 @@ assertions. A host must be able to launch sandboxed Electron; a startup failure 
 renderer behavior evidence.
 
 CI runs that probe once in Windows DOM group 1, using the already-installed desktop Electron
-and the host display. The former Linux launch failed at Chromium's SUID sandbox-helper startup
-before any probe assertions; that failure does not establish logging behavior on either platform.
+and the host display.

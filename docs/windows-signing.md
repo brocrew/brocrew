@@ -22,18 +22,18 @@ One x64 NSIS build makes **three CodeSignTool `sign` calls**, each signing and t
 
 Budget three signings per successful release. Setup and signature verification consume none. A rerun can consume three more, and a failed build may have consumed one or more already; confirm SSL.com's actual balance change on the first release rather than assuming its billing unit matches a CLI call.
 
-Versioned prereleases (`vX.Y.Z-beta.N`) in `release.yml` also sign and consume three calls. Ordinary `windows-beta-*` and `beta-*` builds remain unsigned.
+`windows-beta-*` and `beta-*` builds are unsigned.
 
 ## Publisher checks and upgrades
 
 Only a build with signing enabled passes `win.signtoolOptions.publisherName` (the publisher name set in `release.yml`). Builder writes this into that app's `app-update.yml`; electron-updater 6.8.10 then requires a valid matching signature on future downloaded installers. Unsigned builds omit `publisherName`, keeping their existing update policy and bytes. App id, package name, NSIS identity and install location are unchanged.
 
-An existing unsigned app can install the first signed update. Afterwards, signed apps require signed updates from the same publisher; do not publish an unsigned replacement release as a rollback. Use a new signed version. The Upgrade path workflow remains unsigned and installs its candidate over the old release directly with NSIS `/S`; it does not use the automatic updater. Its green result does not prove unsigned-to-signed or signed-to-signed automatic updating.
+An existing unsigned app can install the first signed update. Afterwards, signed apps require signed updates from the same publisher; do not publish an unsigned replacement release as a rollback. Use a new signed version. In a release run, the upgrade test installs this run's signed installer over the published version, and a second job updates to it inside the app. Started by hand without a release's files, the Upgrade path workflow builds an unsigned installer and skips the update inside the app, so that run says nothing about signed updates.
 
 ## First signing
 
 On the first build signed with a new account or certificate, keep the three CodeSignTool outputs and compare the account's signing balance before and after. Confirm `release-check.mjs` passes on the final signed files. On an isolated Windows machine, inspect the installer, installed app and installed uninstaller with `Get-AuthenticodeSignature`; require Valid, the configured publisher and a timestamp. Also confirm bundled Node and Codex hashes match their unsigned inputs.
 
-Exercise automatic updating from the last unsigned release to the signed release, then from that signed release to the next signed release. These are separate native checks; fixture tests and the manual Upgrade path gate cannot substitute for them. OV signing establishes the publisher but does not promise immediate SmartScreen reputation.
+OV signing establishes the publisher but does not promise immediate SmartScreen reputation.
 
 Sources: [SSL.com CodeSignTool](https://www.ssl.com/guide/esigner-codesigntool-command-guide/), [pinned SSL.com action](https://github.com/SSLcom/esigner-codesign/tree/b7f8ff36fc0de8690fbbab8e5b4421d29802f747), [electron-builder signing manager](https://github.com/electron-userland/electron-builder/blob/v26.15.3/packages/app-builder-lib/src/codeSign/windowsSignToolManager.ts), [NSIS build order](https://github.com/electron-userland/electron-builder/blob/v26.15.3/packages/app-builder-lib/src/targets/nsis/NsisTarget.ts), [updater publisher verification](https://github.com/electron-userland/electron-builder/blob/electron-updater%406.8.10/packages/electron-updater/src/NsisUpdater.ts).

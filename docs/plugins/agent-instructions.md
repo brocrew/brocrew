@@ -6,16 +6,17 @@ contain no Plugins section. Test catalogues/controllers are explicitly fictional
 no demo is shipped.
 
 Its synchronous `instructionCatalogue()` returns one row per catalogue plugin:
-ID, the Plugins-page display name when one exists, one-line purpose, current state, broker tool availability (`all agents`
-or `none`) and current service name or null. It reads the controller's current
+ID, the Plugins-page display name when one exists, one-line purpose, current state, broker tool access (`all agents`,
+`none` or `unknown`), whether the tools answer, with a short cause when they don't, and current service name or null. It reads the controller's current
 verified snapshot; prompt composition performs no network, install, launch or
 provider-home operation. It lists no tool names. Catalogue release selection and
 state/broker readings remain the lifecycle controller's responsibility.
 
 The section is per conversation, after Saved methods when that section exists;
-it is never written into the shared profile instructions file. Both providers
-use the existing conversation composer. The fixed guidance/trust overhead is
-under 60 words, plus one line per plugin.
+it is never written into the shared profile instructions file. Every provider
+uses the existing conversation composer. The fixed guidance/trust overhead is
+under 60 words, plus one line per plugin. A conversation on a server gets four more sentences
+about paths and files.
 
 At each ordinary framed turn the host re-reads the snapshot and sends a changed
 section only if its text changed. The accepted turn's record commits the marker;

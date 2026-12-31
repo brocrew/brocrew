@@ -3,7 +3,7 @@
 
 ## Engine
 
-Use Apple's Speech framework through a small bundled Swift executable owned by BroCrew. It captures the microphone with AVAudioEngine. Require both `supportsOnDeviceRecognition == true` and `requiresOnDeviceRecognition = true` before creating any recognition task. If the current system language has no local recognition, refuse with a short explanation. Never fall back to a server. Use the system locale; language selection and plugin engines come later.
+Use Apple's Speech framework through a small bundled Swift executable owned by BroCrew. It captures the microphone with AVAudioEngine. Require both `supportsOnDeviceRecognition == true` and `requiresOnDeviceRecognition = true` before creating any recognition task. If the current system language has no local recognition, refuse with a short explanation. Never fall back to a server. Use the system locale.
 
 The established Speech API works on older supported Macs and avoids adding model downloads, third-party binaries or large weights. SpeechAnalyzer is a later upgrade once its newer OS floor and asset lifecycle are qualified. A recording lasts until the person stops or cancels it; the app chooses no pause or length at which to stop. After Stop, allow up to 15 seconds for final transcription. The person can dictate again to append another segment after review. One recording across the app at a time. Bound helper output and lifetime, and kill only the child this voice session started if it does not exit.
 
@@ -17,7 +17,7 @@ BroCrew keeps audio in memory in its core-owned helper and requires on-device re
 
 Mac only: a mic button next to Send (including Queue/Stop layouts). Hidden on Windows/Linux for now.
 
-- Idle: “Dictate”; hint: “Speech becomes text on this Mac. Review the text before sending.”
+- Idle: “Dictate”; hint: “Speech becomes text on this Mac.”
 - Waiting for macOS permission: “Waiting for permission…”; Cancel remains available.
 - Listening: clear active indicator, “Stop recording” and Cancel. Capture begins only after permission succeeds.
 - Transcribing: “Transcribing…”; Cancel remains available.
@@ -27,7 +27,7 @@ Click Stop to finalize, Cancel to discard. The recognizer ending the recording i
 
 ## Packaging and signing
 
-Compile the helper on macOS during beforePack for the target architecture with the system Swift toolchain; copy it outside asar to `Contents/Helpers/brocrew-voice` with Mac-only `extraFiles`. Source dev uses the same explicitly built helper and reports if it is missing. Never compile at runtime. Add `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` to the app Info.plist and embed the same usage strings plus a stable helper identifier in the helper's `__info_plist` section. Explicitly list the helper as a signing binary so electron-builder signs it with the app's current identity (ad-hoc in beta) and inherited Electron runtime plus audio-input entitlements before sealing the containing app; never sign with `--deep`; preserve Electron's existing JIT entitlements and add `com.apple.security.device.audio-input` to the app/helper entitlements. No sandbox, developer certificate, notarization or updater change is introduced.
+Compile the helper on macOS during beforePack for the target architecture with the system Swift toolchain; copy it outside asar to `Contents/Helpers/brocrew-voice` with Mac-only `extraFiles`. Source dev uses the same explicitly built helper and reports if it is missing. Never compile at runtime. Add `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` to the app Info.plist and embed the same usage strings plus a stable helper identifier in the helper's `__info_plist` section. Explicitly list the helper as a signing binary so electron-builder signs it with the app's current identity (Developer ID in a release, ad hoc in a beta) and inherited Electron runtime plus audio-input entitlements before sealing the containing app; never sign with `--deep`; preserve Electron's existing JIT entitlements and add `com.apple.security.device.audio-input` to the app/helper entitlements.
 
 Ad-hoc signing does not establish stable TCC consent across rebuilt binaries. Packaged permission attribution, prompt appearance, denial/retry and offline recognition need a manual check in the packaged app. Missing SDK/compiler or local language assets must be reported, not treated as a successful native gate.
 

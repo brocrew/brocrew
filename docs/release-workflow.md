@@ -13,7 +13,7 @@ A person tests the release once on the RC. That human acceptance carries to the 
 Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a machine with room for a full-size made-up workspace, which the test builds itself in a temporary folder. Run this in a checkout at that commit:
 
 ```sh
-release_sha="$(git -C "$release_checkout" rev-parse HEAD)"
+release_sha="$(git rev-parse HEAD)"
 pnpm exec vitest run --config vitest.gate-only.config.ts \
   --project gate-only-desktop \
   apps/desktop/gate-only/window-workspace-memory.test.ts --maxWorkers=1
@@ -35,7 +35,7 @@ A release is one run of `.github/workflows/release.yml`, started by a version ta
    - then, on both systems, the new version is offered its own files under the next version number by the stand-in, and must replace itself and come back by itself. This shows that it can update later.
 
    It does not cover installed plugins or upgrades from older releases.
-4. When everything passes, the run makes a draft release with exactly these eight files and the notes from `scripts/beta-release.mjs`:
+4. The run also checks for private names (`leak`) and window memory with a large made-up workspace (`window-memory`). When everything passes, it makes a draft release with exactly these eight files and the notes from `scripts/beta-release.mjs`:
 
    | Mac | Windows |
    | --- | --- |
