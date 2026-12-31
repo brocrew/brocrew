@@ -1,4 +1,4 @@
-name: Private preview paired voice comparison
+name: Private preview voice and folder walk
 
 on:
   push:
@@ -129,7 +129,7 @@ jobs:
           from pathlib import Path
 
           action_root = Path(".private-walk-action")
-          for name in ("entry.sh", "day.mjs", "tools.sh", "service.mjs"):
+          for name in ("entry.sh", "day.mjs", "tools.sh", "service.mjs", "folders/folder-walk.mjs"):
               path = action_root / name
               path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
           PYTHON
@@ -140,8 +140,11 @@ jobs:
           action = Path(".private-walk-action/action.yml")
           source = action.read_text()
           stop = "    - name: Renewed fictional sign-in, Pause and Resume\n"
-          assert source.count(stop) == 1
-          source = source.split(stop, 1)[0]
+          wsl = "      uses: Vampire/setup-wsl@v7\n"
+          public_evidence = "    - if: always()\n      uses: actions/upload-artifact@v7"
+          assert source.count(stop) == source.count(wsl) == source.count(public_evidence) == 1
+          folder_steps = source.rindex("    - if:", 0, source.index(wsl))
+          source = source[:source.index(stop)] + source[folder_steps:source.index(public_evidence)]
           prepare = '        bash private-walk/entry.sh "$WALK_JOINED_EXE" "$WALK_BASELINE_EXE"'
           assert source.count(prepare) == 1
           source = source.replace(
@@ -152,15 +155,24 @@ jobs:
           day = 'run: bash private-walk/rehearse.sh day'
           assert source.count(day) == 1
           source = source.replace(day, day + ' >"$RUNNER_TEMP/evidence/day.log" 2>&1')
+          windows = "run: ./private-walk/folders/windows.ps1"
+          assert source.count(windows) == 1
+          source = source.replace(
+              windows, windows + " *> (Join-Path $env:RUNNER_TEMP 'evidence/folders-step.log')",
+          )
+          mac = 'node "$kit/folder-walk.mjs"'
+          assert source.count(mac) == 1
+          source = source.replace(mac, mac + ' >"$RUNNER_TEMP/evidence/folders-step.log" 2>&1')
           action.write_bytes(source.encode("utf-8"))
           PYTHON
           test "$(git hash-object --no-filters .private-walk-action/entry.sh)" = 4c19ad3ba266ed5eeb67220106a529ad988c0f83
-          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = 97a910c0916f6242ea487f50294dcd7de35e0d3d
+          test "$(git hash-object --no-filters .private-walk-action/day.mjs)" = 3a48174fdb2a004a51ef4c891c3327fcfc07cedc
           test "$(git hash-object --no-filters .private-walk-action/tools.sh)" = 19168294afa64012e4bc1336a4eb10854c736fa3
           test "$(git hash-object --no-filters .private-walk-action/voice-player-trace.py)" = dbff2dbddce3012f1dfb24772db95de67cb39e6c
           test "$(git hash-object --no-filters .private-walk-action/service.mjs)" = e0b4e8b562659ad3507a56f65e0d3fa3e2c8466d
+          test "$(git hash-object --no-filters .private-walk-action/folders/folder-walk.mjs)" = 71305a0a8ba2d46b5dd3d9c65d730c36f9797ed0
           bash -n .private-walk-action/entry.sh
-      - name: Compare local and assigned plugin voices with exact 0.2.107
+      - name: Walk voice switching, stopping and folder transfer
         if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
         id: walk
         uses: ./.private-walk-action
@@ -182,7 +194,7 @@ jobs:
 
           temp = Path(sys.argv[1])
           with tarfile.open(sys.argv[2], "w:gz") as archive:
-              for name in ("evidence",):
+              for name in ("evidence", "servers-walk-evidence"):
                   if (temp / name).is_dir():
                       archive.add(temp / name, arcname=name)
           PYTHON

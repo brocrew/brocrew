@@ -22,6 +22,15 @@
      if data != normalized:
 --- a/day.mjs
 +++ b/day.mjs
+@@ -195,7 +195,7 @@
+   await wait(900)
+ }
+ 
+-async function ask(label, tool, args) {
++async function ask(label, tool, args, { expectPopup = true } = {}) {
+   const start = lines().length
+   await typeAssistant(`CALL ${tool} ${JSON.stringify(args)}`)
+   const answer = await until(async () => {
 @@ -204,7 +204,12 @@
    }, `the assistant received the answer to ${label}`, 70000)
    await settled()
@@ -30,7 +39,7 @@
 +  if (args.press === 'send-draft') {
 +    // A fast reply from the receiving conversation can replace the send acknowledgement.
 +    assert(reported.startsWith('Sent to '), 'the send tool reports delivery', reported)
-+  } else {
++  } else if (expectPopup) {
 +    await until(async () => (await visible(`${popup} [data-cy=assistant-answer]`).innerText({ timeout: 1000 })).includes(reported), 'the answer in the popup contains the tool’s result', 8000)
 +  }
    log('TOOL', label, answer.slice(25, 660))
@@ -49,7 +58,17 @@
    }
  }
  
-@@ -252,6 +259,11 @@
+@@ -244,14 +251,19 @@
+ const closeAssistant = async () => {
+   if (await visible(popup).isVisible()) await click(mark('assistant-close'))
+ }
+-const reading = (operation, id = target) => ask(`Assistant ${operation}`, 'control_for_person',
+-  operation === 'read-aloud' ? { do: operation, conversation: id } : { do: operation })
++const reading = (operation, id = target, options) => ask(`Assistant ${operation}`, 'control_for_person',
++  operation === 'read-aloud' ? { do: operation, conversation: id } : { do: operation }, options)
+ const readButton = () => page.locator(mark('read-aloud')).filter({ visible: true }).last()
+ const playersSeen = () => {
+   const path = join(shots, 'player.log')
    return existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse) : []
  }
  const playing = () => (playersSeen().at(-1)?.players ?? 0) > 0
@@ -61,7 +80,7 @@
  
  async function pluginPage(expression) {
    for (const one of await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) {
-@@ -279,19 +291,19 @@
+@@ -279,24 +291,35 @@
    const card = page.locator('[data-plugin="elevenlabs"]').first()
    await card.getByRole('button', { name: 'Install', exact: true }).click({ timeout: 45000 })
    await click(mark('plugin-review-confirm'))
@@ -90,7 +109,23 @@
    await click(mark('plugin-close'))
    await box()
  }
-@@ -305,11 +317,33 @@
+ 
+ const speechState = () => page.evaluate(() => window.api.speaking.read(true))
++async function speechReady(label) {
++  let state
++  try {
++    return await until(async () => {
++      state = await speechState()
++      return state.plugins?.some((plugin) => plugin.id === 'elevenlabs' && !plugin.unavailable) && state
++    }, label, 45000)
++  } finally {
++    log('SPEECH STATUS', JSON.stringify({ label, state }))
++  }
++}
+ const voiceRequests = () => {
+   const path = join(shots, 'service.log')
+   return existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter((line) => / SPEECH \{/.test(line)) : []
+@@ -305,15 +328,34 @@
  const heardOrMoved = () => page.locator(`${popup} ${mark('assistant-heard')}, ${popup} ${mark('assistant-doing')}`)
    .filter({ visible: true }).count()
  
@@ -99,6 +134,10 @@
 -  await api('send', { sessionId: target, text: `SAY ${spoken}` })
 -  await answerWith(spoken)
 -  await box()
+-  const before = await until(async () => {
+-    const state = await speechState()
+-    return state.plugins?.some((plugin) => plugin.id === 'elevenlabs' && !plugin.unavailable) && state
+-  }, 'ElevenLabs is ready to read')
 +const nativeSample = 'There is a place on the six o’clock ferry. Bring the harbour map and wait beside the small blue door.'
 +const elevenLabsSample = 'The afternoon ferry has a place beside the window.'
 +const assignedProfile = 'harbour-reader'
@@ -126,10 +165,11 @@
 +}
 +
 +async function firstVoiceSelection(assignment) {
-   const before = await until(async () => {
-     const state = await speechState()
-     return state.plugins?.some((plugin) => plugin.id === 'elevenlabs' && !plugin.unavailable) && state
-@@ -339,31 +373,42 @@
++  const before = await speechReady('ElevenLabs is ready to read')
+   assert(before.decided === false && before.chosen === null, 'no shared voice has been chosen', before)
+   const start = Date.now()
+   const requestCount = voiceRequests().length
+@@ -339,31 +381,42 @@
      playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
      'one press opens the picker without starting either voice')
    await shot('first read opens the picker silently')
@@ -195,7 +235,7 @@
    await readButton().click()
    await until(() => !playing(), 'the later reading stopped')
  }
-@@ -375,6 +420,7 @@
+@@ -375,6 +428,7 @@
    await answerWith('The second boat leaves at seven.', another)
    await box()
    const start = Date.now()
@@ -203,7 +243,16 @@
    await readButton().click()
    await until(playing, 'the button starts a player', 20000)
    const read = await reading('read-aloud')
-@@ -398,6 +444,12 @@
+@@ -388,7 +442,7 @@
+   await until(() => !playing(), 'the player ended', 12000)
+   await closeAssistant()
+ 
+-  const answer = await reading('read-aloud')
++  const answer = await reading('read-aloud', target, { expectPopup: false })
+   assert(/being read aloud now/.test(answer), 'the assistant starts Read aloud', answer)
+   await until(playing, 'the assistant starts a player', 20000)
+   await closeAssistant()
+@@ -398,6 +452,12 @@
    const seen = playersSeen().filter(({ at }) => at >= start)
    assert(seen.some(({ players }) => players === 1) && seen.every(({ players }) => players <= 1),
      'the hosted system never had two active sound players', seen)
@@ -216,7 +265,7 @@
    await shot('the reading ends from the transcript')
  }
  
-@@ -556,36 +608,87 @@
+@@ -556,36 +616,92 @@
    } else results.push({ name: '0.2.107 data, rollback and forward', outcome: 'not tried', detail: 'No verified unsigned comparison app.' })
  
    if (speech) {
@@ -250,18 +299,6 @@
 -        const assistantSays = await reading('read-aloud')
 -        assert(/elevenlabs.*(credit|quota)|credit.*elevenlabs/i.test(assistantSays),
 -          'the assistant gives the voice service’s reason', assistantSays)
--        await closeAssistant()
--        await readButton().click()
--        const why = visible(mark('read-aloud-why'))
--        await why.waitFor({ timeout: 15000 })
--        const buttonSays = await why.innerText()
--        assert(/credit|quota/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
--        assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
--          'the refused synthesis started no player')
--        await shot('the voice refusal in the transcript')
--      } finally {
--        rmSync(path, { force: true })
--      }
 +    const selected = ready && (await speechState()).chosen?.id === 'elevenlabs'
 +    if (selected && unassignedSession) {
 +      await step('the preview reads an unassigned agent in the computer’s voice', async () => {
@@ -280,6 +317,7 @@
 +          await launch(baseline, version107)
 +          await box()
 +          assert((await speechState()).chosen?.id === 'elevenlabs', '0.2.107 sees the reader selected in the preview')
++          await speechReady('the selected ElevenLabs plugin becomes ready in 0.2.107')
 +          await expectNativeReading('0.2.107 with an unassigned agent', () => readButton().click())
 +        } finally {
 +          if (child?.exitCode === null && child?.signalCode === null) await quit()
@@ -295,8 +333,9 @@
 +    const assigned = assignedFirst && await step('one press reads the assigned ElevenLabs voice after Quit', async () => {
 +      target = assignedSession
 +      await box()
++      await speechReady('the selected ElevenLabs plugin becomes ready after Quit')
 +      await expectAssignedReading('saved choice after Quit', () => readButton().click())
-     })
++    })
 +    if (!assigned) {
 +      const names = ['Read aloud from button and assistant, stop from either', 'the chosen voice plugin explains a refusal']
 +      for (const name of names) results.push({ name, outcome: 'not tried', detail: 'The fixture did not confirm a working selected voice.' })
@@ -305,6 +344,21 @@
 +        await hearing(key)
 +      })
 +      await step('the chosen voice plugin explains a refusal', async () => {
+         await closeAssistant()
+-        await readButton().click()
+-        const why = visible(mark('read-aloud-why'))
+-        await why.waitFor({ timeout: 15000 })
+-        const buttonSays = await why.innerText()
+-        assert(/credit|quota/i.test(buttonSays), 'the transcript gives the same reason', buttonSays)
+-        assert(playersSeen().filter(({ at }) => at >= start).every(({ players }) => players === 0),
+-          'the refused synthesis started no player')
+-        await shot('the voice refusal in the transcript')
+-      } finally {
+-        rmSync(path, { force: true })
+-      }
+-    })
++        if (await readButton().innerText() === 'Stop') await readButton().click()
++        await until(() => !playing(), 'no earlier reading is active before the refusal case')
 +        const path = join(shots, 'fail-speech')
 +        writeFileSync(path, 'refuse the fictional voice service')
 +        try {
@@ -417,3 +471,192 @@
    if (!req.url.startsWith('/v1/speech-to-text')) return res.writeHead(404).end('{}')
    let words = ''; try { words = readFileSync(`${folder}/words`, 'utf8') } catch {}
    // Sound of a recording that still goes on comes raw: half of the words were said by then. While <folder>/fail is there, every recording is refused.
+--- a/folders/folder-walk.mjs
++++ b/folders/folder-walk.mjs
+@@ -1,9 +1,9 @@
+ import assert from 'node:assert/strict'
+-import { execFileSync, spawn } from 'node:child_process'
++import { execFileSync, spawn, spawnSync } from 'node:child_process'
+ import { chromium } from 'playwright-core'
+ import { networkInterfaces } from 'node:os'
+-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+-import { basename, join } from 'node:path'
++import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs'
++import { basename, dirname, join, normalize } from 'node:path'
+ import { pathToFileURL } from 'node:url'
+ import { checkFolder, seedFolder } from './walk-fixture.mjs'
+ 
+@@ -20,7 +20,7 @@
+ const guestCwd = env.WALK_FOLDER_CWD ?? '/home/walk/shelf'
+ const serverAlias = env.WALK_FOLDER_SERVER
+ mkdirSync(proof, { recursive: true })
+-for (const path of [home, data, join(home, 'Roaming'), join(home, 'Local')])
++for (const path of [home, data])
+   mkdirSync(path, { recursive: true })
+ const result = { target, platform: process.platform, cases: {} }
+ 
+@@ -96,7 +96,7 @@
+ }
+ function inGuestFixture(code) {
+   return guest(`${quote(guestNode || '/usr/bin/node')} --input-type=module -e ${quote(
+-    `import { seedFolder, checkFolder, addLinuxEntries } from ${JSON.stringify(`file://${guestHome}/folder-walk-fixture.mjs`)}; ` + code,
++    `import { seedFolder, checkFolder } from ${JSON.stringify(`file://${guestHome}/folder-walk-fixture.mjs`)}; ` + code,
+   )}`)
+ }
+ 
+@@ -113,17 +113,83 @@
+   await q('connection-new-name').fill(connection)
+   await q('connection-field-host').fill(serverAlias)
+   await q('connection-key-save').click()
+-  await waitFor('Ready Linux server', async () => {
+-    const row = q('connection-row').filter({ hasText: connection }).first()
+-    if (!await row.isVisible()) return false
+-    if ((await row.innerText()).includes('Ready')) return true
+-    await row.click()
++  const row = q('connection-row').filter({ hasText: connection }).first()
++  const status = q('connection-status').first()
++  let setupRetries = 0
++  try {
++    await waitFor('Ready Linux server', async () => {
++      if (!await row.isVisible()) return false
++      if (await row.getAttribute('aria-current') !== 'true') await row.click()
++      const standing = (await status.innerText({ timeout: 3000 })).trim()
++      if (standing === 'Ready') return true
++      const retry = q('server-check').first()
++      if (standing === "Couldn't check" && setupRetries < 2 && await retry.isVisible() && await retry.isEnabled()) {
++        setupRetries++
++        await retry.click()
++      }
++      return false
++    }, 180)
++  } catch (error) {
++    const details = ui.page.locator(`${select('provider-connection')}:visible details:not([open]) > summary`).first()
++    if (await details.isVisible()) await details.click({ timeout: 3000 }).catch(() => {})
++    result.serverSetupRefusal = await ui.words(select('provider-connection') + ':visible')
++    await ui.shot('server-setup-refusal')
++    console.log('Server setup:', result.serverSetupRefusal)
++    throw error
++  }
++  const saved = (await ui.connections()).filter((entry) => entry.provider === 'claude' && entry.name === connection)
++  assert.equal(saved.length, 1, 'one named remote Claude connection was saved')
++  assert.equal(saved[0].host, serverAlias, 'the saved connection points to the disposable server')
++  const id = saved[0].id
++  const entry = `"$HOME/.brocrew/c/"${quote(id + '/server.mjs')}`
++  const service = quote(`brocrew-server-${id}.service`)
++  const control = nativeWindows ? serverAlias : env.FOLDER_WALK_CONTROL
++  await waitFor('Installed and active agent host for the saved connection', () =>
++    execFileSync('ssh', ['-o', 'BatchMode=yes', control,
++      `test -s ${entry} && systemctl --user is-active ${service}`],
++    { env: appEnvironment, encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] }).trim() === 'active', 30)
++  result.cases.serverSetup = { saved: true, entry: 'present', service: 'active' }
++  await ui.shot('server-ready-before-the-picker')
++  const existing = new Set(await ui.ids())
++  await q('new-conversation').first().click()
++  const picker = q('model-picker-panel')
++  const face = q('model-picker-face').first()
++  const provider = picker.locator(select('model-picker-choose-claude'))
++  const remote = picker.locator(select('model-picker-connection')).filter({ hasText: connection })
++  const radio = remote.locator('input')
++  const choice = picker.locator(`${select('model-picker-row')}[data-model*="haiku" i] input:enabled`).first()
++  const retryModels = picker.getByRole('button', { name: 'Try again', exact: true }).last()
++  let retries = 0
++  await waitFor('Remote Haiku in the model picker', async () => {
++    if (!await picker.isVisible()) {
++      await face.click({ timeout: 5000 })
++      return false
++    }
++    if (await provider.isVisible() && !await provider.isChecked()) {
++      await provider.check({ timeout: 5000 })
++      return false
++    }
++    if (!await radio.isVisible()) return false
++    if (!await radio.isChecked()) {
++      await radio.check({ timeout: 5000 })
++      return false
++    }
++    if (await choice.isVisible()) return true
++    if (retries < 3 && await retryModels.isVisible()) {
++      retries++
++      await retryModels.click({ timeout: 5000 })
++    }
+     return false
+   }, 180)
+-  await ui.begin('transfer', 'claude', connection, scripted('ready', heading), {
+-    folder: guestCwd, mode: 'auto', answered: 0, picture: false,
+-  })
++  await choice.check()
++  await picker.locator(select('model-picker-take')).click()
++  await q('server-folder').fill(guestCwd)
++  await q('choose-auto').first().click()
++  await send('ready', heading)
+   await q('assistant-message').getByText(heading, { exact: false }).first().waitFor({ timeout: 90000 })
++  const created = (await ui.ids()).filter((id) => !existing.has(id))
++  assert.equal(created.length, 1, 'one conversation opened on the selected remote model')
++  ui.conv.transfer = created[0]
+ }
+ 
+ async function walk() {
+@@ -237,6 +303,36 @@
+ 
+ const electron = env.APP_EXE
+ assert.ok(electron && serverAlias)
++const windowsHost = Object.fromEntries(Object.entries(env).filter(([name]) =>
++  !/token|secret|api.?key|password|anthropic|^OPENAI_|^CLAUDE_|^CODEX_|^INPUT_|^(?:HTTPS?|ALL)_PROXY$/i.test(name)))
++const appEnvironment = {
++  ...(nativeWindows ? windowsHost : { HOME: home, CFFIXED_USER_HOME: home, PATH: env.PATH }),
++  BROCREW_SKIP_UPDATE_CHECK: '1',
++}
++const resources = nativeWindows ? join(dirname(electron), 'resources') : join(dirname(dirname(electron)), 'Resources')
++const bundledAgentHost = statSync(join(resources, 'brocrew-server', 'server.mjs'), { throwIfNoEntry: false })
++result.bundledAgentHostBytes = bundledAgentHost?.isFile() ? bundledAgentHost.size : 0
++
++if (nativeWindows) {
++  const sshOptions = { env: appEnvironment, encoding: 'utf8', timeout: 12000 }
++  const program = spawnSync('where.exe', ['ssh'], sshOptions).stdout?.trim().split(/\r?\n/)[0]
++  const config = spawnSync('ssh', ['-G', serverAlias], sshOptions)
++  const route = config.stdout?.split(/\r?\n/) ?? []
++  const fixtureKey = normalize(join(root, 'ssh', 'id')).toLowerCase()
++  const remote = spawnSync('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '--', serverAlias, 'hostname'], sshOptions)
++  result.windowsSsh = {
++    program,
++    configExit: config.status,
++    configError: config.error?.message ?? config.stderr?.trim(),
++    alias: route.filter((line) => /^(hostname|user|port) /.test(line)),
++    identityMatchesFixture: route.some((line) => line.startsWith('identityfile ') &&
++      normalize(line.slice('identityfile '.length).replace(/^"|"$/g, '')).toLowerCase() === fixtureKey),
++    connectionExit: remote.status,
++    connectionError: remote.error?.message ?? remote.stderr?.trim(),
++    remote: remote.stdout?.trim(),
++  }
++  writeFileSync(evidence, JSON.stringify(result, null, 2))
++}
+ 
+ const log = openSync(join(proof, 'app.log'), 'a')
+ const child = spawn(electron, [
+@@ -245,21 +341,16 @@
+   '--remote-debugging-port=18767',
+ ], {
+   stdio: ['ignore', log, log],
+-  env: {
+-    ...(nativeWindows ? {
+-      SystemRoot: env.SystemRoot, WINDIR: env.WINDIR, USERPROFILE: env.USERPROFILE, HOME: env.HOME,
+-      APPDATA: env.APPDATA, LOCALAPPDATA: env.LOCALAPPDATA, TEMP: env.TEMP, TMP: env.TMP,
+-      COMSPEC: env.COMSPEC, PATHEXT: env.PATHEXT,
+-    } : { HOME: home, CFFIXED_USER_HOME: home }),
+-    PATH: env.PATH,
+-    BROCREW_SKIP_UPDATE_CHECK: '1',
+-  },
++  env: appEnvironment,
+ })
+ closeSync(log)
++child.once('error', (error) => { result.launchError = error.message })
++child.once('exit', (code, signal) => { result.launchExit = { code, signal } })
+ let browser
+ try {
+-  await waitFor('built app debugging port', async () =>
++  await waitFor('built app debugging port or exit', async () => result.launchError || result.launchExit ||
+     (await fetch('http://127.0.0.1:18767/json/version').catch(() => null))?.ok, 90)
++  assert.ok(!result.launchError && !result.launchExit, `The packaged app exited before opening its debugging port: ${JSON.stringify(result.launchError ?? result.launchExit)}`)
+   browser = await chromium.connectOverCDP('http://127.0.0.1:18767')
+   await waitFor('built app window', async () => {
+     for (const page of browser.contexts().flatMap((context) => context.pages())) {
