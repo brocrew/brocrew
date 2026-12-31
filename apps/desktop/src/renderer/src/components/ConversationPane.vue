@@ -52,6 +52,7 @@ import TranscriptView from './TranscriptView.vue'
 import WebsiteInPanel from './WebsiteInPanel.vue'
 import { onAServer } from '@brobot2/shared'
 import { FILE_PANEL, useClientMessagePaths, type FilePanel } from '../composables/useMessagePaths'
+import { provideReadAloud } from '../composables/useReadAloud'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
@@ -313,7 +314,12 @@ const messageBlocks = computed(() =>
     : sendBlocked.value,
 )
 
-defineExpose({ openResource, focus, uncover, focusComposer: () => composer.value?.focus() })
+defineExpose({
+  openResource,
+  focus,
+  uncover,
+  focusComposer: () => composer.value?.focus(),
+})
 
 const { dragIsOverTheConversation, dragsOnTheConversation } = useConversationDrop(composer)
 
@@ -335,6 +341,7 @@ if (props.desktopActions !== false) {
   )
 }
 
+provideReadAloud(() => props.record, ownAgent)
 const shownHere = provideShownFiles(
   props,
   computed(() => (preview.available.value ? preview : null)),

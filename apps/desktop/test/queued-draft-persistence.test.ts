@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { createDraftBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { draftsToSave, restoreDrafts } from '../src/renderer/src/lib/kept-drafts'
 import { savedDraftsFrom } from '../src/main/saved-drafts'
+import { takenOutDraftSlot, writtenDraftSlot } from '../src/shared/saved-drafts'
 import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
 
 for (const accepted of [false, true]) {
@@ -41,6 +42,15 @@ for (const accepted of [false, true]) {
     expect(book.paths.handing(key).staged).toEqual(accepted ? [] : original)
   })
 }
+
+it('keeps through the real saved-draft parser which words are the assistant’s', () => {
+  const book = createDraftBook()
+  const both = [writtenDraftSlot('market'), takenOutDraftSlot('harbour')]
+  for (const slot of both) book.write(slot, 'read the menu')
+  const restarted = createDraftBook()
+  restoreDrafts(restarted, savedDraftsFrom(draftsToSave(book)))
+  expect(both.map((slot) => restarted.read(slot))).toEqual(['read the menu', 'read the menu'])
+})
 
 it('a same-path acquisition at capacity remains a newer attachment without duplicating saved paths', async () => {
   const book = createDraftBook()

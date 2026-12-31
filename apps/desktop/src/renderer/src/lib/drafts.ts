@@ -1,13 +1,17 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import {
+  assistantDraftSlot,
   conversationOfSlot,
   goalDraftSlot,
+  NEW_ASSISTANT,
   profileOfNewAgentSlot,
   type SavedDraft,
 } from '../../../shared/saved-drafts'
 import { reactive, shallowReactive, watch, type WatchStopHandle } from 'vue'
 import { alreadyStagedAs, type DroppedPathVerdict } from '../../../shared/runtime-ipc'
 import { MAX_HANDED_PATHS } from '../../../shared/text-budgets'
+import { appendDictation } from '../../../shared/voice'
+import { createKeptRecordings, type KeptRecording } from './kept-recording'
 
 export type DraftAttachmentVerdict = DroppedPathVerdict & { readonly summary?: string }
 
@@ -144,6 +148,8 @@ export interface DraftHanding {
   acquire(work: () => Promise<readonly DraftAttachmentVerdict[] | null>): Promise<void>
   /** Whether anything is on its way into this draft. */
   readonly acquiring: boolean
+  /** What was said into this draft and is not its text yet. */
+  readonly recording: KeptRecording
   /**
    * Resolve once nothing is, with whether everything waited for was attached: `false` when a file
    * was refused or a bridge call failed.
@@ -179,6 +185,10 @@ export interface AttachmentBook {
   keepOnly(live: Iterable<string>): void
   /** The slots currently holding something, for the same reason {@link DraftBook.keys} exists. */
   keys(): string[]
+  /** The slots holding a recording, which is never saved: it ends with the app. */
+  recorded(): string[]
+  /** Gives a recording that failed to another draft, once that one holds none. */
+  moveRecording(from: string, to: string): void
   /**
    * ⛔ **This draft's transaction** (292 §2) — the handle a composer is given instead of owning one.
    *
@@ -190,7 +200,11 @@ export interface AttachmentBook {
   hideSubmitted(key: string, submitted: HandedPath[]): (accepted: boolean) => void
 }
 
-export function createAttachmentBook(): AttachmentBook {
+/** `say` puts words into a draft: a recording's text can come after its message box is gone. */
+export function createAttachmentBook(
+  say: (key: string, text: string) => void = () => {},
+): AttachmentBook {
+  const recordings = createKeptRecordings(say)
   const attached = reactive(new Map<string, HandedPath[]>())
   /**
    * ⚠️ **`shallowReactive`, because the values are PROMISES.** A deep `reactive` would wrap each
@@ -221,6 +235,7 @@ export function createAttachmentBook(): AttachmentBook {
     if (already) return already
     const handle: DraftHanding = {
       key,
+      recording: recordings.of(key),
       get staged() {
         const submitted = hidden.get(key) ?? []
         return read(key).filter((path) => !submitted.includes(path))
@@ -337,9 +352,12 @@ export function createAttachmentBook(): AttachmentBook {
       for (const key of [...refusals.keys()]) if (!keep.has(key)) refusals.delete(key)
       for (const key of [...open.keys()]) if (!keep.has(key)) open.delete(key)
       for (const key of [...handles.keys()]) if (!keep.has(key)) handles.delete(key)
+      recordings.keepOnly(keep)
     },
 
     keys: () => [...attached.keys()],
+    recorded: recordings.keys,
+    moveRecording: recordings.move,
 
     handing,
   }
@@ -376,6 +394,11 @@ export interface DraftBook {
   awaitingSend(key: string): boolean
   /** Holds this slot's sends until `settled`, for messages that were on their way at a reload. */
   holdFor(key: string, settled: Promise<unknown>): void
+  /**
+   * Sends words at once, whatever else is on its way, and leaves what is typed in the box. They are
+   * saved until they are accepted, and join the box if they did not go.
+   */
+  sendPastTheBox(key: string, text: string, send: () => Promise<boolean>): Promise<void>
   /**
    * Sends a start page's message. The page is held only until a conversation opens for it: from then
    * on the message is saved with that conversation, and the page takes the next one.
@@ -453,7 +476,12 @@ export function attachmentsNotRestored(count: number): string {
  * attachments *"survive leaving and returning"*, and this is the line that decides it.
  */
 export function liveDraftSlots(open: readonly { sessionId: string }[], onScreen: string): string[] {
-  return [NEW_CONVERSATION, onScreen, ...open.map((each) => draftKey(each.sessionId))]
+  return [
+    NEW_CONVERSATION,
+    assistantDraftSlot(NEW_ASSISTANT),
+    onScreen,
+    ...open.map((each) => draftKey(each.sessionId)),
+  ]
 }
 
 /**
@@ -510,6 +538,15 @@ export interface DraftSweep {
   stop: WatchStopHandle
 }
 
+/** The conversations with words, files or a recording that were not sent. */
+export const draftedConversations = (drafts: DraftBook): string[] => [
+  ...new Set(
+    [...drafts.keys(), ...drafts.paths.keys(), ...drafts.paths.recorded()]
+      .map(conversationOfSlot)
+      .filter((id): id is string => typeof id === 'string'),
+  ),
+]
+
 export function sweepDrafts(
   drafts: DraftBook,
   open: () => readonly { sessionId: string }[],
@@ -557,7 +594,7 @@ export function sweepDrafts(
       if (closing()) return
       const listedNow = new Set(inTheList)
       const liveIds = new Set(live.map((each) => each.sessionId))
-      const wordsFor = new Set([...drafts.keys(), ...drafts.paths.keys()].map(conversationOfSlot))
+      const wordsFor = new Set(draftedConversations(drafts))
       for (const sessionId of wasListed) {
         if (!listedNow.has(sessionId) && !liveIds.has(sessionId) && wordsFor.has(sessionId)) {
           untilOpen.add(sessionId)
@@ -572,16 +609,18 @@ export function sweepDrafts(
         ...liveDraftSlots(live, shown),
         ...[...holding, ...waiting, ...inTheList].map(draftKey),
       ])
-      // A goal being edited stays as long as its conversation's message does.
-      const goals = drafts.keys().filter((slot) => {
+      // A goal being edited stays as long as its conversation's message does, and so does what was
+      // said to it in the assistant's window.
+      const others = [...drafts.keys(), ...drafts.paths.recorded()].filter((slot) => {
         const sessionId = conversationOfSlot(slot)
         return typeof sessionId === 'string' && kept.has(draftKey(sessionId))
       })
       drafts.keepOnly([
         ...kept,
-        ...goals,
+        ...others,
         ...drafts.keys().filter(isAKeptProfileSlot),
         ...drafts.paths.keys().filter(isAKeptProfileSlot),
+        ...drafts.paths.recorded().filter(isAKeptProfileSlot),
       ])
     },
     { immediate: true },
@@ -610,13 +649,17 @@ export function sweepDrafts(
 
 export function createDraftBook(): DraftBook {
   const drafts = reactive(new Map<string, string>())
-  const paths = createAttachmentBook()
+  const paths = createAttachmentBook((key, text) =>
+    book.write(key, appendDictation(book.read(key), text)),
+  )
   const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
   const queued = shallowReactive(new Map<string, SavedDraft>())
   /** What the box holds once the person writes while its message is on its way, by its slot. */
   const onTheirWay = new Map<string, (now: string) => string>()
   /** First messages on their way to the conversation that opened for them, by its slot. */
   const starting = shallowReactive(new Map<string, FirstMessage>())
+  /** Words sent past the box that are not accepted yet, oldest first. */
+  const pastTheBox = shallowReactive(new Map<string, readonly { readonly text: string }[]>())
 
   const savedSlot = (key: string): SavedDraft => {
     const held = queued.get(key)
@@ -657,6 +700,20 @@ export function createDraftBook(): DraftBook {
       return run
     },
 
+    async sendPastTheBox(key, text, send) {
+      const sent = { text }
+      pastTheBox.set(key, [...(pastTheBox.get(key) ?? []), sent])
+      let accepted = false
+      try {
+        accepted = await send()
+      } finally {
+        const others = pastTheBox.get(key)!.filter((each) => each !== sent)
+        if (others.length === 0) pastTheBox.delete(key)
+        else pastTheBox.set(key, others)
+        if (!accepted) handRefusedBack(book, key, text, [])
+      }
+    },
+
     sendFromPage: (key, start) =>
       book.send(
         key,
@@ -676,19 +733,30 @@ export function createDraftBook(): DraftBook {
       ),
 
     saved: () =>
-      [...new Set([...drafts.keys(), ...paths.keys(), ...queued.keys(), ...starting.keys()])].map(
-        (key) => {
-          const now = savedSlot(key)
-          const first = starting.get(key)
-          return first === undefined
-            ? now
-            : {
-                ...now,
-                text: puttingItBack(first.text, now.text),
-                attached: [...first.attached, ...now.attached],
-              }
-        },
-      ),
+      [
+        ...new Set([
+          ...drafts.keys(),
+          ...paths.keys(),
+          ...queued.keys(),
+          ...starting.keys(),
+          ...pastTheBox.keys(),
+        ]),
+      ].map((key) => {
+        const inTheBox = savedSlot(key)
+        const sent = pastTheBox.get(key) ?? []
+        const now = {
+          ...inTheBox,
+          text: sent.reduce((words, { text }) => joiningTheBox(words, text), inTheBox.text),
+        }
+        const first = starting.get(key)
+        return first === undefined
+          ? now
+          : {
+              ...now,
+              text: puttingItBack(first.text, now.text),
+              attached: [...first.attached, ...now.attached],
+            }
+      }),
 
     write: (key, words) => {
       const text = onTheirWay.get(key)?.(words) ?? words
@@ -832,19 +900,6 @@ export function handRefusedBack(
 ): number {
   book.write(key, joiningTheBox(book.read(key), text))
   return book.restore(key, '', attachments)
-}
-
-/**
- * Sends a suggested answer that was pressed under a message. It goes past the box, which keeps
- * what is typed there; one that did not go joins the box, so its words are not lost.
- */
-export async function sendPastTheBox(
-  book: DraftBook,
-  key: string,
-  text: string,
-  send: () => Promise<boolean>,
-): Promise<void> {
-  if (!(await send())) handRefusedBack(book, key, text, [])
 }
 
 /**
