@@ -21,10 +21,8 @@ const card = (id: string, installed: boolean): PluginCard => ({
 const review = {
   id: 'three',
   action: 'install',
-  catalogueDigest: 'd'.repeat(64),
   consent: {
     reviewId: '00000000-0000-4000-8000-000000000001',
-    displayedDetailsHash: 'b'.repeat(64),
   },
   details: {
     version: '0.1.0',

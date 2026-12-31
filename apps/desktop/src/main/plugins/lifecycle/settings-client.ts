@@ -1,20 +1,11 @@
-import {
-  PluginMutationReviewSchema,
-  PluginActionSchema,
-  type PluginMutationReview,
-} from '../../../shared/plugin-settings'
+import { PluginMutationReviewSchema, PluginActionSchema } from '../../../shared/plugin-settings'
 import {
   downloadPluginBytes,
   pluginDownloadFailure,
   PluginDownloadError,
 } from '../catalogue/download'
 import { PluginVerificationError } from '../verification-error'
-import {
-  releaseDisclosure,
-  installedDisclosure,
-  disclosureChanges,
-  displayedDetailsHash,
-} from '../mutation-disclosure'
+import { releaseDisclosure, installedDisclosure, disclosureChanges } from '../mutation-disclosure'
 import type { PluginRelease } from '../package-schema'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -36,7 +27,6 @@ import {
 } from '../../../shared/plugin-settings'
 import { createRepoAwarePluginVerifier } from '../package-verifier'
 import { pluginSha256, PLUGIN_LIMITS } from '../package-digests'
-import { strictPluginJson } from '../strict-json'
 import type { PluginMutationBlocked, PluginMutationConsent } from '../../../shared/plugin-settings'
 import { PluginSupervisorError, type Refusal } from '../supervisor/protocol'
 import {
@@ -122,30 +112,28 @@ export async function connectPluginSettings(options: {
   let admitted = createRepoAwarePluginVerifier({
     target: options.target,
   }).verifyCatalogue(catalogueProof.bytes)
-  let sourceFormat = (
-    strictPluginJson(catalogueProof.bytes, PLUGIN_LIMITS.catalogueBytes) as { format: 1 | 2 }
-  ).format
+  let sourceFormat = admitted.format
   let generation = 0,
     switching = false,
-    badSource = false
-  let blocked: PluginMutationBlocked | null = null,
-    policyDigest: string | undefined
-  /** `archive` is what the review downloaded, held for its Install or Update. */
+    ownerListBehind = false,
+    invalidLocalCatalogue = false
+  let blocked: PluginMutationBlocked | null = null
+  /** A pending review keeps its downloaded bytes and the installed release it compared. */
   const consents = new Map<
     string,
-    PluginMutationConsent & { action: 'install' | 'update'; archive?: Uint8Array }
+    PluginMutationConsent & {
+      action: 'install' | 'update'
+      archive?: Uint8Array
+      installedDigest?: string
+    }
   >()
-  const reviews = new Map<string, PluginMutationReview>()
   const reviewListeners = new Set<() => void>()
   let reviewEpoch = 0
   let reviewing: AbortController | undefined
   const Consent = z.strictObject({
     releaseDigest: z.string().regex(/^[a-f0-9]{64}$/),
-    preparation: z.uuid(),
-    displayedDetailsHash: z
-      .string()
-      .regex(/^[a-f0-9]{64}$/)
-      .optional(),
+    preparation: z.uuid().optional(),
+    reviewId: z.uuid().optional(),
   })
   const vault = new PluginPackageVault(options.root, options.target)
   const screens = new Map<
@@ -261,11 +249,10 @@ export async function connectPluginSettings(options: {
     )
   }
   function invalidateConsent() {
-    const hadReview = reviews.size > 0 || consents.size > 0
+    const hadReview = consents.size > 0
     consents.clear()
     reviewEpoch++
     reviewing?.abort()
-    reviews.clear()
     if (hadReview) for (const listener of reviewListeners) listener()
   }
   function supportsPrepared() {
@@ -297,12 +284,7 @@ export async function connectPluginSettings(options: {
   async function negotiate(probe = false) {
     const ticket = generation
     invalidateConsent()
-    policyDigest = undefined
     if (probe) await readFeatures(ticket)
-    if (badSource) {
-      blocked = 'source-mismatch'
-      return
-    }
     if (sourceFormat === 1) {
       blocked = legacyBlocked()
       return
@@ -315,7 +297,6 @@ export async function connectPluginSettings(options: {
       if (!alive || generation !== ticket) return failPolicy()
       z.strictObject({ format: z.literal(1), catalogueDigest: z.literal(digest) }).parse(reply)
       blocked = null
-      policyDigest = digest
     } catch (error) {
       if (generation !== ticket) return failPolicy()
       blocked =
@@ -329,51 +310,14 @@ export async function connectPluginSettings(options: {
     if (!alive) throw new PluginSupervisorError('unavailable')
     if (switching) return failPolicy()
     const ticket = generation
+    const wasSupported = supportsPrepared()
     await readFeatures(ticket, noteStage)
-    if (badSource) {
-      blocked = 'source-mismatch'
-      return
-    }
-    if (sourceFormat === 1) {
-      blocked = legacyBlocked()
-      return
-    }
-    if (!supportsPrepared()) {
+    if (invalidLocalCatalogue) blocked = 'owner-incompatible'
+    else if (sourceFormat === 1) blocked = legacyBlocked()
+    else if (!supportsPrepared()) {
       blocked = 'owner-incompatible'
       invalidateConsent()
-      return
-    }
-    if (!policyDigest) {
-      blocked ??= 'owner-incompatible'
-      invalidateConsent()
-      return
-    }
-    try {
-      const digest = pluginSha256(catalogueProof.bytes)
-      noteStage?.('owner-mutation-status')
-      const reply = await channel.call({ kind: 'mutation-status', catalogueDigest: digest })
-      if (!alive || generation !== ticket) {
-        noteStage?.('owner-generation')
-        return failPolicy()
-      }
-      noteStage?.('owner-response')
-      z.strictObject({ format: z.literal(1), catalogueDigest: z.literal(digest) }).parse(reply)
-      blocked = null
-    } catch (error) {
-      if (generation !== ticket) {
-        noteStage?.('owner-generation')
-        return failPolicy()
-      }
-      invalidateConsent()
-      if (error instanceof PluginSupervisorError && error.code === 'source-mismatch')
-        blocked = 'source-mismatch'
-      else if (
-        error instanceof z.ZodError ||
-        (error instanceof PluginSupervisorError && error.code === 'incompatible')
-      )
-        blocked = 'owner-incompatible'
-      else throw error
-    }
+    } else if (!wasSupported) await negotiate()
   }
   async function ownerDownloadCall(
     request: object,
@@ -435,21 +379,27 @@ export async function connectPluginSettings(options: {
       const value = consents.get(id),
         parsed = Consent.safeParse(consent)
       consents.delete(id)
-      reviews.delete(id)
       if (
         !parsed.success ||
         !value ||
         value.action !== action ||
         value.preparation !== parsed.data.preparation ||
         value.releaseDigest !== parsed.data.releaseDigest ||
-        (value.displayedDetailsHash !== undefined &&
-          value.displayedDetailsHash !== parsed.data.displayedDetailsHash)
+        value.reviewId !== parsed.data.reviewId
       )
         return failPolicy()
       const entry = admitted.entries.find((one) => one.id === id)
       if (entry?.archive.sha256 !== value.releaseDigest) return failPolicy()
       // The owner takes a package it finds in the vault and downloads none.
       if (value.archive) await vault.stage(entry, value.archive, catalogueProof)
+      if (!alive || switching || ticket !== generation) return failPolicy()
+      const preparation = value.preparation ?? (await prepareOwnerMutation(action, id)).preparation
+      if (value.installedDigest) {
+        // The owner has pinned the installed version. Compare it with the one whose permissions
+        // and authors were used for the review before committing the prepared update.
+        const installed = await installedDisclosure(options.root, id, vault)
+        if (installed?.digest !== value.installedDigest) return failPolicy()
+      }
       if (action === 'update') await invalidate(id)
       if (!alive || switching || ticket !== generation) return failPolicy()
       await ownerDownloadCall(
@@ -458,7 +408,7 @@ export async function connectPluginSettings(options: {
           pluginId: id,
           operationId: randomUUID(),
           releaseDigest: parsed.data.releaseDigest,
-          preparation: parsed.data.preparation,
+          preparation,
         },
         id,
         features.includes('download-progress-v1')
@@ -477,48 +427,27 @@ export async function connectPluginSettings(options: {
       throw error
     }
   }
-  async function prepareOwnerMutation(
-    action: 'install' | 'update',
-    id: string,
-    transfer?: {
-      requestId: string
-      signal: AbortSignal
-      onProgress(progress: PluginReviewProgress): void
-    },
-  ) {
-    consents.delete(id)
+  async function prepareOwnerMutation(action: 'install' | 'update', id: string) {
+    const ticket = generation
+    const entry = admitted.entries.find((one) => one.id === id)
+    if (!entry) return failPolicy()
     try {
-      if (!policyDigest && blocked !== 'source-mismatch') await negotiate(true)
-      await checkOwner()
-      if (blocked) return refuseBlocked()
-      if (sourceFormat !== 2) throw new PluginSupervisorError('incompatible')
-      if (transfer && !features.includes('download-progress-v1'))
-        throw new PluginSupervisorError('incompatible')
-      const ticket = generation,
-        entry = admitted.entries.find((one) => one.id === id)
-      if (!entry) return failPolicy()
-      const proof = z.strictObject({ preparation: z.uuid() }).parse(
-        await ownerDownloadCall(
-          {
-            kind: 'prepare-mutation',
-            action,
-            pluginId: id,
-            releaseDigest: entry.archive.sha256,
-          },
-          id,
-          transfer,
-        ),
-      )
+      const reply = await channel.call({
+        kind: 'prepare-mutation',
+        action,
+        pluginId: id,
+        releaseDigest: entry.archive.sha256,
+      })
       if (!alive || switching || ticket !== generation) return failPolicy()
-      const consent = { preparation: proof.preparation, releaseDigest: entry.archive.sha256 }
-      consents.set(id, { ...consent, action })
-      return consent
+      const { preparation } = z.strictObject({ preparation: z.uuid() }).parse(reply)
+      return { preparation, releaseDigest: entry.archive.sha256 }
     } catch (error) {
-      // invalidateConsent here would abort the review, and the owner's error would turn into
-      // policy-refused.
-      if (!transfer) invalidateConsent()
-      if (error instanceof PluginSupervisorError && error.code === 'source-mismatch')
-        blocked = 'source-mismatch'
+      if (
+        ownerListBehind &&
+        error instanceof PluginSupervisorError &&
+        error.code === 'policy-refused'
+      )
+        throw new PluginSupervisorError('incompatible', { cause: error })
       throw error
     }
   }
@@ -625,9 +554,13 @@ export async function connectPluginSettings(options: {
     features: () => features,
     mutationStatus: () => blocked,
     mutationRequired: () => sourceFormat === 2 || blocked !== null,
-    prepareMutation(action, id) {
-      if (reviews.has(id)) invalidateConsent()
-      return prepareOwnerMutation(action, id)
+    async prepareMutation(action, id) {
+      if (consents.get(id)?.reviewId) invalidateConsent()
+      await checkOwner()
+      if (blocked || sourceFormat !== 2) return refuseBlocked()
+      const consent = await prepareOwnerMutation(action, id)
+      consents.set(id, { ...consent, action })
+      return consent
     },
     cancelPreparations: invalidateConsent,
     onReviewInvalidated(listener) {
@@ -694,15 +627,6 @@ export async function connectPluginSettings(options: {
           return catalogue.verifyPackage(id, entry.version, archive)
         })
         const details = releaseDisclosure(checked)
-        stage = 'owner-prepare'
-        const proof = await prepareOwnerMutation(action, id, {
-          requestId,
-          signal,
-          onProgress: (value) => progress(value),
-        })
-        if (!current()) return failPolicy()
-        // Read after preparing: the owner's preparation binds the journal sequence, so any later
-        // installed change refuses the update instead of differing from what is shown.
         stage = 'installed-disclosure'
         const installed =
           action === 'update' ? await installedDisclosure(options.root, id, vault) : null
@@ -710,26 +634,24 @@ export async function connectPluginSettings(options: {
         const display = {
           id,
           action,
-          catalogueDigest: pluginSha256(catalogueProof.bytes),
           details,
           installed,
           changes: disclosureChanges(details, installed),
         }
-        if (
-          policyDigest !== pluginSha256(catalogueProof.bytes) ||
-          proof.releaseDigest !== details.digest
-        )
-          return failPolicy()
-        const consent = { ...proof, displayedDetailsHash: displayedDetailsHash(display) }
+        const consent = {
+          releaseDigest: details.digest,
+          reviewId: randomUUID(),
+        }
         const shown = PluginMutationReviewSchema.parse({ ...display, consent })
-        reviews.set(id, shown)
-        consents.set(id, { ...consent, action, ...(archive ? { archive } : {}) })
+        consents.set(id, {
+          ...consent,
+          action,
+          archive,
+          installedDigest: installed?.digest,
+        })
         return structuredClone(shown)
       } catch (error) {
-        if (reviewing === abort) {
-          consents.delete(id)
-          reviews.delete(id)
-        }
+        if (reviewing === abort) consents.delete(id)
         const cause =
           error instanceof PluginSupervisorError
             ? error.code
@@ -771,10 +693,7 @@ export async function connectPluginSettings(options: {
     ...(modern
       ? {
           async refreshCatalogue(catalogueDigest: string, source?: { bytes: Uint8Array }) {
-            if (source)
-              source = {
-                bytes: Buffer.from(source.bytes),
-              }
+            const bytes = source && Buffer.from(source.bytes)
             pendingCatalogueRefreshes++
             invalidateConsent()
             switching = true
@@ -785,47 +704,42 @@ export async function connectPluginSettings(options: {
                 invalidateConsent()
                 switching = true
                 try {
-                  if (source) {
-                    try {
-                      if (pluginSha256(source.bytes) !== catalogueDigest) return failPolicy()
-                      const verified = createRepoAwarePluginVerifier({
-                        target: options.target,
-                      }).verifyCatalogue(source.bytes)
-                      const format = (
-                        strictPluginJson(source.bytes, PLUGIN_LIMITS.catalogueBytes) as {
-                          format: 1 | 2
-                        }
-                      ).format
-                      if (sourceFormat === 2 && format !== 2) return failPolicy()
-                      catalogueProof = {
-                        bytes: Buffer.from(source.bytes),
-                      }
-                      admitted = verified
-                      sourceFormat = format
-                      badSource = false
-                    } catch (error) {
-                      badSource = true
-                      blocked = 'source-mismatch'
-                      throw error
-                    }
+                  if (bytes) {
+                    invalidLocalCatalogue = true
+                    if (pluginSha256(bytes) !== catalogueDigest) return failPolicy()
+                    const verified = createRepoAwarePluginVerifier({
+                      target: options.target,
+                    }).verifyCatalogue(bytes)
+                    if (sourceFormat === 2 && verified.format !== 2) return failPolicy()
+                    catalogueProof = { bytes }
+                    admitted = verified
+                    sourceFormat = verified.format
+                    invalidLocalCatalogue = false
                   } else if (
                     sourceFormat === 2 &&
                     pluginSha256(catalogueProof.bytes) !== catalogueDigest
                   ) {
-                    badSource = true
-                    blocked = 'source-mismatch'
-                    return refuseBlocked()
+                    invalidLocalCatalogue = true
+                    return failPolicy()
                   }
-                  await channel.call({ kind: 'refresh', catalogueDigest })
+                  ownerListBehind = false
+                  try {
+                    await channel.call({ kind: 'refresh', catalogueDigest })
+                  } catch (error) {
+                    if (
+                      sourceFormat !== 2 ||
+                      !(error instanceof PluginSupervisorError) ||
+                      error.code !== 'source-mismatch'
+                    )
+                      throw error
+                    // An older owner can keep its list. It still checks the selected release.
+                    ownerListBehind = true
+                  }
                   if (ticket !== generation || !alive) return failPolicy()
                   if (sourceFormat === 2) await negotiate(true)
                   if (blocked) return refuseBlocked()
                 } catch (error) {
-                  if (sourceFormat === 2)
-                    blocked =
-                      error instanceof PluginSupervisorError && error.code === 'source-mismatch'
-                        ? 'source-mismatch'
-                        : 'owner-incompatible'
+                  if (sourceFormat === 2) blocked = 'owner-incompatible'
                   throw error
                 }
               })

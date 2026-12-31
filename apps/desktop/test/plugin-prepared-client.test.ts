@@ -63,7 +63,6 @@ async function oldOwner(installed: boolean, localVersion = 2) {
       'install',
       'chrome',
       first.release.archive.sha256,
-      pluginSha256(first.bytes),
     )
     await seed.installPrepared(handle, 'chrome', prepared)
     const seeded = f.state.inspect()
@@ -185,14 +184,15 @@ describe('new client mutation admission', () => {
     },
   )
   it.each(['install', 'update'] as const)(
-    'blocks %s before dispatch when the live owner source changes',
+    'delivers the reviewed %s when only the live owner list changes',
     async (action) => {
       const { c, peer } = await future(action === 'update'),
         consent = await c.prepareMutation(action, 'chrome')
       peer.changeSource('0'.repeat(64))
-      await expect(mutate(c, action, consent)).rejects.toMatchObject({ code: 'source-mismatch' })
-      expect((await c.catalogue())[0]).toMatchObject({ mutationBlocked: 'source-mismatch' })
-      expect(peer.calls.filter((call) => call.kind === action + '-prepared')).toHaveLength(0)
+      await mutate(c, action, consent)
+      expect((await c.catalogue())[0]?.mutationBlocked).toBeUndefined()
+      expect(peer.calls.filter((call) => call.kind === 'mutation-status')).toHaveLength(0)
+      expect(peer.calls.filter((call) => call.kind === action + '-prepared')).toHaveLength(1)
       await c.uninstall('chrome')
       expect(peer.calls.filter((call) => call.kind === 'uninstall')).toHaveLength(1)
     },

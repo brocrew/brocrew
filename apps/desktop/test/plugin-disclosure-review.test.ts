@@ -30,9 +30,8 @@ it.each(['install', 'update'] as const)(
       authors: ['fern-makers'],
       permissions: f.next.manifest.permissions,
     })
-    expect(shown.catalogueDigest).toBe(pluginSha256(f.next.bytes))
     expect(shown.consent.releaseDigest).toBe(shown.details?.digest)
-    expect(shown.consent.displayedDetailsHash).toMatch(/^[a-f0-9]{64}$/)
+    expect(shown.consent.reviewId).toMatch(/^[a-f0-9-]{36}$/)
     expect(f.download).toHaveBeenCalledOnce()
     await commit(c, action, shown.consent)
     expect((await c.catalogue())[0]).toMatchObject({ installed: true, installedVersion: '1.0.2' })
@@ -60,28 +59,29 @@ it.each(
   },
 )
 it.each(['install', 'update'] as const)(
-  'refuses %s if the displayed-details binding is missing',
-  async (action) => {
-    const f = await setup({ installed: action === 'update' }),
-      c = await f.connect(),
-      shown = await review(c, action)
-    const before = await f.snapshot()
-    const { releaseDigest, preparation } = shown.consent
-    await expect(commit(c, action, { releaseDigest, preparation })).rejects.toMatchObject({
-      code: 'policy-refused',
-    })
-    expect(await f.snapshot()).toEqual(before)
-  },
-)
-it.each(['install', 'update'] as const)(
-  'consumes %s display consent even when the supplied hash is wrong',
+  'refuses %s if the review ID is missing',
   async (action) => {
     const f = await setup({ installed: action === 'update' }),
       c = await f.connect(),
       shown = await review(c, action)
     const before = await f.snapshot()
     await expect(
-      commit(c, action, { ...shown.consent, displayedDetailsHash: 'f'.repeat(64) }),
+      commit(c, action, { releaseDigest: shown.consent.releaseDigest }),
+    ).rejects.toMatchObject({
+      code: 'policy-refused',
+    })
+    expect(await f.snapshot()).toEqual(before)
+  },
+)
+it.each(['install', 'update'] as const)(
+  'consumes %s display consent even when the supplied ID is wrong',
+  async (action) => {
+    const f = await setup({ installed: action === 'update' }),
+      c = await f.connect(),
+      shown = await review(c, action)
+    const before = await f.snapshot()
+    await expect(
+      commit(c, action, { ...shown.consent, reviewId: '00000000-0000-4000-8000-000000000002' }),
     ).rejects.toMatchObject({ code: 'policy-refused' })
     await expect(commit(c, action, shown.consent)).rejects.toMatchObject({ code: 'policy-refused' })
     expect(await f.snapshot()).toEqual(before)
@@ -182,7 +182,7 @@ it('a changed release after refresh invalidates the displayed details and old co
     authors: ['other-makers'],
     digest: next.release.archive.sha256,
   })
-  expect(shown.consent.displayedDetailsHash).not.toBe(old.consent.displayedDetailsHash)
+  expect(shown.consent.reviewId).not.toBe(old.consent.reviewId)
 })
 it('reviewed disclosure is a clone, not caller-writable stored consent', async () => {
   const f = await setup(),
@@ -198,33 +198,20 @@ it('reviewed disclosure is a clone, not caller-writable stored consent', async (
   const afterRefusal = await review(c, 'install')
   await commit(c, 'install', afterRefusal.consent)
 })
-const withoutPackages = <T extends { tree: Record<string, unknown> }>(snapshot: T) => ({
-  ...snapshot,
-  tree: Object.fromEntries(
-    Object.entries(snapshot.tree).filter(([key]) => !key.startsWith('package-vault')),
-  ),
-})
 it.each(['install', 'update'] as const)(
-  'same-byte owner refresh refuses the reviewed %s once before a fresh review',
+  'keeps the reviewed %s when the owner refreshes the same release',
   async (action) => {
     const f = await setup({ installed: action === 'update' }),
       c = await f.connect(),
+      wire = vi.spyOn(PersonChannel.prototype, 'call'),
       shown = await review(c, action)
-    await f.controller.refreshCatalogue(pluginSha256(f.next.bytes))
-    const before = await f.snapshot(),
-      wire = vi.spyOn(PersonChannel.prototype, 'call')
-    await expect(commit(c, action, shown.consent)).rejects.toMatchObject({ code: 'policy-refused' })
-    await expect(commit(c, action, shown.consent)).rejects.toMatchObject({ code: 'policy-refused' })
     expect(
-      wire.mock.calls.filter(([x]) => (x as { kind?: string }).kind === action + '-prepared'),
-    ).toHaveLength(1)
-    // Only the reviewed package is kept, so the fresh review downloads none.
-    expect(withoutPackages(await f.snapshot())).toEqual(withoutPackages(before))
-    f.download.mockClear()
-    const fresh = await review(c, action)
-    await commit(c, action, fresh.consent)
-    expect(f.download).not.toHaveBeenCalled()
+      wire.mock.calls.filter(([x]) => (x as { kind?: string }).kind === 'prepare-mutation'),
+    ).toHaveLength(0)
+    await f.controller.refreshCatalogue(pluginSha256(f.next.bytes))
+    await commit(c, action, shown.consent)
     expect((await c.catalogue())[0]).toMatchObject({ installedVersion: '1.0.2' })
+    expect(f.download).toHaveBeenCalledOnce()
   },
 )
 it('feature change revokes the displayed review through a notification as well as its proof', async () => {

@@ -181,11 +181,7 @@ export function observePluginSupervisorLaunch(child: ChildProcess) {
 }
 
 export type PluginOwnerCheckStage =
-  | 'owner-local-state'
-  | 'owner-features'
-  | 'owner-mutation-status'
-  | 'owner-response'
-  | 'owner-generation'
+  'owner-local-state' | 'owner-features' | 'owner-response' | 'owner-generation'
 export class PluginStartupError extends PluginSupervisorError {
   constructor(
     readonly reason: PluginUnavailableReason,
@@ -292,7 +288,7 @@ export function createPluginStartupTrace(now = () => performance.now()) {
 }
 export const pluginStartupTrace = createPluginStartupTrace()
 
-export type PluginReviewStage = 'download' | 'verify' | 'installed-disclosure' | 'owner-prepare'
+export type PluginReviewStage = 'download' | 'verify' | 'installed-disclosure'
 export function recordPluginReviewFailure(
   action: 'install' | 'update',
   stage: PluginReviewStage,

@@ -7,7 +7,6 @@ import {
   PluginReleaseDetailsSchema,
   canonicalPluginDisclosure,
   type PluginReleaseDetails,
-  type PluginMutationReview,
 } from '../../shared/plugin-settings'
 import type { PluginPackageVault } from './lifecycle/vault'
 import { SHARED_DATA_PERMISSION } from './shared-data-contract'
@@ -61,7 +60,4 @@ export function disclosureChanges(
       canonicalPluginDisclosure(current.permissions) !==
         canonicalPluginDisclosure(installed.permissions),
   }
-}
-export function displayedDetailsHash(display: Omit<PluginMutationReview, 'consent'>): string {
-  return pluginSha256(Buffer.from(canonicalPluginDisclosure(display)))
 }

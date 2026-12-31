@@ -91,7 +91,6 @@ async function installed(
       'install',
       one.id,
       one.old.release.archive.sha256,
-      pluginSha256(old.bytes),
     )
     await first.installPrepared(handle, one.id, install)
   }
@@ -449,7 +448,6 @@ describe.skipIf(process.platform === 'win32')('plugin update while nothing runs 
       'update',
       f.id,
       f.next.release.archive.sha256,
-      pluginSha256(f.next.bytes),
     )
     await service.updatePrepared(handle, f.id, update)
     expect(f.version()).toBe('1.0.3')

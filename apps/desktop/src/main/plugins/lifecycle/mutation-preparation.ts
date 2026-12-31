@@ -36,15 +36,12 @@ interface PreparationPeers {
 
 /**
  * Which package a mutation is for and whether the catalogue allows it: the catalogue's identity,
- * the policy it implies (prepared mutations required or not, and its revision), the proof a
- * prepared mutation carries, and the lock a mutation runs under. It owns that policy; the options,
+ * whether it requires review, the selected release, and the lock a mutation runs under.
+ * It owns the review policy; the options,
  * vault and admitted catalogues are the controller's, shared by reference.
  */
 export class MutationPreparation {
-  private preparedMutationPolicy?: Readonly<{ revision: number; required: boolean }>
-  private get catalogueRevision(): number {
-    return this.preparedMutationPolicy?.revision ?? 0
-  }
+  private preparedMutationPolicy?: boolean
   constructor(
     private readonly options: LifecycleOptions,
     private readonly vault: PluginPackageVault,
@@ -53,15 +50,12 @@ export class MutationPreparation {
   ) {}
   /**
    * The catalogue the controller opened with: verified completely before its provenance is
-   * retained, its policy at revision 0, and the catalogue ids it admits.
+   * retained, whether it requires review, and the catalogue ids it admits.
    */
   initialize(): void {
     const catalogue = this.catalogue()
-    this.preparedMutationPolicy = Object.freeze({
-      revision: 0,
-      required:
-        catalogue.format === 2 || catalogue.entries.some((entry) => entry.authors !== undefined),
-    })
+    this.preparedMutationPolicy =
+      catalogue.format === 2 || catalogue.entries.some((entry) => entry.authors !== undefined)
     this.admittedCatalogues.retain(
       this.options.catalogue.bytes,
       catalogue.entries.map((one) => one.id),
@@ -88,19 +82,14 @@ export class MutationPreparation {
       const verified = createRepoAwarePluginVerifier({
         target: this.options.target,
       }).verifyCatalogue(next.catalogue.bytes)
-      if (pluginSha256(next.catalogue.bytes) !== expectedDigest) {
-        if (this.requiresPreparedMutations()) throw new PluginSupervisorError('source-mismatch')
+      if (verified.format !== 2 && pluginSha256(next.catalogue.bytes) !== expectedDigest)
         return refuse()
-      }
       this.admittedCatalogues.retain(
         next.catalogue.bytes,
         verified.entries.map((one) => one.id),
       )
-      this.preparedMutationPolicy = Object.freeze({
-        revision: this.catalogueRevision + 1,
-        required:
-          verified.format === 2 || verified.entries.some((entry) => entry.authors !== undefined),
-      })
+      this.preparedMutationPolicy =
+        verified.format === 2 || verified.entries.some((entry) => entry.authors !== undefined)
       this.options.catalogue = next.catalogue
       this.options.repoCatalogueSha256 = next.repoCatalogueSha256
       this.options.names = next.names
@@ -206,24 +195,15 @@ export class MutationPreparation {
   }
   /** Read-only capability advertisement: never joins or reads the state fence. */
   preparedMutationFeature(): boolean {
-    if (!this.preparedMutationPolicy) throw new PluginSupervisorError('incompatible')
-    return this.preparedMutationPolicy.required
+    if (this.preparedMutationPolicy === undefined) throw new PluginSupervisorError('incompatible')
+    return this.preparedMutationPolicy
   }
   requiresPreparedMutations(): boolean {
     const catalogue = this.catalogue()
     const required =
       catalogue.format === 2 || catalogue.entries.some((entry) => entry.authors !== undefined)
-    if (!this.preparedMutationPolicy || this.preparedMutationPolicy.required !== required)
-      throw new PluginSupervisorError('source-mismatch')
+    if (this.preparedMutationPolicy !== required) throw new PluginSupervisorError('source-mismatch')
     return required
-  }
-  mutationCatalogueDigest(): string {
-    return pluginSha256(this.options.catalogue.bytes)
-  }
-  requireMutationSource(digest: string): void {
-    if (!this.requiresPreparedMutations()) throw new PluginSupervisorError('incompatible')
-    if (digest !== this.mutationCatalogueDigest())
-      throw new PluginSupervisorError('source-mismatch')
   }
   requirePreparation(
     id: string,
@@ -235,14 +215,10 @@ export class MutationPreparation {
       return
     }
     if (!prepared || typeof prepared !== 'object') throw new PluginSupervisorError('policy-refused')
-    this.requireMutationSource(prepared.catalogueDigest)
-    const { sequence } = this.options.state.readWorkspaceAdmission()
     if (
       prepared.action !== action ||
       prepared.pluginId !== id ||
-      prepared.sequence !== sequence ||
-      prepared.catalogueRevision !== this.catalogueRevision ||
-      prepared.installId !== (this.peers.current(id)?.installId ?? null) ||
+      prepared.incarnation !== (this.peers.current(id)?.incarnation ?? null) ||
       prepared.releaseDigest !== this.catalogue().entries.find((e) => e.id === id)?.archive.sha256
     )
       throw new PluginSupervisorError('policy-refused')
@@ -252,11 +228,10 @@ export class MutationPreparation {
     action: 'install' | 'update',
     id: string,
     releaseDigest: string,
-    catalogueDigest: string,
   ): Promise<PreparedPluginMutation> {
     this.peers.workspace(handle)
     return this.mutationFence(async () => {
-      this.requireMutationSource(catalogueDigest)
+      if (!this.requiresPreparedMutations()) throw new PluginSupervisorError('incompatible')
       const release = this.catalogue().entries.find((entry) => entry.id === id)
       const current = this.peers.current(id)
       if (
@@ -266,28 +241,17 @@ export class MutationPreparation {
           (!current || !newerVersion(release.version, current.release.version)))
       )
         throw new PluginSupervisorError('policy-refused')
-      return this.prepared(action, id, releaseDigest, catalogueDigest, current?.installId ?? null)
+      return this.prepared(action, id, releaseDigest, current?.incarnation ?? null)
     })
   }
-  /** The proof a mutation carries into its fence: the release, catalogue and state it was made for. */
+  /** The offered release and the installation its review compares with. */
   prepared(
     action: 'install' | 'update',
     pluginId: string,
     releaseDigest: string,
-    catalogueDigest: string,
-    installId: string | null,
+    incarnation: string | null,
   ): PreparedPluginMutation {
-    const { sequence } = this.options.state.readWorkspaceAdmission()
-    const { catalogueRevision } = this
-    return Object.freeze({
-      action,
-      pluginId,
-      releaseDigest,
-      catalogueDigest,
-      sequence,
-      catalogueRevision,
-      installId,
-    })
+    return Object.freeze({ action, pluginId, releaseDigest, incarnation })
   }
   /** The installed plugin and its newer listed release, if there is one for this computer. */
   newerRelease(id: string) {

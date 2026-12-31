@@ -1,6 +1,5 @@
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { pluginSha256 } from '../src/main/plugins/package-digests'
 import { createPluginNodeHost, type PluginNodeProcess } from '../src/main/plugins/node-host'
 import { pluginBrokerBinding } from '../src/main/plugins/lifecycle/broker-binding'
 import { createPluginToolBroker } from '../src/main/plugins/tool-broker'
@@ -68,7 +67,6 @@ it.each([1, 2] as const)(
           'install',
           manifest.id,
           pkg.release.archive.sha256,
-          pluginSha256(pkg.bytes),
         )
         await f.controller.installPrepared(f.handle, manifest.id, prepared)
       } else await f.controller.install(f.handle, manifest.id)

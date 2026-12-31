@@ -107,10 +107,7 @@ export interface PreparedPluginMutation {
   action: 'install' | 'update'
   pluginId: string
   releaseDigest: string
-  catalogueDigest: string
-  sequence: number
-  catalogueRevision: number
-  installId: string | null
+  incarnation: string | null
 }
 
 export type WorkspaceAdmissionCheck = (

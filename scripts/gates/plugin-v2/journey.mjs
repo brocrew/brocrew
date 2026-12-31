@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { waitForLaunchProviders } from '../../lib/update-rehearsal-app.mjs'
@@ -7,7 +8,7 @@ import {
   pressInPlugins as press,
   waitFor,
 } from '../plugin-packaged/cdp.mjs'
-import { demand, readFile } from './contract.mjs'
+import { demand, hash, readFile } from './contract.mjs'
 import { JOURNEY_PLUGINS } from './expected-plugins.mjs'
 import { startApp, requestQuit, finishQuitCleanly, samples } from './processes.mjs'
 import { quitAppAndProveServiceStops, closeAfterFailure } from './service-contract.mjs'
@@ -164,8 +165,11 @@ export async function journey(options, summary) {
     const details=r.review.details;
     await window.api.plugins.request({kind:'list'});
     const refused=await window.api.plugins.request({kind:'install',id:${JSON.stringify(id)},consent:r.review.consent});
-    return {details,refused:refused.ok===false&&refused.mutationFailure==='policy-refused'};`)
+    return {details,consent:r.review.consent,refused:refused.ok===false&&refused.mutationFailure==='policy-refused'};`)
       demand(negative.refused && isDeepStrictEqual(negative.details, expected[id]))
+      demand(
+        Object.keys(negative.consent).length === 1 && typeof negative.consent.reviewId === 'string',
+      )
       demand((await state(run, id, false)).installed === false)
       demand(
         (await samples(global, records, root))
@@ -197,6 +201,18 @@ export async function journey(options, summary) {
       )
       const c = await state(run, id, true)
       demand(c.installedVersion === expected[id].version)
+      const stateFolder = path.join(global, 'state')
+      const current = readdirSync(stateFolder)
+        .filter((name) => /^plugin-state\.\d{12}\.json$/.test(name))
+        .sort()
+        .at(-1)
+      demand(current)
+      const active = JSON.parse(readFile(path.join(stateFolder, current))).active
+      const digest = active.find((entry) => entry.pluginId === id)?.release.archiveSha256
+      demand(digest === expected[id].digest && /^[a-f0-9]{64}$/.test(digest))
+      const archive = path.join(global, 'package-vault', digest, 'archive')
+      demand(hash(readFile(archive, 64 * 1024 * 1024)) === digest)
+      p.installedDigestMatched = true
       p.running = true
       if (id === 'whatsapp') {
         const rows = await samples(global, records, root)

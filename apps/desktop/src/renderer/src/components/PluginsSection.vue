@@ -172,7 +172,10 @@ function actionFailure(action: string, answer: PluginSettingsReply, consent = fa
 const current = (turn: number) => alive && turn === generation
 const failedRetries = ref(new Set<string>())
 const updating = (card: PluginCard) => card.unavailableReason === 'updating'
-const cannotStart = (card: PluginCard) => card.state === 'Unavailable' && !updating(card)
+const cannotStart = (card: PluginCard) =>
+  card.state === 'Unavailable' &&
+  !updating(card) &&
+  !(card.installed === false && card.mutationBlocked === 'owner-incompatible')
 /** Whether installing or updating it is shown for a yes first. */
 const needsReview = (card: PluginCard) => !!card.preparationRequired && !card.mutationBlocked
 const retryable = (card: PluginCard) =>
@@ -356,7 +359,11 @@ function askUninstall(card: PluginCard) {
   confirmation.value = card
   void showInCard(card, 'plugin-confirmation')
 }
-async function preview(action: 'install' | 'update', card: PluginCard) {
+async function preview(
+  action: 'install' | 'update',
+  card: PluginCard,
+  rejected?: PluginWindowReview,
+) {
   if (busy.value || card.mutationBlocked) return
   retirePreparation(true)
   const own: ReviewPreparation = {
@@ -368,7 +375,7 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
   }
   preparation.value = own
   busy.value = true
-  error.value = ''
+  if (!rejected) error.value = ''
   reviews.value.clear()
   own.stop =
     client?.onReviewProgress?.((progress) => {
@@ -388,10 +395,19 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
     error.value = actionFailure(`${action} ${card.name}`, answer)
     return
   }
+  if (
+    rejected &&
+    parsed.data.details.digest === rejected.details.digest &&
+    parsed.data.installed?.digest === rejected.installed?.digest
+  ) {
+    await request({ kind: 'close' })
+    return
+  }
+  if (rejected) error.value = pluginMutationFailureNotice('policy-refused')
   reviews.value.set(card.id, parsed.data)
   // An update that asks for nothing new installs on the same click.
   const { installed, changes } = parsed.data
-  if (action === 'update' && installed && !changes.authors && !changes.permissions)
+  if (!rejected && action === 'update' && installed && !changes.authors && !changes.permissions)
     await change('update', card)
   else await showInCard(card, 'plugin-review-details')
 }
@@ -467,8 +483,19 @@ async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard
     if (guarded) {
       const listed = await request({ kind: 'list' })
       if (!current(turn)) return
-      if (listed.ok && listed.cards) cards.value = listed.cards
-      else error.value += " Couldn't refresh plugins. Reopen Plugins."
+      if (listed.ok && listed.cards) {
+        cards.value = listed.cards
+        const updated = listed.cards.find((one) => one.id === card.id)
+        if (
+          'mutationFailure' in answer &&
+          (answer.mutationFailure === 'policy-refused' ||
+            answer.mutationFailure === 'owner-incompatible') &&
+          shown &&
+          updated &&
+          pluginMutationAllowed({ ...updated, preparationRequired: undefined }, kind)
+        )
+          await preview(kind, updated, shown)
+      } else error.value += " Couldn't refresh plugins. Reopen Plugins."
     }
   }
 }
@@ -822,7 +849,7 @@ onUnmounted(() => {
           </button>
         </div>
         <p v-if="card.mutationBlocked" class="plugin-trust" role="status">
-          {{ pluginMutationNotice(card.mutationBlocked) }}
+          {{ pluginMutationNotice() }}
         </p>
         <div
           v-if="confirmation?.id === card.id"
@@ -850,134 +877,4 @@ onUnmounted(() => {
     </div>
   </section>
 </template>
-<style scoped>
-.plugins-section {
-  color: var(--text);
-  min-width: 0;
-  width: 100%;
-  max-width: 960px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.plugin-trust {
-  margin: 0;
-  max-width: 62ch;
-  line-height: 1.6;
-}
-.plugins-list-message {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.plugin-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-.plugin-card {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel);
-}
-h2 {
-  margin: 0;
-  font-size: var(--type-heading);
-  font-weight: var(--fw-bold);
-}
-.plugin-card-copy {
-  min-width: 0;
-}
-.plugin-state {
-  display: inline-block;
-  margin-top: 10px;
-  font-weight: var(--fw-bold);
-}
-.plugin-card p,
-.plugin-configuration p {
-  margin: 10px 0 0;
-  line-height: 1.5;
-}
-.plugin-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.plugin-review-transfer {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-}
-.plugin-card .plugin-review-transfer p {
-  margin: 0;
-}
-.plugin-review-transfer > progress {
-  max-width: 320px;
-}
-.plugin-confirmation {
-  border-top: var(--border-width) solid var(--line);
-  padding-top: 14px;
-}
-.plugin-confirmation button {
-  margin: 12px 10px 0 0;
-}
-.plugins-section.configuring {
-  flex: 1;
-  min-height: 0;
-  max-width: none;
-}
-.plugin-configuration {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-}
-.plugin-configuration header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-.plugin-stage {
-  margin-top: 16px;
-  width: 100%;
-  flex: 1;
-  /* The main process opens no plugin screen shorter than this (settings.ts). */
-  min-height: 150px;
-  box-sizing: border-box;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  overflow: hidden;
-  background: var(--panel);
-}
-.plugin-error {
-  margin: 0;
-  color: var(--text);
-  font-weight: var(--fw-bold);
-}
-
-.plugin-configuration-message {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 150px;
-  height: 100%;
-  gap: 16px;
-  padding: 24px;
-  box-sizing: border-box;
-}
-.plugin-configuration-message p {
-  margin: 0;
-}
-</style>
+<style scoped src="./PluginsSection.css"></style>

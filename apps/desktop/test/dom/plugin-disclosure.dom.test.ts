@@ -18,12 +18,10 @@ function setup(update = false, unchanged = false) {
   ]
   const consent = {
     reviewId: '00000000-0000-4000-8000-000000000001',
-    displayedDetailsHash: 'b'.repeat(64),
   }
   const review = {
     id: 'chrome',
     action: update ? 'update' : 'install',
-    catalogueDigest: 'd'.repeat(64),
     consent,
     details: {
       version: '1.0.2',
@@ -77,6 +75,7 @@ function setup(update = false, unchanged = false) {
     client: everythingOverTheWire(client, 'plugins'),
     request,
     consent,
+    review,
     invalidate: () => {
       for (const f of invalidations) f()
     },
@@ -138,7 +137,7 @@ it('removes displayed consent on invalidation and never auto-renews it', async (
   ).toHaveLength(1)
   expect(f.request.mock.calls.some(([x]) => (x as { kind: string }).kind === 'install')).toBe(false)
 })
-it.each(['policy-refused', 'source-mismatch', 'network'])(
+it.each(['policy-refused', 'owner-incompatible', 'source-mismatch', 'network'])(
   'shows honest %s words and refreshes without resending',
   async (cause) => {
     const f = setup(),
@@ -148,24 +147,45 @@ it.each(['policy-refused', 'source-mismatch', 'network'])(
     await vi.waitFor(() => expect(m.all('plugin-review-details')).toHaveLength(1))
     f.fail(cause)
     m.q('plugin-review-confirm').click()
-    await vi.waitFor(() => expect(m.all('plugins-error')).toHaveLength(1))
+    await vi.waitFor(() => {
+      expect(m.all('plugins-error')).toHaveLength(1)
+      expect(
+        f.request.mock.calls.filter(([x]) => (x as { kind: string }).kind === 'prepare'),
+      ).toHaveLength(cause === 'policy-refused' || cause === 'owner-incompatible' ? 2 : 1)
+    })
     expect(m.q('plugins-error').textContent).toContain(
       cause === 'policy-refused'
         ? "This change couldn't be confirmed"
         : cause === 'network'
           ? "Couldn't download"
-          : 'different plugin list',
+          : 'updated and restarted',
     )
     expect(
       f.request.mock.calls.filter(([x]) => (x as { kind: string }).kind === 'install'),
     ).toHaveLength(1)
     expect(
-      f.request.mock.calls.filter(([x]) => (x as { kind: string }).kind === 'prepare'),
-    ).toHaveLength(1)
-    expect(
       f.request.mock.calls.filter(([x]) => (x as { kind: string }).kind === 'list').length,
     ).toBeGreaterThan(1)
     expect(m.all('plugin-review-details')).toHaveLength(0)
+  },
+)
+
+it.each(['policy-refused', 'owner-incompatible'])(
+  'shows the replacement package after a %s refusal without installing it',
+  async (cause) => {
+    const f = setup(),
+      m = mount(PluginsSection, { client: f.client })
+    await vi.waitFor(() => expect(m.all('plugin-card')).toHaveLength(1))
+    m.q('plugin-review-install').click()
+    await vi.waitFor(() => expect(m.q('plugin-review-details').textContent).toContain('1.0.2'))
+    f.fail(cause)
+    f.review.details = { ...f.review.details, version: '1.0.3', digest: 'e'.repeat(64) }
+    m.q('plugin-review-confirm').click()
+    await vi.waitFor(() => expect(m.q('plugin-review-details').textContent).toContain('1.0.3'))
+    expect(m.q('plugins-error').textContent).toContain("This change couldn't be confirmed")
+    expect(
+      f.request.mock.calls.filter(([x]) => (x as { kind: string }).kind === 'install'),
+    ).toHaveLength(1)
   },
 )
 
