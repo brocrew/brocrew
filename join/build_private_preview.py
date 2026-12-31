@@ -69,8 +69,12 @@ def main():
     shutil.copyfile("join/console-summary.py", EVIDENCE / "console-summary.py")
     plan = json.loads(PLAN.read_text(encoding="utf-8"))
     base = plan["base"]
-    pins = sorted({base, *(p for step in plan["joined"] for p in (step["base"], step["source"]))})
-    git("fetch", "--no-tags", "origin", *pins)
+    recipes = (plan["joined"], *plan["removals"].values())
+    pins = {base}
+    for steps in recipes:
+        for step in steps:
+            pins.update((step["base"], step["source"]))
+    git("fetch", "--no-tags", "origin", *sorted(pins))
     head = replay(plan["joined"], base, EVIDENCE / "joined.txt")
     for name, steps in plan["removals"].items():
         replay(steps, base, EVIDENCE / f"{name}.txt")
