@@ -1,4 +1,5 @@
 import { test } from 'vitest'
+import { statePreserved } from '../lib/mac-update-test.mjs'
 import assert from 'node:assert/strict'
 import {
   mkdtempSync,
@@ -23,6 +24,47 @@ import {
 
 const source = 'a'.repeat(40),
   tree = 'b'.repeat(40)
+test('the first speaking inventory may appear without replacing other workspace state', () => {
+  const name = 'speaking.json'
+  const bytes = (value) => Buffer.from(JSON.stringify(value))
+  for (const inventory of [
+    { before: ['chrome'], met: [] },
+    {
+      before: ['fictional-voice'],
+      met: ['fictional-voice'],
+      inUse: { id: 'fictional-voice', name: 'Fictional voice', note: '' },
+    },
+  ]) {
+    statePreserved({}, { [name]: bytes(inventory) })
+  }
+  for (const inventory of [
+    {},
+    { before: [], met: [1] },
+    { before: [], met: [], selected: null },
+    { before: [], met: [], inUse: null },
+    { before: [], met: [], inUse: { id: 'a', name: 'A', note: 1 } },
+  ]) {
+    assert.throws(() => statePreserved({}, { [name]: bytes(inventory) }), /State presence changed/)
+  }
+  assert.throws(
+    () => statePreserved({}, { [name]: Buffer.from('{bad json') }),
+    /State presence changed/,
+  )
+  assert.throws(
+    () => statePreserved({}, { [name]: bytes({ before: ['x'.repeat(65536)], met: [] }) }),
+    /State presence changed/,
+  )
+
+  const existing = { [name]: bytes({ before: ['fictional-voice'], met: [] }) }
+  statePreserved(existing, existing)
+  assert.throws(() => statePreserved(existing, {}), /State presence changed/)
+  assert.throws(
+    () => statePreserved(existing, { [name]: bytes({ before: [], met: [] }) }),
+    /State bytes changed/,
+  )
+  assert.throws(() => statePreserved({}, { 'assistant.json': bytes({}) }), /State presence changed/)
+})
+
 test('the upgrade keeps every prior computer setting and accepts valid new window placement', () => {
   const before = { updates: { checkAutomatically: false }, attention: { signals: false } }
   const place = { x: 10, y: 20, width: 1200, height: 840 }
