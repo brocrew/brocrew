@@ -2,7 +2,7 @@ name: Private preview gate diagnostics
 
 on:
   push:
-    branches: [scratch-private-preview-diagnostics]
+    branches: [scratch-private-preview-final-diagnostics]
 
 permissions:
   contents: read
@@ -10,8 +10,8 @@ permissions:
 env:
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-  PREVIEW_SOURCE: 7b791704165c39b791218de7f60aecb0382d799f
-  PREVIEW_TREE: 0bea9b80da9e9f4734ac55ee06fa31c203bb5d98
+  PREVIEW_SOURCE: 90c66d629987ace0b67f398bbee5f3850ca236d5
+  PREVIEW_TREE: 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
   LANDED_BASE: 8cceba027eede3d9fad049d7b51186f891b5b6fc
 
 jobs:
@@ -36,30 +36,21 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - name: Compare formatting and code health to landed main
+      - name: Capture the exact dependency findings
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/diagnostics"
-          both_checks() {
-            label="$1"
-            printf '%s %s\n' "$label" "$(git rev-parse HEAD)"
-            pnpm install --frozen-lockfile
-            for plugin in plugins/*/; do
-              if [ -f "$plugin/package-lock.json" ]; then
-                npm ci --ignore-scripts --no-audit --no-fund --prefix "$plugin"
-              fi
-            done
-            npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/code-health
-            status=0
-            pnpm run format:check >"$out/$label-format.log" 2>&1 || status=$?
-            printf 'format: %s\n' "$status" | tee "$out/$label-format.exit"
-            status=0
-            node scripts/code-health/gate.mjs --clone-base "$LANDED_BASE" --out "$out/$label" >"$out/$label-health.log" 2>&1 || status=$?
-            printf 'health: %s\n' "$status" | tee "$out/$label-health.exit"
-          }
-          both_checks preview
-          git checkout --detach "$LANDED_BASE"
-          both_checks landed
+          pnpm install --frozen-lockfile
+          for plugin in plugins/*/; do
+            if [ -f "$plugin/package-lock.json" ]; then
+              npm ci --ignore-scripts --no-audit --no-fund --prefix "$plugin"
+            fi
+          done
+          npm ci --ignore-scripts --no-audit --no-fund --prefix scripts/code-health
+          status=0
+          node scripts/code-health/gate.mjs --clone-base "$LANDED_BASE" --out "$out/final" > "$out/final-health.log" 2>&1 || status=$?
+          printf 'Gate exit: %s\n' "$status"
+          exit "$status"
       - name: Seal the private findings
         if: always()
         run: |
