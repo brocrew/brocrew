@@ -160,6 +160,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   whatBecameOfAMessage: () => 'absent',
   whatBecameOfHeldMessages: (messages) => messages.map(() => 'not-found' as const),
   startupRepairOwners: () => [],
+  whereAMessageCameAfter: () => [],
   *settleStrandedMessagesInSteps() {
     yield* []
     return 0

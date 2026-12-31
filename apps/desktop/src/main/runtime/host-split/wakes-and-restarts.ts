@@ -5,6 +5,7 @@ import type { RowsUnread } from '../../../shared/rows-unread'
 import { theStoppedWork } from '../reply-rails'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { clockTimeFrom } from '../../../shared/clock'
+import { logInfo } from '../../logging/log'
 import { type WakeAdmissionPlan } from '../../../shared/schedule-wake-admission'
 import { type CutKind } from '../../turns-the-app-cut-file'
 import {
@@ -153,7 +154,8 @@ interface WakeUp {
 
 function sayTheSweep(settled: number, skipped: RowsUnread, line: string): void {
   if (settled === 0 && skipped.ledgersSkipped === 0) return
-  console.info(
+  logInfo(
+    'startup',
     skipped.ledgersSkipped === 0
       ? line
       : `${line}; ${String(skipped.ledgersSkipped)} ledger(s) skipped`,

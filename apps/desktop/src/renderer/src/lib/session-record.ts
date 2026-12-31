@@ -598,9 +598,12 @@ export function acceptProviderBlock(record: SessionRecord, facts: ProviderBlockF
   else record.earlyProviderBlock = mergeProviderBlock(record.earlyProviderBlock, facts)
 }
 
-/** Apply liveness to a session that already knows what it is. */
+/**
+ * Apply liveness to a session that already knows what it is. While one that stopped is being handed
+ * over, it is kept for the adoption too: the answer can be older than what came meanwhile.
+ */
 export function acceptLiveness(record: SessionRecord, liveness: SessionLiveness): void {
-  if (record.meta === null) {
+  if (record.meta === null || (record.phase === 'recorded' && record.handover > 0)) {
     record.earlyProviderBlock = mergeProviderBlock(record.earlyProviderBlock, liveness)
     // Thinking and detail describe this packet; omission clears them while disclosures accumulate.
     const earlier: Partial<SessionLiveness> = { ...record.earlyLiveness }
@@ -615,7 +618,7 @@ export function acceptLiveness(record: SessionRecord, liveness: SessionLiveness)
         : {}),
       ...mergeProviderBlock(record.earlyLiveness, liveness),
     }
-    return
+    if (record.meta === null) return
   }
   // What a press was refused with while its server was out of reach is no longer so.
   if (record.meta.liveness.state === 'disconnected' && liveness.state !== 'disconnected') {

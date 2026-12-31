@@ -57,9 +57,10 @@ export interface AppLifetimeDeps {
 
 /**
  * How long a repeat quit, or a database close, may take before forced exit. A normal teardown takes
- * 1-2 s; this leaves room for it while keeping SIGTERM effective.
+ * 1-2 s; this leaves room for it while keeping SIGTERM effective. Longer than the wait for a frozen
+ * window's drafts (`drafts-file.ts`), so the database still closes in order after it.
  */
-const IMPATIENT_EXIT_MS = 20_000
+const IMPATIENT_EXIT_MS = 30_000
 
 /**
  * How long Electron's own shutdown may take after ours is done; it can hang on its own. Every step
@@ -207,7 +208,15 @@ export function createAppLifetime(deps: AppLifetimeDeps): AppLifetime {
         if (shutdown !== null) armForcedExit()
       }
       try {
-        await run()
+        const done = run()
+        // A repeated quit's clock starts afresh here, so it cannot cut off the wait for the last
+        // drafts. That wait's own clock must already run when the call returns: nothing may be
+        // awaited before it.
+        if (run === keepUnsentDrafts && forcedExit !== null) {
+          clearForcedExit()
+          armForcedExit()
+        }
+        await done
         if (closesDatabase) databaseClosed = true
       } catch (error) {
         deps.log(`BroCrew failed to ${what}:`, error)

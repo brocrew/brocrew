@@ -448,6 +448,7 @@ export function foldEvent(
     // A stop request draws a warning because it is not the provider's turn ending.
     // Record who asked without claiming the provider has stopped; clear any earlier wait.
     case 'work_interrupted': {
+      if (event.joinedPendingStop === true) return
       // ⚑ **730 · R83 — a newer ask is the one a Stop would join**, and nobody has yet waited on it.
       state.stopUnanswered = null
       // 🔴 **737 · `734` F-2, `732` F-4 — the ask as facts, and the asker by its category here**: it

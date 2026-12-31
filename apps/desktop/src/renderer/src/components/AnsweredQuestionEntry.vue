@@ -6,9 +6,9 @@ import type { AgentIdentity, QueuedMessageDisclosure } from '../../../shared/run
 import type { AnswerItem } from '../lib/answered-question'
 import type { FilesOnScreen } from '../lib/files-kept'
 import type { PathsHere } from '../composables/useMessagePaths'
+import { useWhatItWaitsFor } from '../composables/useWhatItWaitsFor'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 import { relayedSender } from '../lib/relayed-turn'
-import { messageLimitDisplay } from '../lib/provider-limit-status'
 import { BODY_WAS_CUT } from '../lib/outgoing-card'
 import OutsideCard from './OutsideCard.vue'
 import AppMessageEntry from './AppMessageEntry.vue'
@@ -45,11 +45,7 @@ const sender = computed(() =>
         props.identities ?? null,
       ),
 )
-const providerHold = computed(() =>
-  props.item.kind === 'queued' && props.item.outcome === null
-    ? messageLimitDisplay(props.holdDisclosure, props.limitNow ?? Date.now())
-    : null,
-)
+const providerHold = useWhatItWaitsFor(props)
 const stateDetail = computed(() =>
   providerHold.value
     ? [props.answer.clipped ? BODY_WAS_CUT : null, providerHold.value.detail]

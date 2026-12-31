@@ -9,6 +9,7 @@ import {
   type SessionRecord,
 } from '../../src/renderer/src/lib/session-record'
 import { agentName } from '../../src/shared/runtime-ipc'
+import { aPauseBeside } from './a-pause-beside.fixture'
 import { assertDrawn, drawnReady } from './drawn'
 import { META, mount, paneProps, unmountAll, visible, type Mounted } from './harness'
 
@@ -56,6 +57,17 @@ async function pane(
 const words = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 describe('words typed while the agent works', () => {
+  it('the foot says that they go after Resume while everyone is paused', async () => {
+    const everyone = aPauseBeside()
+    const m = await pane(running(), 'and then run the tests')
+    const foot = () => words(m.q('composer-hint'))
+    expect(foot()).toBe(NOT_SENT)
+    await everyone.pause()
+    await expect.poll(foot).toBe('Not sent yet · Queue sends it after Resume')
+    everyone.resume()
+    await expect.poll(foot).toBe(NOT_SENT)
+  })
+
   it('the foot says they are not sent yet, in one line drawn whole', async () => {
     const m = await pane(running(), 'and then run the tests')
     const foot = m.q('composer-hint')

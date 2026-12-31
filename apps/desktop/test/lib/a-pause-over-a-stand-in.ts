@@ -25,6 +25,7 @@ export function aPauseOverAStandIn(over: Partial<Host> = {}): EverythingPaused {
       close: async () => {},
       noteClosed: () => {},
       release: () => {},
+      saysWhatItsWordsWaitFor: () => {},
       compactBeforeTheNextInput: () => {},
       endProviderReads: () => {},
       ...over,

@@ -16,6 +16,7 @@ import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ProviderDouble } from './lib/provider-double'
 import { permissionCardOn } from './helpers/permission-card-on'
+import { MORE_THAN_A_WEEK } from './lib/more-than-a-week'
 
 /**
  * 🔴 **648 · `message_never_sent`'s sentence, RENDERED rather than restated.**
@@ -358,6 +359,7 @@ describe('404 · the push that does not survive a launch', () => {
       await world.host.close(pm, world.window)
       unplugTheWindow()
 
+      world.clock += MORE_THAN_A_WEEK
       const next = relaunchAfterACrash()
       await next.resumeSession(pm, world.window)
       await waitFor(() => noticesTo(pm, unfinished).length === 1, 'the control notice')
@@ -582,6 +584,7 @@ describe('404 · the push that does not survive a launch', () => {
       await world.host.close(pm, world.window)
       unplugTheWindow()
 
+      world.clock += MORE_THAN_A_WEEK
       const next = relaunchAfterACrash()
       expect(taskOf(worker, waiting)).toMatchObject({
         state: 'stalled',

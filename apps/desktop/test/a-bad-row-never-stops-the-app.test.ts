@@ -1,3 +1,4 @@
+import * as log from '../src/main/logging/log'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -327,16 +328,17 @@ describe("D-017 · the launch sweep's own sentence", () => {
       tick(),
     )
 
-    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+    const info = vi.spyOn(log, 'logInfo')
     try {
       // ⚑ **The restart** — a second host over the same store/db, never told about the first
       // conversation as one it is running.
       buildHost()
       expect(info).toHaveBeenCalledWith(
+        'startup',
         'pieces: 1 conversation(s) held work a previous run did not finish',
       )
       const suffixed = info.mock.calls.some(
-        (args) => typeof args[0] === 'string' && args[0].includes('ledger(s) skipped'),
+        ([category, message]) => category === 'startup' && message.includes('ledger(s) skipped'),
       )
       expect(suffixed).toBe(false)
     } finally {
