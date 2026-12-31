@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { projectBuild } from '../plugin-packaged/contract.mjs'
-import { demand, once } from './contract.mjs'
+import { projectBuild } from './project-build.mjs'
+import { demand } from './contract.mjs'
 import { projectDiagnostics } from './diagnostics.mjs'
 
 export function project(repo, options) {
@@ -18,17 +18,9 @@ export function project(repo, options) {
     together ? null : original.composition,
     options.appData,
     options.browser,
+    repo,
   )
-  const fixture = `            /* packaged-plugin-gate-only */ fixtureSource: ${JSON.stringify(path.join(options.appData, 'repo-fixture'))},\n`
-  // Drive-qualified ESM imports must use forward slashes in the Windows Vite build.
-  const provider = path.join(
-    path.dirname(options.appData),
-    'repo/scripts/gates/plugin-packaged/provider-fixture.mjs',
-  )
-  const forwardSlashes = (source) =>
-    source.replace(JSON.stringify(provider), JSON.stringify(provider.replaceAll('\\', '/')))
-  const entry = together ? forwardSlashes(once(p.entry, fixture, '')) : once(p.entry, fixture, '')
-  const composed = together ? null : forwardSlashes(p.composition)
+  const { entry, composition: composed } = p
   demand(!entry.includes('fixtureSource:') && !entry.includes('repo-fixture'))
   fs.writeFileSync(main, entry)
   if (!together) fs.writeFileSync(composition, composed)
