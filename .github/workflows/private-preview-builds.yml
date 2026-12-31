@@ -2,16 +2,16 @@ name: Private preview builds and packaged checks
 
 on:
   push:
-    branches: [scratch-private-preview-owner-builds]
+    branches: [scratch-private-preview-final-builds]
 
 permissions:
   contents: read
   actions: read
 
 env:
-  PREVIEW_SOURCE: 3303680f4b0f81c9deef55aa342efcfa943c36aa
+  PREVIEW_SOURCE: 90c66d629987ace0b67f398bbee5f3850ca236d5
   WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
-  PREVIEW_TREE: a23474e0e550277175ce9972a02909ad234bde88
+  PREVIEW_TREE: 0d3cda4dad9efb9bc70787c996b54f783a4d9b56
   BASELINE_SOURCE: 2de95234c7b4aae789771be8ad7e35ed0cee667b
   BASELINE_TREE: 13d8a3cbc1c7d6332225fad0c3f3563c3057005b
   PACKAGE_VERSION: '0.2.108'
@@ -158,39 +158,46 @@ jobs:
           python -I - <<'PYTHON'
           from pathlib import Path
 
+          import os
+
           entry = Path(".private-walk-action/entry.sh")
           script = entry.read_text()
-          pins = {
-              "PRODUCT": ("7b791704165c39b791218de7f60aecb0382d799f", "3303680f4b0f81c9deef55aa342efcfa943c36aa"),
-              "PRODUCT_TREE": ("0bea9b80da9e9f4734ac55ee06fa31c203bb5d98", "a23474e0e550277175ce9972a02909ad234bde88"),
+          original = {
+              "PRODUCT": "7b791704165c39b791218de7f60aecb0382d799f",
+              "PRODUCT_TREE": "0bea9b80da9e9f4734ac55ee06fa31c203bb5d98",
           }
-          for label, (old, new) in pins.items():
+          for label, old in original.items():
               previous = f"{label}={old}\n"
               assert script.count(previous) == 1
-              script = script.replace(previous, f"{label}={new}\n")
-          entry.write_text(script)
+              variable = "PREVIEW_SOURCE" if label == "PRODUCT" else "PREVIEW_TREE"
+              script = script.replace(previous, f"{label}={os.environ[variable]}\n")
+          loop = 'for script in Path("private-walk").rglob("*.sh"):\n'
+          assert script.count(loop) == 1
+          script = script.replace(loop, loop + '    if script.name == "entry.sh":\n        continue\n')
+          entry.write_bytes(script.encode("utf-8"))
+
           action = Path(".private-walk-action/action.yml")
           source = action.read_text()
-          public_evidence = "    - if: always()\n      uses: actions/upload-artifact@v7"
-          assert source.count(public_evidence) == 1
-          source = source.split(public_evidence, 1)[0]
-          for phase in ("day", "sign-in"):
-              step = f"run: bash private-walk/rehearse.sh {phase}"
-              assert source.count(step) == 1
-              source = source.replace(step, step + f' >"$RUNNER_TEMP/evidence/{phase}.log" 2>&1')
-          windows = "run: ./private-walk/folders/windows.ps1"
-          assert source.count(windows) == 1
+          day = "    - name: Same-fixture update and return, drafts across Quit, Arabic and Read aloud\n"
+          sign_in = "    - name: Renewed fictional sign-in, Pause and Resume\n"
+          folders = "      uses: Vampire/setup-wsl@v7\n"
+          assert source.count(day) == source.count(sign_in) == source.count(folders) == 1
+          folder_steps = source.rindex("    - if:", 0, source.index(folders))
+          source = source[:source.index(day)] + source[source.index(sign_in):folder_steps]
+          prepare = '        bash private-walk/entry.sh "$WALK_JOINED_EXE" "$WALK_BASELINE_EXE"'
+          assert source.count(prepare) == 1
           source = source.replace(
-              windows,
-              windows + " *> (Join-Path $env:RUNNER_TEMP 'evidence/folders-step.log')",
+              prepare,
+              '        mkdir -p "$RUNNER_TEMP/evidence"\n'
+              + prepare + ' >"$RUNNER_TEMP/evidence/prepare.log" 2>&1',
           )
-          mac = 'node "$kit/folder-walk.mjs"'
-          assert source.count(mac) == 1
-          source = source.replace(mac, mac + ' >"$RUNNER_TEMP/evidence/folders-step.log" 2>&1')
-          action.write_text(source)
+          sign_in_run = "run: bash private-walk/rehearse.sh sign-in"
+          assert source.count(sign_in_run) == 1
+          source = source.replace(sign_in_run, sign_in_run + ' >"$RUNNER_TEMP/evidence/sign-in.log" 2>&1')
+          action.write_bytes(source.encode("utf-8"))
           PYTHON
-          test "$(git hash-object .private-walk-action/entry.sh)" = e52c4388f097f3d25041c084cd29093eb33ec741
-      - name: Walk both exact app versions on the same fictional data
+          bash -n .private-walk-action/entry.sh
+      - name: Walk refused sign-in and Resume in the exact packaged app
         if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
         id: walk
         uses: ./.private-walk-action

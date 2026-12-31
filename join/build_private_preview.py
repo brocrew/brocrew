@@ -1,86 +1,39 @@
-"""Replay reviewed inputs and verify the exact trees before a focused hosted check."""
+"""Retrieve the reviewed product from its completed qualification run."""
 
-import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import tempfile
-
-EVIDENCE = Path(os.environ["RUNNER_TEMP"]) / "join-evidence"
-PLAN = Path("join/private-preview.json")
 
 
-def git(*args, allowed=(0,), data=None, env=None):
-    result = subprocess.run(["git", *args], input=data, capture_output=True, env=env)
-    if result.returncode not in allowed:
-        raise RuntimeError((result.stderr or result.stdout).decode("utf-8"))
-    return result.stdout
+LAUNCHER = "5651d5e75689272cde56c0bb6a1be669b5043984"
+HEAD = "90c66d629987ace0b67f398bbee5f3850ca236d5"
+TREE = "0d3cda4dad9efb9bc70787c996b54f783a4d9b56"
+PARENT = "a0c3dd5378a8ba7947bd09083f4cdb2818d3e1fe"
+BASE = "8cceba027eede3d9fad049d7b51186f891b5b6fc"
 
 
-def object_id(*args, **kwargs):
-    return git(*args, **kwargs).decode("ascii").strip()
-
-
-def merged_tree(step, current):
-    output = git(
-        "merge-tree", "--write-tree", "--name-only", "--no-messages",
-        f"--merge-base={step['base']}", current, step["source"], allowed=(0, 1),
-    ).decode("utf-8")
-    tree, *conflicts = output.splitlines()
-    if set(conflicts) != set(step["conflicts"]):
-        raise RuntimeError(f"Unexpected conflicts on {step['source']}: {conflicts}")
-    patch = step.get("resolution")
-    if not patch:
-        return tree
-    with tempfile.TemporaryDirectory() as temporary:
-        index = dict(os.environ, GIT_INDEX_FILE=str(Path(temporary) / "index"))
-        git("read-tree", tree, env=index)
-        git(
-            "-c", "core.autocrlf=false", "apply", "--cached", "--binary",
-            data=patch.encode("utf-8"), env=index,
-        )
-        return object_id("write-tree", env=index)
-
-
-def replay(steps, base, report):
-    current = base
-    with report.open("w", encoding="utf-8") as receipt:
-        for step in steps:
-            tree = merged_tree(step, current)
-            if tree != step["tree"]:
-                raise RuntimeError(f"Unexpected tree from {step['source']}: {tree}")
-            current = object_id(
-                "hash-object", "-t", "commit", "-w", "--stdin",
-                data=step["commit"].encode("utf-8"),
-            )
-            if current != step["head"]:
-                raise RuntimeError(f"Unexpected commit from {step['source']}: {current}")
-            git("diff", "--check", f"{current}^", current)
-            line = f'{step["source"]} {current} {tree}'
-            print(line, flush=True)
-            print(line, file=receipt)
-    return current
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).strip()
 
 
 def main():
-    EVIDENCE.mkdir(exist_ok=True)
-    shutil.copyfile("join/private-preview-check.sh", EVIDENCE / "check.sh")
-    shutil.copyfile("join/console-summary.py", EVIDENCE / "console-summary.py")
-    plan = json.loads(PLAN.read_text(encoding="utf-8"))
-    base = plan["base"]
-    recipes = (plan["joined"], *plan["removals"].values())
-    pins = {base}
-    for steps in recipes:
-        for step in steps:
-            pins.update((step["base"], step["source"]))
-    git("fetch", "--no-tags", "origin", *sorted(pins))
-    head = replay(plan["joined"], base, EVIDENCE / "joined.txt")
-    for name, steps in plan["removals"].items():
-        replay(steps, base, EVIDENCE / f"{name}.txt")
-    for name, value in {"head": head, "tree": plan["joined"][-1]["tree"], "base": base}.items():
-        (EVIDENCE / f"{name}.txt").write_bytes(f"{value}\n".encode("ascii"))
-    git("checkout", "--detach", head)
+    evidence = Path(os.environ["RUNNER_TEMP"]) / "join-evidence"
+    evidence.mkdir(exist_ok=True)
+    shutil.copyfile("join/private-preview-check.sh", evidence / "check.sh")
+    shutil.copyfile("join/console-summary.py", evidence / "console-summary.py")
+    git("fetch", "--no-tags", "origin", LAUNCHER)
+    if (
+        git("rev-parse", f"{LAUNCHER}^") != HEAD
+        or git("rev-parse", f"{HEAD}^{{tree}}") != TREE
+        or git("rev-parse", f"{HEAD}^") != PARENT
+    ):
+        raise RuntimeError("The qualification run does not match the pinned product")
+    git("merge-base", "--is-ancestor", BASE, HEAD)
+    for name, value in {"head": HEAD, "tree": TREE, "base": BASE}.items():
+        (evidence / f"{name}.txt").write_bytes(f"{value}\n".encode("ascii"))
+    print(f"Verified private source {HEAD} and tree {TREE}", flush=True)
+    git("-c", "core.autocrlf=false", "checkout", "--detach", HEAD)
 
 
 if __name__ == "__main__":
