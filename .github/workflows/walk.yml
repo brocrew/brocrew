@@ -1,0 +1,40 @@
+name: Compare mixed checklist placement in the desktop renderer
+on: { push: { branches: ['scratch/phone-mixed-checklist-compare'] } }
+permissions: { contents: read }
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Verify the compared versions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = 4c12d9d1e7dd7bc47b11bae7d06a994f4230b3e7
+          cp -R phone-walk "$RUNNER_TEMP/phone-walk"
+          git switch --detach 4c12d9d1e7dd7bc47b11bae7d06a994f4230b3e7
+          git fetch --no-tags origin refs/pull/1701/head:refs/heads/reading-direction-january
+          git cat-file -e 2a37d2d0c7c1cd8a642dc80308524f7d83c3372f^{commit}
+      - uses: ./.github/actions/setup-desktop
+      - name: Measure box and text on each source
+        run: |
+          set -euo pipefail
+          mkdir -p receipt
+          export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/phone-link-browsers"
+          pnpm --filter @brobot2/desktop exec playwright install chromium
+          status=0
+          for product in 95346f201e1bb15945ef8342b7a7b1a723414b25 4c12d9d1e7dd7bc47b11bae7d06a994f4230b3e7 2a37d2d0c7c1cd8a642dc80308524f7d83c3372f; do
+            git switch --detach "$product"
+            cp "$RUNNER_TEMP/phone-walk/mixed-checklist-receipt.dom.test.ts" apps/desktop/test/dom/
+            git show -s --format='PRODUCT %H %T' | tee -a receipt/pins.txt
+            pnpm exec vitest run --project dom \
+              apps/desktop/test/dom/mixed-checklist-receipt.dom.test.ts \
+              --reporter=default --reporter=json --outputFile.json="receipt/$product.json" \
+              2>&1 | tee "receipt/$product.log" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mixed-checklist-comparison, path: receipt, retention-days: 5 }
