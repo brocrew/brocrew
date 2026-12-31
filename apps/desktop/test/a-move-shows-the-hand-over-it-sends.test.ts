@@ -1,33 +1,17 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AServiceWorld } from './helpers/a-service-world'
-import type { RuntimeHost } from './helpers/test-host'
 import { aMoveRequestFixture, throughMoveTool } from './helpers/move-request-world'
 
 describe('a move shows the hand-over it sends', () => {
   const move = aMoveRequestFixture()
-  let world: AServiceWorld
-  let host: RuntimeHost
-  let source: string
-  let target: string
-
-  beforeEach(() => {
-    const fixture = move()
-    world = fixture.world
-    host = fixture.host
-    source = fixture.source
-    target = fixture.target
-  })
-
-  const targetWords = () => move().targetWords()
-  const throughFinalTool = (args: Record<string, unknown>) => throughMoveTool(host, source, args)
 
   it('the Move Ask receipt returns the recorded files and keeps the hand-over inline', async () => {
+    const { world, host, source, target, targetWords } = move()
     const question = 'Check the notes that this conversation has already collected.'
     const file = join(realpathSync(world.folder), 'fictional-notes.md')
     writeFileSync(file, 'Fictional notes.')
-    const answered = await throughFinalTool({
+    const answered = await throughMoveTool(host, source, {
       question,
       who_answers: 'a-person',
       move_to: target,
@@ -49,10 +33,11 @@ describe('a move shows the hand-over it sends', () => {
   })
 
   it('refuses a hand-over too long to show in full or an excerpt that changes the person’s words', async () => {
+    const { world, host, source, target, targetWords } = move()
     const shape = { who_answers: 'a-person', move_to: target }
-    const tooLong = await throughFinalTool({ ...shape, question: 'Q'.repeat(2_001) })
+    const tooLong = await throughMoveTool(host, source, { ...shape, question: 'Q'.repeat(2_001) })
     expect(tooLong.structured).toMatchObject({ outcome: 'refused', rail: 'malformed-request' })
-    const wrongQuote = await throughFinalTool({
+    const wrongQuote = await throughMoveTool(host, source, {
       ...shape,
       question: 'Review the release notes.',
       move_excerpt: 'Please rewrite the fictional release notes.',
@@ -66,11 +51,12 @@ describe('a move shows the hand-over it sends', () => {
   })
 
   it('moves the displayed hand-over, exact passage and only the selected files', async () => {
+    const { world, host, target, targetWords } = move()
     const chosen = join(realpathSync(world.folder), 'figures.md')
     const originalAttachment = join(realpathSync(world.folder), 'unrelated.md')
     writeFileSync(chosen, 'Numbers for the review.')
     writeFileSync(originalAttachment, 'Another request.')
-    source = await world.aPersonOpens(host, 'source')
+    const source = await world.aPersonOpens(host, 'source')
     await host.send(
       source,
       'Keep the planning here.\nCheck these\nfigures (draft).',
@@ -78,7 +64,7 @@ describe('a move shows the hand-over it sends', () => {
       [{ path: originalAttachment, kind: 'file', outsideCwd: false }],
     )
     const question = 'Please check the attached figures. The totals are still open.'
-    const offered = await throughFinalTool({
+    const offered = await throughMoveTool(host, source, {
       question,
       who_answers: 'a-person',
       move_to: target,
