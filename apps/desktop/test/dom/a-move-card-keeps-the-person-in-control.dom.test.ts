@@ -66,6 +66,31 @@ const reading = (): QuestionCardReading => ({
 afterEach(unmountAll)
 
 describe('the person decides on the move card', () => {
+  it('shows the full hand-over and its selected file before Move', () => {
+    const words =
+      'Check the figures.\n\n' +
+      'Keep the earlier decision in view. '.repeat(65) +
+      'Verify the final total.'
+    const m = mount(
+      QuestionCard,
+      {
+        fold: true,
+        reading: {
+          ...reading(),
+          words,
+          move: { ...MOVE, handover: {} },
+          files: [{ name: 'figures.md', resource: 'res_' + '1'.repeat(32) }],
+        },
+      },
+      { width: 380 },
+    )
+    const prompt = m.q('question-words')
+    expect(prompt.getAttribute('data-folded')).toBe('false')
+    expect(prompt.textContent?.replace(/\s+/g, ' ').trim()).toBe(words.replace(/\s+/g, ' '))
+    expect(m.host.textContent).toContain('figures.md')
+    expect(m.q('move-it').textContent).toContain('Move it')
+  })
+
   it('Waiting on you sends the same typed press and retries a refused move', async () => {
     const queue = usePersonsQueue()
     const request: RoutedRequest = {

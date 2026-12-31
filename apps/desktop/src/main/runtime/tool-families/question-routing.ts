@@ -49,7 +49,13 @@ export function createAskQuestionTool(
         .max(200)
         .optional()
         .describe(
-          "Reuse relevant work here; offer move_to when continuing there helps. Only the person's press moves the request. Offer to move the person's current request to this conversation, by its work label or id. Use who_answers a-person and leave options and agent out. No piece is needed for a move offer. Write your short answer in your reply as usual.",
+          'Give the destination conversation’s work label or id. Use who_answers a-person and leave options and agent out. Only the person’s press moves the request. Write your short reply here as usual.',
+        ),
+      move_excerpt: z
+        .string()
+        .optional()
+        .describe(
+          'When moving part of a message, copy one continuous passage from the person’s current message. Spaces and line breaks may differ. The app quotes the original passage as the person’s words and sends only the files you attach with resources. Leave move_excerpt out only when the whole message and its attachments belong in the destination.',
         ),
       piece: z
         .string()
@@ -66,7 +72,7 @@ export function createAskQuestionTool(
       question: z
         .string()
         .describe(
-          `What you need answered, in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
+          `With move_to, write a short hand-over in your own words. Say what should move, what is already known or done, and what is still open. Keep it to the work being moved. The person sees these exact words before pressing Move, and the receiving agent gets them unchanged. Otherwise, write what you need answered in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
         ),
       resources: sendResourcesInput,
       who_answers: documentedToolEnum(
@@ -116,6 +122,15 @@ export function createAskQuestionTool(
         // Only declared field paths, fixed type words and measured counts enter these issues.
         const { problems, problem, wrongType } = toolFieldProblems<keyof AskQuestionArguments>()
         const moveTo = args.move_to
+        const moveExcerpt = args.move_excerpt
+        if (
+          moveExcerpt !== undefined &&
+          (moveTo === undefined || typeof moveExcerpt !== 'string' || moveExcerpt.trim() === '')
+        )
+          problem(
+            'move_excerpt',
+            'use move_to and copy a non-blank passage of the person’s message',
+          )
         if (
           moveTo !== undefined &&
           (typeof moveTo !== 'string' ||
@@ -177,6 +192,7 @@ export function createAskQuestionTool(
             ASK_WHO_ARGUMENT,
             ASK_AGENT_ARGUMENT,
             'move_to',
+            'move_excerpt',
             'resources',
           ]
           const detail = workRequestRefused(problems, args, fields)
@@ -199,6 +215,7 @@ export function createAskQuestionTool(
             resources: resources.data ?? [],
             options: moveTo === undefined ? options : [MOVE_IT, DO_IT_HERE],
             ...(typeof moveTo === 'string' ? { moveTo } : {}),
+            ...(typeof moveExcerpt === 'string' ? { moveExcerpt } : {}),
             who: who as QuestionRecipient,
             agent: addressed,
           },

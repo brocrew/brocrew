@@ -1,16 +1,36 @@
+import type { SendReceipt } from './tool-outcome'
+
+export interface MovedPersonRequest {
+  readonly text: string
+  readonly files: SendReceipt['attachments']
+}
+
 export interface MoveOffer {
   readonly destination: string
   readonly destinationName: string
   readonly sourceTurnId?: string
   /** Older recorded offers named the same message by its ledger position. */
   readonly sourceOrdinal?: number
+  /** Present when the card's prompt is the hand-over. Older offers pass the source message as-is. */
+  readonly handover?: { readonly excerpt?: string }
 }
+
+/** Older readers recognize only objects. A tuple keeps a new offer out of their Move reads. */
+export type RecordedMoveOffer =
+  | Omit<MoveOffer, 'handover'>
+  | readonly [
+      Pick<MoveOffer, 'destination' | 'destinationName'> & {
+        readonly sourceTurnId: string
+        readonly excerpt?: string
+      },
+    ]
 
 export interface MoveOrigin {
   readonly sessionId: string
   readonly name: string
   readonly ordinal: number
   readonly requestId: string
+  readonly personRequest?: MovedPersonRequest
 }
 
 export interface MoveReceipt {

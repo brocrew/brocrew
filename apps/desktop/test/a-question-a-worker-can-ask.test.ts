@@ -1023,13 +1023,13 @@ describe('437 · a question a worker can ask its parent', () => {
         // question it did not ask.
         'no-agent-you-can-ask-by-that-name',
         'no-open-question-you-asked-by-that-name',
-        // ⚑ **D-016 · an ask that names no piece, appended** — several held and none named, or none
-        // held at all; `no-open-work-by-that-name` now answers a NAMED piece only.
+        // This refusal now applies only when the ask names a piece.
         'name-the-piece-you-ask-about',
         'no-piece-to-ask-about',
         'no-conversation-gave-this-work',
         'move-offer-not-available',
         'move-offer-is-held',
+        'move-excerpt-not-in-source',
       ])
     })
   })

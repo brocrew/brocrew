@@ -658,6 +658,7 @@ const ACT: Readonly<Record<string, string>> = {
   'REPLY_RAILS|piece-already-ended/2': 'stop work on that piece',
   'REPLY_RAILS|piece-already-ended/3': 'stop work on that piece',
   'REPLY_RAILS|piece-already-ended/4': 'stop work on that piece',
+  'QUESTION_RAILS|move-excerpt-not-in-source': 'Copy one continuous passage word for word.',
   'QUESTION_RAILS|no-question-by-that-name': 'list_questions names the requests you can answer',
   'QUESTION_RAILS|a-person-answers-this-one': 'that one is a person’s to settle',
   'QUESTION_RAILS|person-addressed-request': 'withdraw it',

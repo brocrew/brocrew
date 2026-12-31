@@ -24,20 +24,26 @@ const ordinal = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 export function moveOfferOf(value: unknown): MoveOffer | undefined {
-  if (
-    !record(value) ||
-    !name(value.destination) ||
-    !label(value.destinationName) ||
-    (!name(value.sourceTurnId) && !ordinal(value.sourceOrdinal))
-  )
-    return undefined
-  return {
-    destination: value.destination,
-    destinationName: value.destinationName,
-    ...(name(value.sourceTurnId)
-      ? { sourceTurnId: value.sourceTurnId }
-      : { sourceOrdinal: value.sourceOrdinal as number }),
+  const newFormat = Array.isArray(value)
+  if (newFormat && value.length !== 1) return undefined
+  const offer: unknown = newFormat ? value[0] : value
+  if (!record(offer) || !name(offer.destination) || !label(offer.destinationName)) return undefined
+  const destination = { destination: offer.destination, destinationName: offer.destinationName }
+  if (newFormat) {
+    if (
+      !name(offer.sourceTurnId) ||
+      (offer.excerpt !== undefined && typeof offer.excerpt !== 'string')
+    )
+      return undefined
+    return {
+      ...destination,
+      sourceTurnId: offer.sourceTurnId,
+      handover: offer.excerpt === undefined ? {} : { excerpt: offer.excerpt },
+    }
   }
+  if (name(offer.sourceTurnId)) return { ...destination, sourceTurnId: offer.sourceTurnId }
+  if (ordinal(offer.sourceOrdinal)) return { ...destination, sourceOrdinal: offer.sourceOrdinal }
+  return undefined
 }
 
 export function moveOriginOf(value: unknown): MoveOrigin | undefined {

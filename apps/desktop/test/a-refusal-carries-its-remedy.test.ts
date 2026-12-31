@@ -689,7 +689,7 @@ describe('425 · a refusal carries its remedy', () => {
       // R-07 removes `resource-bytes-changed`, which nothing produced; card 1156 removes one more.
       // Card 524 · −10: the unproduced words, six in `TOOL_REFUSALS` and four in `QUESTION_RAILS`.
       // +1: a message whose server link broke on its way, which may have arrived.
-      expect(quiet).toHaveLength(61)
+      expect(quiet).toHaveLength(62)
       for (const [rail, permanence] of [
         ['service-provider-is-fixed', 'permanent'],
         ['name-the-connection-and-model', 'permanent'],
@@ -902,7 +902,7 @@ describe('425 · a refusal carries its remedy', () => {
       // `summary-too-long` and `answer-too-long`, because long words are kept as files.
       // Cards 524, 1156 and 525 · −16: words nothing produced; card 1587 · +1: the server.
       // +1: a message whose server link broke on its way.
-      expect(walked).toHaveLength(78)
+      expect(walked).toHaveLength(79)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })

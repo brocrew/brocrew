@@ -1,10 +1,12 @@
-import type { MoveOffer, MoveReceipt } from '../../shared/move-contracts'
+import type { MoveOffer, MoveReceipt, MovedPersonRequest } from '../../shared/move-contracts'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type { QueuedMessageEvent, UserDecisionEvent } from '../../shared/conversation-events'
 import type { ActedBy } from '../../shared/who-did-it'
 import type { ArchivedConversations } from '../archived-file'
 import { REQUEST_IS_OPEN } from '../../shared/questions'
 import { moveReceiptLine } from '../../shared/move-request'
+import { sendFilesSaid } from './send-overflow'
+import type { SendReceipt } from '../../shared/tool-outcome'
 import { conversationLink } from '../../shared/links'
 import type { RuntimeEventMessage } from '../../shared/runtime-ipc'
 import type { SessionStore } from '../db/session-store'
@@ -16,6 +18,30 @@ import {
   originalMoveRequest,
   type MoveDecision,
 } from '../database/index'
+
+export function exactMoveExcerpt(source: string, offered: string): string | undefined {
+  const phrase = offered.trim().split(/\s+/u)
+  const literalWords = phrase.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return source.match(new RegExp(literalWords.join('\\s+'), 'u'))?.[0]
+}
+
+export function moveHandoverText(
+  prompt: string,
+  personText: string,
+  files: SendReceipt['attachments'],
+): string {
+  const quote = personText
+    .split(/\r\n|\n|\r/)
+    .map((line) => '> ' + line)
+    .join('\n')
+  return (
+    'Hand-over from the offering agent:\n\n' +
+    prompt +
+    '\n\nThe person’s own words:\n\n' +
+    quote +
+    sendFilesSaid(files)
+  )
+}
 
 export function moveOfferDecisions(
   store: SessionStore,
@@ -75,6 +101,8 @@ export async function recordMovedRequest(
     archived,
     commands = sqliteMovedRequests(store, archived),
     leavingTheArchive = [],
+    handover,
+    handoverProfile,
     onRecorded = () => {},
   }: {
     forNextStart?: boolean
@@ -82,6 +110,8 @@ export async function recordMovedRequest(
     archived?: Pick<ArchivedConversations, 'has' | 'removeInTransaction'>
     commands?: MovedRequests
     leavingTheArchive?: readonly RowToAppend[]
+    handover?: { text: string; personRequest: MovedPersonRequest }
+    handoverProfile?: string | null
     /** As the rows commit, before the command resolves: see `RowsAppended`. */
     onRecorded?: (entries: readonly RuntimeEventMessage[]) => void
   } = {},
@@ -107,9 +137,22 @@ export async function recordMovedRequest(
           type: 'message_queued',
           messageId,
           kind: 'work',
-          text: original.event.text,
+          text: handover?.text ?? original.event.text,
+          ...(handover === undefined
+            ? {}
+            : {
+                attribution: 'app_authored' as const,
+                relayedFrom: source,
+                ...(handoverProfile == null ? {} : { relayedFromProfile: handoverProfile }),
+              }),
           ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
-          movedFrom: { sessionId: source, name: sourceName, ordinal: original.ordinal, requestId },
+          movedFrom: {
+            sessionId: source,
+            name: sourceName,
+            ordinal: original.ordinal,
+            requestId,
+            ...(handover === undefined ? {} : { personRequest: handover.personRequest }),
+          },
           ...(forNextStart ? { forItsNextStart: true as const } : {}),
         }
   const rows: RowToAppend[] =

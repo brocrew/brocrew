@@ -43,7 +43,7 @@ import type {
   QueuedMessageEvent,
   UserDecisionEvent,
 } from '../../../shared/conversation-events'
-import type { MoveOffer } from '../../../shared/move-contracts'
+import type { RecordedMoveOffer } from '../../../shared/move-contracts'
 import type {
   QueueOutcome,
   ResumedSession,
@@ -63,6 +63,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { RecordWriteFailed } from '../record-write'
 import type { WorkRow } from '../../db/session-store'
 import { originalMoveRequest, previousMoveDecision } from '../../database/index'
+import { exactMoveExcerpt } from '../move-request'
 import type { AskRecording } from './ask-recording'
 import type { GiveWorkDoors } from './give-work-doors'
 import type { QuestionDelivery } from './question-delivery'
@@ -148,6 +149,7 @@ export class QuestionsItRaises {
       piece: asked.piece,
       parts: asked.questions.map((one) => one.id),
       prompt: asked.prompt,
+      ...(asked.files === undefined ? {} : { files: asked.files }),
       questions: asked.questions,
     }
   }
@@ -357,7 +359,10 @@ export class QuestionsItRaises {
   private prepareMoveOffer(
     session: HostedSession,
     moveTo: string,
-  ): { ok: true; move: MoveOffer } | { ok: false; refusal: ReturnType<typeof refuseQuestion> } {
+    moveExcerpt?: string,
+  ):
+    | { ok: true; move: RecordedMoveOffer; inheritedFiles: SendReceipt['attachments'] }
+    | { ok: false; refusal: ReturnType<typeof refuseQuestion> } {
     if (session.moveRequestTurn === null && session.moveRequestRowPending) {
       return { ok: false, refusal: refuseQuestion('move-offer-is-held') }
     }
@@ -378,15 +383,26 @@ export class QuestionsItRaises {
     ) {
       return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
     }
-    const move = {
-      destination,
-      destinationName: this.host.nameByItsWork(destination),
-      sourceTurnId: original.id,
-    }
-    if (previousMoveDecision(this.deps.store, session.id, move) !== null) {
+    const excerpt =
+      moveExcerpt === undefined
+        ? undefined
+        : exactMoveExcerpt(
+            original.message.event.movedFrom?.personRequest?.text ?? original.message.event.text,
+            moveExcerpt,
+          )
+    if (moveExcerpt !== undefined && excerpt === undefined)
+      return { ok: false, refusal: refuseQuestion('move-excerpt-not-in-source') }
+    const target = { destination, destinationName: this.host.nameByItsWork(destination) }
+    const sourceTurnId = original.id
+    if (previousMoveDecision(this.deps.store, session.id, { ...target, sourceTurnId }) !== null) {
       return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
     }
-    return { ok: true, move }
+    return {
+      ok: true,
+      move: [{ ...target, sourceTurnId, ...(excerpt === undefined ? {} : { excerpt }) }],
+      inheritedFiles:
+        excerpt === undefined ? (original.message.event.movedFrom?.personRequest?.files ?? []) : [],
+    }
   }
 
   /**
@@ -484,6 +500,7 @@ export class QuestionsItRaises {
   async raiseAQuestion(
     input: {
       moveTo?: string
+      moveExcerpt?: string
       piece: string | null
       question: string
       resources?: readonly string[]
@@ -549,18 +566,20 @@ export class QuestionsItRaises {
     } else if (went === 'an-agent') {
       answerer = agent
     }
-    let move: MoveOffer | undefined
+    let move: RecordedMoveOffer | undefined
+    let inheritedFiles: SendReceipt['attachments'] = []
     if (input.moveTo !== undefined) {
       if (input.who !== 'a-person' || input.agent !== null)
         return { ok: false, refusal: refuseQuestion('move-offer-not-available') }
-      const prepared = this.prepareMoveOffer(opened, input.moveTo)
+      const prepared = this.prepareMoveOffer(opened, input.moveTo, input.moveExcerpt)
       if (!prepared.ok) return prepared
       move = prepared.move
+      inheritedFiles = prepared.inheritedFiles
     }
     const files = await this.host.prepareFilesForSend(speaking, input.resources ?? [], piece?.piece)
     if (!files.ok) return { ok: false, refusal: files.refusal, resourceFailure: true }
     const prepared: PreparedSendText =
-      input.action === undefined
+      input.action === undefined && move === undefined
         ? await this.host.prepareTextForSend(speaking, 'question', input.question, piece?.piece)
         : { ok: true, text: input.question }
     if (!prepared.ok) return { ok: false, refusal: prepared.refusal, resourceFailure: true }
@@ -581,6 +600,7 @@ export class QuestionsItRaises {
     const optionFiles =
       offered?.overflow === undefined ? [] : [sendOverflowAttachment(offered.overflow)]
     const attachments = [
+      ...inheritedFiles,
       ...files.files,
       ...(prepared.overflow === undefined ? [] : [sendOverflowAttachment(prepared.overflow)]),
       ...optionFiles,

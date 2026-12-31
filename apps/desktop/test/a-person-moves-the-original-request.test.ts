@@ -2,16 +2,18 @@ import type { MoveOffer } from '../src/shared/move-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { readFileSync, writeFileSync, unlinkSync, realpathSync } from 'node:fs'
+import { writeFileSync, unlinkSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AServiceWorld } from './helpers/a-service-world'
 import {
   aHandoverRowThatFails,
   aMoveRequestFixture,
+  movedWords,
   offerMoveRequest,
+  throughMoveTool,
   ORIGINAL,
 } from './helpers/move-request-world'
-import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { recordMovedRequest } from '../src/main/runtime/move-request'
 import { originalMoveRequest } from '../src/main/database/sqlite/ledger/move-reads'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
@@ -24,8 +26,6 @@ import {
 } from '../src/shared/move-request'
 import { conversationLink } from '../src/shared/links'
 import type { SessionStore } from '../src/main/db/session-store'
-import { answerCodexToolCall } from '../../../packages/runtime/src/codex/agent-tools'
-import type { AgentToolAnswer } from '@brobot2/runtime'
 import { RecordingSink } from './lib/host-fixture'
 
 const PERSON = { who: 'a-person' as const }
@@ -64,7 +64,7 @@ describe('a person moves the stored request', () => {
     ).toBe('open')
   })
 
-  it('accepts exact original text, carries person provenance and does not wake the source', async () => {
+  it('sends the hand-over and whole quote, keeps person approval and does not wake the source', async () => {
     const requestId = await offer()
     await host.setAgentDisplayName('target', 'Destination ] new)')
     const before = sourceWords().length
@@ -87,8 +87,9 @@ describe('a person moves the stored request', () => {
     expect(stored[0]?.type === 'user_decision' && stored[0].movedTo).toEqual(receipt)
     await expect.poll(() => targetWords().length).toBe(1)
     const moved = targetWords()[0]!
-    expect(moved.type === 'user_turn' && moved.text).toBe(ORIGINAL)
-    expect(moved.type === 'user_turn' && moved.attribution).toBeUndefined()
+    expect(moved.type === 'user_turn' && moved.text).toBe(movedWords())
+    expect(moved.type === 'user_turn' && moved.attribution).toBe('app_authored')
+    expect(moved.type === 'user_turn' && moved.relayedFrom).toBe(source)
     expect(moved.type === 'user_turn' && moved.movedFrom?.sessionId).toBe(source)
     expect(sourceWords()).toHaveLength(before)
     const endings = world.ledger(target).filter((one) => one.type === 'message_unqueued')
@@ -106,6 +107,39 @@ describe('a person moves the stored request', () => {
     }
     expect(targetWords()).toHaveLength(0)
     expect(world.store.theDecisionOn(source, requestId)).toBeNull()
+  })
+
+  function legacyOffer() {
+    const requestId = 'req_6ee39fe7-27d2-4d93-9f48-929dd28b8141'
+    const original = originalMoveRequest(world.store, source)!
+    row(source, {
+      type: 'question_asked',
+      requestId,
+      prompt: 'The other conversation owns this.',
+      questions: [
+        {
+          id: 'answer',
+          prompt: 'The other conversation owns this.',
+          options: [{ label: MOVE_IT }, { label: DO_IT_HERE }],
+        },
+      ],
+      move: { destination: target, destinationName: 'Target', sourceOrdinal: original.ordinal },
+    })
+    row(source, { type: 'request_routed', requestId, to: 'a-person' })
+    return requestId
+  }
+
+  it('settles an offer recorded before hand-overs without changing the source words', async () => {
+    const requestId = legacyOffer()
+    expect(
+      await host.decideMoveRequest(
+        { sessionId: source, requestId, decision: 'move' },
+        world.window,
+      ),
+    ).toMatchObject({ outcome: 'moved' })
+    await expect.poll(targetWords).toMatchObject([{ text: ORIGINAL }])
+    const turn = targetWords()[0]
+    expect(turn?.type === 'user_turn' && turn.attribution).toBeUndefined()
   })
 
   it('two simultaneous presses and a later retry share the one durable receipt', async () => {
@@ -424,7 +458,7 @@ describe('a person moves the stored request', () => {
       ).toBe('moved')
       await expect.poll(() => failing.attempts()).toBeGreaterThan(0)
       expect(world.sent.filter((one) => one.as === 'target')).toHaveLength(0)
-      expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([ORIGINAL])
+      expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([movedWords()])
       world.store.settleStrandedMessages(world.clock++, new Set())
       expect(world.store.messagesWaitingIn(target)).toHaveLength(1)
     } finally {
@@ -491,7 +525,9 @@ describe('a person moves the stored request', () => {
       ).toBe('moved')
       await expect.poll(() => targetWords().length).toBe(1)
       const moved = targetWords()[0]!
-      expect(moved.type === 'user_turn' && moved.text).toBe('The new fictional request B.')
+      expect(moved.type === 'user_turn' && moved.text).toBe(
+        movedWords('The new fictional request B.'),
+      )
     } finally {
       finish()
       world.sendFinishesWait = null
@@ -561,7 +597,7 @@ describe('a person moves the stored request', () => {
         await expect.poll(() => targetWords().length).toBe(1)
         const delivered = targetWords()[0]!
         expect(delivered.type === 'user_turn' && delivered.text).toBe(
-          'Current fictional request C.',
+          movedWords('Current fictional request C.'),
         )
       } finally {
         world.sendReturnsError = false
@@ -574,9 +610,17 @@ describe('a person moves the stored request', () => {
     },
   )
 
-  it('a newly submitted text reply closes both offers before its native return', async () => {
-    const requestId = await offer()
+  it('a text reply closes mixed-format offers before its native return', async () => {
+    const requestId = legacyOffer()
     const sibling = await offer()
+    // A rolled-back app must still find the older offer when closing offers on a reply.
+    const oldReader = world.db.prepare(
+      `SELECT json_extract(payload, '$.requestId') AS requestId FROM events
+        WHERE session_id = ? AND type = 'question_asked'
+          AND json_type(payload, '$.move') = 'object'
+        ORDER BY ordinal DESC LIMIT 1`,
+    )
+    expect(oldReader.get(source)).toEqual({ requestId })
     await endFakeTurn(source)
     let finish!: () => void
     world.sendFinishesWait = new Promise<void>((resolve) => {
@@ -686,33 +730,7 @@ describe('a person moves the stored request', () => {
     },
   )
 
-  const throughFinalTool = async (args: Record<string, unknown>) => {
-    const final = agentToolsFor(host, source)
-    let seen: AgentToolAnswer | undefined
-    const wrapped = {
-      ...final,
-      tools: final.tools.map((tool) =>
-        tool.name !== 'ask_question'
-          ? tool
-          : {
-              ...tool,
-              call: async (input: Record<string, unknown>) => {
-                seen = await tool.call(input)
-                return seen
-              },
-            },
-      ),
-    }
-    const carrier = await answerCodexToolCall(wrapped, {
-      namespace: final.server,
-      tool: 'ask_question',
-      arguments: args,
-    })
-    expect(seen).toBeDefined()
-    expect(carrier.success).toBe(true)
-    expect(carrier.contentItems).toEqual([{ type: 'inputText', text: seen!.text }])
-    return seen!
-  }
+  const throughFinalTool = (args: Record<string, unknown>) => throughMoveTool(host, source, args)
 
   it.each([
     {
@@ -759,39 +777,6 @@ describe('a person moves the stored request', () => {
     expect(answered.structured).toMatchObject({ outcome: 'ok', went_to: 'a-person' })
     expect(answered.text).toContain('The Move card is under Waiting on you.')
     expect(world.store.questionsRaisedIn(source).size).toBe(1)
-    expect(targetWords()).toHaveLength(0)
-  })
-
-  it('the Move Ask receipt returns the recorded files and the full-text notice', async () => {
-    const question = 'Q'.repeat(2101)
-    const file = join(realpathSync(world.folder), 'fictional-notes.md')
-    writeFileSync(file, 'Fictional notes.')
-    const answered = await throughFinalTool({
-      question,
-      who_answers: 'a-person',
-      move_to: target,
-      resources: [file],
-    })
-    expect(answered.structured).toMatchObject({
-      outcome: 'ok',
-      went_to: 'a-person',
-      attachments: [
-        { name: 'fictional-notes.md', resource: expect.any(String) },
-        { name: 'question.txt', resource: expect.any(String), overflowField: 'question' },
-      ],
-    })
-    const { question: id, attachments } = answered.structured as {
-      question: string
-      attachments: [{ resource: string }, { resource: string }]
-    }
-    expect(world.store.questionsRaisedIn(source).get(id)?.files).toEqual(attachments)
-    expect(world.store.theDecisionOn(source, id)).toBeNull()
-    const overflow = host.readResource(attachments[1].resource)
-    if (!overflow.ok || overflow.content.as !== 'file') throw new Error('Unreadable question file')
-    expect(readFileSync(overflow.content.path, 'utf8')).toBe(question)
-    expect(answered.text).toContain(
-      `full text is attached as question.txt (${attachments[1].resource})`,
-    )
     expect(targetWords()).toHaveLength(0)
   })
 
@@ -1002,11 +987,12 @@ describe('a person moves the stored request', () => {
       )
       // It names the source by its link, never by its id.
       expect(withoutLinkTargets(line)).not.toContain(source)
-      expect(words).toContain(`${line}\n\n${ORIGINAL}`)
+      expect(words).toContain(`${line}\n\n${movedWords()}`)
+      expect(words).not.toContain('Sent by a person, typed into this app.')
       expect(words?.split(line)).toHaveLength(2)
-      // …and the person's own words, as the window shows them, carry no line of this app's.
+      // The receiver's stored hand-over keeps the original text labelled as a quote.
       const turn = targetWords()[0]
-      expect(turn?.type === 'user_turn' && turn.text).toBe(ORIGINAL)
+      expect(turn?.type === 'user_turn' && turn.text).toBe(movedWords())
       // An ordinary turn says nothing of a move: the source's own words, and the next ones here.
       expect(toldOfAMove('source')).toBe(0)
       await endFakeTurn(target)
@@ -1023,7 +1009,7 @@ describe('a person moves the stored request', () => {
       // Renamed while the request waits for its start: the line names the source as it is now.
       const now = await titled(source, 'Fictional release notes, checked')
       await expect.poll(() => heardBy('target').length).toBe(1)
-      expect(heardBy('target')[0]).toContain(`${movedHereLine(now)}\n\n${ORIGINAL}`)
+      expect(heardBy('target')[0]).toContain(`${movedHereLine(now)}\n\n${movedWords()}`)
       expect(toldOfAMove('target')).toBe(1)
     })
 
@@ -1047,7 +1033,7 @@ describe('a person moves the stored request', () => {
         world.store.workThatNames = names
       }
       expect(heardBy('target')[0]).toContain(
-        `${movedHereLine(conversationLink(source, recorded))}\n\n${ORIGINAL}`,
+        `${movedHereLine(conversationLink(source, recorded))}\n\n${movedWords()}`,
       )
       expect(withoutLinkTargets(movedHereLine(conversationLink(source, recorded)))).not.toContain(
         source,
@@ -1079,11 +1065,13 @@ describe('a person moves the stored request', () => {
       expect(homes[0]?.replaceAll('\\', '/')).toMatch(/\/provider-homes\/helper\/claude$/)
     })
 
-    it('moved back the other way, the request says so the other way', async () => {
+    it('a fresh person request moved the other way names that source', async () => {
       const fromSource = await titled(source, 'Fictional release notes')
       const fromTarget = await titled(target, 'Fictional changelog')
       await moved(source, await offer())
       await expect.poll(() => targetWords().length).toBe(1)
+      await endFakeTurn(target)
+      await host.send(target, 'Please check the other fictional notes.', world.window)
       const back = await host.raiseAQuestion(
         {
           piece: null,
@@ -1100,7 +1088,9 @@ describe('a person moves the stored request', () => {
       await endFakeTurn(source)
       await moved(target, back.question)
       await expect.poll(() => heardBy('source').length).toBe(2)
-      expect(heardBy('source')[1]).toContain(`${movedHereLine(fromTarget)}\n\n${ORIGINAL}`)
+      expect(heardBy('source')[1]).toContain(
+        `${movedHereLine(fromTarget)}\n\nHand-over from the offering agent:\n\nThe source owns this subject.\n\nThe person’s own words:\n\n> Please check the other fictional notes.`,
+      )
       expect(heardBy('target')[0]).toContain(movedHereLine(fromSource))
       expect([toldOfAMove('source'), toldOfAMove('target')]).toEqual([1, 1])
     })

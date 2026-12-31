@@ -2,6 +2,7 @@ import { type QuestionRecipient } from '../../../shared/question-contracts'
 
 export interface AskQuestionArguments {
   readonly move_to?: string
+  readonly move_excerpt?: string
   /**
    * The piece this question is about, by label or id. **D-016** — inferred for the two ends about
    * work when exactly one piece the asker holds has reached it (its root counts; D-022 · R4);

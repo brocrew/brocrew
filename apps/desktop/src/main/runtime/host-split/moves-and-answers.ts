@@ -20,6 +20,7 @@ import {
 } from '../../../shared/link-resolution'
 import { LINK_TITLE_CHARS } from '../../../shared/links'
 import {
+  moveHandoverText,
   moveOfferDecisions,
   recordMovedRequest,
   rejectOpenMoveOffersForTurn,
@@ -371,8 +372,8 @@ export class MovesAndAnswers {
   closeMoveOffersForReply(session: HostedSession, by: Caller): void {
     if (!aPersonIsAsking(by) || sessionSpeakingAs(by) !== null) return
     const source = session.id
-    const offer = this.deps.store.latestMoveOffer?.(source)?.move
-    if (offer !== undefined) {
+    const offer = this.deps.store.latestMoveOffer?.(source)
+    if (offer != null) {
       const show = this.host.writeRecord(source, 'events', () =>
         rejectOpenMoveOffersForTurn(this.deps.store, source, offer, whoDidIt(by)).map((event) =>
           this.host.appendInTheTransaction(source, event),
@@ -441,14 +442,29 @@ export class MovesAndAnswers {
       offer.sourceTurnId ?? offer.sourceOrdinal,
     )
     if (original === null) return { outcome: 'refused', reason: MOVE_WORDS.noOriginal }
+    const excerpt = offer.handover?.excerpt
+    const attachments = excerpt === undefined ? (original.event.attachments ?? []) : []
+    const previousRequest = original.event.movedFrom?.personRequest
+    const personRequest = {
+      text: excerpt ?? previousRequest?.text ?? original.event.text,
+      files: asked.files ?? [],
+    }
+    const handover =
+      offer.handover === undefined
+        ? undefined
+        : {
+            text: moveHandoverText(asked.prompt, personRequest.text, personRequest.files),
+            personRequest,
+          }
+    const text = handover?.text ?? original.event.text
     if (this.host.runsNow(offer.destination)) {
       try {
         this.host.aPersonsWindowTakesIt(offer.destination, theSurfaceAsking(by))
         await this.host.noPickIsOnItsWay(offer.destination)
         const targetSession = this.host.requireToMessage(offer.destination, by)
         await this.host.assertCanTakeTurn(targetSession, 'queue', {
-          text: original.event.text,
-          attached: original.event.attachments?.length ?? 0,
+          text,
+          attached: attachments.length,
           from: this.host.originOf(by),
         })
       } catch (error) {
@@ -459,7 +475,7 @@ export class MovesAndAnswers {
       await this.host.settleBeforeUse(offer.destination)
     const target = this.deps.store.recordedOne(offer.destination)
     if (target === null) return { outcome: 'refused', reason: MOVE_WORDS.unavailable }
-    const handed = await recheckHandedPaths(original.event.attachments ?? [], target.cwd)
+    const handed = await recheckHandedPaths(attachments, target.cwd)
     if ('refusal' in handed) return { outcome: 'refused', reason: handed.refusal }
     if (!this.moveDestinationAvailable(offer.destination))
       return { outcome: 'refused', reason: MOVE_WORDS.unavailable }
@@ -490,6 +506,8 @@ export class MovesAndAnswers {
         at,
         {
           forNextStart,
+          handover,
+          handoverProfile: this.host.profileOf()(input.sessionId),
           destinationTitle: destinationName,
           archived: this.host.archived(),
           commands: this.host.movedRequests(),
@@ -527,24 +545,27 @@ export class MovesAndAnswers {
             text: queued.text,
             attachments: queued.attachments ?? [],
             since: this.host.now()(),
-            authorship: { movedFrom: queued.movedFrom },
+            authorship: {
+              movedFrom: queued.movedFrom,
+              ...(queued.relayedFrom === undefined
+                ? {}
+                : {
+                    attribution: queued.attribution,
+                    relayedFrom: queued.relayedFrom,
+                    relayedFromProfile: queued.relayedFromProfile,
+                  }),
+            },
             origin: THE_PERSON_AT_A_WINDOW,
           })
         this.host.publishStateIfChanged(session)
         this.host.flushQueued(session)
       } else {
         void this.host
-          .deliverWhenItRuns(
-            offer.destination,
-            original.event.text,
-            by,
-            handed.paths,
-            async (to) => {
-              if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
-              const running = this.host.slots().get(to)?.session
-              if (running != null) this.host.flushQueued(running)
-            },
-          )
+          .deliverWhenItRuns(offer.destination, text, by, handed.paths, async (to) => {
+            if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
+            const running = this.host.slots().get(to)?.session
+            if (running != null) this.host.flushQueued(running)
+          })
           .catch((error: unknown) =>
             console.warn(`A moved request is waiting to send: ${errorMessage(error)}`),
           )

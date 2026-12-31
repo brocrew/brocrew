@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { archivedConversationsIn } from '../src/main/archived-file'
 import { MOVE_WORDS } from '../src/shared/move-request'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
-import { aMoveRequestFixture, ORIGINAL } from './helpers/move-request-world'
+import { aMoveRequestFixture, movedWords } from './helpers/move-request-world'
 
 describe('a person settles competing move offers', () => {
   const move = aMoveRequestFixture()
@@ -156,7 +156,7 @@ describe('a person settles competing move offers', () => {
     })
     await expect
       .poll(targetWords)
-      .toMatchObject([{ text: ORIGINAL, movedFrom: { requestId, sessionId: source } }])
+      .toMatchObject([{ text: movedWords(), movedFrom: { requestId, sessionId: source } }])
   })
 
   it('keeps the offer open if the archive change fails and moves it once the write works', async () => {

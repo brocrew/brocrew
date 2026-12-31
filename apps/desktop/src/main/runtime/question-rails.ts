@@ -56,6 +56,7 @@ export const QUESTION_RAILS = [
   'no-conversation-gave-this-work',
   'move-offer-not-available',
   'move-offer-is-held',
+  'move-excerpt-not-in-source',
 ] as const
 
 export type QuestionRail = (typeof QUESTION_RAILS)[number]
@@ -64,6 +65,7 @@ export type QuestionRail = (typeof QUESTION_RAILS)[number]
 const PERMANENCE: Readonly<Record<QuestionRail, RailPermanence>> = {
   'move-offer-not-available': 'permanent',
   'move-offer-is-held': 'while-this-holds',
+  'move-excerpt-not-in-source': 'permanent',
   'no-question-by-that-name': 'permanent',
   'a-person-answers-this-one': 'permanent',
   'person-addressed-request': 'permanent',
@@ -87,6 +89,7 @@ export function questionPermanenceOf(rail: QuestionRail): RailPermanence {
 const REMEDY: Readonly<Record<QuestionRail, RefusalRemedy | null>> = {
   'move-offer-not-available': null,
   'move-offer-is-held': 'make-the-same-call-when-this-settles',
+  'move-excerpt-not-in-source': null,
   'no-question-by-that-name': null,
   'a-person-answers-this-one': null,
   'person-addressed-request': null,
@@ -158,6 +161,8 @@ const QUESTION_SENTENCES: Readonly<Record<QuestionRail, string>> = {
   'move-offer-not-available': 'This request cannot be offered for a move.',
   'move-offer-is-held':
     'This request is still being recorded, so it cannot be offered for a move yet.',
+  'move-excerpt-not-in-source':
+    'That excerpt does not match the person’s current message. Copy one continuous passage word for word. Spaces and line breaks may differ. Leave out move_excerpt only if the whole message and its attachments belong in the destination.',
   'no-question-by-that-name':
     'nobody is waiting on you for a request by that id, so nothing was answered. list_questions names the requests you can answer — from conversations you started, and agents that asked you; sending that id again will never succeed.',
   'a-person-answers-this-one':

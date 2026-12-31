@@ -334,10 +334,10 @@ function onKey(event: KeyboardEvent): void {
 const wordsEl = ref<HTMLElement | null>(null)
 const unfolded = ref(false)
 const overflows = ref(false)
-const folded = computed(() => props.fold === true && !unfolded.value)
+const mayFold = computed(() => props.fold === true && reading.value.move?.handover === undefined)
+const folded = computed(() => mayFold.value && !unfolded.value)
 const foldable = computed(
-  () =>
-    props.fold === true && (unfolded.value || overflows.value || reading.value.context !== null),
+  () => mayFold.value && (unfolded.value || overflows.value || reading.value.context !== null),
 )
 function measure(): void {
   const el = wordsEl.value?.querySelector<HTMLElement>('.md-chat')

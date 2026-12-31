@@ -81,7 +81,8 @@ function theSenderItsAuthorshipNames(
   carriesAPiece: boolean,
   aPersonIsAt: (conversation: string) => boolean,
 ): TurnOrigin | null {
-  if (authorship.attribution === undefined) return THE_PERSON_AT_A_WINDOW
+  if (authorship.movedFrom !== undefined || authorship.attribution === undefined)
+    return THE_PERSON_AT_A_WINDOW
   if (authorship.relayedFrom === undefined) return null
   if (authorship.says === undefined && !carriesAPiece) return null
   return {
