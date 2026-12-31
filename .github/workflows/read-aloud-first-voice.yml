@@ -1,0 +1,68 @@
+name: Read aloud waits for the first voice list
+on:
+  push:
+    branches: [tmp/read-aloud-first-voice-base-proof]
+permissions:
+  contents: read
+jobs:
+  focused:
+    name: First voice on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022]
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      PRODUCT: 62a2d2e1e94affba088ce01ae8db5908143852d0
+      PRODUCT_TREE: 55c7601a04fade4350c6039234f46ec820e23506
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - name: Verify exact product
+        run: |
+          git checkout --detach "$PRODUCT"
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(git rev-parse HEAD^{tree})" = "$PRODUCT_TREE"
+          git show -s --format='%H %T'
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --config.package-import-method=copy
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run setup:browser
+      - name: Read aloud button
+        run: >-
+          pnpm --dir apps/desktop exec vitest run --config vitest.dom.config.ts
+          test/dom/read-aloud.dom.test.ts
+      - name: Check formatting of the changed files
+        run: |
+          git diff --name-only -z HEAD^ HEAD | xargs -0 pnpm exec prettier --check
+      - name: Prove the old reader speaks before discovery
+        if: matrix.os == 'ubuntu-24.04'
+        run: |
+          paths=(
+            apps/desktop/src/renderer/src/composables/useReadAloud.ts
+            apps/desktop/src/renderer/src/composables/useSpeechChoice.ts
+          )
+          git restore --source=HEAD^ --worktree -- "${paths[@]}"
+          trap 'git restore --worktree -- "${paths[@]}"' EXIT
+          if pnpm --dir apps/desktop exec vitest run --config vitest.dom.config.ts \
+            test/dom/read-aloud.dom.test.ts -t 'waits for the first plugin list when it has a plugin' \
+            > "$RUNNER_TEMP/old-reader.log" 2>&1; then
+            cat "$RUNNER_TEMP/old-reader.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/old-reader.log"
+          grep -F 'the native voice must wait for the first list' "$RUNNER_TEMP/old-reader.log"
+          grep -F 'Second fictional answer.' "$RUNNER_TEMP/old-reader.log"
