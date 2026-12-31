@@ -163,12 +163,13 @@ jobs:
           assert source.count(mac) == 1
           source = source.replace(mac, mac + ' >"$RUNNER_TEMP/evidence/folders-step.log" 2>&1')
           sign_in = '    - name: Renewed fictional sign-in, Pause and Resume\n'
-          previous = sign_in + "      if: ${{ !cancelled() && env.WALK_PREPARED == '1' }}\n"
+          marker = chr(36) + "{{"
+          previous = sign_in + f"      if: {marker} !cancelled() && env.WALK_PREPARED == '1' " + "}}\n"
           assert source.count(previous) == 1
           source = source.replace(
               previous,
               '    - name: Exercise the assistant’s own fictional sign-in recovery\n'
-              + "      if: ${{ !cancelled() && runner.os == 'Windows' && env.WALK_PREPARED == '1' }}\n",
+              + f"      if: {marker} !cancelled() && runner.os == 'Windows' && env.WALK_PREPARED == '1' " + "}}\n",
           )
           action.write_bytes(source.encode("utf-8"))
           cases = Path(".private-walk-action/auth/cases.mjs")
