@@ -1,48 +1,59 @@
-name: Integration preview on Linux
+name: Focused private preview checks
 on:
   push:
     branches: [scratch-integration-preview-linux]
 permissions:
   contents: read
-  actions: read
 concurrency:
   group: integration-preview-linux
   cancel-in-progress: true
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 38
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
     steps:
+      - name: Use the Windows profile temp folder by its long name
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          if ($temp.Contains('~') -or -not (Test-Path -LiteralPath $temp -PathType Container)) {
+            throw "no profile temp folder by its long name at $temp"
+          }
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 52863332879
-          github-token: ${{ github.token }}
-          name: integration-join-receipt
-          path: ${{ runner.temp }}/previous-join
-      - name: Apply the agreed deltas
+      - name: Rebuild and verify the exact private tree
         id: join
-        run: python3 join/refresh_completed_landing.py
-      - uses: actions/upload-artifact@v4
-        if: always()
+        run: python join/build_private_preview.py
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          name: integration-join-receipt
-          path: ${{ runner.temp }}/join-evidence/
-          retention-days: 7
-      - uses: ./.github/actions/setup-desktop
-        if: steps.join.outputs.product_changed == 'true'
-      - name: Check types and affected files
-        if: steps.join.outputs.product_changed == 'true'
-        run: bash "$RUNNER_TEMP/join-evidence/check.sh" types
-      - name: Check affected desktop and window behavior
-        if: ${{ !cancelled() && steps.join.outputs.product_changed == 'true' }}
+          node-version-file: '.nvmrc'
+          cache: pnpm
+      - name: Install dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile --config.package-import-method=copy
+      - name: Check types and lint
+        run: bash "$RUNNER_TEMP/join-evidence/check.sh" static
+      - name: Run tests affected by the join
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: bash "$RUNNER_TEMP/join-evidence/check.sh" tests
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: integration-preview
+          name: focused-private-preview-${{ runner.os }}
           path: ${{ runner.temp }}/join-evidence/
           if-no-files-found: error
           retention-days: 7
