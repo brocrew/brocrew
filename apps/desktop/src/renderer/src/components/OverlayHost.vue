@@ -1,5 +1,13 @@
 <script lang="ts">
-import { computed, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import {
+  computed,
+  nextTick,
+  provide,
+  ref,
+  type ComputedRef,
+  type InjectionKey,
+  type Ref,
+} from 'vue'
 
 /**
  * The hosts on screen, in the order they opened; their count is the modal depth. Two can be up at
@@ -33,6 +41,20 @@ function onTop(element: HTMLElement): boolean {
   )
 }
 
+/** Each open host, oldest first: its own way to close, and whether anything was written in it. */
+const hosts: { readonly close: () => void; isWrittenIn: boolean }[] = []
+
+/**
+ * Closes what is open in front, as its ✕ would. False where something stays open: a sheet someone
+ * has written in holds words that may be kept nowhere else, so then nothing closes.
+ */
+export async function leaveEverySheet(): Promise<boolean> {
+  if (hosts.some((host) => host.isWrittenIn)) return false
+  for (const host of [...hosts].reverse()) host.close()
+  await nextTick()
+  return layers.value.length === 0
+}
+
 /** ⛔ Whether ANY modal dialog is up — every one in this app is an `OverlayHost` (249). */
 export function useModalDepth(): ComputedRef<number> {
   return computed(() => layers.value.length)
@@ -40,7 +62,7 @@ export function useModalDepth(): ComputedRef<number> {
 </script>
 
 <script setup lang="ts">
-import { inject, nextTick, onMounted, onUnmounted, ref as aRef, watch } from 'vue'
+import { inject, onMounted, onUnmounted, ref as aRef, watch } from 'vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { TAB_STOPS, isLaidOut, tabStopsIn } from '../lib/tab-stops'
 import PersonsQueue from './PersonsQueue.vue'
@@ -174,14 +196,18 @@ watch(
  * Registered here, the first `.render.test.ts` that opens an overlay finds a component instead of a
  * `ReferenceError`. The `onUnmounted` below is its pair, and now both ends run in the same phase.
  */
+const host = { close: (): void => emit('close'), isWrittenIn: false }
+
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  hosts.push(host)
   layer = panel.value
   if (layer) layers.value.push(layer)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
+  hosts.splice(hosts.indexOf(host), 1)
   // `layer` rather than `panel`: the template ref is already cleared by the time this runs.
   const at = layer ? layers.value.indexOf(layer) : -1
   if (at >= 0) layers.value.splice(at, 1)
@@ -216,6 +242,7 @@ onUnmounted(() => {
       :aria-label="props.label"
       tabindex="-1"
       @mousedown="onBackdrop"
+      @input="host.isWrittenIn = true"
     >
       <slot />
 

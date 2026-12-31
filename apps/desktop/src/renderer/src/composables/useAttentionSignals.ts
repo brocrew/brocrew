@@ -29,8 +29,8 @@ function forgetSavedHere(): void {
   }
 }
 
-/** Saves the choice in main and shows what main kept. */
-async function saveAttentionSignals(
+/** Saves the choice in main and shows what main kept. The one way it is saved. */
+export async function saveAttentionSignals(
   bridge: AttentionPreferenceBridge,
   on: boolean,
 ): Promise<boolean> {

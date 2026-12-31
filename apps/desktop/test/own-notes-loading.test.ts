@@ -209,7 +209,7 @@ describe('own notes have their own place after rules, once per provider', () => 
   )
 
   it('fits maximum notes and standing rules on the real Claude read without widening arbitrary-file limits', () => {
-    const ctx = { ...context('😀'.repeat(4000)), configured: '界'.repeat(16000) }
+    const ctx = { ...context('😀'.repeat(4000)), configured: '界'.repeat(20000) }
     const bundle = profileBundleSpans(ctx, 'claude')
     const home = join(root, 'claude')
     const cwd = join(root, 'project')

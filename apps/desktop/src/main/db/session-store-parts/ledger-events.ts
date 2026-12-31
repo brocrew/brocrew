@@ -111,6 +111,7 @@ type LedgerEventsMethods = Pick<
   | 'theActiveGeneration'
   | 'aLifeOpenedTheTurn'
   | 'howATurnEnded'
+  | 'whoPassedOn'
   | 'whatBecameOfAMessage'
   | 'whatBecameOfHeldMessages'
   | 'settleStrandedRequests'
@@ -423,6 +424,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     theNewestTurn,
     aLifeOpenedTheTurn,
     howATurnEnded,
+    whoPassedOn,
     whatBecameOfAMessage,
     whatBecameOfHeldMessages,
   } = createTurnEvidenceRead(db, activeGeneration, selectOpenTurn)
@@ -825,6 +827,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     aLifeOpenedTheTurn,
 
     howATurnEnded,
+    whoPassedOn,
 
     whatBecameOfAMessage,
     whatBecameOfHeldMessages,

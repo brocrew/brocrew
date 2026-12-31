@@ -7,7 +7,7 @@ import type { ConversationIdentity } from '../../../shared/conversation-title'
 import { conversationTitle } from './conversation-list'
 import type { AgentFacets } from './agent-state'
 import type { ConversationRowView } from './conversation-row'
-import { WINDOW_PLACES, type MenuPlace } from './window-places'
+import { WINDOW_PLACES, type MenuPlace } from '../../../shared/window-places'
 
 /** What All conversations holds, said by its palette row. */
 export function allConversationsHolds(nameOf?: ProviderNameLookup): string {

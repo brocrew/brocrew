@@ -881,7 +881,7 @@ describe('413 · words the person did not say', () => {
           [],
           // ⚑ The PM gave no new brief of the piece, so none was held for the worker as it answered.
           false,
-        ),
+        ).text,
       )
       // 🔴 **The contrast `413` opened §8 with is GONE, and its absence is the assertion now**:
       // the task the PM gave the worker travels with its author named, exactly as the app's own

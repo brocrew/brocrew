@@ -29,7 +29,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding: var(--space-12) var(--space-12) var(--space-10);
+  padding: var(--space-12) var(--space-12) calc(var(--space-10) + var(--assistant-room, 0px));
   overflow: auto;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   scrollbar-width: thin;
@@ -377,4 +377,9 @@ h2 {
 }
 .touch-launcher :deep(.model-picker .panel .row .pick) {
   flex: 1;
+}
+
+/* The message box stands at the top here, so what floats stays at the page's lower edge. */
+.empty-stage :deep(.composer-wrap) {
+  anchor-name: none;
 }

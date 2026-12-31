@@ -51,7 +51,7 @@ it('exports the plugin source and its shared helpers with no key, history or app
   const workflow = fs.readFileSync(path.join(exported, '.github/workflows/release.yml'), 'utf8')
   expect(workflow).toContain("github.repository == 'brocrew/brocrew-plugin-elevenlabs'")
   expect(workflow).toContain(
-    'artifact/elevenlabs-darwin-arm64.tar.gz artifact/elevenlabs-win32-x64.tar.gz',
+    'artifact/elevenlabs-darwin-arm64.tar.gz artifact/elevenlabs-darwin-arm64.json artifact/elevenlabs-win32-x64.tar.gz artifact/elevenlabs-win32-x64.json',
   )
   expect(workflow).not.toMatch(/secrets\.(?!GITHUB_TOKEN)/)
   const readme = fs.readFileSync(path.join(exported, 'README.md'), 'utf8')

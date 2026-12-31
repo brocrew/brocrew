@@ -37,6 +37,7 @@ import {
   type describeConversationForRead,
 } from '../../../shared/conversation-address'
 import { explicitStopWords } from '../stop-turn'
+import { withAgentsLinesMarked, type WordsPutTogether } from '../agents-words'
 import {
   theStopEnded,
   theQuestionsAStopEnded,
@@ -67,6 +68,7 @@ import {
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SessionSlot } from './session-slot'
 import type { ArchivedConversations } from '../../archived-file'
+import type { TheAssistant } from '../the-assistant'
 import type { WorkReads, TurnBlockFacts } from '../work-reads'
 import type { AgentCard } from '../agent-directory'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -91,6 +93,10 @@ interface TurnWordsHost {
   whatToCallTheConversation(conversation: string): string
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
   dueReminders(conversation: string): readonly DueReminder[]
+  onScreenFor(conversation: string): string | null
+  isTheAssistant(conversation: string): boolean
+  whatACutTurnPassedOn(conversation: string): string | null
+  itsTurnEnded: TheAssistant['itsTurnEnded']
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
 }
@@ -134,6 +140,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
   private whatThisAppAddsAtItsEnd(session: HostedSession, facts: TurnBlockFacts): string {
     const now = this.host.now()
     const aPersonStartedIt = session.aPersonsWordsOpenedIt
+    const onScreen = aPersonStartedIt ? this.host.onScreenFor(session.id) : null
     const changed = turnBlockChanges(
       {
         ...facts,
@@ -152,6 +159,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     session.pendingTurnBlock = {
       next: changed.next,
       words: '',
+      onScreen,
     }
     return whatThisAppAddsToATurn({
       now,
@@ -164,6 +172,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           : facts.waiting,
       extra: {
         ...changed.extra,
+        onScreen,
         openHeldCount: facts.openHeldCount,
         currentRules: currentRulesIn(this.deps.store, session.id),
         currentContext: this.host.contextSizeOf(session.id)?.percentUsed ?? null,
@@ -372,17 +381,29 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     return framed.every((one, at) => one === words[at]) ? { sent } : {}
   }
 
+  /** Words as that conversation's model reads them: the assistant sees which lines are an agent's. */
+  asItReads(conversation: string, words: WordsPutTogether): string {
+    return this.host.isTheAssistant(conversation) ? withAgentsLinesMarked(words) : words.text
+  }
+
   private withWhatThisLifeStillOwes(
     session: HostedSession,
     said: string,
     notices: readonly QueuedMessage[],
   ): string {
     let words = this.withWhatItsLastStopEnded(session, said)
+    const passedOn = this.host.whatACutTurnPassedOn(session.id)
+    if (passedOn !== null) words = `${passedOn}\n\n${words}`
     if (session.askedAtTheClose) {
       session.askedAtTheCloseSaid = true
       words = `${NOBODY_ANSWERED[session.askedAtTheClose]}\n\n${words}`
     }
-    if (notices.length > 0) words = `${notices.map((one) => one.text).join('\n\n')}\n\n${words}`
+    if (notices.length > 0)
+      words = `${notices
+        .map(({ text, authorship: { agentsWords: agents = [] } }) =>
+          this.asItReads(session.id, { text, agents }),
+        )
+        .join('\n\n')}\n\n${words}`
     const stop = session.explicitStopNotice
     if (stop !== null) {
       session.explicitStopSaid = stop
@@ -392,7 +413,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
         this.host.itIsAService(stop.asker),
       )
       const actor = `${this.host.whatToCallTheConversation(stop.asker)}, ${line}`
-      words = `${explicitStopWords(stop, actor)}\n\n${words}`
+      words = `${this.asItReads(session.id, explicitStopWords(stop, actor))}\n\n${words}`
     }
     const lead = session.firstTurnLead
     if (lead === null) return words
@@ -413,6 +434,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       (id) => session.toolCallsNamed.get(id)?.text ?? id,
     )
     session.lastStopEnded = ended
+    this.host.itsTurnEnded(session.id, event)
     if (event.state !== 'failed' || event.wordOf !== 'this-app') {
       session.stopEndedUntold.splice(0, session.stopEndedSaid)
       session.questionsAStopEndedUntold.splice(0, session.questionsAStopEndedSaid)
@@ -486,6 +508,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           }
     return {
       ...(messageSender === undefined ? {} : { messageSender }),
+      receiverIsTheAssistant: this.host.isTheAssistant(receiver),
       name:
         sender.profile === null
           ? null

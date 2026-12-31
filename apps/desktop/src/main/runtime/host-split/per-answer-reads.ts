@@ -249,6 +249,12 @@ export class PerAnswerReads {
     )
   }
 
+  /** The address and title shown in the conversation header. */
+  asItsHeaderNames(conversation: string): string {
+    const { address, title } = this.conversationForRead(conversation)
+    return `${address} · ${title}`
+  }
+
   readConversationIdentity(conversation: string): ConversationIdentity | null {
     return identityOfConversation(
       this.deps.store,

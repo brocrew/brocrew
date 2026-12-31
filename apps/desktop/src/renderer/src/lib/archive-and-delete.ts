@@ -5,7 +5,12 @@ import type {
   DeleteVerdict,
 } from '../../../shared/conversation-archive'
 import type { RuntimeBridge } from '../../../shared/runtime-ipc'
-import { goalDraftSlot } from '../../../shared/saved-drafts'
+import {
+  assistantDraftSlot,
+  goalDraftSlot,
+  takenOutDraftSlot,
+  writtenDraftSlot,
+} from '../../../shared/saved-drafts'
 import { draftKey, type DraftBook } from './drafts'
 import type { ResolveMessageLink } from './message-links'
 import { askOr } from './read-or-null'
@@ -198,12 +203,20 @@ export async function sayWhatBecameOfThem(
   if (archived.length > 0) tell.archivedHere(archived)
 }
 
-/** Drop the window's unsent words and attached paths for conversations that no longer exist. */
+/** Drop the window's unsent words, attached paths and recordings for conversations that no longer exist. */
 export function dropTheirDrafts(drafts: DraftBook, gone: readonly string[]): void {
   for (const sessionId of gone) {
     const slot = draftKey(sessionId)
-    drafts.write(slot, '')
-    drafts.write(goalDraftSlot(sessionId), '')
+    for (const each of [
+      slot,
+      goalDraftSlot(sessionId),
+      assistantDraftSlot(sessionId),
+      writtenDraftSlot(sessionId),
+      takenOutDraftSlot(sessionId),
+    ])
+      drafts.write(each, '')
     drafts.paths.write(slot, [])
+    for (const spokenInto of [slot, assistantDraftSlot(sessionId)])
+      drafts.paths.handing(spokenInto).recording.discard()
   }
 }

@@ -21,6 +21,7 @@ export function blockingGroupShows(input: {
 
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import { useAssistantSwitch } from '../composables/useAssistantConversation'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { onAServer as runsOnServer } from '@brobot2/shared'
 import type {
@@ -110,10 +111,13 @@ const recentTitle = (row: ListedConversation): string => {
   const listed = listedConversationRow(row, null, null)
   return savedTitleOr(listed, listed.initialIdentity)
 }
+const assistant = useAssistantSwitch()
 const recentConversations = computed(() => {
   const words = [...new Set(foldTitle(props.draft).match(/[\p{L}\p{N}]+/gu) ?? [])]
   return (props.recent ?? [])
-    .filter((row) => row.identity === profileId.value)
+    .filter(
+      (row) => row.identity === profileId.value && row.sessionId !== assistant?.conversation.value,
+    )
     .map((row) => ({
       row,
       matches: words.filter((word) => foldTitle(recentTitle(row)).includes(word)).length,

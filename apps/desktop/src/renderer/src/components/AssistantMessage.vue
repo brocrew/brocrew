@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { shownKey, SHOWN_FILES } from '../lib/shown-files'
 import FileRows from './FileRows.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import QuestionCard from './QuestionCard.vue'
+import SpeechMenu from './SpeechMenu.vue'
 import type { UserInputResponse } from '../../../shared/runtime-ipc'
 import type { QuestionCardReading } from '../lib/question-card'
 import {
@@ -16,11 +17,12 @@ import {
   type AskedWithoutWaiting,
 } from '../lib/asked-without-waiting'
 import type { PathsHere } from '../composables/useMessagePaths'
+import { useReadAloud } from '../composables/useReadAloud'
 import type { AssistantItem, TranscriptItem } from '../lib/transcript'
 
 /** Growing and settled replies share the conversation formatter. */
 const props = defineProps<{
-  item: AssistantItem & Pick<TranscriptItem, 'at'>
+  item: AssistantItem & Pick<TranscriptItem, 'at' | 'ordinal'>
   /** Who is speaking, as the header shows it. */
   who?: string
   /** App-provided document ids for links; absent rosters draw no document controls. */
@@ -29,6 +31,8 @@ const props = defineProps<{
   canAnswer?: boolean
   /** The person has replied after this message, so its choices are spent. */
   replied?: boolean
+  /** The newest answer: who reads aloud is chosen beside it, once there are two to choose from. */
+  newest?: boolean
   /** This conversation's paths. Absent: a path in the reply stays plain text. */
   paths?: PathsHere | null
 }>()
@@ -128,6 +132,32 @@ function openShown(key: string): void {
   if (file) void shownHere?.open({ id: key, title: file.title, opens: file.opens })
 }
 
+const aloud = useReadAloud(() => props.item)
+const readers = computed(() => {
+  const who = aloud.value?.who
+  return props.newest &&
+    who &&
+    (who.choices.some((one) => one.id !== null) || who.pluginsUnavailable)
+    ? who
+    : null
+})
+const readersId = `readers-${useId()}`
+const readersMenu = useTemplateRef('readersMenu')
+/** The person pressed Read aloud before anybody had chosen: this is read once they choose. */
+const readsNext = ref(false)
+async function chooseFirst(): Promise<void> {
+  readsNext.value = true
+  await nextTick()
+  readersMenu.value?.open()
+}
+async function chooseReader(plugin: string | null): Promise<void> {
+  const reads = readsNext.value
+  readsNext.value = false
+  await aloud.value?.choose(plugin)
+  if (reads) aloud.value?.press(chooseFirst)
+}
+const stops = computed(() => aloud.value?.now && aloud.value.now !== 'failed')
+
 /** Distinct per message, so each choice group names the note that explains it. */
 const noteId = computed(() => `asked-note-${props.item.id}`)
 </script>
@@ -151,6 +181,51 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         <!-- No clock while it is still being written: a time on an unfinished block reads as if
              the message had already landed. -->
         <span v-else class="time">{{ clockTime(item.at) }}</span>
+        <span v-if="aloud" class="aloud">
+          <span v-if="aloud.now === 'waiting'" data-cy="read-aloud-waits"
+            >Waiting for an agent to finish speaking</span
+          >
+          <span class="reader" :style="{ anchorName: `--${readersId}` }">
+            <button
+              type="button"
+              class="bb-button"
+              :class="{ sounding: aloud.now === 'playing' }"
+              data-cy="read-aloud"
+              :disabled="!aloud.canPress"
+              @click="aloud.press(chooseFirst)"
+            >
+              <svg class="icon" aria-hidden="true">
+                <use :href="stops ? '#i-square' : '#i-play'" />
+              </svg>
+              {{ stops ? 'Stop' : 'Read aloud' }}
+            </button>
+            <button
+              v-if="readers"
+              type="button"
+              class="bb-button"
+              :popovertarget="readersId"
+              aria-haspopup="dialog"
+              :aria-label="`Who reads aloud: ${readers.inUse?.name ?? 'nothing chosen yet'}`"
+              data-cy="speaking-who"
+              @click="readsNext = false"
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+            </button>
+          </span>
+          <SpeechMenu
+            v-if="readers || readsNext"
+            :id="readersId"
+            ref="readersMenu"
+            class="readers"
+            heading="For Read aloud, and for agents that speak to you."
+            :choices="aloud.who.choices"
+            :in-use="aloud.who.inUse?.id"
+            :reason="aloud.who.unavailable"
+            cy="speaking"
+            :look="aloud.look"
+            @choose="chooseReader"
+          />
+        </span>
       </div>
       <div
         v-if="item.streaming || item.text !== '' || !item.shown"
@@ -171,6 +246,14 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
         />
         <span v-if="item.streaming" class="stream-caret" aria-hidden="true"></span>
       </div>
+      <p
+        v-if="aloud?.why"
+        class="bb-notice bb-notice--waiting"
+        role="alert"
+        data-cy="read-aloud-why"
+      >
+        {{ aloud.why }}
+      </p>
       <FileRows
         v-if="item.shown"
         collection="answer"
@@ -226,6 +309,44 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
 .msg-body :deep(.open-the-document:hover),
 .msg-body :deep(.open-the-document:focus-visible) {
   color: var(--accent-text-soft);
+}
+
+.aloud {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  gap: var(--space-4);
+}
+.reader {
+  display: inline-flex;
+}
+.reader .bb-button:not(:last-child) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+.reader .bb-button + .bb-button {
+  padding: 0 var(--space-4);
+  border-left: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+/* Downwards; the menu opens where there is room. */
+.reader .bb-button + .bb-button .icon {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+/* The head of a long answer is often near the top of the window, with the room below it. */
+.aloud .readers {
+  position-try-fallbacks:
+    flip-inline,
+    flip-block,
+    flip-block flip-inline;
+  position-try-order: most-height;
+}
+.aloud .sounding {
+  background: var(--accent-solid-bg);
+  color: var(--accent-ink);
 }
 
 .asked {

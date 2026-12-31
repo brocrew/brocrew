@@ -2,7 +2,12 @@ import { type AgentToolAnswer } from '@brobot2/runtime'
 import { ENDED_LISTED_AT_MOST, LIMIT_DESCRIBED } from './listings'
 import { MADE_FILES_LISTED } from '../../../shared/documents'
 import { TOOL_INPUT_ENUMS, documentedToolEnum } from './catalog'
-import { TURNS_BACK_DEFAULT, TURNS_BACK_MAX } from '../../../shared/last-exchange'
+import {
+  LAST_ANSWER_CHARACTERS,
+  TURNS_BACK_DEFAULT,
+  TURNS_BACK_MAX,
+} from '../../../shared/last-exchange'
+import { CONVERSATIONS_LISTED } from '../agent-directory'
 import { refusalAnswer } from './answers'
 import { refuseTool } from './refusals'
 import { workRequestRefused } from '../spawn-rails'
@@ -28,7 +33,16 @@ export function readerFields() {
         .min(1)
         .max(64)
         .optional()
-        .describe('List only conversations of this profile slug.'),
+        .describe('List only conversations of this agent, by its name or its profile slug.'),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(CONVERSATIONS_LISTED)
+        .optional()
+        .describe(
+          `How many to list: 1 to ${String(CONVERSATIONS_LISTED)}; ${String(CONVERSATIONS_LISTED)} when left out.`,
+        ),
       from: z.iso
         .date()
         .optional()
@@ -159,6 +173,12 @@ export function readerFields() {
         TOOL_INPUT_ENUMS['read_transcript:kind'],
         'Read and search only one half of each turn.',
       ).optional(),
+      last_answer: z
+        .boolean()
+        .optional()
+        .describe(
+          `true reads only the latest words it said, whole up to ${LAST_ANSWER_CHARACTERS.toLocaleString('en-US')} characters. Goes with no filter.`,
+        ),
     },
     find_files: {
       where: documentedToolEnum(TOOL_INPUT_ENUMS['find_files:where'], 'Where to look.').optional(),

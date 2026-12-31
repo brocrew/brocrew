@@ -54,13 +54,14 @@ import type {
   ResumableSessionInfo,
   UnresumableSessionInfo,
 } from '../../../shared/runtime-ipc'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { childLabel } from '../lib/child-descent'
 import { calendarDay } from '../lib/clock'
 import { sizeWords } from '../../../shared/byte-words'
 import { describeDerived } from '../lib/derived-state'
 import RecordingBehind from './RecordingBehind.vue'
 import { endingLabel } from '../lib/ending'
+import { useSwitchInPlaceOfArchive } from '../composables/useAssistantConversation'
 import {
   libraryConversationTitle as label,
   type ConversationRowView,
@@ -98,6 +99,15 @@ const emit = defineEmits<{
   export: [sessionId: string, kind: 'native' | 'bundle']
   importMessages: [sessionId: string]
 }>()
+
+const { says: switchSays, press: pressSwitch } = useSwitchInPlaceOfArchive(
+  () => props.entry.recordId,
+)
+const notSwitched = ref<string | null>(null)
+async function switchIt(): Promise<void> {
+  notSwitched.value = null
+  notSwitched.value = await pressSwitch()
+}
 
 /**
  * What a row's transcript is missing, in the reader's terms — or null when nothing is (065).
@@ -344,13 +354,13 @@ function provenance(): string {
       </p>
 
       <p
-        v-if="archiveRefused"
+        v-if="archiveRefused ?? notSwitched"
         class="outcome"
         data-outcome="unreadable"
         role="alert"
         :data-cy="`library-archive-refused-${entry.id}`"
       >
-        {{ archiveRefused }}
+        {{ archiveRefused ?? notSwitched }}
       </p>
     </div>
 
@@ -399,7 +409,16 @@ function provenance(): string {
       </button>
 
       <button
-        v-if="entry.recordId !== null && entry.archivedAt === undefined"
+        v-if="switchSays && entry.archivedAt === undefined"
+        type="button"
+        class="read-cue"
+        :data-cy="`library-switch-assistant-${entry.id}`"
+        @click="switchIt"
+      >
+        {{ switchSays }}
+      </button>
+      <button
+        v-else-if="entry.recordId !== null && entry.archivedAt === undefined"
         type="button"
         class="read-cue"
         :disabled="archiving"

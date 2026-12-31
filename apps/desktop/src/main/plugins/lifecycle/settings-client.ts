@@ -24,6 +24,10 @@ import type { PluginUiBinding } from '../ui/rpc'
 import type { PluginTarget } from '../package-schema'
 import { PluginPackageVault } from './vault'
 import { ConsumerCommand, connectPersonPluginControl } from './person-control'
+import { DICTATION_FEATURE, dictationOver } from './dictation'
+import { SPEAKING_FEATURE, speakingOver } from './speaking'
+import { SPEECH_READINESS_FEATURE } from './speech'
+import { KINDS_FEATURE } from '../plugin-kinds'
 import type { PersonProjection } from './types'
 import { Installation } from '../state/format'
 import {
@@ -70,6 +74,7 @@ const Cards = z
       updateVersion: z.string().min(1).max(80).optional(),
       uninstallDeletesData: z.boolean().optional(),
       uninstallNote: PluginActionSchema.shape.note.optional(),
+      kinds: z.array(z.string().min(1).max(40)).max(8).optional(),
     }),
   )
   .max(200)
@@ -564,6 +569,7 @@ export async function connectPluginSettings(options: {
                       : 'list-v2'
               : 'list',
         ...(display && features.includes('updating-v1') ? { updating: true } : {}),
+        ...(display && features.includes(KINDS_FEATURE) ? { kinds: true } : {}),
       })
     } catch (error) {
       throw new PluginStartupError(pluginStartupReason(error, 'catalogue-response'), error, 'rpc')
@@ -840,6 +846,12 @@ export async function connectPluginSettings(options: {
             await mutate('update', pluginId, consent)
           },
         }
+      : {}),
+    ...(features.includes(DICTATION_FEATURE)
+      ? dictationOver(channel, features.includes(SPEECH_READINESS_FEATURE))
+      : {}),
+    ...(features.includes(SPEAKING_FEATURE)
+      ? speakingOver(channel, features.includes(SPEECH_READINESS_FEATURE))
       : {}),
     async install(pluginId, consent) {
       await mutate('install', pluginId, consent)

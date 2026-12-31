@@ -10,6 +10,30 @@ The list is strict UTF-8 JSON, at most 1 MiB and 200 entries, with unique plugin
 
 The app trusts the repository HTTPS response, not a signature. A compromised repository can publish a different plugin; this is the accepted first-party repository trust decision. Catalogue bytes are normalized into the existing release descriptor format and snapshotted by hash in the private global store. That exact admitted digest is passed in the immutable supervisor launch plan, never an agent/person IPC packet. Both main and supervisor recheck it. The vault records a catalogue digest rather than pretending it is a signature. Cached metadata can only select the exact archive/manifest pins supplied by the authenticated installation or newly admitted list; a later list description change does not revoke that installation’s package bytes. Exact installed archive/manifest digests, journal/tombstones and per-file checks still apply.
 
+## What a plugin is for
+
+Settings → Plugins shows beside a plugin's name which jobs the app would give it, "Speech to text" and "Read aloud", and its search finds them. It decides that by the same check the app uses before it gives a plugin the job. A plugin that offers none has no words.
+
+For an installed plugin they come from its own manifest. Before installing, the app reads the manifest beside the archive, at the archive's address with `.json` in place of `.tar` or `.tar.gz`, and checks it against the list's `manifestSha256`. The page never waits for that file, and without it there are no words. The list itself says nothing about jobs: app versions refuse a list with a field they don't know.
+
+### Speech choices
+
+A package with a supported speech hook and its own explanatory text can appear in the
+microphone picker (Speech to text), or in the picker beside Read aloud (Read aloud).
+These choices live beside the actions. The filters in Settings → Plugins describe
+the package's capabilities.
+
+For those declared directions, the app asks the installed plugin's admin server
+for `GET /v1/speech-readiness` with the existing workspace header. The reply is
+a JSON object with optional `dictation` and `speaking` fields. Each is either
+`{"ready":true}` or `{"ready":false,"reason":"Set up the plugin to dictate."}`.
+Use a short reason a person can act on. Readiness describes known local setup.
+The app refreshes the plugin choices on opening the picker. An explicit unready
+reply removes that direction from the choices. A missing or unusable reply leaves the
+declared hook offered. A saved selection stays selected, with the plugin's reason
+shown when available. If setup changes before use, return the reason from the
+ordinary speech or transcription action.
+
 ## Download and install
 
 The list URL and host policy are app-owned. The published list names only GitHub release archives of BroCrew's repositories; the app itself requires credential-free HTTPS and does not check the host. The shared downloader follows at most three redirects. No runtime GitHub token, cookies, Authorization header, referrer or URL/query logging. Each request has a consuming byte cap and stops after thirty seconds without receiving bytes, not after a fixed total duration; that holds for the list and for archives. An archive must match its exact list size/SHA256 before staging, then its manifest and every payload file are checked by the existing bounded USTAR/gzip verifier.
@@ -20,7 +44,7 @@ A private or missing list, no network, invalid metadata or a wrong digest grants
 
 ## Source and releases
 
-Each `plugins/<id>` folder remains the app integration-test source for its plugin. `scripts/export-<id>-plugin.mjs` prepares a history-free, allowlisted standalone source repository, excluding installed dependencies and the app-specific archive integration test. Its own fake-service/UI/release tests remain. The standalone release workflow (one template, `scripts/plugin-release-files.mjs`) runs only in that plugin's own `brocrew/brocrew-plugin-<id>` repository, builds with Node 22.23.3 and hook-free locked dependencies, canonicalizes the gzip OS byte to 255 (with a pinned ten-byte header), and attaches one `<id>-<os>-<cpu>.tar.gz` per target the plugin ships and `plugin-list-entry.json` to its versioned release. All archives come from the same source and commit; each manifest names exactly its own target. The generated list entry is promoted to `plugins/catalogue-v2.json` in brocrew. It must be the entry from the exact published archive; a changed release needs a new version.
+Each `plugins/<id>` folder remains the app integration-test source for its plugin. `scripts/export-<id>-plugin.mjs` prepares a history-free, allowlisted standalone source repository, excluding installed dependencies and the app-specific archive integration test. Its own fake-service/UI/release tests remain. The standalone release workflow (one template, `scripts/plugin-release-files.mjs`) runs only in that plugin's own `brocrew/brocrew-plugin-<id>` repository, builds with Node 22.23.3 and hook-free locked dependencies, canonicalizes the gzip OS byte to 255 (with a pinned ten-byte header), and attaches one `<id>-<os>-<cpu>.tar.gz` per target the plugin ships, that archive's own manifest as `<id>-<os>-<cpu>.json`, and `plugin-list-entry.json` to its versioned release. All archives come from the same source and commit; each manifest names exactly its own target. The generated list entry is promoted to `plugins/catalogue-v2.json` in brocrew. It must be the entry from the exact published archive; a changed release needs a new version.
 
 Tests use an explicit local list/archive adapter with the same format and pins. index.ts never passes that fixture input. A change from a plugin's page remains person-only and revision-checked and goes to the plugin's own `POST /configuration`; a consumed change is never replayed automatically. Internal lease/person/broker capabilities remain private authentication, not a signing-key setup step for a person.
 

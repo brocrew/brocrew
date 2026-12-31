@@ -9,6 +9,9 @@ import { ensureSocketFolder, pluginSocketPath, SOCKET_PATH_BYTES } from '../sock
 import { PluginSupervisorError, Hex } from '../supervisor/protocol'
 import { PersonChannel } from './transport'
 import type { PluginLifecycleController, PreparedPluginMutation } from './controller'
+import { DICTATION_FEATURE, dictationPlugins, transcribeWith } from './dictation'
+import { SPEAKING_FEATURE, SpeakingAgentShape, speakingPlugins, speakWith } from './speaking'
+import { SPEECH_READINESS_FEATURE } from './speech'
 import type { LifecycleWorkspace, PluginArchiveTransfer } from './types'
 import { ProjectionReceipt } from '../state/format'
 import type {
@@ -16,6 +19,7 @@ import type {
   ConversationMessageReceipt,
 } from '../../../../../../plugins/shared/conversation-messages'
 import { ConversationMessageSchema } from '../conversation-message-contract'
+import { KINDS_FEATURE, pluginKinds } from '../plugin-kinds'
 
 const id = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/)
 const Request = z.discriminatedUnion('kind', [
@@ -33,7 +37,12 @@ const Request = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('features') }),
   z.strictObject({ kind: z.literal('list-actions') }),
   // `updating` asks for that reason; a client that does not know it gets `operation-pending`.
-  z.strictObject({ kind: z.literal('list-display'), updating: z.literal(true).optional() }),
+  // `kinds` likewise asks for what each installed plugin is for.
+  z.strictObject({
+    kind: z.literal('list-display'),
+    updating: z.literal(true).optional(),
+    kinds: z.literal(true).optional(),
+  }),
   z.strictObject({ kind: z.literal('plugin-action'), pluginId: id, actionId: z.string() }),
   z.strictObject({ kind: z.literal('mutation-policy'), catalogueDigest: Hex }),
   z.strictObject({ kind: z.literal('mutation-status'), catalogueDigest: Hex }),
@@ -80,6 +89,21 @@ const Request = z.discriminatedUnion('kind', [
       .nonnegative()
       .max(Number.MAX_SAFE_INTEGER - 1),
     proposal: z.unknown(),
+  }),
+  z.strictObject({ kind: z.literal('dictation-plugins'), readiness: z.literal(true).optional() }),
+  z.strictObject({
+    kind: z.literal('transcribe'),
+    pluginId: id,
+    requestId: z.uuid(),
+    file: z.string(),
+  }),
+  z.strictObject({ kind: z.literal('speaking-plugins'), readiness: z.literal(true).optional() }),
+  z.strictObject({
+    kind: z.literal('speak'),
+    pluginId: id,
+    requestId: z.uuid(),
+    file: z.string(),
+    agent: SpeakingAgentShape,
   }),
   z.strictObject({ kind: z.literal('detach') }),
 ])
@@ -293,6 +317,10 @@ export async function servePersonPluginControl(options: {
                 'removal-results-v1',
                 'installation-evidence-v1',
                 'updating-v1',
+                KINDS_FEATURE,
+                DICTATION_FEATURE,
+                SPEAKING_FEATURE,
+                SPEECH_READINESS_FEATURE,
                 ...(options.restartPlugin ? ['plugin-actions-v1'] : []),
                 ...(options.controller.preparedMutationFeature()
                   ? ['authors-v1', 'prepared-mutations-v1']
@@ -354,12 +382,18 @@ export async function servePersonPluginControl(options: {
             const status = await options.controller.status()
             const updating =
               request.kind === 'list-display' && request.updating ? status.updating : undefined
+            const kindsOf = (id: string) => {
+              const manifest = status.manifests.get(id)
+              const kinds = manifest ? pluginKinds(manifest) : []
+              return kinds.length ? { kinds } : {}
+            }
             const cards = await Promise.all(
               status.cards
                 .filter((card) => visible(card.id))
                 .map(async (card) => ({
                   ...card,
                   ...(card.id === updating ? { unavailableReason: 'updating' } : {}),
+                  ...(request.kind === 'list-display' && request.kinds ? kindsOf(card.id) : {}),
                   ...(options.restartPlugin &&
                   card.installed &&
                   (card.toolsUnavailable || card.state === 'Unavailable')
@@ -478,6 +512,39 @@ export async function servePersonPluginControl(options: {
               throw new PluginSupervisorError('unavailable')
             return { ...snapshot, configRevision: revision }
           }
+          case 'dictation-plugins':
+            return dictationPlugins(
+              options.controller,
+              visible,
+              request.readiness ? handle : undefined,
+            )
+          case 'transcribe':
+            return withTransfer(request.requestId, request.pluginId, (transfer) =>
+              transcribeWith(
+                options.controller,
+                handle,
+                request.pluginId,
+                request.file,
+                transfer!.signal,
+              ),
+            )
+          case 'speaking-plugins':
+            return speakingPlugins(
+              options.controller,
+              visible,
+              request.readiness ? handle : undefined,
+            )
+          case 'speak':
+            return withTransfer(request.requestId, request.pluginId, (transfer) =>
+              speakWith(
+                options.controller,
+                handle,
+                request.pluginId,
+                { file: request.file, agent: request.agent },
+                transfer!.signal,
+                (phase) => progress?.({ phase }),
+              ),
+            )
           case 'detach':
             await detach(session)
             return true
