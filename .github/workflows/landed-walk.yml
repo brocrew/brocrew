@@ -1,0 +1,112 @@
+name: Walk the built app on Mac and Windows
+on:
+  push:
+    branches: [scratch-landed-native-walk]
+permissions:
+  contents: read
+concurrency:
+  group: landed-native-walk
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+env:
+  PRODUCT: 0a95379dfac9e5dbe587c6028884b67cdb689c46
+  PRODUCT_TREE: 590353315c313fa77f835d6c77cd26a57d60622b
+  BROCREW_RELEASE_BUILD: '0'
+  BROCREW_SKIP_UPDATE_CHECK: '1'
+  CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+  WINDOWS_SIGNING_ENABLED: 'false'
+jobs:
+  walk:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - runner: macos-15
+            features: 'local-retry'
+            timeout: 40
+          - runner: windows-2022
+            features: 'local-retry'
+            timeout: 40
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout }}
+    env:
+      WALK_FEATURES: ${{ matrix.features }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify the exact landed source
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/evidence"
+          cp -R landed-walk "$RUNNER_TEMP/landed-walk"
+          git checkout --detach "$PRODUCT"
+          test "$(git rev-parse HEAD)" = "$PRODUCT"
+          test "$(git rev-parse HEAD^{tree})" = "$PRODUCT_TREE"
+          git show -s --format='%H %T' > "$RUNNER_TEMP/evidence/source.txt"
+          cp -R "$RUNNER_TEMP/landed-walk" landed-walk
+      - uses: ./.github/actions/setup-desktop
+        env:
+          npm_config_package_import_method: copy
+      - name: Build the native app without publishing and prepare the stand-in
+        run: |
+          set -euo pipefail
+          T="$RUNNER_TEMP"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            T="$(cygpath -u "$T")"
+            pnpm --filter @brobot2/desktop package:win --dir --publish never -c.win.signAndEditExecutable=false > "$T/evidence/build.log" 2>&1 || { tail -80 "$T/evidence/build.log"; exit 1; }
+            app="$(cygpath -aw "$PWD/apps/desktop/dist/win-unpacked/BroCrew.exe")"
+          else
+            pnpm --filter @brobot2/desktop package:mac-beta --dir --publish never > "$T/evidence/build.log" 2>&1 || { tail -80 "$T/evidence/build.log"; exit 1; }
+            candidates=("$PWD"/apps/desktop/dist/mac-arm64/*.app)
+            app="${candidates[0]}/Contents/MacOS/BroCrew"
+            test -x "$app"
+          fi
+          npm install --prefix "$T/tools" --no-audit --no-fund playwright-core@1.56.1 @anthropic-ai/claude-code@2.1.358
+          cp -R "$T/tools/node_modules" landed-walk/
+          node landed-walk/node_modules/playwright-core/cli.js install chromium
+          C="$(find "$T/tools/node_modules/@anthropic-ai" -type f \( -name claude -o -name claude.exe \) -size +10M -print -quit)"
+          test -x "$C"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            mkdir -p '/c/Program Files/ClaudeCode'
+            node scripts/lib/scripted-claude.mjs managed-settings 9470 > '/c/Program Files/ClaudeCode/managed-settings.json'
+            C="$(cygpath -aw "$C")"
+          else
+            sudo mkdir -p '/Library/Application Support/ClaudeCode'
+            node scripts/lib/scripted-claude.mjs managed-settings 9470 | sudo tee '/Library/Application Support/ClaudeCode/managed-settings.json' > /dev/null
+          fi
+          printf 'APP_EXE=%s\nCLAUDE_EXE=%s\n' "$app" "$C" >> "$GITHUB_ENV"
+      - uses: Vampire/setup-wsl@v7
+        if: runner.os == 'Windows' && env.WALK_FEATURES != 'local-retry'
+        with:
+          distribution: Ubuntu-24.04
+          wsl-version: 2
+      - name: Walk the native Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./landed-walk/windows.ps1
+      - name: Walk the native Mac app
+        if: runner.os == 'macOS'
+        run: bash landed-walk/mac.sh
+      - name: Restore hosted runner name resolution
+        if: always()
+        run: |
+          had="$RUNNER_TEMP/landed-original-hosts"
+          if [[ -f "$had" && "$RUNNER_OS" == Windows ]]; then
+            cp "$had" /c/Windows/System32/drivers/etc/hosts
+            ipconfig //flushdns >/dev/null
+          elif [[ -f "$had" ]]; then
+            sudo cp "$had" /etc/hosts
+            sudo dscacheutil -flushcache
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: walk-${{ matrix.runner }}
+          path: ${{ runner.temp }}/evidence/
+          retention-days: 7
+          if-no-files-found: warn
