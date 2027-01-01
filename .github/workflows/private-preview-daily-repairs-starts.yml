@@ -36,6 +36,8 @@ jobs:
           test "$(git rev-parse 'HEAD~2^{tree}')" = "$PREVIEW_RESERVE_TREE"
           git diff --quiet "$PREVIEW_RESERVE" "$PREVIEW_SOURCE" -- pnpm-lock.yaml apps/desktop/package.json
           git fetch --no-tags origin "$RUNNER_FIXTURE"
+          test "$(git rev-parse "$RUNNER_FIXTURE:measure/compare-mac-reads.mjs")" = bccd91f2addf3eb4c1384e9ccda61496e6420c56
+          test "$(git rev-parse "$RUNNER_FIXTURE:measure/stub-codex.mjs")" = f8c4daaeeb82d8f4a99f3eb11effb5e913a3ff20
           fixture=apps/desktop/test/helpers/fictional-window-workspace.ts
           test "$(git rev-parse "$RUNNER_FIXTURE:$fixture")" = "$(git rev-parse "HEAD:$fixture")"
       - uses: pnpm/action-setup@v6
@@ -59,16 +61,15 @@ jobs:
           mkdir -p "$comparison"/{data,home,results}
           export STARTUP_FIXTURE="$comparison/data/brobot2.sqlite"
           available=$(df -Pk "$comparison" | awk 'END { print $4 }')
-          turns=$(( (available - 6 * 1024 * 1024) / 410000 ))
-          if [ "$turns" -gt 59 ]; then turns=59; fi
-          if [ "$turns" -lt 30 ]; then
-            echo 'The hosted runner cannot hold a workspace larger than its page cache.'
+          export STARTUP_FIXTURE_TURNS=59
+          required=$((6 * 1024 * 1024 + STARTUP_FIXTURE_TURNS * 410000))
+          if [ "$available" -lt "$required" ]; then
+            echo 'The hosted runner cannot hold the pinned 1,960 by 59 workspace.'
             exit 1
           fi
-          export STARTUP_FIXTURE_TURNS="$turns"
           fixture=apps/desktop/test/zz-startup-fixture.test.ts
           git show "$RUNNER_FIXTURE:$fixture" > "$fixture"
-          pnpm exec vitest run --project desktop "$fixture"
+          pnpm exec vitest run --project desktop "$fixture" > "$comparison/results/fixture.log" 2>&1
           rm "$fixture"
           for file in compare-mac-reads.mjs stub-codex.mjs; do
             git show "$RUNNER_FIXTURE:measure/$file" > "$comparison/$file"
@@ -77,7 +78,9 @@ jobs:
             echo "reserve $PREVIEW_RESERVE $PREVIEW_RESERVE_TREE"
             echo "candidate $PREVIEW_SOURCE $PREVIEW_TREE"
             echo "fixture $RUNNER_FIXTURE"
-            echo "turns per conversation $turns"
+            echo "fictional conversations 1960"
+            echo "turns per conversation $STARTUP_FIXTURE_TURNS"
+            echo "fixture bytes $(stat -f %z "$STARTUP_FIXTURE")"
             echo "memory bytes $(sysctl -n hw.memsize)"
           } > "$comparison/results/pins.txt"
           GITHUB_SHA="$PREVIEW_SOURCE" pnpm run build
