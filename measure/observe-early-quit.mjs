@@ -268,7 +268,9 @@ async function interactive(build) {
 
 // Give the measured conversation one resumable thread on the credential-free local provider.
 sql(`UPDATE provider_session
-  SET external_ref=json_object('provider','codex','sessionId','fictional-quit-thread','cwd',cwd,'rotation',0)
+  SET external_ref=json_object('provider','codex','sessionId','fictional-quit-thread','cwd',cwd,'rotation',0),
+      connection_id='codex:sign-in', model='gpt-5', reasoning_effort='medium',
+      model_or_effort_set_by_a_person_at=1000
   WHERE id='${sentOwner}';`)
 await rename(join(root, 'after-out'), join(desktop, 'out'))
 const prime = await launch('prime', false)

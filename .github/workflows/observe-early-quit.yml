@@ -67,7 +67,8 @@ jobs:
             STARTUP_FIXTURE_GIVEN_PIECES=7840 \
             pnpm exec vitest run --project desktop apps/desktop/test/zz-startup-fixture.test.ts \
             | tee "$bench/results/seed-$shape.log"
-          node "$bench/driver/observe-early-quit.mjs" "$bench" \
+          DEBUG=pw:browser node "$bench/driver/observe-early-quit.mjs" "$bench" \
+            2> >(tee "$bench/results/quit-lifecycle-$shape.log" >&2) \
             | tee "$bench/results/times-$shape.jsonl"
           rm -rf "$bench/data" "$bench/home"
       - uses: actions/upload-artifact@v7
