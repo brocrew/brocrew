@@ -25,6 +25,6 @@ log
 say "== case 4 and 1: the sign-in is refused"
 floor 2
 w 20-refused "await cy('prompt-input').fill('hello two'); await cy('send-prompt').click(); await wait(45); console.log('transcript:', (await flat(cy('transcript'))).slice(-900)); console.log('sign-in buttons:', await page.locator('[data-cy^=\"sign-in\"]:visible').allInnerTexts())"
-w 21-waited "await wait(60); console.log('transcript:', (await flat(cy('transcript'))).slice(-900))"
+w 21-new-conversation-after-refusal "await cy('new-conversation').click(); await wait(5); console.log('launcher text:', (await flat(page.locator('body'))).slice(0, 1200)); console.log('launcher sign-in actions:', await page.getByRole('button', { name: /sign in|provider|set up/i }).locator('visible=true').allInnerTexts())"
 f after the refusal; log
 stop
