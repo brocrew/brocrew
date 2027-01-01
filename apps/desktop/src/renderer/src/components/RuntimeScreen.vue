@@ -710,7 +710,7 @@ onUnmounted(() => {
             :send-away="sendAfterAttaching"
             @send="sendAnswer"
             @compact-now="compactNow"
-            @update:draft="(text) => drafts.write(draftKeyForActive, text)"
+            @update:draft="(text, replaced) => drafts.write(draftKeyForActive, text, replaced)"
             @decide="decide"
             @respond="respond"
             @move="moveFromConversation"
@@ -803,7 +803,7 @@ onUnmounted(() => {
               @open-providers="openProviderSettings"
               :submit="startFromFrontDoor"
               @cancel="store.cancelLaunch()"
-              @update:draft="(text) => drafts.write(draftSlot(null), text)"
+              @update:draft="(text, replaced) => drafts.write(draftSlot(null), text, replaced)"
             />
           </template>
         </main>

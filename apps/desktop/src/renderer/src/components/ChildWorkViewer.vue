@@ -13,6 +13,7 @@ import type {
 import { textViewFor } from '../../../shared/documents'
 import { appClosing } from '../lib/app-closing'
 import { withoutTheSent } from '../lib/drafts'
+import { draftInput } from '../lib/draft-input'
 import { readOnlyTranscript } from '../lib/read-only-transcript'
 import DocumentBody from './DocumentBody.vue'
 import DocumentViewerFrame from './DocumentViewerFrame.vue'
@@ -65,6 +66,15 @@ const childState = ref<ChildStateResult | null>(null)
 const sent = ref<ChildSendResult | null>(null)
 const draft = ref('')
 const sending = ref(false)
+let replaced = false
+const edits = draftInput()
+const editedDraft = computed({
+  get: () => draft.value,
+  set: (value: string) => {
+    if (edits.takeReplacement() && sending.value) replaced = true
+    draft.value = value
+  },
+})
 /**
  * Turns false once a state read returns any refusal other than `unreachable`, which stops
  * the state poll (see readOnce).
@@ -220,11 +230,12 @@ async function send(): Promise<void> {
   const text = draft.value
   if (text.trim().length === 0) return
   sending.value = true
+  replaced = false
   try {
     const answer = await offer(agent, text)
     sent.value = answer
     // A refused message stays in the box, and so do words typed while the send was pending.
-    if (answer.ok) draft.value = withoutTheSent(draft.value, text)
+    if (answer.ok && !replaced) draft.value = withoutTheSent(draft.value, text)
     await refresh()
   } finally {
     sending.value = false
@@ -410,7 +421,8 @@ const PART_WORD: Record<string, string> = {
           {{ stateNote ?? 'Asking the agent what this child is doing…' }}
         </p>
         <textarea
-          v-model="draft"
+          v-model="editedDraft"
+          @beforeinput="edits.beforeInput"
           class="talk-box"
           data-cy="child-talk-input"
           rows="2"

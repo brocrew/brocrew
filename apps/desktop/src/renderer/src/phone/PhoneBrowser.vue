@@ -750,7 +750,7 @@ onUnmounted(() => {
           :choices="choices"
           :submit="start"
           @update:choices="choices = $event"
-          @update:draft="drafts.write(newDraft, $event)"
+          @update:draft="(text, replaced) => drafts.write(newDraft, text, replaced)"
           @cancel="conversationStore?.cancelLaunch()"
           @open-providers="say('Set up a provider on your computer.')"
         />
@@ -784,7 +784,7 @@ onUnmounted(() => {
           :submit="send"
           :send-away="sendAfterAttaching"
           @send="sendAnswer"
-          @update:draft="(text) => drafts.write(draftKey, text)"
+          @update:draft="(text, replaced) => drafts.write(draftKey, text, replaced)"
           @interrupt="stop(active.sessionId)"
           @check-status="checkStatus(active.sessionId)"
           @cancel-queued="(id) => takeBack(active!.sessionId, id)"
