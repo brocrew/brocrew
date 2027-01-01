@@ -23,9 +23,8 @@ function Test-ArtifactSignature($path) {
 }
 Test-ArtifactSignature $installer.FullName
 Set-Content -Path $installer.FullName -Stream Zone.Identifier -Value '[ZoneTransfer]','ZoneId=3'
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File walk-kit/windows-ui.ps1 -Mode install -Target $installer.FullName -Output (Resolve-Path out) |
-    Tee-Object -FilePath out/signed-upgrade-wizard-text.txt
-if ($LASTEXITCODE -ne 0) { throw 'The signed upgrade installer did not finish.' }
+. ./walk-kit/visible-signed-installer.ps1
+Invoke-VisibleSignedInstaller $installer.FullName 'out' 'signed-upgrade-wizard-text.txt'
 Test-ArtifactSignature $app
 $fixtureHome = Join-Path $env:RUNNER_TEMP 'fictional-walk-home'
 $env:HOME = $fixtureHome
