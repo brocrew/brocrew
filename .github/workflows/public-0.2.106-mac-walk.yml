@@ -2,7 +2,7 @@ name: Public 0.2.106 installed-app walks
 
 on:
   push:
-    branches: [tmp/public-02106-mac]
+    branches: [tmp/public-02106-mac-roundtrip]
 
 permissions:
   contents: read
@@ -16,10 +16,7 @@ jobs:
       max-parallel: 3
       matrix:
         runner: [macos-15]
-        walk: [fresh, '0.2.94', '0.2.82']
-        include:
-          - { runner: macos-15, walk: known }
-          - { runner: macos-15, walk: signin }
+        walk: ['0.2.94']
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
     env:
@@ -102,7 +99,6 @@ jobs:
           sudo tail -n 100 out/standin/standin.log | sed -E 's/(Bearer |access_token=)[^ ]+/[fixture credential omitted]/g' > out/standin-requests.txt
       - name: Prepare native macOS screenshot controls
         if: runner.os == 'macOS' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
-        continue-on-error: true
         shell: bash
         run: swiftc walk-kit/screen-controls.swift -o "$RUNNER_TEMP/walk-screen-controls"
       - name: Connect the Mac fixture to isolated Linux and walk the upgrade

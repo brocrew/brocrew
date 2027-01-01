@@ -1,4 +1,5 @@
-import AppKit\nimport CoreGraphics
+import AppKit
+import CoreGraphics
 import Foundation
 import Vision
 
@@ -14,6 +15,8 @@ func click(_ point: CGPoint) {
 }
 
 switch args.first {
+case "foremost":
+    print(NSWorkspace.shared.frontmostApplication?.localizedName ?? "unknown")
 case "escape":
     CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true)?.post(tap: .cghidEventTap)
     CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: false)?.post(tap: .cghidEventTap)
