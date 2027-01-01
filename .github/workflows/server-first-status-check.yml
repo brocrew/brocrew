@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 3
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-desktop
       - name: Compare the same regression before and after the change
@@ -22,15 +22,15 @@ jobs:
         run: |
           set -euo pipefail
           test_path=apps/desktop/test/a-message-to-a-server-conversation-still-out-of-reach-is-answered.test.ts
-          mapfile -t changed_paths < <(git diff --name-only HEAD~2 HEAD~1)
+          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 8409c0a415b3d8158a06c5b4190a67d6aa396527)
           mapfile -t source_paths < <(printf '%s\n' "${changed_paths[@]}" | grep -vF "$test_path")
-          git restore --source=HEAD~2 --worktree -- "${source_paths[@]}"
+          git restore --source=0a95379dfac9e5dbe587c6028884b67cdb689c46 --worktree -- "${source_paths[@]}"
           if pnpm exec vitest run "$test_path" -t 'sends once when a new server link answers after the cleanup time' > "$RUNNER_TEMP/before.log" 2>&1; then
             cat "$RUNNER_TEMP/before.log"
             exit 1
           fi
           cat "$RUNNER_TEMP/before.log"
-          grep -q 'expected.*not to have property.*kept' "$RUNNER_TEMP/before.log"
+          grep -q 'expected.*to not have property.*kept' "$RUNNER_TEMP/before.log"
           git restore --source=HEAD --worktree -- "${source_paths[@]}"
           pnpm exec vitest run "$test_path" \
             apps/desktop/test/a-start-cut-by-a-lost-link-is-put-away-before-the-next.test.ts \
@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t changed_paths < <(git diff --name-only HEAD~2 HEAD~1)
+          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 8409c0a415b3d8158a06c5b4190a67d6aa396527)
           pnpm exec prettier --write "${changed_paths[@]}"
           git diff --exit-code
           pnpm exec eslint "${changed_paths[@]}"
