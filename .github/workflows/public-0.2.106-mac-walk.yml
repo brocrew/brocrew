@@ -107,6 +107,16 @@ jobs:
         run: |
           set -euo pipefail
           bash walk-kit/start-linux.sh > out/linux-setup.log 2>&1
+          cli="$RUNNER_TEMP/refusal-guest-programs"
+          mkdir -p "$cli/node" "$cli/claude"
+          npm pack --ignore-scripts --pack-destination "$cli" node-linux-arm64@24.22.0 @anthropic-ai/claude-code-linux-arm64@2.1.358 > out/guest-tool-packages.txt
+          tar -xzf "$cli/node-linux-arm64-24.22.0.tgz" -C "$cli/node"
+          tar -xzf "$cli/anthropic-ai-claude-code-linux-arm64-2.1.358.tgz" -C "$cli/claude"
+          program="$(find "$cli/claude/package" -type f -name claude -print -quit)"
+          test -f "$cli/node/package/bin/node" && test -n "$program"
+          scp "$cli/node/package/bin/node" garden-server:/home/walk/temporary-node
+          scp "$program" garden-server:/home/walk/temporary-claude
+          ssh garden-server 'set -eu; install -Dm755 /home/walk/temporary-node /home/walk/.brocrew/node/v24.22.0/bin/node; install -Dm755 /home/walk/temporary-claude /home/walk/.local/bin/claude; sudo ln -sf /home/walk/.local/bin/claude /usr/local/bin/claude; /home/walk/.brocrew/node/v24.22.0/bin/node --version; claude --version' > out/guest-tool-versions.txt
           npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
           bash walk-kit/start-fixture.sh walk-kit/update-fixture.json
           node walk-kit/update.mjs > out/driver.log 2>&1
