@@ -917,13 +917,7 @@ export class ServerConversationRecovery {
               AbortSignal.timeout(AGENT_HOST_ANSWER_LIMIT_MS),
             )
           : undefined
-        const asking = endOnItsServer(
-          server,
-          launch.serverSessionKey,
-          row.cwd,
-          isAnother,
-          nextStatus,
-        )
+        const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother, nextStatus)
         await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
         this.host.launches().letGo(sessionId)
         this.askedThisRun.add(sessionId)

@@ -142,6 +142,13 @@ it('a start cut twice by a lost link is put away before the next one', async () 
   }
 }, 30_000)
 
+const cutStartWords = (f: Stopped) =>
+  f
+    .turns()
+    .map(({ event }) => (event.type === 'user_turn' ? event.text : ''))
+    .join('\n')
+    .match(/Cut\.|Again\./g)
+
 // The words of the cut start wait, so the app's own check of the server starts it for them while a
 // person sends more. The check's answer comes late: it must not close, under the same key, the
 // program the send has started meanwhile.
@@ -166,13 +173,7 @@ it('a check of its server and a send at the same time put it away and start it o
       .catch(() => {})
     reply.release()
     await Promise.all([check, sent])
-    const said = () =>
-      f
-        .turns()
-        .map(({ event }) => (event.type === 'user_turn' ? event.text : ''))
-        .join('\n')
-        .match(/Cut\.|Again\./g)
-    await vi.waitFor(() => expect(said()).toEqual(['Cut.', 'Again.']))
+    await vi.waitFor(() => expect(cutStartWords(f)).toEqual(['Cut.', 'Again.']))
     await f.app.recheckDisconnectedServers()
     expect(f.steps).toEqual(ONE_AT_A_TIME)
   } finally {
@@ -207,11 +208,7 @@ it('a send joins a cold background check beyond the background deadline', async 
     expect(await sent).toBeUndefined()
     await threeRan(f)
     expect(f.steps).toEqual(ONE_AT_A_TIME)
-    await vi.waitFor(() =>
-      expect(
-        f.turns().filter(({ event }) => event.type === 'user_turn' && event.text === 'Again.'),
-      ).toHaveLength(1),
-    )
+    await vi.waitFor(() => expect(cutStartWords(f)).toEqual(['Cut.', 'Again.']))
   } finally {
     reply.release()
     await f.done()
