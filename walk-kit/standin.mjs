@@ -101,7 +101,13 @@ const answer = async (req, res) => {
   if (call) {
     log(`call ${call[1]}`)
     send({ type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: `toolu_${n}`, name: call[1], input: {} } })
-    send({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: call[2] } })
+    let input = call[2]
+    if (call[1] === 'mcp__brobot__reply_to_parent' && input.includes('RECORDED_PICNIC_TASK')) {
+      const task = /Took on (W\d+(?:\.\d+)+) under/.exec(JSON.stringify(results[0]?.content ?? ''))?.[1]
+      if (!task) throw new Error('The app did not give the picnic work a task label.')
+      input = input.replace('RECORDED_PICNIC_TASK', task)
+    }
+    send({ type: 'content_block_delta', index: 0, delta: { type: 'input_json_delta', partial_json: input } })
   } else {
     send({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })
     // "PARTSEC n": the first half of an answer, then nothing for n seconds, so half an answer is on screen
