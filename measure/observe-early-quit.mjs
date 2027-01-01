@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { constants } from 'node:fs'
-import { access, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -10,19 +9,19 @@ if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.arch !== 'arm6
   throw new Error('Use a disposable hosted Apple silicon runner')
 
 const root = process.argv[2]
+const build = process.argv[3]
+if (build !== 'before' && build !== 'after') throw new Error('Name one of the two build pins')
 const results = join(root, 'results')
 const desktop = resolve('apps/desktop')
 const { _electron } = createRequire(join(desktop, 'package.json'))('playwright')
 const electron = join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
-const dataFor = (build) => join(root, build === 'before' ? 'data' : 'data-after')
-const homeFor = (build) => join(root, build === 'before' ? 'home' : 'home-after')
-const databaseFor = (build) => join(dataFor(build), 'brobot2.sqlite')
+const data = join(root, 'data')
+const home = join(root, 'home')
+const db = join(data, 'brobot2.sqlite')
 const sentOwner = 'fictional-scale-0'
 const banner = 'fictional conversation checks a recorded implementation'
-let current = 'after'
 
 function sql(statement, read = false) {
-  const db = databaseFor(current)
   if (!read) {
     execFileSync('/usr/bin/sqlite3', [db, statement])
     return
@@ -53,13 +52,6 @@ const snapshot = (id) => ({
     ORDER BY session_id,ordinal`, true),
 })
 
-async function use(build) {
-  if (current === build) return
-  await rename(join(desktop, 'out'), join(root, current + '-out'))
-  await rename(join(root, build + '-out'), join(desktop, 'out'))
-  current = build
-}
-
 async function exists(path) {
   try {
     await access(path)
@@ -72,8 +64,6 @@ async function exists(path) {
 
 async function launch(id, cold) {
   const trace = join(results, id + '-main.json')
-  const data = dataFor(current)
-  const home = homeFor(current)
   if (cold) {
     execFileSync('sync')
     execFileSync('sudo', ['/usr/sbin/purge'])
@@ -169,7 +159,6 @@ async function receipts(id) {
 
 async function interactive(build) {
   const id = build + '-live'
-  await use(build)
   const run = await launch(id, true)
   const input = run.page.locator('[data-cy=prompt-input]').first()
   const send = run.page.locator('[data-cy=send-prompt]').first()
@@ -217,16 +206,14 @@ async function interactive(build) {
 }
 
 async function primeFixture(build) {
-  await use(build)
   sql(`UPDATE provider_session
     SET external_ref=json_object('provider','codex','sessionId','fictional-quit-thread','cwd',cwd,'rotation',0),
         connection_id='codex:sign-in', model='gpt-5', reasoning_effort='medium',
         model_or_effort_set_by_a_person_at=1000
     WHERE id='${sentOwner}';`)
   // A fabricated account identifier only. There is no access or refresh token.
-  const account = join(dataFor(build), 'provider-homes', 'codex-sign-ins', 'workspace')
+  const account = join(data, 'provider-homes', 'codex-sign-ins', 'workspace')
   await mkdir(account, { recursive: true })
-  await mkdir(homeFor(build), { recursive: true })
   await writeFile(join(account, 'auth.json'), JSON.stringify({
     auth_mode: 'chatgpt', tokens: { account_id: 'fictional-quit-account' },
   }))
@@ -240,15 +227,10 @@ async function primeFixture(build) {
   await quit(prime, false)
 }
 
-// Use independent app homes, so the old build's resumed queue cannot be running in the new one.
-await mkdir(dataFor('after'), { recursive: true })
-await copyFile(databaseFor('before'), databaseFor('after'), constants.COPYFILE_FICLONE_FORCE)
-await rename(join(root, 'after-out'), join(desktop, 'out'))
-let complete = true
-for (const build of ['before','after']) {
+await rename(join(root, build + '-out'), join(desktop, 'out'))
+try {
   await primeFixture(build)
-  const exercised = await interactive(build)
-  complete &&= exercised
+  if (!(await interactive(build))) process.exitCode = 1
+} finally {
+  await rename(join(desktop, 'out'), join(root, build + '-out'))
 }
-await rename(join(desktop, 'out'), join(root, current + '-out'))
-if (!complete) process.exitCode = 1

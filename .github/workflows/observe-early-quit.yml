@@ -57,31 +57,27 @@ jobs:
         run: |
           set -euo pipefail
           bench="$RUNNER_TEMP/early-quit-startup"
-          shape=wide
-          conversations=1960
-          turns=59
-          mkdir -p "$bench"/{data,home}
-          STARTUP_FIXTURE="$bench/data/brobot2.sqlite" STARTUP_FIXTURE_CONVERSATIONS=24 STARTUP_FIXTURE_TURNS=2 \
-            STARTUP_FIXTURE_GIVEN_PIECES=96 \
-            pnpm exec vitest run --project desktop apps/desktop/test/zz-startup-fixture.test.ts \
-            | tee "$bench/results/seed-preflight.log"
-          DEBUG=pw:browser node "$bench/driver/observe-early-quit.mjs" "$bench" \
-            2> >(tee "$bench/results/quit-lifecycle-preflight.log" >&2) \
-            | tee "$bench/results/times-preflight.jsonl"
+          measure() {
+            local build="$1" conversations="$2" turns="$3" pieces="$4"
+            mkdir -p "$bench"/{data,home}
+            STARTUP_FIXTURE="$bench/data/brobot2.sqlite" STARTUP_FIXTURE_CONVERSATIONS="$conversations" STARTUP_FIXTURE_TURNS="$turns" \
+              STARTUP_FIXTURE_GIVEN_PIECES="$pieces" \
+              pnpm exec vitest run --project desktop apps/desktop/test/zz-startup-fixture.test.ts \
+              | tee "$bench/results/$build-seed.log"
+            DEBUG=pw:browser node "$bench/driver/observe-early-quit.mjs" "$bench" "$build" \
+              2> >(tee "$bench/results/$build-quit-lifecycle.log" >&2) \
+              | tee "$bench/results/$build-times.jsonl"
+            rm -rf "$bench"/{data,home}
+          }
+          measure before 24 2 96
+          measure after 24 2 96
           mv "$bench/results" "$bench/preflight-results"
-          rm -rf "$bench"/{data,home,data-after,home-after}
-          mkdir -p "$bench"/{data,home,results}
+          mkdir "$bench/results"
           available=$(df -Pk "$bench" | awk 'END { print $4 }')
-          echo "Free KiB before seeding $shape: $available"
+          echo "Free KiB before seeding the populated workspace: $available"
           test "$available" -ge $((6 * 1024 * 1024 + 59 * 410000))
-          STARTUP_FIXTURE="$bench/data/brobot2.sqlite" STARTUP_FIXTURE_CONVERSATIONS="$conversations" STARTUP_FIXTURE_TURNS="$turns" \
-            STARTUP_FIXTURE_GIVEN_PIECES=7840 \
-            pnpm exec vitest run --project desktop apps/desktop/test/zz-startup-fixture.test.ts \
-            | tee "$bench/results/seed-$shape.log"
-          DEBUG=pw:browser node "$bench/driver/observe-early-quit.mjs" "$bench" \
-            2> >(tee "$bench/results/quit-lifecycle-$shape.log" >&2) \
-            | tee "$bench/results/times-$shape.jsonl"
-          rm -rf "$bench"/{data,home,data-after,home-after}
+          measure before 1960 59 7840
+          measure after 1960 59 7840
       - uses: actions/upload-artifact@v7
         if: always()
         with:
