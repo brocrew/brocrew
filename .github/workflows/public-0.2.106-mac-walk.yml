@@ -1,0 +1,136 @@
+name: Public 0.2.106 installed-app walks
+
+on:
+  push:
+    branches: [tmp/public-02106-mac]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  walk:
+    name: ${{ matrix.runner }} · ${{ matrix.walk }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        runner: [macos-15]
+        walk: [fresh, '0.2.94', '0.2.82']
+        include:
+          - { runner: macos-15, walk: known }
+          - { runner: macos-15, walk: signin }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 58
+    env:
+      PUBLIC_VERSION: ${{ matrix.walk }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-0.2.106-darwin-arm64
+          path: candidate-download
+          run-id: '53153821683'
+          github-token: ${{ github.token }}
+      - name: Verify the installer bytes and record provenance
+        shell: bash
+        env:
+          CANDIDATE_COMMIT: bf17ac6d03555340a88269ca4a357c7a487f5165
+          CANDIDATE_TREE: 71ea99ca23f39bfc8b05b62be8c3afe150421e95
+          CANDIDATE_RUN: '53153821683'
+          CANDIDATE_SHA256: 93ee2efcf76638575f42d7300ef396a7fda803b695cc7653fd019708de05d739
+        run: |
+          set -euo pipefail
+          mkdir -p public candidate out
+          printf 'Source %s\nTree %s\nInstaller run %s\nFixture %s\n' \
+            "$CANDIDATE_COMMIT" "$CANDIDATE_TREE" "$CANDIDATE_RUN" "$GITHUB_SHA" > out/build.txt
+          if [ "$RUNNER_OS" = macOS ]; then
+            name="BroCrew-0.2.106-arm64.dmg"
+            old="BroCrew-$PUBLIC_VERSION-arm64.dmg"
+            if [ "$PUBLIC_VERSION" = 0.2.82 ]; then
+              old_sha=88e5485eee5a69b8baf8c1c50935d3c817447fc2bccbe2339b1a3b6a70821f6b
+            else
+              old_sha=41f4ed53d3987213f792e8a49327ee76302e9832cd4d9e11956dd3e66a5fd723
+            fi
+          else
+            name="BroCrew-Setup-0.2.106-x64.exe"
+            old="BroCrew-Setup-$PUBLIC_VERSION-x64.exe"
+            if [ "$PUBLIC_VERSION" = 0.2.82 ]; then
+              old_sha=0104fbdb8476be34be9738ca9298c07efcc2f9e35487f09c803e1dea97a57d3f
+            else
+              old_sha=1742c2fe34fdc25d8a9494e75c26273b7be09b90580e5fab863fa3b95db99c55
+            fi
+          fi
+          test "$(tr -d '\r\n' < candidate-download/source.txt)" = "$CANDIDATE_COMMIT $CANDIDATE_TREE"
+          artifact_hash="$(awk -v installer="$name" '$2 == installer {print $1}' candidate-download/SHA256SUMS)"
+          test "$artifact_hash" = "$CANDIDATE_SHA256"
+          installer="$(find candidate-download -type f -name "$name" -print)"
+          test -f "$installer"
+          cp "$installer" "candidate/$name"
+          openssl dgst -sha256 "candidate/$name" > out/candidate-download.txt
+          test "$(awk '{print $NF}' out/candidate-download.txt)" = "$CANDIDATE_SHA256"
+          if [ "$PUBLIC_VERSION" = 0.2.94 ] || [ "$PUBLIC_VERSION" = 0.2.82 ]; then
+            curl --fail --location --retry 2 --silent --show-error \
+              -o "public/$old" "https://github.com/brocrew/brocrew/releases/download/v$PUBLIC_VERSION/$old"
+            openssl dgst -sha256 "public/$old" > out/public-download.txt
+            test "$(awk '{print $NF}' out/public-download.txt)" = "$old_sha"
+          fi
+      - name: First start to the first finished task
+        if: matrix.walk == 'fresh'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
+          bash walk-kit/start-fixture.sh walk-kit/first-hour.json
+          node walk-kit/first-hour.mjs > out/driver.log 2>&1
+      - name: Walk Ask, Stop and Claude sign-in options on Mac
+        if: runner.os == 'macOS' && matrix.walk == 'known'
+        shell: bash
+        run: bash known-mac/walk.sh
+      - name: Check refusal with a made-up Codex sign-in on Mac
+        if: matrix.walk == 'signin'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix measure --no-audit --no-fund --no-save playwright-core@1.56.1
+          bash measure/signin.sh
+          sudo tail -n 100 out/standin/standin.log | sed -E 's/(Bearer |access_token=)[^ ]+/[fixture credential omitted]/g' > out/standin-requests.txt
+      - name: Prepare native macOS screenshot controls
+        if: runner.os == 'macOS' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
+        continue-on-error: true
+        shell: bash
+        run: swiftc walk-kit/screen-controls.swift -o "$RUNNER_TEMP/walk-screen-controls"
+      - name: Connect the Mac fixture to isolated Linux and walk the upgrade
+        if: runner.os == 'macOS' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash walk-kit/start-linux.sh > out/linux-setup.log 2>&1
+          npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
+          bash walk-kit/start-fixture.sh walk-kit/update-fixture.json
+          node walk-kit/update.mjs > out/driver.log 2>&1
+      - name: Keep evidence and stop the Mac guest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          if [ "$RUNNER_OS" = macOS ]; then
+            guest="$RUNNER_TEMP/fictional-linux"
+            if [ -f "$guest/qemu.pid" ]; then kill "$(cat "$guest/qemu.pid")" || true; fi
+            if [ -f "$guest/serial.log" ]; then tail -n 120 "$guest/serial.log" > out/linux-serial-tail.log; fi
+          fi
+          tar --exclude out/data --exclude out/standin --exclude out/opened.txt -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -in out.tgz -outform DER -out out.tgz.cms walk-kit/evidence.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-walk-${{ runner.os }}-${{ matrix.walk }}
+          path: out.tgz.cms
+          if-no-files-found: error
+          retention-days: 5

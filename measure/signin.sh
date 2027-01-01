@@ -1,0 +1,30 @@
+#!/bin/bash
+set -uo pipefail; umask 077
+test "$GITHUB_ACTIONS" = true && test "$RUNNER_ENVIRONMENT" = github-hosted || exit 1
+export HOME="$RUNNER_TEMP/codex-signin-fixture-home"
+mkdir -p "$HOME"
+export CFFIXED_USER_HOME="$HOME"
+. measure/lib.sh
+bash measure/setup.sh || exit 1
+install_app
+S="$OUT/standin"
+floor() { echo "$1" | sudo tee "$S/refuse-below" >/dev/null; say "stand-in now refuses sign-ins below $1"; }
+start
+say "== first sign-in, from Providers"
+w 10-codex-provider "await cy('rail-settings').click(); await cy('provider-tile-codex').click(); await wait(3)"
+w 11-signing-in "if (await cy('connection-add').isVisible()) await cy('connection-add').click(); await cy('connection-add-sign-in').click(); const signin = page.getByRole('button', { name: 'Sign in', exact: true }).locator('visible=true').last(); if (await signin.isVisible()) await signin.click(); await wait(8)"
+b last; b finish 1; sleep 15
+w 12-signed-in ""
+f after first sign-in; log
+w 12-close-setup "const close = page.getByRole('button', { name: /^(Done|Finish|Close)$/ }).locator('visible=true').last(); if (await close.isVisible()) await close.click()"
+say "== a Codex conversation"
+w 13-new "await cy('new-conversation').click(); await wait(3); if (!(await cy('model-picker-panel').isVisible().catch(()=>false))) await cy('model-picker-face').click(); await wait(2); if (await cy('model-picker-choose-codex').isVisible().catch(()=>false)) await cy('model-picker-choose-codex').click(); await wait(4)"
+w 14-picked "await page.locator('[data-cy=\"model-picker-row\"]:visible').first().locator('input').first().click(); await wait(2); await cy('model-picker-take').click(); await wait(2); if (await cy('choose-auto').isVisible().catch(()=>false)) await cy('choose-auto').click()"
+w 15-first-answer "await cy('prompt-input').fill('hello one'); await cy('send-prompt').click(); await wait(25); console.log('transcript:', (await flat(cy('transcript'))).slice(-500))"
+log
+say "== case 4 and 1: the sign-in is refused"
+floor 2
+w 20-refused "await cy('prompt-input').fill('hello two'); await cy('send-prompt').click(); await wait(45); console.log('transcript:', (await flat(cy('transcript'))).slice(-900)); console.log('sign-in buttons:', await page.locator('[data-cy^=\"sign-in\"]:visible').allInnerTexts())"
+w 21-waited "await wait(60); console.log('transcript:', (await flat(cy('transcript'))).slice(-900))"
+f after the refusal; log
+stop

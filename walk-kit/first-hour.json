@@ -1,0 +1,41 @@
+[
+  {
+    "when": "make a picnic checklist",
+    "says": "The picnic checklist is ready. I saved it here so you can open it again.",
+    "calls": [
+      [
+        "mcp__brobot__take_on_work",
+        {
+          "title": "Make the picnic checklist",
+          "brief": "Write a short picnic checklist for four friends and keep the file easy to find.",
+          "definition_of_done": "The checklist is saved and can be opened from Files."
+        }
+      ],
+      [
+        "Bash",
+        {
+          "command": "printf '%s\\n' '# Picnic checklist' '' '- Bring a blue blanket' '- Pack sandwiches and water' '- Check the rain forecast' > picnic-checklist.md",
+          "description": "Save the picnic checklist"
+        }
+      ],
+      [
+        "mcp__brobot__show_to_person",
+        {
+          "target": "picnic-checklist.md",
+          "title": "Picnic checklist"
+        }
+      ],
+      [
+        "mcp__brobot__reply_to_parent",
+        {
+          "piece": "RECORDED_PICNIC_TASK",
+          "outcome": "done",
+          "summary": "The picnic checklist is saved and ready to open.",
+          "resources": [
+            "picnic-checklist.md"
+          ]
+        }
+      ]
+    ]
+  }
+]
