@@ -91,6 +91,27 @@ describe('the person decides on the move card', () => {
     expect(m.q('move-it').textContent).toContain('Move it')
   })
 
+  it.each([
+    [
+      'whole',
+      { originalFiles: [{ path: '/fictional/plans.md' }] },
+      'Your whole message moves too.',
+    ],
+    ['passage', { excerpt: 'Check the figures for Friday.' }, 'Check the figures for Friday.'],
+    ['onward', { wholePassage: 'Check the figures for Friday.' }, 'Check the figures for Friday.'],
+  ] as const)('shows the %s words and files before Move', (kind, handover, shown) => {
+    const m = mount(QuestionCard, {
+      reading: {
+        ...reading(),
+        move: { ...MOVE, handover },
+        files: kind === 'whole' ? [] : [{ name: 'figures.md', resource: 'res_' + '1'.repeat(32) }],
+      },
+    })
+    expect(m.q('move-person-words').textContent).toContain(shown)
+    expect(m.q('file-rows').textContent).toContain(kind === 'whole' ? 'plans.md' : 'figures.md')
+    expect(visible(m.q('move-it'))).toBe(true)
+  })
+
   it('Waiting on you sends the same typed press and retries a refused move', async () => {
     const queue = usePersonsQueue()
     const request: RoutedRequest = {

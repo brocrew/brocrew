@@ -1,6 +1,7 @@
 import type { MoveOffer, MoveOrigin, MoveReceipt } from './move-contracts'
 import { linkTargetId } from './links'
 import { PREVIEW_CHARS } from './text-budgets'
+import { questionFilesOf } from './questions'
 
 export const MOVE_IT = 'Move it'
 export const DO_IT_HERE = 'Do it here'
@@ -35,10 +36,15 @@ export function moveOfferOf(value: unknown): MoveOffer | undefined {
       (offer.excerpt !== undefined && typeof offer.excerpt !== 'string')
     )
       return undefined
+    const originalFiles = questionFilesOf(offer.originalFiles)?.filter((file) => 'path' in file)
     return {
       ...destination,
       sourceTurnId: offer.sourceTurnId,
-      handover: offer.excerpt === undefined ? {} : { excerpt: offer.excerpt },
+      handover: {
+        ...(offer.excerpt === undefined ? {} : { excerpt: offer.excerpt }),
+        ...(typeof offer.wholePassage === 'string' ? { wholePassage: offer.wholePassage } : {}),
+        ...(originalFiles === undefined ? {} : { originalFiles }),
+      },
     }
   }
   if (name(offer.sourceTurnId)) return { ...destination, sourceTurnId: offer.sourceTurnId }

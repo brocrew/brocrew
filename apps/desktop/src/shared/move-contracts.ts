@@ -5,6 +5,13 @@ export interface MovedPersonRequest {
   readonly files: SendReceipt['attachments']
 }
 
+interface MoveHandover {
+  readonly excerpt?: string
+  readonly wholePassage?: string
+  /** The card lists these paths alongside its kept files. Move still forwards them as attachments. */
+  readonly originalFiles?: readonly { readonly path: string }[]
+}
+
 export interface MoveOffer {
   readonly destination: string
   readonly destinationName: string
@@ -12,17 +19,17 @@ export interface MoveOffer {
   /** Older recorded offers named the same message by its ledger position. */
   readonly sourceOrdinal?: number
   /** Present when the card's prompt is the hand-over. Older offers pass the source message as-is. */
-  readonly handover?: { readonly excerpt?: string }
+  readonly handover?: MoveHandover
 }
 
 /** Older readers recognize only objects. A tuple keeps a new offer out of their Move reads. */
 export type RecordedMoveOffer =
   | Omit<MoveOffer, 'handover'>
   | readonly [
-      Pick<MoveOffer, 'destination' | 'destinationName'> & {
-        readonly sourceTurnId: string
-        readonly excerpt?: string
-      },
+      Pick<MoveOffer, 'destination' | 'destinationName'> &
+        MoveHandover & {
+          readonly sourceTurnId: string
+        },
     ]
 
 export interface MoveOrigin {
