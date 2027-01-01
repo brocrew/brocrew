@@ -1,8 +1,8 @@
-name: Mac first server send and retained draft on 0.2.106
+name: Mac first server send after ordinary Quit
 
 on:
   push:
-    branches: [tmp/public-02106-mac-cold-send]
+    branches: [tmp/public-02106-mac-cold-comparison]
 
 permissions:
   contents: read
@@ -15,11 +15,9 @@ jobs:
       fail-fast: false
       max-parallel: 3
       matrix:
-        runner: [macos-15]
         include:
           - { runner: macos-15, walk: '0.2.106', probe: restart, samples: 3 }
           - { runner: macos-15, walk: '0.2.94', probe: restart, samples: 1 }
-          - { runner: macos-15, walk: '0.2.106', probe: refusal, samples: 1 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
     env:
