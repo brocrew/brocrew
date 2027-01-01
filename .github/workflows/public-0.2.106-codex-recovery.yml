@@ -1,0 +1,72 @@
+name: Codex recovery on public 0.2.94 and 0.2.106
+on:
+  push:
+    branches: [tmp/public-02106-codex-recovery-compare]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recovery:
+    name: ${{ matrix.version }} Codex recovery
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['0.2.94', '0.2.106']
+    runs-on: macos-15
+    timeout-minutes: 24
+    env:
+      VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        if: matrix.version == '0.2.106'
+        with:
+          name: unsigned-0.2.106-darwin-arm64
+          path: candidate
+          run-id: '53153821683'
+          github-token: ${{ github.token }}
+      - if: matrix.version == '0.2.94'
+        name: Download the published Mac installer
+        run: |
+          mkdir -p candidate
+          curl --fail --location --silent --show-error -o candidate/BroCrew-0.2.94-arm64.dmg \
+            https://github.com/brocrew/brocrew/releases/download/v0.2.94/BroCrew-0.2.94-arm64.dmg
+      - name: Check the installer and use a fictional provider sign-in
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          shasum -a 256 candidate/*.dmg > out/installer-sha256.txt
+          actual="$(awk '{ print $1 }' out/installer-sha256.txt)"
+          case "$VERSION" in
+            0.2.94) expected=41f4ed53d3987213f792e8a49327ee76302e9832cd4d9e11956dd3e66a5fd723 ;;
+            0.2.106)
+              expected=93ee2efcf76638575f42d7300ef396a7fda803b695cc7653fd019708de05d739
+              test "$(tr -d '\r\n' < candidate/source.txt)" = 'bf17ac6d03555340a88269ca4a357c7a487f5165 71ea99ca23f39bfc8b05b62be8c3afe150421e95'
+              cp candidate/source.txt out/source.txt ;;
+          esac
+          test "$actual" = "$expected"
+          npm install --prefix measure --no-audit --no-fund --no-save playwright-core@1.56.1
+          bash measure/signin.sh
+      - name: Keep the pictures and receipts
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p out
+          if [ -f out/standin/standin.log ]; then
+            sudo tail -n 100 out/standin/standin.log | sed -E 's/(Bearer |access_token=)[^ ]+/[fixture credential omitted]/g' > out/standin-requests.txt
+          fi
+          tar --exclude out/data --exclude out/standin --exclude out/opened.txt -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -in out.tgz -outform DER -out out.tgz.cms walk-kit/evidence.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: codex-recovery-${{ matrix.version }}
+          path: out.tgz.cms
+          if-no-files-found: error
+          retention-days: 5

@@ -29,4 +29,12 @@ w 21-new-conversation-after-refusal "await cy('new-conversation').click(); await
 w 22-new-conversation-before-send "await wait(15); console.log('new screen after waiting:', (await flat(page.locator('body'))).slice(0, 950))"
 w 23-send-in-new-conversation "await cy('prompt-input').fill('hello after my sign-in was refused'); const send = cy('send-prompt'); console.log('new send enabled:', await send.isEnabled()); if (await send.isEnabled()) { await send.click(); await wait(35) } console.log('new conversation result:', (await flat(cy('transcript'))).slice(-1000)); console.log('actions after send:', await page.getByRole('button', { name: /sign in|provider|set up/i }).locator('visible=true').allInnerTexts())"
 f after the refusal; log
+say "== try signing in again through Providers"
+w 30-recovery-settings "await cy('rail-settings').click(); await cy('provider-tile-codex').click(); await wait(3); const row = page.locator('[data-cy=\"connection-row\"]:visible').filter({ hasText: /ChatGPT/i }).first(); if (await row.isVisible() && !(await cy('native-sign-in-again').isVisible()) && !(await cy('native-sign-in').isVisible())) await row.click(); await wait(5)"
+w 31-recovery-sign-in "const sign = page.getByRole('button', { name: /^(Sign in again|Sign in)$/i }).locator('visible=true').first(); await sign.waitFor({ timeout: 28000 }); console.log('Settings recovery action:', await sign.innerText()); await sign.click(); await wait(10)"
+b last; b finish 2; sleep 15
+w 32-recovery-settings-after-callback "console.log('Settings after callback:', (await flat(page.locator('body'))).slice(0, 1100))"
+w 33-open-after-recovery "const close = page.getByRole('button', { name: /^(Done|Finish|Close)$/ }).locator('visible=true').last(); if (await close.isVisible()) await close.click(); await cy('new-conversation').click(); await wait(6); if (!(await cy('prompt-input').isVisible())) throw Error('No composer after new sign-in')"
+w 34-send-after-recovery "await cy('prompt-input').fill('hello after signing in again in Settings'); await cy('send-prompt').click(); await wait(35); console.log('Settings recovery transcript:', (await flat(cy('transcript'))).slice(-1100))"
+f after Settings recovery; log
 stop
