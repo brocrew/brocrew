@@ -186,5 +186,5 @@ export interface ConversationPaneEmits {
   showInstructions: []
   /** briefOf is the piece whose brief the opened conversation brings into view. */
   openConversation: [sessionId: string, briefOf?: string]
-  'update:draft': [text: string]
+  'update:draft': [text: string, replaced?: boolean]
 }

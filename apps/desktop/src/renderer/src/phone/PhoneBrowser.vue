@@ -69,6 +69,7 @@ import {
   draftSlot,
   joiningTheBox,
   sendPastTheBox,
+  puttingItBack,
   takenOutOfTheBox,
 } from '../lib/drafts'
 import { draftsToSave, restoreDrafts, withCardDrafts } from '../lib/kept-drafts'
@@ -200,16 +201,23 @@ function bringBackTheWords(words: string | null): void {
   }
 }
 async function settle(message: PhoneMessageOnItsWay): Promise<void> {
-  const { went, said } = await wire.whatBecameOf(message)
+  const { went, said, replaced } = await wire.whatBecameOf(message)
   if (said !== null) saidLate.set(message.sessionId, said)
-  if (!went) return
   const slot = draftSlot(message.sessionId)
-  drafts.write(slot, takenOutOfTheBox(drafts.read(slot), message.text))
+  if (!went) {
+    if (replaced) drafts.write(slot, puttingItBack(message.text, drafts.read(slot)))
+    return
+  }
+  if (!replaced) drafts.write(slot, takenOutOfTheBox(drafts.read(slot), message.text))
   const sent = new Set(message.attachments.map((file) => file.path))
   drafts.paths.write(
     slot,
     drafts.paths.read(slot).filter((file) => !sent.has(file.path)),
   )
+}
+function editDraft(text: string, replaced?: boolean): void {
+  if (replaced && selected.value !== null) wire.replacedRecoveredDraft(selected.value)
+  drafts.write(draftKey.value, text, replaced)
 }
 const modelLists = useModelLists(wire.client)
 const firstChoice = useFirstConversationChoice(active, modelLists)
@@ -750,7 +758,7 @@ onUnmounted(() => {
           :choices="choices"
           :submit="start"
           @update:choices="choices = $event"
-          @update:draft="drafts.write(newDraft, $event)"
+          @update:draft="(text, replaced) => drafts.write(newDraft, text, replaced)"
           @cancel="conversationStore?.cancelLaunch()"
           @open-providers="say('Set up a provider on your computer.')"
         />
@@ -784,7 +792,7 @@ onUnmounted(() => {
           :submit="send"
           :send-away="sendAfterAttaching"
           @send="sendAnswer"
-          @update:draft="(text) => drafts.write(draftKey, text)"
+          @update:draft="editDraft"
           @interrupt="stop(active.sessionId)"
           @check-status="checkStatus(active.sessionId)"
           @cancel-queued="(id) => takeBack(active!.sessionId, id)"

@@ -829,7 +829,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           compact
           @send="send"
           @interrupt="emit('interrupt')"
-          @update:draft="(text) => emit('update:draft', text)"
+          @update:draft="(text, replaced) => emit('update:draft', text, replaced)"
         />
         <template #tasks="{ active }">
           <TaskTree

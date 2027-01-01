@@ -868,7 +868,7 @@ watch(
               :submit="props.submit ? startWith : undefined"
               @send="startWith"
               @interrupt="cancel"
-              @update:draft="(text) => emit('update:draft', text)"
+              @update:draft="(text, replaced) => emit('update:draft', text, replaced)"
             />
             <div class="said">
               <div class="choices" data-cy="launcher-choices">
