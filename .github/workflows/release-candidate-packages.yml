@@ -1,8 +1,8 @@
-name: Public release candidate Windows package checks
+name: Public release baseline remaining checks
 
 on:
   push:
-    branches: [scratch-0.2.106-windows-checks]
+    branches: [scratch-0.2.106-baseline-followup]
 
 permissions:
   contents: read
@@ -16,8 +16,8 @@ env:
   UPGRADE_PATH_CLAUDE_PORT: '9360'
 
 jobs:
-  packages:
-    name: ${{ matrix.target }} package, recovery, plugins and 0.2.82 upgrade
+  windows-plugins:
+    name: ${{ matrix.target }} existing installer and packaged plugins
     strategy:
       fail-fast: false
       matrix:
@@ -106,6 +106,7 @@ jobs:
           cache-dependency-path: plugins/whatsapp/bridge/go.sum
       - name: Test packaged plugin service with the built Chrome and WhatsApp plugins
         env:
+          GOCACHE: ${{ runner.temp }}/brocrew-go-cache
           TARGET: ${{ matrix.target }}
           RESOURCES: ${{ matrix.resources }}
         run: |
@@ -117,29 +118,71 @@ jobs:
           node plugins/chrome/build.mjs "$RUNNER_TEMP/smoke-plugins/chrome" "$TARGET"
           node plugins/whatsapp/build.mjs "$RUNNER_TEMP/smoke-plugins/whatsapp" "$TARGET"
           node scripts/packaged-plugin-service-check.mjs "$RESOURCES" "$RUNNER_TEMP/smoke-plugins"
-      - name: Uninstall the test copy before starting on 0.2.82
-        shell: pwsh
-        run: |
-          $uninstallers = @(Get-ChildItem -LiteralPath 'apps/desktop/dist/win-unpacked' -Filter 'Uninstall*.exe')
-          if ($uninstallers.Count -ne 1) { throw 'Expected one candidate uninstaller' }
-          $uninstall = Start-Process -FilePath $uninstallers[0].FullName -ArgumentList '/S' -Wait -PassThru
-          if ($uninstall.ExitCode -ne 0) { throw "Uninstall exited $($uninstall.ExitCode)" }
-      - name: Fetch the 0.2.82 public installer and its release receipt
-        env:
-          GH_TOKEN: ${{ github.token }}
+
+  upgrades:
+    name: 0.2.82 direct upgrade on ${{ matrix.os }} with existing installer
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            os: mac
+            package_run: 53153821683
+            artifact: unsigned-0.2.106-darwin-arm64
+            installer: BroCrew-0.2.106-arm64.dmg
+            sha256: 93ee2efcf76638575f42d7300ef396a7fda803b695cc7653fd019708de05d739
+          - runner: windows-2022
+            os: windows
+            package_run: 53152311672
+            artifact: unsigned-0.2.106-win32-x64
+            installer: BroCrew-Setup-0.2.106-x64.exe
+            sha256: 08176d686935f5a689d755252d8b3acb0519c580ae52f9ff1949d93ae219e224
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 65
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Verify exact release source
         run: |
           set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+      - uses: ./.github/actions/setup-desktop
+      - uses: actions/download-artifact@v8
+        with:
+          run-id: ${{ matrix.package_run }}
+          name: ${{ matrix.artifact }}
+          github-token: ${{ github.token }}
+          path: apps/desktop/dist
+      - name: Verify installer and download the 0.2.82 predecessor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INSTALLER: ${{ matrix.installer }}
+          INSTALLER_SHA: ${{ matrix.sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(tr -d '\r\n' < apps/desktop/dist/source.txt)" = "$SOURCE $TREE"
+          node --input-type=module -e '
+            import {createReadStream} from "node:fs";
+            import {createHash} from "node:crypto";
+            const hasher = createHash("sha256");
+            for await (const chunk of createReadStream("apps/desktop/dist/" + process.env.INSTALLER)) hasher.update(chunk);
+            const sha = hasher.digest("hex");
+            if (sha !== process.env.INSTALLER_SHA) throw new Error("Installer SHA-256 differs: " + sha);
+            console.log(process.env.INSTALLER + " verified SHA-256 " + sha);
+          '
           mkdir -p upgrade-path-beta upgrade-path-evidence
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.2.82" > upgrade-path-evidence/beta-release.json
-          if [[ "$RUNNER_OS" = macOS ]]; then
-            asset='*-arm64*.dmg'
-          else
-            asset='*-Setup-*-x64*.exe'
-          fi
-          gh release download v0.2.82 --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir upgrade-path-beta
-      - name: Install the 0.2.82 fixture, then upgrade with these exact bytes
+          if [[ "$RUNNER_OS" = macOS ]]; then pattern='*-arm64*.dmg'; else pattern='*-Setup-*-x64*.exe'; fi
+          gh release download v0.2.82 --repo "$GITHUB_REPOSITORY" --pattern "$pattern" --dir upgrade-path-beta
+      - name: Upgrade from 0.2.82 in an unseeded runner
         env:
-          UPGRADE_OS: ${{ matrix.upgrade_os }}
+          UPGRADE_OS: ${{ matrix.os }}
           BROCREW_SKIP_UPDATE_CHECK: '1'
           UPGRADE_PATH_CLAUDE_PORT: ''
         run: >
@@ -151,9 +194,51 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: public-0.2.106-evidence-${{ matrix.target }}
-          path: |
-            ${{ runner.temp }}/recovery-evidence
-            upgrade-path-evidence
-          if-no-files-found: ignore
+          name: public-0.2.106-upgrade-${{ matrix.os }}
+          path: upgrade-path-evidence
+          if-no-files-found: warn
+          retention-days: 7
+
+  release-size:
+    name: Full-size workspace with the production query budgets
+    runs-on: macos-15
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Verify exact release source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          mkdir -p "$RUNNER_TEMP/release-size"
+          printf '%s %s\n' "$SOURCE" "$TREE" > "$RUNNER_TEMP/release-size/source.txt"
+      - uses: ./.github/actions/setup-desktop
+      - name: Allow enough elapsed time to seed the fixture, retaining both 60-second limits
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          test = Path("apps/desktop/gate-only/window-workspace-memory.test.ts")
+          text = test.read_text()
+          assert text.count("  15 * 60_000,\n") == 1
+          assert text.count("toBeLessThanOrEqual(60_000)") == 2
+          test.write_text(text.replace("  15 * 60_000,\n", "  35 * 60_000,\n"))
+          PY
+          git diff -- apps/desktop/gate-only/window-workspace-memory.test.ts |
+            tee "$RUNNER_TEMP/release-size/runner-time-allowance.diff"
+          pnpm exec vitest run --config vitest.gate-only.config.ts \
+            --project gate-only-desktop apps/desktop/gate-only/window-workspace-memory.test.ts \
+            --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/release-size/full-size.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-size-0.2.106
+          path: ${{ runner.temp }}/release-size
+          if-no-files-found: warn
           retention-days: 7
