@@ -4,6 +4,7 @@ import { appendFileSync, copyFileSync, existsSync, readFileSync, rmSync, writeFi
 import { join } from 'node:path'
 import { app, browser, cleanup, cy, data, desktopPid, fakeClaude, home, install, nativeShot, note, out, page, powershell, quit, shot, sleep, start, windows } from './desktop.mjs'
 import { setSystemNotice, watchReminder } from './attention.mjs'
+import { forceRefusalAndRetry, measureOrdinaryRestarts } from './cold-server-measurements.mjs'
 
 import { verifyCodexAnswer, verifyVersion } from './release-checks.mjs'
 
@@ -439,67 +440,26 @@ async function readServerSend(prompt, tag, result = {}) {
 }
 
 async function focusedServerWalk() {
-  await install('public')
+  await install(publicVersion === '0.2.106' ? 'candidate' : 'public')
   await start()
-  await verifyVersion(publicVersion, 'old')
+  await verifyVersion(publicVersion, 'original')
   await fakeClaude()
   await addServer()
-  const initialPrompt = 'Please start the garden survey slowly and keep working while I update.'
-  const conversation = await sendNew(initialPrompt, { at: 'server' })
-  await check('live Linux turn at the old app close', async () => {
-    for (let attempt = 0; attempt < 24; attempt++) {
-      const receipt = await remoteEvidence('old-live-turn')
-      if (receipt.includes(initialPrompt) && receipt.includes('holding 120 s') &&
-          !receipt.includes('claude turn 1: answered')) return true
-      await sleep(1500)
-    }
-    throw new Error('The live turn was never observed before close.')
+  const prompt = 'Please describe the garden gate before the restart comparison.'
+  const id = await sendNew(prompt, { at: 'server' })
+  await check('the initial server conversation answers once', async () => {
+    await serverAnswers(prompt).first().waitFor({ timeout: 155000 })
+    await remoteEvidence('initial-server-answer')
+    asExpected(await serverAnswers(prompt).count() === 1, 'Expected one initial answer.')
   })
-  await quit()
-  await install('candidate')
-  await start()
-  await verifyVersion('0.2.106', 'new')
-  await check('direct upgrade recovers the same turn', async () => {
-    await openSession(conversation)
-    try {
-      await serverAnswers(initialPrompt).first().waitFor({ timeout: 170000 })
-    } finally {
-      await remoteEvidence('new-original-answer')
-    }
-    asExpected(await serverAnswers(initialPrompt).count() === 1, 'Expected exactly one original answer.')
-  })
-  await check('direct upgrade sends exactly once', () =>
-    verifyServerSend(conversation, 'Please record the greenhouse door after the update.', 'new-follow-up'))
-  await quit()
-  await install('public')
-  await start()
-  await verifyVersion(publicVersion, 'back')
-  await optionalCheck('send once after going back', () =>
-    verifyServerSend(conversation, 'Please record the garden tap after going back.', 'back-follow-up'))
-  await quit()
-  await install('candidate')
-  await start()
-  await verifyVersion('0.2.106', 'forward')
-  const prompt = 'Please record the garden gate after moving forward again.'
-  const delivered = await optionalCheck('send once after moving forward again', () =>
-    verifyServerSend(conversation, prompt, 'forward-follow-up'))
-  if (delivered) return
-  await optionalCheck('retry the retained draft once after the connection settles', async () => {
-    const file = join(out, 'forward-follow-up-counts.json')
-    asExpected(existsSync(file), 'The first click did not produce a delivery receipt.')
-    const first = JSON.parse(readFileSync(file, 'utf8'))
-    asExpected(first.requests === 0 && first.submitted === 0 && first.answers === 0 && first.draft === prompt,
-      'The first attempt was not known undelivered with its exact draft preserved.')
-    await sleep(60000)
-    const afterWait = await remoteEvidence('forward-before-retry')
-    asExpected(!afterWait.includes(prompt) && !await serverAnswers(prompt).first().isVisible() &&
-      (await cy('prompt-input').inputValue()) === prompt,
-      'The first attempt made progress before the retry, or the draft changed.')
-    await cy('send-prompt').click()
-    await serverAnswers(prompt).first().waitFor({ timeout: 155000 }).catch(() => {})
-    await remoteEvidence('forward-retry')
-    return readServerSend(prompt, 'forward-retry')
-  })
+  const options = { version: publicVersion, openConversation: () => openSession(id) }
+  if (process.env.WALK_PROBE === 'refusal') {
+    await check('the same retained draft sends exactly once after recovery', () => forceRefusalAndRetry(options))
+  } else {
+    await check('first send after ordinary restart', () => measureOrdinaryRestarts({
+      ...options, samples: Number(process.env.WALK_SAMPLES),
+    }))
+  }
 }
 
 try {

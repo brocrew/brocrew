@@ -1,8 +1,8 @@
-name: Mac 0.2.106 after returning to 0.2.82
+name: Mac first server send and retained draft on 0.2.106
 
 on:
   push:
-    branches: [tmp/public-02106-mac-082-forward]
+    branches: [tmp/public-02106-mac-cold-send]
 
 permissions:
   contents: read
@@ -10,17 +10,22 @@ permissions:
 
 jobs:
   walk:
-    name: ${{ matrix.runner }} · ${{ matrix.walk }}
+    name: ${{ matrix.runner }} · ${{ matrix.walk }} · ${{ matrix.probe }}
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
         runner: [macos-15]
-        walk: ['0.2.82']
+        include:
+          - { runner: macos-15, walk: '0.2.106', probe: restart, samples: 3 }
+          - { runner: macos-15, walk: '0.2.94', probe: restart, samples: 1 }
+          - { runner: macos-15, walk: '0.2.106', probe: refusal, samples: 1 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
     env:
       PUBLIC_VERSION: ${{ matrix.walk }}
+      WALK_PROBE: ${{ matrix.probe }}
+      WALK_SAMPLES: ${{ matrix.samples }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,11 +103,9 @@ jobs:
           bash measure/signin.sh
           sudo tail -n 100 out/standin/standin.log | sed -E 's/(Bearer |access_token=)[^ ]+/[fixture credential omitted]/g' > out/standin-requests.txt
       - name: Prepare native macOS screenshot controls
-        if: runner.os == 'macOS' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
         shell: bash
         run: swiftc walk-kit/screen-controls.swift -o "$RUNNER_TEMP/walk-screen-controls"
       - name: Connect the Mac fixture to isolated Linux and walk the upgrade
-        if: runner.os == 'macOS' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
         shell: bash
         run: |
           set -euo pipefail
@@ -126,7 +129,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: public-walk-${{ runner.os }}-${{ matrix.walk }}
+          name: server-first-send-${{ matrix.walk }}-${{ matrix.probe }}
           path: out.tgz.cms
           if-no-files-found: error
           retention-days: 5
