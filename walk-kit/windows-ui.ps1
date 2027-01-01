@@ -88,6 +88,22 @@ public static class TestWindow {
         }, IntPtr.Zero);
         return choice;
     }
+    public static string[] ReadWizardText(IntPtr wizard) {
+        var labels = new List<string>();
+        EnumChildWindows(wizard, (h, l) => {
+            if (!IsWindowVisible(h)) return true;
+            var kind = new StringBuilder(32);
+            GetClassName(h, kind, kind.Capacity);
+            if (kind.ToString() != "Static" && kind.ToString() != "Button") return true;
+            var label = new StringBuilder(2048);
+            IntPtr result;
+            SendMessageTimeout(h, 0x000D, (IntPtr)label.Capacity, label, 2, 1000, out result);
+            string words = label.ToString().Trim();
+            if (words.Length != 0 && !labels.Contains(words)) labels.Add(words);
+            return true;
+        }, IntPtr.Zero);
+        return labels.ToArray();
+    }
     public static int AskToClose(uint wanted) {
         int count = 0;
         EnumWindows((h, l) => {
@@ -143,6 +159,8 @@ try {
             $screenNumber++
             $lastAction = $action
             Save-Screen (Join-Path $Output ("installer-{0}.png" -f $screenNumber))
+            Write-Output "Wizard screen $screenNumber"
+            [TestWindow]::ReadWizardText($handle) | ForEach-Object { Write-Output $_ }
             Write-Output "Visible installer button: $label"
             if ($label -eq 'Finish') {
                 $pageHandle = [TestWindow]::FindWindowEx($handle, [IntPtr]::Zero, '#32770', [NullString]::Value)

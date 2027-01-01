@@ -1,0 +1,218 @@
+name: Signed public 0.2.106 draft smoke
+
+on:
+  push:
+    branches: [tmp/public-02106-signed-smoke, tmp/public-02106-signed-remaining]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON(github.ref_name == 'tmp/public-02106-signed-smoke' && '["macos-26"]' || '["windows-2022"]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 22
+    env:
+      EXPECTED_RELEASE_COMMIT: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
+      SIGNED_SHA256: ${{ runner.os == 'macOS' && 'fcae73db460a29eac7e294c31a0e5805b88a01d7a8d041abab0a99aa990df570' || 'b5d9061c38b4dd41b3ece042ae19e27717446e6e61f23de829ebd186fd12363f' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ runner.os == 'macOS' && 'release-macos-1' || 'release-windows-1' }}
+          path: signed-download
+          run-id: '53189979949'
+          github-token: ${{ github.token }}
+      - name: Install and open the signed Mac download through Launch Services
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          mkdir -p out "$RUNNER_TEMP/signed-mount"
+          test ! -e /Applications/BroCrew.app
+          test ! -e "$HOME/Library/Application Support/@brobot2/desktop"
+          artifact="$(find signed-download -type f -name 'BroCrew-0.2.106-arm64.dmg')"
+          filename='BroCrew-0.2.106-arm64.dmg'
+          test -f "$artifact"
+          delivery="$RUNNER_TEMP/browser-delivery"
+          mkdir -p "$delivery" "$HOME/Downloads" "$HOME/Desktop"
+          cp "$artifact" "$delivery/$filename"
+          image="$HOME/Downloads/$filename"
+          test ! -e "$image"
+          defaults write com.apple.Safari AutoOpenSafeDownloads -bool false || true
+          python3 -m http.server 8869 --bind 127.0.0.1 --directory "$delivery" > out/loopback-download.txt 2>&1 &
+          delivery_pid=$!
+          trap 'kill "$delivery_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..10}; do
+            if curl -fsSI "http://127.0.0.1:8869/$filename" >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          open -a Safari "http://127.0.0.1:8869/$filename"
+          sleep 6
+          screencapture -x out/browser-download-native.png
+          osascript <<'APPLESCRIPT' > out/safari-confirmation.txt 2>&1 || true
+          tell application "System Events"
+            if exists process "Safari" then
+              tell process "Safari"
+                if exists sheet 1 of window 1 then
+                  tell sheet 1 of window 1
+                    if (value of static text of it as text) contains "127.0.0.1" and (exists button "Allow") then
+                      click button "Allow"
+                      return "Allowed the browser to download from the disposable loopback server."
+                    end if
+                  end tell
+                end if
+              end tell
+            end if
+          end tell
+          APPLESCRIPT
+          for attempt in {1..30}; do
+            if [ -f "$image" ] && [ "$(stat -f %z "$image")" = "$(stat -f %z "$artifact")" ]; then break; fi
+            sleep 2
+          done
+          if [ -f "$image" ] && [ "$(stat -f %z "$image")" = "$(stat -f %z "$artifact")" ]; then
+            printf 'The exact signed artifact arrived through Safari from the loopback test download.\n' > out/download-method.txt
+          else
+            screencapture -x out/browser-download-incomplete.png
+            printf 'Safari did not finish the download on the hosted runner. Used the checked artifact with a quarantine marker for the Desktop first open.\n' > out/download-method.txt
+            image="$delivery/$filename"
+          fi
+          shasum -a 256 "$image" | tee out/installer-sha256.txt
+          test "$(awk '{print $1}' out/installer-sha256.txt)" = "$SIGNED_SHA256"
+          if quarantine="$(xattr -p com.apple.quarantine "$image")" && [ -n "$quarantine" ]; then
+            printf 'The disk image carried its browser quarantine marker.\n' > out/quarantine-source.txt
+          else
+            quarantine="0083;$(printf %x "$(date +%s)");Safari;$(uuidgen)"
+            xattr -w com.apple.quarantine "$quarantine" "$image"
+            printf 'The fixture supplied the disk-image quarantine marker.\n' > out/quarantine-source.txt
+          fi
+          shared="/Users/Shared/$filename"
+          test ! -e "$shared"
+          ditto "$image" "$shared"
+          test "$(shasum -a 256 "$shared" | awk '{print $1}')" = "$SIGNED_SHA256"
+          open "$shared"
+          sleep 8
+          screencapture -x out/shared-disk-image-native.png
+          osascript walk-kit/mac-first-open-dialog.applescript inspect > out/disk-image-prompt.txt 2>&1 || true
+          mount=""
+          for attempt in {1..20}; do
+            mount="$(hdiutil info -plist | python3 walk-kit/disk-image-mount.py "$shared")"
+            if [ -n "$mount" ] && [ -d "$mount/BroCrew.app" ]; then break; fi
+            sleep 1
+          done
+          test -n "$mount" && test -d "$mount/BroCrew.app"
+          spctl -a -vv -t open --context context:primary-signature "$shared" 2>&1 | tee out/dmg-gatekeeper.txt
+          desktop_app="$HOME/Desktop/BroCrew.app"
+          test ! -e "$desktop_app"
+          if osascript - "$mount/BroCrew.app" <<'APPLESCRIPT' > out/desktop-copy.txt 2>&1
+          on run argv
+            set sourceApp to POSIX file (item 1 of argv) as alias
+            tell application "Finder" to duplicate sourceApp to desktop
+            return "Finder copied BroCrew.app to the Desktop."
+          end run
+          APPLESCRIPT
+          then
+            test -d "$desktop_app"
+          else
+            if [ ! -d "$desktop_app" ]; then ditto "$mount/BroCrew.app" "$desktop_app"; fi
+            printf 'Used a filesystem copy after the Finder request.\n' >> out/desktop-copy.txt
+          fi
+          screencapture -x out/desktop-copy-native.png
+          hdiutil detach "$mount"
+          if ! xattr -p com.apple.quarantine "$desktop_app" > /dev/null 2>&1; then
+            xattr -r -w com.apple.quarantine "$quarantine" "$desktop_app"
+            printf 'The fixture preserved the disk-image marker on the Desktop copy.\n' >> out/quarantine-source.txt
+          fi
+          codesign --verify --deep --strict --verbose=2 "$desktop_app" 2>&1 | tee out/app-signature.txt
+          xcrun stapler validate "$desktop_app" | tee out/stapler.txt
+          npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
+          open_desktop() {
+            open "$desktop_app" --args --remote-debugging-port=9222
+          }
+          open_desktop
+          sleep 12
+          screencapture -x out/first-open-native.png
+          osascript walk-kit/mac-first-open-dialog.applescript open-known-download > out/launch-confirmation.txt 2>&1 || true
+          sleep 4
+          screencapture -x out/after-confirmation-native.png
+          LOOK_STAGE=first-open CHECK_EMPTY_WORKSPACE=1 node walk-kit/signed-look.mjs
+          spctl -a -vv -t exec "$desktop_app" 2>&1 | tee out/app-gatekeeper.txt
+          lsof -nP -iTCP:9222 -sTCP:LISTEN -t > out/first-launch-pid.txt || true
+          osascript -e 'tell application id "com.brobot2.desktop" to quit'
+          for attempt in {1..20}; do
+            if ! lsof -nP -iTCP:9222 -sTCP:LISTEN -t > /dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          ! lsof -nP -iTCP:9222 -sTCP:LISTEN -t > /dev/null 2>&1
+          open_desktop
+          sleep 8
+          screencapture -x out/reopen-native.png
+          osascript walk-kit/mac-first-open-dialog.applescript inspect > out/reopen-prompt.txt 2>&1 || true
+          LOOK_STAGE=reopen CHECK_EMPTY_WORKSPACE=1 node walk-kit/signed-look.mjs
+          lsof -nP -iTCP:9222 -sTCP:LISTEN -t > out/reopened-pid.txt || true
+          test -s out/first-launch-pid.txt && test -s out/reopened-pid.txt
+          ! cmp -s out/first-launch-pid.txt out/reopened-pid.txt
+      - name: Install and open the signed Windows download from the visible wizard
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner required.' }
+          New-Item -ItemType Directory -Force out | Out-Null
+          $installer = Get-ChildItem signed-download -Recurse -Filter 'BroCrew-Setup-0.2.106-x64.exe' | Select-Object -First 1
+          $digest = (Get-FileHash $installer.FullName -Algorithm SHA256).Hash.ToLower()
+          Set-Content out/installer-sha256.txt $digest
+          if ($digest -ne $env:SIGNED_SHA256) { throw 'Installer checksum differs from the release receipt.' }
+          function Check-Signature($path) {
+            $signature = Get-AuthenticodeSignature $path
+            $entry = [pscustomobject]@{
+              file = Split-Path $path -Leaf
+              status = [string]$signature.Status
+              publisher = $signature.SignerCertificate.Subject
+              timestamped = $null -ne $signature.TimeStamperCertificate
+            }
+            $entry | ConvertTo-Json -Compress | Add-Content out/signatures.jsonl
+            if ($signature.Status -ne 'Valid' -or !$entry.timestamped) { throw "Missing valid timestamped signature on $path." }
+          }
+          Check-Signature $installer.FullName
+          Set-Content -Path $installer.FullName -Stream Zone.Identifier -Value '[ZoneTransfer]','ZoneId=3'
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File walk-kit/windows-ui.ps1 -Mode install -Target $installer.FullName -Output (Resolve-Path out) |
+              Tee-Object -FilePath out/installer-wizard-text.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Visible signed installer did not finish. See the native screenshot.' }
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\BroCrew\BroCrew.exe'
+          Check-Signature $app
+          npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the hosted driver.' }
+          $env:BROCREW_SKIP_UPDATE_CHECK = '1'
+          $homePath = Join-Path $env:RUNNER_TEMP 'signed-walk-home'
+          $env:HOME = $homePath
+          $env:USERPROFILE = $homePath
+          Start-Process $app -ArgumentList '--remote-debugging-port=9222', ('--user-data-dir="' + $homePath + '"')
+          Start-Sleep -Seconds 10
+          & powershell.exe -NoProfile -ExecutionPolicy Bypass -File walk-kit/windows-ui.ps1 -Mode screen -Target unused -Output "$PWD/out/first-open-native.png"
+          $env:CHECK_EMPTY_WORKSPACE = '1'
+          node walk-kit/signed-look.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'The signed app launch check failed.' }
+      - name: Keep only the test evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p out
+          tar -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -in out.tgz -outform DER -out out.tgz.cms walk-kit/evidence.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-look-${{ runner.os }}
+          path: out.tgz.cms
+          if-no-files-found: error
+          retention-days: 5

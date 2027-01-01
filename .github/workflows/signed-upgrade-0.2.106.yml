@@ -1,0 +1,77 @@
+name: Signed public 0.2.106 over a populated public 0.2.94 workspace
+
+on:
+  push:
+    branches: [tmp/public-02106-signed-remaining]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      EXPECTED_RELEASE_COMMIT: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
+      SIGNED_SHA256: ${{ runner.os == 'macOS' && 'fcae73db460a29eac7e294c31a0e5805b88a01d7a8d041abab0a99aa990df570' || 'b5d9061c38b4dd41b3ece042ae19e27717446e6e61f23de829ebd186fd12363f' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ runner.os == 'macOS' && 'release-macos-1' || 'release-windows-1' }}
+          path: signed-download
+          run-id: '53189979949'
+          github-token: ${{ github.token }}
+      - name: Verify the public 0.2.94 installer and prepare the fictional workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          mkdir -p public out
+          if [ "$RUNNER_OS" = macOS ]; then
+            old=BroCrew-0.2.94-arm64.dmg
+            old_sha=41f4ed53d3987213f792e8a49327ee76302e9832cd4d9e11956dd3e66a5fd723
+          else
+            old=BroCrew-Setup-0.2.94-x64.exe
+            old_sha=1742c2fe34fdc25d8a9494e75c26273b7be09b90580e5fab863fa3b95db99c55
+          fi
+          curl --fail --location --retry 2 --silent --show-error \
+            -o "public/$old" "https://github.com/brocrew/brocrew/releases/download/v0.2.94/$old"
+          openssl dgst -sha256 "public/$old" | tee out/public-installer-sha256.txt
+          test "$(awk '{print $NF}' out/public-installer-sha256.txt)" = "$old_sha"
+          npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
+          bash walk-kit/start-fixture.sh walk-kit/update-fixture.json
+          node walk-kit/signed-upgrade.mjs seed
+      - name: Open the signed Mac upgrade over the populated workspace
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash walk-kit/signed-mac-upgrade.sh
+      - name: Open the signed Windows upgrade over the populated workspace
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./walk-kit/signed-windows-upgrade.ps1
+      - name: Keep only test receipts and screenshots
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          tar -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -in out.tgz -outform DER -out out.tgz.cms walk-kit/evidence.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: signed-upgrade-${{ runner.os }}
+          path: out.tgz.cms
+          if-no-files-found: error
+          retention-days: 5
