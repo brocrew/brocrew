@@ -39,11 +39,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          persist-credentials: false
-      - name: Preserve the delivery recipient certificate
-        run: git show HEAD:qualification/recipient.pem > "$RUNNER_TEMP/recipient.pem"
-      - uses: actions/checkout@v7
-        with:
           ref: ${{ env.SOURCE }}
           persist-credentials: false
           fetch-depth: 0
@@ -70,7 +65,7 @@ jobs:
           set -euo pipefail
           pnpm --filter @brobot2/desktop package:mac-beta dmg zip dir --publish never \
             -c.publish.provider=github -c.publish.owner=brocrew -c.publish.repo=brocrew
-      - name: Record exact bytes and seal the installer
+      - name: Record and keep the exact unsigned installer
         env:
           INSTALLER: ${{ matrix.installer }}
         run: |
@@ -87,11 +82,10 @@ jobs:
             console.log(sha.digest("hex") + "  " + process.env.INSTALLER);
           ' "$installer" | tee "$out/SHA256SUMS"
           printf '%s %s\n' "$SOURCE" "$TREE" > "$out/source.txt"
-          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
-            -in "$installer" -out "$out/$INSTALLER.cms" "$RUNNER_TEMP/recipient.pem"
+          cp "$installer" "$out/$INSTALLER"
       - uses: actions/upload-artifact@v7
         with:
-          name: sealed-public-0.2.106-${{ matrix.target }}
+          name: unsigned-0.2.106-${{ matrix.target }}
           path: ${{ runner.temp }}/installer
           compression-level: 0
           if-no-files-found: error
