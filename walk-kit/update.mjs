@@ -418,6 +418,10 @@ function recordBoundary(stage, id) {
 
 async function verifyServerSend(id, prompt, tag) {
   const result = await sendOnServer(id, prompt, tag)
+  return readServerSend(prompt, tag, result)
+}
+
+async function readServerSend(prompt, tag, result = {}) {
   const draft = await cy('prompt-input').inputValue()
   const submitted = await cy('transcript').getByText(prompt, { exact: true }).count()
   const answers = await serverAnswers(prompt).count()
@@ -548,8 +552,29 @@ async function focusedServerWalk() {
     await cy('transcript').getByText(codex.answer, { exact: true }).first().waitFor()
     await shot('forward-codex-conversation')
   })
-  if (recovered) await optionalCheck('the Linux conversation answers after moving forward again', () =>
-    verifyServerSend(initial, 'Please record the garden gate after moving forward again.', 'forward-server-follow-up'))
+  if (!recovered) return
+  const forwardPrompt = 'Please record the garden gate after moving forward again.'
+  const delivered = await optionalCheck('send once after moving forward again', () =>
+    verifyServerSend(initial, forwardPrompt, 'forward-server-follow-up'))
+  if (delivered) return
+  await optionalCheck('retry the retained draft once after the connection settles', async () => {
+    const file = join(out, 'forward-server-follow-up-counts.json')
+    asExpected(existsSync(file), 'The first click did not produce a delivery receipt.')
+    const first = JSON.parse(readFileSync(file, 'utf8'))
+    asExpected(first.requests === 0 && first.submitted === 0 && first.answers === 0 && first.draft === forwardPrompt,
+      'The first attempt was not known undelivered with its exact draft preserved.')
+    await sleep(60000)
+    const started = performance.now()
+    const afterWait = await remoteEvidence('forward-before-retry')
+    note('Direct SSH service and model-log check took ' + Math.round(performance.now() - started) + ' ms.')
+    asExpected(!afterWait.includes(forwardPrompt) && !await serverAnswers(forwardPrompt).first().isVisible() &&
+      (await cy('prompt-input').inputValue()) === forwardPrompt,
+      'The first attempt made progress before the retry, or the draft changed.')
+    await cy('send-forwardPrompt').click()
+    await serverAnswers(forwardPrompt).first().waitFor({ timeout: 155000 }).catch(() => {})
+    await remoteEvidence('forward-retry')
+    return readServerSend(forwardPrompt, 'forward-retry')
+  })
 }
 
 try {
