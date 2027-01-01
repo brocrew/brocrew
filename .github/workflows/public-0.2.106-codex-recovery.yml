@@ -1,7 +1,7 @@
-name: Codex recovery on public 0.2.94 and 0.2.106
+name: Codex recovery on the final public 0.2.106 installer
 on:
   push:
-    branches: [tmp/public-02106-codex-recovery-compare]
+    branches: [tmp/public-02106-final-codex]
 permissions:
   contents: read
   actions: read
@@ -28,7 +28,7 @@ jobs:
         with:
           name: unsigned-0.2.106-darwin-arm64
           path: candidate
-          run-id: '53153821683'
+          run-id: '53157017734'
           github-token: ${{ github.token }}
       - if: matrix.version == '0.2.94'
         name: Download the published Mac installer
@@ -46,8 +46,8 @@ jobs:
           case "$VERSION" in
             0.2.94) expected=41f4ed53d3987213f792e8a49327ee76302e9832cd4d9e11956dd3e66a5fd723 ;;
             0.2.106)
-              expected=93ee2efcf76638575f42d7300ef396a7fda803b695cc7653fd019708de05d739
-              test "$(tr -d '\r\n' < candidate/source.txt)" = 'bf17ac6d03555340a88269ca4a357c7a487f5165 71ea99ca23f39bfc8b05b62be8c3afe150421e95'
+              expected=0b397a1f268d5a59a3678a863e0f2bee5f032edd1d521824994018ecffc64cdd
+              test "$(tr -d '\r\n' < candidate/source.txt)" = '351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb cde602db4d70cb00fe6ad8a33e08b61ebc3410fe'
               cp candidate/source.txt out/source.txt ;;
           esac
           test "$actual" = "$expected"
