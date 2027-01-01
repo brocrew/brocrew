@@ -2,7 +2,7 @@ name: Signed public 0.2.106 over a populated public 0.2.94 workspace
 
 on:
   push:
-    branches: [tmp/public-02106-signed-remaining]
+    branches: [tmp/public-02106-signed-remaining, tmp/public-02106-signed-mac-upgrade]
 
 permissions:
   contents: read
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-26, windows-2022]
+        runner: ${{ fromJSON(github.ref_name == 'tmp/public-02106-signed-mac-upgrade' && '["macos-26"]' || '["macos-26","windows-2022"]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     env:

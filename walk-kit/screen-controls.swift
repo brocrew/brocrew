@@ -23,7 +23,7 @@ case "escape":
 case "control-center":
     let bounds = CGDisplayBounds(CGMainDisplayID())
     click(CGPoint(x: bounds.maxX - 172, y: bounds.minY + 11))
-case "accept-safari-loopback-download", "open-verified-download":
+case "accept-safari-loopback-download", "open-verified-download", "replace-older-brocrew":
     guard args.count == 2 else { fatalError("Give the current native screenshot path.") }
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
@@ -37,6 +37,10 @@ case "accept-safari-loopback-download", "open-verified-download":
         guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.Safari",
               visible.contains("allow downloads"), visible.contains("127.0.0.1") else { exit(2) }
         button = "Allow"
+    } else if args.first == "replace-older-brocrew" {
+        guard visible.contains("an older item named"), visible.contains("brocrew"),
+              visible.contains("replace it with the newer one") else { exit(2) }
+        button = "Replace"
     } else {
         guard visible.contains("brocrew"), visible.contains("downloaded from the internet"),
               visible.contains("are you sure you want to open") else { exit(2) }

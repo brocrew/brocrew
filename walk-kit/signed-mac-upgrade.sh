@@ -32,31 +32,14 @@ end run
 APPLESCRIPT
 sleep 4
 screencapture -x out/signed-upgrade-finder-prompt.png
-osascript <<'APPLESCRIPT' > out/signed-upgrade-finder-prompt.txt 2>&1 || true
-tell application "System Events" to tell process "Finder"
-  repeat with oneWindow in windows
-    set containers to {oneWindow}
-    try
-      set containers to containers & sheets of oneWindow
-    end try
-    repeat with oneContainer in containers
-      set labels to ""
-      try
-        repeat with aLabel in static texts of oneContainer
-          set labels to labels & (value of aLabel as text) & linefeed
-        end repeat
-      end try
-      if labels contains "BroCrew" and (exists button "Replace" of oneContainer) then
-        click button "Replace" of oneContainer
-        return labels & "Button selected: Replace"
-      else if labels contains "BroCrew" and class of oneContainer is sheet then
-        return "Unrecognized Finder prompt:" & linefeed & labels
-      end if
-    end repeat
-  end repeat
-  return "The expected Finder Replace prompt was not available to System Events."
-end tell
-APPLESCRIPT
+osascript walk-kit/mac-first-open-dialog.applescript replace-older-brocrew \
+  > out/signed-upgrade-finder-prompt.txt 2>&1 || true
+if ! grep -q '^Button selected: Replace' out/signed-upgrade-finder-prompt.txt; then
+  swiftc walk-kit/screen-controls.swift -o "$RUNNER_TEMP/native-controls"
+  screencapture -x out/signed-upgrade-finder-current.png
+  "$RUNNER_TEMP/native-controls" replace-older-brocrew out/signed-upgrade-finder-current.png \
+    > out/signed-upgrade-finder-ocr.txt 2>&1 || true
+fi
 for attempt in {1..20}; do
   version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$application/Contents/Info.plist" 2>/dev/null || true)
   if [ "$version" = 0.2.106 ]; then
@@ -82,8 +65,7 @@ if ! xattr -p com.apple.quarantine "$application" > /dev/null 2>&1; then
 fi
 codesign --verify --deep --strict --verbose=2 "$application" 2>&1 | tee out/signed-app-signature.txt
 xcrun stapler validate "$application" | tee out/signed-app-stapler.txt
-hdiutil detach "$mount"
-trap - EXIT
+hdiutil detach "$mount" > out/signed-upgrade-detach.txt 2>&1 || true
 
 fixture_home="$RUNNER_TEMP/fictional-walk-home"
 workspace="$fixture_home/Library/Application Support/@brobot2/desktop"
