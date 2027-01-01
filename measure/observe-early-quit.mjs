@@ -59,9 +59,16 @@ function stagedMessages(id) {
 const snapshot = (id) => ({
   drafts: sql(`SELECT slot, json_extract(entry,'$.text') AS text FROM draft
     WHERE slot='session:${sentOwner}' OR instr(entry,'Fictional quit probe ' || '${id}')>0`, true),
-  words: sql(`SELECT session_id AS owner,type,ordinal,payload FROM events
+  words: sql(`WITH marked AS (
+      SELECT json_extract(payload, '$.messageId') AS message_id FROM events
+      WHERE session_id IN ('${sentOwner}','${heldOwner}') AND type='message_queued'
+      AND instr(payload,'Fictional quit probe ' || '${id}')>0
+    )
+    SELECT session_id AS owner,type,ordinal,payload FROM events
     WHERE session_id IN ('${sentOwner}','${heldOwner}') AND
-    (instr(payload,'Fictional quit probe ' || '${id}')>0 OR instr(payload,'"${id}-held"')>0)
+    (instr(payload,'Fictional quit probe ' || '${id}')>0 OR instr(payload,'"${id}-held"')>0
+      OR json_extract(payload,'$.messageId') IN (SELECT message_id FROM marked)
+      OR json_extract(payload,'$.messageIds[0]') IN (SELECT message_id FROM marked))
     ORDER BY session_id,ordinal`, true),
 })
 
@@ -182,8 +189,8 @@ async function fixed(build, repeat) {
   const before = snapshot(id)
   const run = await launch(id, true)
   await sleep(Math.max(0, run.at + 22_000 - Date.now()))
-  const beforeQuit = await ui(run).catch(() => null)
-  await screenshot(run, 'before-quit')
+  const picture = screenshot(run, 'before-quit')
+  const beforeQuit = Promise.race([ui(run).catch(() => null), sleep(2500, null, { ref: false })])
   await sleep(Math.max(0, run.at + 25_000 - Date.now()))
   const listAnsweredAtQuit = await exists(run.trace + '.listing-complete')
   const ending = await quit(run, repeat)
@@ -196,7 +203,8 @@ async function fixed(build, repeat) {
   const afterReopen = snapshot(id)
   await quit(next, false, false)
   await writeFile(join(results, id + '.json'), JSON.stringify({
-    build, repeat, beforeQuit, listAnsweredAtQuit, ending, before, afterQuit, fullListingOnReopen, reopened, afterReopen,
+    build, repeat, beforeQuit: await beforeQuit, picturedBeforeQuit: await picture,
+    listAnsweredAtQuit, ending, before, afterQuit, fullListingOnReopen, reopened, afterReopen,
   }))
 }
 
@@ -235,17 +243,27 @@ async function interactive(build) {
   } catch (e) {
     issue = String(e)
   }
+  const listAnsweredAtQuit = await exists(run.trace + '.listing-complete')
   const ending = await quit(run, false)
-  console.log(JSON.stringify({build, live: true, issue, ending}))
+  console.log(JSON.stringify({build, live: true, issue, listAnsweredAtQuit, ending}))
   const afterQuit = snapshot(id)
   const next = await launch(id + '-reopen', false)
   await afterListing(next)
+  if (stage !== undefined) {
+    for (const until = Date.now() + 15_000; Date.now() < until;) {
+      const arrived = (await receipts(id)).flatMap((entry) => entry.texts)
+      if (arrived.some((line) => line.includes(id + ' waiting'))) break
+      await sleep(200)
+    }
+  }
   const reopened = await ui(next).catch(() => null)
   await screenshot(next, 'reopened')
   const afterReopen = snapshot(id)
-  const received = await receipts(id)
   await quit(next, false, false)
-  await writeFile(join(results, id + '.json'), JSON.stringify({ stage, issue, ending, reopened, afterQuit, afterReopen, received }))
+  const received = await receipts(id)
+  await writeFile(join(results, id + '.json'), JSON.stringify({
+    stage, issue, listAnsweredAtQuit, ending, reopened, afterQuit, afterReopen, received,
+  }))
 }
 
 // Give the measured conversation one resumable thread on the credential-free local provider.

@@ -20,8 +20,13 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     userAgent: 'fixture/0.177.3', codexHome: process.env.CODEX_HOME,
     platformFamily: 'unix', platformOs: 'macos',
   })
-  if (method === 'getAuthStatus') return response(id, { authMethod: 'apikey', authToken: null, requiresOpenaiAuth: false })
-  if (method === 'account/read') return response(id, { account: { type: 'apiKey' }, requiresOpenaiAuth: false })
+  if (method === 'getAuthStatus')
+    return response(id, { authMethod: 'chatgpt', authToken: null, requiresOpenaiAuth: false })
+  if (method === 'account/read')
+    return response(id, {
+      account: { type: 'chatgpt', email: 'fixture@example.invalid', planType: 'pro' },
+      requiresOpenaiAuth: false,
+    })
   if (method === 'model/list') return response(id, {
     data: [{ id: 'gpt-5', model: 'gpt-5', displayName: 'Fictional Model', description: 'Local fixture',
       isDefault: true, hidden: false, upgrade: null, upgradeInfo: null, availabilityNux: null,
