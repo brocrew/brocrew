@@ -1,0 +1,211 @@
+name: Public release candidate packages
+
+on:
+  push:
+    branches: [scratch-0.2.106-packages]
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: bf17ac6d03555340a88269ca4a357c7a487f5165
+  TREE: 71ea99ca23f39bfc8b05b62be8c3afe150421e95
+  VERSION: 0.2.106
+  BROCREW_RELEASE_BUILD: '1'
+  UPGRADE_PATH_CLAUDE_PORT: '9360'
+
+jobs:
+  packages:
+    name: ${{ matrix.target }} package, recovery, plugins and 0.2.82 upgrade
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            target: darwin-arm64
+            upgrade_os: mac
+            installer: BroCrew-0.2.106-arm64.dmg
+            resources: apps/desktop/dist/mac-arm64/BroCrew.app/Contents/Resources
+          - runner: windows-2022
+            target: win32-x64
+            upgrade_os: windows
+            installer: BroCrew-Setup-0.2.106-x64.exe
+            resources: apps/desktop/dist/win-unpacked/resources
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Preserve the delivery recipient certificate
+        run: git show HEAD:qualification/recipient.pem > "$RUNNER_TEMP/recipient.pem"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify source, ancestry and version
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          git merge-base --is-ancestor 8792bb3451726ff17486c8bb73c82949d1054ec6 HEAD
+          test "$(node -p "require('./apps/desktop/package.json').version")" = "$VERSION"
+          printf 'Source %s tree %s, release flags enabled\n' "$SOURCE" "$TREE"
+      - uses: ./.github/actions/setup-desktop
+        env:
+          npm_config_package_import_method: ${{ runner.os == 'Windows' && 'copy' || '' }}
+      - name: Build release-mode app with an unsigned installer on Windows
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          pnpm --filter @brobot2/desktop package:win --publish never \
+            -c.publish.provider=github -c.publish.owner=brocrew -c.publish.repo=brocrew
+      - name: Build release-mode Mac app with the ad-hoc test identity
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          pnpm --filter @brobot2/desktop package:mac-beta dmg zip dir --publish never \
+            -c.publish.provider=github -c.publish.owner=brocrew -c.publish.repo=brocrew
+      - name: Record exact bytes and seal the installer
+        env:
+          INSTALLER: ${{ matrix.installer }}
+        run: |
+          set -euo pipefail
+          installer="apps/desktop/dist/$INSTALLER"
+          test -s "$installer"
+          out="$RUNNER_TEMP/installer"
+          mkdir -p "$out"
+          node --input-type=module -e '
+            import { createHash } from "node:crypto";
+            import { createReadStream } from "node:fs";
+            const sha = createHash("sha256");
+            for await (const bytes of createReadStream(process.argv[1])) sha.update(bytes);
+            console.log(sha.digest("hex") + "  " + process.env.INSTALLER);
+          ' "$installer" | tee "$out/SHA256SUMS"
+          printf '%s %s\n' "$SOURCE" "$TREE" > "$out/source.txt"
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
+            -in "$installer" -out "$out/$INSTALLER.cms" "$RUNNER_TEMP/recipient.pem"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sealed-public-0.2.106-${{ matrix.target }}
+          path: ${{ runner.temp }}/installer
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 2
+      - name: Install the separately supplied Claude Code
+        id: claude
+        run: node scripts/install-tested-claude.mjs
+      - name: Check the built Mac app and disk image
+        if: runner.os == 'macOS'
+        env:
+          BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
+          INSTALLER: ${{ matrix.installer }}
+        run: node scripts/macos-packaged-check.mjs apps/desktop/dist/mac-arm64/BroCrew.app "apps/desktop/dist/$INSTALLER"
+      - name: Check the built Windows app
+        if: runner.os == 'Windows'
+        env:
+          BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
+        run: node scripts/windows-packaged-check.mjs apps/desktop/dist/win-unpacked
+      - name: Check update metadata bytes
+        env:
+          RESOURCES: ${{ matrix.resources }}
+        run: node scripts/release-check.mjs apps/desktop/dist "$VERSION" brocrew/brocrew "$RESOURCES/app-update.yml"
+      - name: Recovery through the app's real entry
+        env:
+          BROBOT_RECOVERY_EVIDENCE: ${{ runner.temp }}/recovery-evidence
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" = macOS ]]; then
+            exe=apps/desktop/dist/mac-arm64/BroCrew.app/Contents/MacOS/BroCrew
+          else
+            exe=apps/desktop/dist/win-unpacked/BroCrew.exe
+          fi
+          node scripts/recovery-real-entry-check.mjs --packaged "$exe"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: plugins/whatsapp/bridge/go.sum
+      - name: Test packaged plugin service with the built Chrome and WhatsApp plugins
+        env:
+          TARGET: ${{ matrix.target }}
+          RESOURCES: ${{ matrix.resources }}
+        run: |
+          set -euo pipefail
+          npm ci --prefix plugins/chrome --ignore-scripts --no-audit --no-fund
+          npm ci --prefix plugins/whatsapp --ignore-scripts --no-audit --no-fund
+          export BROCREW_PLUGIN_SOURCE_COMMIT="$SOURCE"
+          export BROCREW_GO="$(node -p "require('node:path').join(process.argv[1], 'bin', process.platform === 'win32' ? 'go.exe' : 'go')" "$(go env GOROOT)")"
+          node plugins/chrome/build.mjs "$RUNNER_TEMP/smoke-plugins/chrome" "$TARGET"
+          node plugins/whatsapp/build.mjs "$RUNNER_TEMP/smoke-plugins/whatsapp" "$TARGET"
+          node scripts/packaged-plugin-service-check.mjs "$RESOURCES" "$RUNNER_TEMP/smoke-plugins"
+      - name: Fetch the 0.2.82 public installer and its release receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p upgrade-path-beta upgrade-path-evidence
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.2.82" > upgrade-path-evidence/beta-release.json
+          if [[ "$RUNNER_OS" = macOS ]]; then
+            asset='*-arm64*.dmg'
+          else
+            asset='*-Setup-*-x64*.exe'
+          fi
+          gh release download v0.2.82 --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir upgrade-path-beta
+      - name: Install the 0.2.82 fixture, then upgrade with these exact bytes
+        env:
+          UPGRADE_OS: ${{ matrix.upgrade_os }}
+          BROCREW_SKIP_UPDATE_CHECK: '1'
+          UPGRADE_PATH_CLAUDE_PORT: ''
+        run: >
+          node scripts/upgrade-path.mjs --os "$UPGRADE_OS"
+          --beta-tag v0.2.82 --beta-dir upgrade-path-beta
+          --beta-release upgrade-path-evidence/beta-release.json
+          --candidate-dir apps/desktop/dist --candidate-version "$VERSION"
+          --source-sha "$SOURCE" --ordinary-only --evidence upgrade-path-evidence
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: public-0.2.106-evidence-${{ matrix.target }}
+          path: |
+            ${{ runner.temp }}/recovery-evidence
+            upgrade-path-evidence
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release-size:
+    name: Full-size fictional workspace under production memory limits
+    runs-on: macos-15
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - name: Verify exact release source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git rev-parse HEAD^{tree})" = "$TREE"
+          mkdir -p "$RUNNER_TEMP/release-size"
+          printf '%s %s\n' "$SOURCE" "$TREE" | tee "$RUNNER_TEMP/release-size/source.txt"
+      - uses: ./.github/actions/setup-desktop
+      - name: Run the required standalone full-size workspace qualification
+        run: |
+          set -euo pipefail
+          pnpm exec vitest run --config vitest.gate-only.config.ts \
+            --project gate-only-desktop apps/desktop/gate-only/window-workspace-memory.test.ts \
+            --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/release-size/full-size.log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-size-0.2.106
+          path: ${{ runner.temp }}/release-size
+          if-no-files-found: warn
+          retention-days: 7
