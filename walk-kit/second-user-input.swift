@@ -17,7 +17,7 @@ if args == ["switch-menu"] {
     let bounds = CGDisplayBounds(CGMainDisplayID())
     guard bounds.width == 1024 else { exit(2) }
     click(CGPoint(x: bounds.maxX - 217, y: bounds.minY + 11))
-} else if args.count == 3 && ["click", "see"].contains(args[0]) {
+} else if args.count == 3 && ["click", "see", "choose-user"].contains(args[0]) {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     try VNImageRequestHandler(url: URL(fileURLWithPath: args[1])).perform([request])
@@ -30,7 +30,12 @@ if args == ["switch-menu"] {
     let bounds = CGDisplayBounds(CGMainDisplayID())
     let point = CGPoint(x: bounds.minX + match.boundingBox.midX * bounds.width,
                         y: bounds.minY + (1 - match.boundingBox.midY) * bounds.height)
-    click(point)
+    if args[0] == "choose-user" {
+        guard point.y - bounds.minY < 160 else { exit(2) }
+        click(CGPoint(x: point.x, y: point.y - 34))
+    } else {
+        click(point)
+    }
 } else if args == ["type-login-password"] {
     guard let password = readLine(), !password.isEmpty else { exit(2) }
     let characters = Array(password.utf16)

@@ -110,8 +110,9 @@ if ! grep -q 'Opened the fast user switching menu' out/switch-request.txt; then
 fi
 sleep 3
 photo 04-user-switching-menu
-if test -f out/04-user-switching-menu.png && "$RUNNER_TEMP/second-user-input" click out/04-user-switching-menu.png "$full_name"; then
-  sleep 4
+if test -f out/04-user-switching-menu.png && "$RUNNER_TEMP/second-user-input" choose-user out/04-user-switching-menu.png "$full_name"; then
+  sleep 6
+  record "Console after selecting the trial user: $(stat -f %Su /dev/console)."
   photo 04-login-prompt
   if test -f out/04-login-prompt.png &&
       "$RUNNER_TEMP/second-user-input" see out/04-login-prompt.png "$full_name" &&
