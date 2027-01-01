@@ -22,7 +22,8 @@ function Test-ArtifactSignature($path) {
     if ($signature.Status -ne 'Valid' -or !$entry.timestamped) { throw "Missing valid timestamped signature on $path." }
 }
 Test-ArtifactSignature $installer.FullName
-Set-Content -Path $installer.FullName -Stream Zone.Identifier -Value '[ZoneTransfer]','ZoneId=3'
+$zone = Get-Item -LiteralPath $installer.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue
+Set-Content out/installer-delivery.txt "Direct hosted artifact. Browser zone metadata present: $($null -ne $zone)."
 . ./walk-kit/visible-signed-installer.ps1
 Invoke-VisibleSignedInstaller $installer.FullName 'out' 'signed-upgrade-wizard-text.txt'
 Test-ArtifactSignature $app
