@@ -2,7 +2,7 @@ name: Public 0.2.106 installed-app walks
 
 on:
   push:
-    branches: [tmp/public-02106-mac-roundtrip]
+    branches: [tmp/public-02106-final-mac]
 
 permissions:
   contents: read
@@ -16,7 +16,9 @@ jobs:
       max-parallel: 3
       matrix:
         runner: [macos-15]
-        walk: ['0.2.94']
+        walk: [fresh, '0.2.94', '0.2.82']
+        include:
+          - { runner: macos-15, walk: known }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
     env:
@@ -32,15 +34,15 @@ jobs:
         with:
           name: unsigned-0.2.106-darwin-arm64
           path: candidate-download
-          run-id: '53153821683'
+          run-id: '53157017734'
           github-token: ${{ github.token }}
       - name: Verify the installer bytes and record provenance
         shell: bash
         env:
-          CANDIDATE_COMMIT: bf17ac6d03555340a88269ca4a357c7a487f5165
-          CANDIDATE_TREE: 71ea99ca23f39bfc8b05b62be8c3afe150421e95
-          CANDIDATE_RUN: '53153821683'
-          CANDIDATE_SHA256: 93ee2efcf76638575f42d7300ef396a7fda803b695cc7653fd019708de05d739
+          CANDIDATE_COMMIT: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
+          CANDIDATE_TREE: cde602db4d70cb00fe6ad8a33e08b61ebc3410fe
+          CANDIDATE_RUN: '53157017734'
+          CANDIDATE_SHA256: 0b397a1f268d5a59a3678a863e0f2bee5f032edd1d521824994018ecffc64cdd
         run: |
           set -euo pipefail
           mkdir -p public candidate out
