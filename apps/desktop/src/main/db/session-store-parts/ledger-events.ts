@@ -390,10 +390,23 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
       for (const asker of routedAmong(owners)) {
         if (running.has(asker.id)) continue
         try {
+          const noteSkip = unread?.in(asker.id)
+          let routingUnread = false
+          const requests = routedRequestsOfSession(asker.id, (ordinal, cause) => {
+            routingUnread = true
+            noteSkip?.(ordinal, cause)
+          })
+          // Closed routes need no repair. Listing and history reads still validate question bodies.
+          if (
+            !routingUnread &&
+            requests.length > 0 &&
+            requests.every(({ state }) => REQUEST_IS_OPEN[state] === false)
+          )
+            continue
           const generation = activeGeneration(asker.id)
           const launched = selectALaunch.get(asker.id, generation) !== undefined
-          const raised = launched ? questionsRaisedInSession(asker.id, unread?.in(asker.id)) : null
-          for (const request of routedRequestsOfSession(asker.id, unread?.in(asker.id))) {
+          const raised = launched ? questionsRaisedInSession(asker.id, noteSkip) : null
+          for (const request of requests) {
             if (!REQUEST_IS_OPEN[request.state]) continue
             if (raised?.get(request.requestId)?.raisedBy === 'this-app') continue
             const max = selectMaxOrdinal.get(asker.id, generation) as
