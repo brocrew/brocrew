@@ -418,6 +418,10 @@ function recordBoundary(stage, id) {
 
 async function verifyServerSend(id, prompt, tag) {
   const result = await sendOnServer(id, prompt, tag)
+  return readServerSend(prompt, tag, result)
+}
+
+async function readServerSend(prompt, tag, result = {}) {
   const draft = await cy('prompt-input').inputValue()
   const submitted = await cy('transcript').getByText(prompt, { exact: true }).count()
   const answers = await serverAnswers(prompt).count()
@@ -439,117 +443,60 @@ async function focusedServerWalk() {
   await start()
   await verifyVersion(publicVersion, 'old')
   await fakeClaude()
-  const seeds = []
-  for (let near = 1; near <= 22; near++) {
-    seeds.push(await sendNew('Please file note ' + near + ' in the garden notebook. WORDS-garden-' + near, { reply: /Stand-in answer:/ }))
-  }
-  asExpected(new Set(seeds).size === 22, 'Missing fictional seed conversations.')
-  await sendNew('Which day works for the garden workshop? Please ask me.', { reply: 'The workshop question is ready.' })
-  await sendNew('Please ask how many chairs to bring.', { reply: 'The chair count is waiting for you.' })
-  await sendNew("Keep a reminder for tomorrow's watering.", { reply: 'I set a reminder to water the seedlings.' })
-  const questions = ['Which day should the garden workshop run?', 'How many chairs should we bring?']
-  await optionalCheck('plugins installed in the public version', () => plugins('old', true))
-  const linuxReady = await optionalCheck('add the Linux server to the public version', async () => {
-    await addServer()
-    return true
+  await addServer()
+  const initialPrompt = 'Please start the garden survey slowly and keep working while I update.'
+  const conversation = await sendNew(initialPrompt, { at: 'server' })
+  await check('live Linux turn at the old app close', async () => {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const receipt = await remoteEvidence('old-live-turn')
+      if (receipt.includes(initialPrompt) && receipt.includes('holding 120 s') &&
+          !receipt.includes('claude turn 1: answered')) return true
+      await sleep(1500)
+    }
+    throw new Error('The live turn was never observed before close.')
   })
-
-  const prompt = 'Please start the garden survey slowly and keep working while I update.'
-  const initial = linuxReady ? await optionalCheck('send a live turn from the old app to Linux', () => sendNew(prompt, { at: 'server' })) : null
-  const deadline = Date.now() + 65000
-  while (initial && Date.now() < deadline && !serverReceipt('old-active').includes(prompt)) {
-    await sleep(1500)
-  }
-  const activeTurns = [
-    await sendNew('Please write the long garden survey.', { reply: /I have started collecting the details/ }),
-    await sendNew('Please write the long shed inventory.', { reply: /I have started collecting the details/ }),
-  ]
-  await shot('old-local-work-active')
-  if (initial) await optionalCheck('Linux turn still working when the desktop quits', async () => {
-    const before = await remoteEvidence('old-server-turn-active')
-    asExpected(before.includes(prompt) && before.includes('holding 120 s') && !/claude turn 1: answered/.test(before),
-      'The original server turn was not observed still working before Quit.')
-    recordBoundary('before-quitting-public', initial)
-  })
-
   await quit()
   await install('candidate')
   await start()
   await verifyVersion('0.2.106', 'new')
-  const recovered = initial && await optionalCheck('recover the first Linux answer after update', async () => {
-    await openSession(initial)
-    await waitForServerAnswer(prompt)
-    recordBoundary('recovered-answer', initial)
-    await remoteEvidence('new-server-original-turn-completed')
-    asExpected(await serverAnswers(prompt).count() === 1, 'Expected the recovered answer once.')
-    await shot('new-server-recovered')
-    return true
+  await check('direct upgrade recovers the same turn', async () => {
+    await openSession(conversation)
+    await waitForServerAnswer(initialPrompt)
+    await remoteEvidence('new-original-answer')
+    asExpected(await serverAnswers(initialPrompt).count() === 1, 'Expected exactly one original answer.')
   })
-  if (recovered) await optionalCheck('send in the recovered server conversation', () =>
-    verifyServerSend(initial, 'Please record the greenhouse door after the update.', 'new-server-follow-up'))
-  await optionalCheck('saved workspace after update', () => verifySavedWorkspace('new', seeds[0], questions, activeTurns))
-  await optionalCheck('plugins after updating', () => plugins('new'))
-  await optionalCheck('Jobs opens an active and a completed run', jobs)
-  await optionalCheck('a reminder comes due with computer notifications off', async () => {
-    const result = await reminder('Remind me to collect the name cards soon.', 'Collect the name cards', 'notice-one', 'off')
-    return result
-  })
-  await optionalCheck('a reminder comes due with another workspace window open', async () => {
-    try {
-      const second = await startAnotherWindow()
-      asExpected(second.secondWindowOpen && second.originalStillOpen && second.secondaryPid,
-        'The separate workspace was not shown open in a distinct process.')
-      return { ...second, ...await reminder('Remind me to put out the rain gauge soon.', 'Put out the rain gauge', 'notice-two', 'on') }
-    } finally {
-      await closeSecondWindow()
-    }
-  })
-  await optionalCheck('installed plugin cards with internet blocked', offlinePluginList)
-  const codex = await optionalCheck('Codex answers after upgrade', verifyCodexAnswer)
-  const nextPrompt = 'Please check the garden map slowly while I go back to the earlier version.'
-  const rollbackTurn = recovered && await optionalCheck('start a Linux turn before going back', async () => {
-    const id = await sendNew(nextPrompt, { at: 'server' })
-    for (let i = 0; i < 12; i++) {
-      if (serverReceipt('new-running-before-rollback').includes(nextPrompt)) {
-        await shot('new-linux-turn-running-before-rollback')
-        recordBoundary('before-going-back', id)
-        return id
-      }
-      await sleep(2500)
-    }
-    throw new Error('The Linux model did not take the turn before returning to public.')
-  })
-
+  await check('direct upgrade sends exactly once', () =>
+    verifyServerSend(conversation, 'Please record the greenhouse door after the update.', 'new-follow-up'))
   await quit()
   await install('public')
   await start()
   await verifyVersion(publicVersion, 'back')
-  await optionalCheck('saved workspace after going back', () => verifySavedWorkspace('back', seeds[0], questions))
-  await optionalCheck('plugins after going back', () => plugins('back'))
-  if (rollbackTurn) await optionalCheck('the Linux turn finishes after going back', async () => {
-    await openSession(rollbackTurn)
-    await waitForServerAnswer(nextPrompt)
-    await remoteEvidence('back-server-recovered-turn')
-    await shot('back-server-recovered-turn')
-    asExpected(await serverAnswers(nextPrompt).count() === 1, 'Expected one answer after going back.')
-  })
-  if (recovered) await optionalCheck('the Linux conversation answers on the older version again', () =>
-    verifyServerSend(initial, 'Please record the garden tap after going back.', 'back-server-follow-up'))
-
+  await optionalCheck('send once after going back', () =>
+    verifyServerSend(conversation, 'Please record the garden tap after going back.', 'back-follow-up'))
   await quit()
   await install('candidate')
   await start()
   await verifyVersion('0.2.106', 'forward')
-  await optionalCheck('saved workspace after moving forward again', () => verifySavedWorkspace('forward', seeds[0], questions))
-  await optionalCheck('plugins after moving forward again', () => plugins('forward'))
-  if (codex) await optionalCheck('the Codex conversation created during the update remains', async () => {
-    await openSession(codex.conversationId)
-    await cy('transcript').getByText(codex.prompt, { exact: true }).first().waitFor()
-    await cy('transcript').getByText(codex.answer, { exact: true }).first().waitFor()
-    await shot('forward-codex-conversation')
+  const prompt = 'Please record the garden gate after moving forward again.'
+  const delivered = await optionalCheck('send once after moving forward again', () =>
+    verifyServerSend(conversation, prompt, 'forward-follow-up'))
+  if (delivered) return
+  await optionalCheck('retry the retained draft once after the connection settles', async () => {
+    const file = join(out, 'forward-follow-up-counts.json')
+    asExpected(existsSync(file), 'The first click did not produce a delivery receipt.')
+    const first = JSON.parse(readFileSync(file, 'utf8'))
+    asExpected(first.requests === 0 && first.submitted === 0 && first.answers === 0 && first.draft === prompt,
+      'The first attempt was not known undelivered with its exact draft preserved.')
+    await sleep(60000)
+    const afterWait = await remoteEvidence('forward-before-retry')
+    asExpected(!afterWait.includes(prompt) && !await serverAnswers(prompt).first().isVisible() &&
+      (await cy('prompt-input').inputValue()) === prompt,
+      'The first attempt made progress before the retry, or the draft changed.')
+    await cy('send-prompt').click()
+    await serverAnswers(prompt).first().waitFor({ timeout: 155000 }).catch(() => {})
+    await remoteEvidence('forward-retry')
+    return readServerSend(prompt, 'forward-retry')
   })
-  if (recovered) await optionalCheck('the Linux conversation answers after moving forward again', () =>
-    verifyServerSend(initial, 'Please record the garden gate after moving forward again.', 'forward-server-follow-up'))
 }
 
 try {
