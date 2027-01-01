@@ -1,0 +1,173 @@
+name: Public 0.2.106 installed-app walks
+
+on:
+  push:
+    branches: [tmp/public-02106-windows]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  walk:
+    name: ${{ matrix.runner }} · ${{ matrix.walk }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2022]
+        walk: [fresh, '0.2.94', '0.2.82']
+        include:
+          - { runner: windows-2022, walk: known }
+          - { runner: windows-2022, walk: known-codex }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 58
+    env:
+      PUBLIC_VERSION: ${{ matrix.walk }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-0.2.106-win32-x64
+          path: candidate-download
+          run-id: '53152311672'
+          github-token: ${{ github.token }}
+      - name: Verify the installer bytes and record provenance
+        shell: bash
+        env:
+          CANDIDATE_COMMIT: bf17ac6d03555340a88269ca4a357c7a487f5165
+          CANDIDATE_TREE: 71ea99ca23f39bfc8b05b62be8c3afe150421e95
+          CANDIDATE_RUN: '53152311672'
+          CANDIDATE_SHA256: 08176d686935f5a689d755252d8b3acb0519c580ae52f9ff1949d93ae219e224
+        run: |
+          set -euo pipefail
+          mkdir -p public candidate out
+          printf 'Source %s\nTree %s\nInstaller run %s\nFixture %s\n' \
+            "$CANDIDATE_COMMIT" "$CANDIDATE_TREE" "$CANDIDATE_RUN" "$GITHUB_SHA" > out/build.txt
+          if [ "$RUNNER_OS" = macOS ]; then
+            name="BroCrew-0.2.106-arm64.dmg"
+            old="BroCrew-$PUBLIC_VERSION-arm64.dmg"
+            if [ "$PUBLIC_VERSION" = 0.2.82 ]; then
+              old_sha=88e5485eee5a69b8baf8c1c50935d3c817447fc2bccbe2339b1a3b6a70821f6b
+            else
+              old_sha=41f4ed53d3987213f792e8a49327ee76302e9832cd4d9e11956dd3e66a5fd723
+            fi
+          else
+            name="BroCrew-Setup-0.2.106-x64.exe"
+            old="BroCrew-Setup-$PUBLIC_VERSION-x64.exe"
+            if [ "$PUBLIC_VERSION" = 0.2.82 ]; then
+              old_sha=0104fbdb8476be34be9738ca9298c07efcc2f9e35487f09c803e1dea97a57d3f
+            else
+              old_sha=1742c2fe34fdc25d8a9494e75c26273b7be09b90580e5fab863fa3b95db99c55
+            fi
+          fi
+          test "$(tr -d '\r\n' < candidate-download/source.txt)" = "$CANDIDATE_COMMIT $CANDIDATE_TREE"
+          artifact_hash="$(awk -v installer="$name" '$2 == installer {print $1}' candidate-download/SHA256SUMS)"
+          test "$artifact_hash" = "$CANDIDATE_SHA256"
+          installer="$(find candidate-download -type f -name "$name" -print)"
+          test -f "$installer"
+          cp "$installer" "candidate/$name"
+          openssl dgst -sha256 "candidate/$name" > out/candidate-download.txt
+          test "$(awk '{print $NF}' out/candidate-download.txt)" = "$CANDIDATE_SHA256"
+          if [ "$PUBLIC_VERSION" = 0.2.94 ] || [ "$PUBLIC_VERSION" = 0.2.82 ]; then
+            curl --fail --location --retry 2 --silent --show-error \
+              -o "public/$old" "https://github.com/brocrew/brocrew/releases/download/v$PUBLIC_VERSION/$old"
+            openssl dgst -sha256 "public/$old" > out/public-download.txt
+            test "$(awk '{print $NF}' out/public-download.txt)" = "$old_sha"
+          fi
+      - name: First start to the first finished task
+        if: matrix.walk == 'fresh'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
+          bash walk-kit/start-fixture.sh walk-kit/first-hour.json
+          node walk-kit/first-hour.mjs > out/driver.log 2>&1
+      - name: Verify what happens to waiting programs on Windows
+        if: runner.os == 'Windows' && startsWith(matrix.walk, 'known')
+        env:
+          SOURCE: bf17ac6d03555340a88269ca4a357c7a487f5165
+          CASE: ${{ matrix.walk }}
+          SKIP_CRASH: '1'
+          UPGRADE_PATH_CLAUDE_PORT: '18765'
+          UPGRADE_PATH_TLS_DIR: rehearsal-tls
+          BROCREW_SKIP_UPDATE_CHECK: '1'
+        shell: pwsh
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted fixture required.' }
+          $env:ANTHROPIC_BASE_URL = 'http://127.0.0.1:8765'
+          $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+          $version = node known-win/lib/scripted-claude.mjs version
+          npm install --prefix "$env:RUNNER_TEMP/claude" --no-audit --no-fund "@anthropic-ai/claude-code@$version"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install the fixture Claude CLI.' }
+          New-Item -ItemType Directory -Force "$env:USERPROFILE/.local/bin", 'C:/Program Files/ClaudeCode', 'C:/ProgramData/ClaudeCode', rehearsal-evidence, rehearsal-tls | Out-Null
+          Copy-Item "$env:RUNNER_TEMP/claude/node_modules/@anthropic-ai/claude-code/bin/claude.exe" "$env:USERPROFILE/.local/bin/claude.exe"
+          foreach ($dir in 'C:/Program Files/ClaudeCode', 'C:/ProgramData/ClaudeCode') {
+            '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:8765","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1","DISABLE_AUTOUPDATER":"1"}}' | Set-Content "$dir/managed-settings.json"
+          }
+          $names = 'api.anthropic.com', 'claude.ai', 'platform.claude.com', 'console.anthropic.com', 'auth.anthropic.com', 'api.openai.com', 'auth.openai.com', 'chatgpt.com'
+          Add-Content C:/Windows/System32/drivers/etc/hosts ('127.0.0.1 ' + ($names -join ' '))
+          foreach ($name in $names) {
+            if ([System.Net.Dns]::GetHostAddresses($name).IPAddressToString -ne '127.0.0.1') { throw "Non-loopback address for $name" }
+          }
+          $env:MSYS_NO_PATHCONV = '1'
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj '/CN=Fictional rehearsal CA' -addext 'basicConstraints=critical,CA:TRUE' -keyout rehearsal-tls/ca.key -out rehearsal-tls/ca.pem
+          openssl req -newkey rsa:2048 -nodes -subj '/CN=api.anthropic.com' -keyout rehearsal-tls/api.key -out rehearsal-tls/api.csr
+          'subjectAltName=DNS:api.anthropic.com,DNS:api.openai.com' | Set-Content -Encoding ascii rehearsal-tls/api.ext
+          openssl x509 -req -in rehearsal-tls/api.csr -CA rehearsal-tls/ca.pem -CAkey rehearsal-tls/ca.key -CAcreateserial -days 2 -extfile rehearsal-tls/api.ext -out rehearsal-tls/api.pem
+          certutil -addstore Root rehearsal-tls/ca.pem | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Could not trust the loopback stand-in certificate.' }
+          $env:NODE_EXTRA_CA_CERTS = "$PWD/rehearsal-tls/ca.pem"
+          $helpers = @((Start-Process -PassThru node -ArgumentList 'known-win/rehearsal-december/mock.mjs 8765 rehearsal-evidence/model.log'),
+            (Start-Process -PassThru node -ArgumentList 'known-win/rehearsal-december/tls.mjs rehearsal-tls/api.key rehearsal-tls/api.pem'))
+          try {
+            Start-Sleep -Seconds 2
+            if ($helpers | Where-Object HasExited) { throw 'The stand-in did not start.' }
+            $installer = (Get-ChildItem candidate/*.exe).FullName
+            node known-win/rehearsal-december/drive.mjs $env:CASE unused.exe $installer 0.2.106 $env:SOURCE unused.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Windows known-issue driver stopped; see the receipt.' }
+          } finally {
+            foreach ($helper in $helpers) { if (!$helper.HasExited) { $helper.Kill() } }
+            Copy-Item rehearsal-evidence out/windows-known -Recurse -Force
+          }
+      - name: Connect the Windows fixture to isolated Linux and walk the upgrade
+        if: runner.os == 'Windows' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
+        shell: pwsh
+        run: ./walk-kit/start-linux-windows.ps1
+      - name: Stop the Windows guest if it is still running
+        if: always() && runner.os == 'Windows' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
+        shell: pwsh
+        run: |
+          $guest = Join-Path $env:RUNNER_TEMP 'fictional-linux'
+          $pidFile = Join-Path $guest 'qemu.pid'
+          if (Test-Path $pidFile) {
+            $process = Get-Process -Id (Get-Content $pidFile) -ErrorAction SilentlyContinue
+            if ($process -and $process.ProcessName -eq 'qemu-system-x86_64') { $process | Stop-Process }
+          }
+          New-Item -ItemType Directory -Force out | Out-Null
+          $serialLog = Join-Path $guest 'serial.log'
+          if (Test-Path $serialLog) { Get-Content $serialLog -Tail 120 | Out-File out/linux-serial-tail.log }
+      - name: Keep evidence and stop the Mac guest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          if [ "$RUNNER_OS" = macOS ]; then
+            guest="$RUNNER_TEMP/fictional-linux"
+            if [ -f "$guest/qemu.pid" ]; then kill "$(cat "$guest/qemu.pid")" || true; fi
+            if [ -f "$guest/serial.log" ]; then tail -n 120 "$guest/serial.log" > out/linux-serial-tail.log; fi
+          fi
+          tar --exclude out/data --exclude out/standin --exclude out/opened.txt -czf out.tgz out
+          openssl cms -encrypt -binary -aes-256-cbc -in out.tgz -outform DER -out out.tgz.cms walk-kit/evidence.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-walk-${{ runner.os }}-${{ matrix.walk }}
+          path: out.tgz.cms
+          if-no-files-found: error
+          retention-days: 5

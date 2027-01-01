@@ -1,0 +1,54 @@
+[
+  {
+    "when": "Which day works for the garden workshop",
+    "says": "The workshop question is ready.",
+    "calls": [
+      ["mcp__brobot__ask_question", {"who_answers":"a-person","question":"Which day should the garden workshop run?","options":["Saturday","Sunday"]}]
+    ]
+  },
+  {
+    "when": "Please ask how many chairs to bring",
+    "says": "The chair count is waiting for you.",
+    "calls": [
+      ["mcp__brobot__ask_question", {"who_answers":"a-person","question":"How many chairs should we bring?","options":["Six","Eight"]}]
+    ]
+  },
+  {
+    "when": "Keep a reminder for tomorrow's watering",
+    "says": "I set a reminder to water the seedlings.",
+    "calls": [
+      ["mcp__brobot__schedule_work", {"kind":"reminder","to":"a-person","title":"Water the seedlings","text":"Use the blue watering can for the seedlings.","every_hours":24}]
+    ]
+  },
+  {
+    "when": "Remind me to collect the name cards",
+    "says": "The name-card reminder is set.",
+    "calls": [
+      ["mcp__brobot__schedule_work", {"kind":"reminder","to":"a-person","title":"Collect the name cards","text":"Pick up the name cards from the shelf.","afterSeconds":48}]
+    ]
+  },
+  {
+    "when": "Remind me to put out the rain gauge",
+    "says": "The rain-gauge reminder is set.",
+    "calls": [
+      ["mcp__brobot__schedule_work", {"kind":"reminder","to":"a-person","title":"Put out the rain gauge","text":"Put the rain gauge beside the shed.","afterSeconds":48}]
+    ]
+  },
+  {
+    "when": "Please check the picnic packing list in the background",
+    "says": "I started checking the packing list.",
+    "calls": [
+      ["Bash", {"command":"sleep 65; printf '%s\\n' 'Picnic packing is finished.'","description":"Check the picnic packing list","run_in_background":true}]
+    ]
+  },
+  {
+    "when": "Please write the long garden survey",
+    "says":"The north beds have beans and the south beds have lettuce. Survey finished.",
+    "partSeconds":180
+  },
+  {
+    "when": "Please write the long shed inventory",
+    "says":"There are three clean trowels and two spare watering cans. Inventory finished.",
+    "partSeconds":180
+  }
+]
