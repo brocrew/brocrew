@@ -61,6 +61,16 @@ jobs:
           conversations=1960
           turns=59
           mkdir -p "$bench"/{data,home}
+          STARTUP_FIXTURE="$bench/data/brobot2.sqlite" STARTUP_FIXTURE_CONVERSATIONS=24 STARTUP_FIXTURE_TURNS=2 \
+            STARTUP_FIXTURE_GIVEN_PIECES=96 \
+            pnpm exec vitest run --project desktop apps/desktop/test/zz-startup-fixture.test.ts \
+            | tee "$bench/results/seed-preflight.log"
+          DEBUG=pw:browser node "$bench/driver/observe-early-quit.mjs" "$bench" \
+            2> >(tee "$bench/results/quit-lifecycle-preflight.log" >&2) \
+            | tee "$bench/results/times-preflight.jsonl"
+          mv "$bench/results" "$bench/preflight-results"
+          rm -rf "$bench/data" "$bench/home"
+          mkdir -p "$bench"/{data,home,results}
           available=$(df -Pk "$bench" | awk 'END { print $4 }')
           echo "Free KiB before seeding $shape: $available"
           test "$available" -ge $((6 * 1024 * 1024 + 59 * 410000))
@@ -76,6 +86,8 @@ jobs:
         if: always()
         with:
           name: early-quit-startup
-          path: ${{ runner.temp }}/early-quit-startup/results
+          path: |
+            ${{ runner.temp }}/early-quit-startup/results
+            ${{ runner.temp }}/early-quit-startup/preflight-results
           if-no-files-found: ignore
           retention-days: 3

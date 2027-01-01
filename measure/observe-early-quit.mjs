@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { access, readFile, rename, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -236,6 +236,7 @@ async function interactive(build) {
     await send.click({timeout: 6_000})
     for (const until = Date.now() + 10_000; Date.now() < until && !(await receipts(id)).length;)
       await sleep(100)
+    if ((await receipts(id)).length !== 1) throw new Error('The local provider did not receive one send')
     await input.fill('Fictional quit probe ' + id + ' waiting', {timeout: 6_000})
     await run.page.locator('[data-cy=queue-prompt]').first().click({timeout: 6_000})
     await input.fill(draft, {timeout: 6_000})
@@ -264,6 +265,7 @@ async function interactive(build) {
   await writeFile(join(results, id + '.json'), JSON.stringify({
     stage, issue, listAnsweredAtQuit, ending, reopened, afterQuit, afterReopen, received,
   }))
+  return issue === undefined && stage !== undefined
 }
 
 // Give the measured conversation one resumable thread on the credential-free local provider.
@@ -272,6 +274,12 @@ sql(`UPDATE provider_session
       connection_id='codex:sign-in', model='gpt-5', reasoning_effort='medium',
       model_or_effort_set_by_a_person_at=1000
   WHERE id='${sentOwner}';`)
+// A fabricated account identifier only. There is no access or refresh token.
+const account = join(data, 'provider-homes', 'codex-sign-ins', 'workspace')
+await mkdir(account, { recursive: true })
+await writeFile(join(account, 'auth.json'), JSON.stringify({
+  auth_mode: 'chatgpt', tokens: { account_id: 'fictional-quit-account' },
+}))
 await rename(join(root, 'after-out'), join(desktop, 'out'))
 const prime = await launch('prime', false)
 await prime.page.locator('[data-cy=setup-close]').first().click({timeout: 1500}).catch(() => {})
@@ -282,6 +290,10 @@ await prime.page.waitForFunction((phrase) =>
   banner, {timeout: 120_000})
 await afterListing(prime)
 await quit(prime, false, false)
-for (const [build, twice] of [['before',false],['after',false],['after',true],['before',true]])
-  await fixed(build, twice)
-for (const build of ['before','after']) await interactive(build)
+let complete = true
+for (const build of ['before','after']) {
+  const exercised = await interactive(build)
+  complete &&= exercised
+}
+await rename(join(desktop, 'out'), join(root, current + '-out'))
+if (!complete) process.exitCode = 1
