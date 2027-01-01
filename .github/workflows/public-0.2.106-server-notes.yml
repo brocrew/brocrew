@@ -1,0 +1,112 @@
+name: Public 0.2.106 Linux server notes
+
+on:
+  push:
+    branches: [tmp/public-02106-server-notes]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Linux server · ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { kit: known, part: known, providers: 'claude codex' }
+          - { kit: handover, part: restart, providers: 'claude codex' }
+          - { kit: handover, part: update, providers: 'claude codex' }
+          - { kit: acknowledgement, part: acknowledgement, providers: 'claude codex' }
+          - { kit: sign-in, part: cases, providers: 'claude codex' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      PRODUCT_COMMIT: bf17ac6d03555340a88269ca4a357c7a487f5165
+      PRODUCT_TREE: 71ea99ca23f39bfc8b05b62be8c3afe150421e95
+      WALK_PART: ${{ matrix.part }}
+      WALK_PROVIDERS: ${{ matrix.providers }}
+      WALK_MODE: ${{ matrix.kit == 'sign-in' && 'final' || 'handover' }}
+      WALK_SIGN_IN: ${{ matrix.kit == 'sign-in' && 'account' || '' }}
+      WALK_ONLY_CASES: ${{ matrix.kit == 'sign-in' && '11' || '' }}
+      TEST_KIT: ${{ matrix.kit }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.PRODUCT_COMMIT }}
+          persist-credentials: false
+      - name: Verify the release source before adding the server test fixture
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_COMMIT"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PRODUCT_TREE"
+          mkdir -p "$RUNNER_TEMP/multi-server-evidence"
+          printf 'Desktop host built from %s\nTree %s\nFixture %s\nLinux server behavior only.\n' \
+            "$PRODUCT_COMMIT" "$PRODUCT_TREE" "$GITHUB_SHA" > "$RUNNER_TEMP/multi-server-evidence/source.txt"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: release-fixture
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Prepare the isolated server probes and compile the release source
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+          if ! command -v xvfb-run; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq xvfb
+          fi
+          pnpm install --frozen-lockfile
+          pnpm --filter @brobot2/desktop run build
+          mkdir -p apps/desktop/measure/multi-server-walk
+          cp -r "release-fixture/kits/$TEST_KIT/." apps/desktop/measure/multi-server-walk/
+      - name: Prepare the old server program from public 0.2.94 source
+        if: matrix.part == 'update'
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous="$RUNNER_TEMP/brocrew-0.2.94"
+          git clone --quiet --filter=blob:none --no-checkout "https://github.com/$GITHUB_REPOSITORY" "$previous"
+          git -C "$previous" checkout --quiet 8792bb3451726ff17486c8bb73c82949d1054ec6
+          (
+            cd "$previous"
+            pnpm install --frozen-lockfile
+            pnpm --filter @brobot2/desktop run build
+          )
+          printf 'WALK_OLD=%s\n' "$previous" >> "$GITHUB_ENV"
+          git -C "$previous" rev-parse HEAD 'HEAD^{tree}' > "$RUNNER_TEMP/multi-server-evidence/old-source.txt"
+      - name: Observe the known server boundaries with fictional accounts
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$TEST_KIT" = sign-in ]; then
+            npm install --prefix "$RUNNER_TEMP/walk-claude" --no-audit --no-fund @anthropic-ai/claude-code@2.1.337
+            WALK_CLAUDE_PROGRAM="$(find "$RUNNER_TEMP/walk-claude/node_modules" -type f -name claude -size +20M -print -quit)"
+            test -n "$WALK_CLAUDE_PROGRAM"
+            "$WALK_CLAUDE_PROGRAM" --version
+            export WALK_CLAUDE_PROGRAM
+          fi
+          bash apps/desktop/measure/multi-server-walk/runner.sh
+      - name: Seal the fixture evidence
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/multi-server-evidence"
+          tar -czf evidence.tgz -C "$RUNNER_TEMP" multi-server-evidence
+          openssl cms -encrypt -binary -aes-256-cbc -in evidence.tgz -outform DER -out evidence.tgz.cms \
+            release-fixture/walk-kit/evidence.pem
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-server-notes-${{ matrix.part }}
+          path: evidence.tgz.cms
+          if-no-files-found: error
+          retention-days: 5
