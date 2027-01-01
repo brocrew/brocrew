@@ -22,7 +22,7 @@ case "escape":
     CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: false)?.post(tap: .cghidEventTap)
 case "control-center":
     let bounds = CGDisplayBounds(CGMainDisplayID())
-    click(CGPoint(x: bounds.maxX - 172, y: bounds.minY + 11))
+    click(CGPoint(x: bounds.maxX - 152, y: bounds.minY + 11))
 case "press-label":
     guard args.count == 3 else { fatalError("Give a screenshot path and the exact visible label.") }
     let path = URL(fileURLWithPath: args[1])

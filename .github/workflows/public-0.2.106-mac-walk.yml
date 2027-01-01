@@ -1,8 +1,8 @@
-name: Public 0.2.106 installed-app walks
+name: Public 0.2.106 Mac native reminders
 
 on:
   push:
-    branches: [tmp/public-02106-mac-roundtrip]
+    branches: [tmp/public-02106-mac-native-reminder]
 
 permissions:
   contents: read
@@ -16,9 +16,9 @@ jobs:
       max-parallel: 3
       matrix:
         runner: [macos-15]
-        walk: ['0.2.94']
+        walk: ['notifications']
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 58
+    timeout-minutes: 22
     env:
       PUBLIC_VERSION: ${{ matrix.walk }}
     steps:
@@ -77,50 +77,20 @@ jobs:
             openssl dgst -sha256 "public/$old" > out/public-download.txt
             test "$(awk '{print $NF}' out/public-download.txt)" = "$old_sha"
           fi
-      - name: First start to the first finished task
-        if: matrix.walk == 'fresh'
+      - name: Walk the Mac system notification controls and due reminders
         shell: bash
         run: |
           set -euo pipefail
-          npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
-          bash walk-kit/start-fixture.sh walk-kit/first-hour.json
-          node walk-kit/first-hour.mjs > out/driver.log 2>&1
-      - name: Walk Ask, Stop and Claude sign-in options on Mac
-        if: runner.os == 'macOS' && matrix.walk == 'known'
-        shell: bash
-        run: bash known-mac/walk.sh
-      - name: Check refusal with a made-up Codex sign-in on Mac
-        if: matrix.walk == 'signin'
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm install --prefix measure --no-audit --no-fund --no-save playwright-core@1.56.1
-          bash measure/signin.sh
-          sudo tail -n 100 out/standin/standin.log | sed -E 's/(Bearer |access_token=)[^ ]+/[fixture credential omitted]/g' > out/standin-requests.txt
-      - name: Prepare native macOS screenshot controls
-        if: runner.os == 'macOS' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
-        shell: bash
-        run: swiftc walk-kit/screen-controls.swift -o "$RUNNER_TEMP/walk-screen-controls"
-      - name: Connect the Mac fixture to isolated Linux and walk the upgrade
-        if: runner.os == 'macOS' && (matrix.walk == '0.2.94' || matrix.walk == '0.2.82')
-        shell: bash
-        run: |
-          set -euo pipefail
-          bash walk-kit/start-linux.sh > out/linux-setup.log 2>&1
+          swiftc walk-kit/screen-controls.swift -o "$RUNNER_TEMP/walk-screen-controls"
           npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
           bash walk-kit/start-fixture.sh walk-kit/update-fixture.json
           node walk-kit/update.mjs > out/driver.log 2>&1
-      - name: Keep evidence and stop the Mac guest
+      - name: Keep only the test evidence
         if: always()
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out
-          if [ "$RUNNER_OS" = macOS ]; then
-            guest="$RUNNER_TEMP/fictional-linux"
-            if [ -f "$guest/qemu.pid" ]; then kill "$(cat "$guest/qemu.pid")" || true; fi
-            if [ -f "$guest/serial.log" ]; then tail -n 120 "$guest/serial.log" > out/linux-serial-tail.log; fi
-          fi
           tar --exclude out/data --exclude out/standin --exclude out/opened.txt -czf out.tgz out
           openssl cms -encrypt -binary -aes-256-cbc -in out.tgz -outform DER -out out.tgz.cms walk-kit/evidence.pem
       - uses: actions/upload-artifact@v4

@@ -552,8 +552,24 @@ async function focusedServerWalk() {
     verifyServerSend(initial, 'Please record the garden gate after moving forward again.', 'forward-server-follow-up'))
 }
 
+async function focusedReminderWalk() {
+  await install('candidate')
+  await start()
+  await verifyVersion('0.2.106', 'candidate')
+  await fakeClaude()
+  await cy('rail-settings').click()
+  await page.getByRole('tab', { name: 'General', exact: true }).click()
+  const signals = cy('attention-signals-switch')
+  if (!await signals.isChecked()) await signals.check()
+  await shot('brocrew-attention-on')
+  await optionalCheck('a reminder becomes due while system notifications are muted', () =>
+    reminder('Remind me to collect the name cards soon.', 'Collect the name cards', 'notice-one', 'off'))
+  await optionalCheck('a reminder becomes due when system notifications are restored', () =>
+    reminder('Remind me to put out the rain gauge soon.', 'Put out the rain gauge', 'notice-two', 'on'))
+}
+
 try {
-  await focusedServerWalk()
+  await focusedReminderWalk()
 } catch (error) {
   appendFileSync(walkLog, 'Walk stopped: ' + error.stack + '\n')
   if (page) await shot('update-stopped').catch(() => {})
