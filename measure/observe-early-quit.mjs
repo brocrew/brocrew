@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { access, readFile, rename, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 
 if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.arch !== 'arm64')
@@ -22,9 +23,18 @@ const banner = 'fictional conversation checks a recorded implementation'
 let current = 'after'
 
 function sql(statement, read = false) {
-  const options = read ? ['-readonly', '-json'] : []
-  const printed = execFileSync('/usr/bin/sqlite3', [...options, db, statement], { encoding: 'utf8' })
-  return read && printed.trim() ? JSON.parse(printed) : []
+  if (!read) {
+    execFileSync('/usr/bin/sqlite3', [db, statement])
+    return
+  }
+  // Opening in write mode lets SQLite recreate its WAL sidecars after a clean Quit.
+  const connection = new DatabaseSync(db)
+  try {
+    connection.exec('PRAGMA query_only = ON')
+    return connection.prepare(statement).all()
+  } finally {
+    connection.close()
+  }
 }
 
 function stagedMessages(id) {
@@ -177,6 +187,7 @@ async function fixed(build, repeat) {
   await sleep(Math.max(0, run.at + 25_000 - Date.now()))
   const listAnsweredAtQuit = await exists(run.trace + '.listing-complete')
   const ending = await quit(run, repeat)
+  console.log(JSON.stringify({build, repeat, listAnsweredAtQuit, ending}))
   const afterQuit = snapshot(id)
   const next = await launch(id + '-reopen', false)
   const fullListingOnReopen = await afterListing(next)
@@ -225,6 +236,7 @@ async function interactive(build) {
     issue = String(e)
   }
   const ending = await quit(run, false)
+  console.log(JSON.stringify({build, live: true, issue, ending}))
   const afterQuit = snapshot(id)
   const next = await launch(id + '-reopen', false)
   await afterListing(next)
