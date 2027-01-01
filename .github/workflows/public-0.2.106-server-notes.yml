@@ -2,7 +2,7 @@ name: Public 0.2.106 Linux server notes
 
 on:
   push:
-    branches: [tmp/public-02106-server-notes]
+    branches: [tmp/public-02106-final-linux]
 
 permissions:
   contents: read
@@ -23,8 +23,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      PRODUCT_COMMIT: bf17ac6d03555340a88269ca4a357c7a487f5165
-      PRODUCT_TREE: 71ea99ca23f39bfc8b05b62be8c3afe150421e95
+      PRODUCT_COMMIT: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
+      PRODUCT_TREE: cde602db4d70cb00fe6ad8a33e08b61ebc3410fe
       WALK_PART: ${{ matrix.part }}
       WALK_PROVIDERS: ${{ matrix.providers }}
       WALK_MODE: ${{ matrix.kit == 'sign-in' && 'final' || 'handover' }}
