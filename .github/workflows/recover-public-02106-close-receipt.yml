@@ -10,12 +10,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@v8
-        with:
-          artifact-ids: '18411865684'
-          run-id: '53163344175'
-          github-token: ${{ github.token }}
-          path: original
+      - name: Recover the exact job artifact by its published ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p original
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18411865684/zip" > original.zip
+          printf '%s  %s\n' 8309a23d0c2507a1ed5c881163981a10d761db674f39b98d643d3f93e338bac8 original.zip | sha256sum --check
+          unzip -q original.zip -d original
       - uses: actions/upload-artifact@v4
         with:
           name: windows-0.2.106-close-comparison-receipt
