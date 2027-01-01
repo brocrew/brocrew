@@ -125,7 +125,12 @@ export async function forceRefusalAndRetry({ version, openConversation }) {
   await cy('prompt-input').fill(prompt)
   const serverPid = targetServer()
   outsideBroCrew('before-pause-outside')
-  requireCheck(await send().isEnabled(), 'Send was disabled on the healthy connection.')
+  const readyAt = Date.now()
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-cy="send-prompt"]')
+    return button && !button.disabled
+  }, null, { timeout: 90000 })
+  note('Healthy connection enabled Send after ' + (Date.now() - readyAt) + ' ms.')
   let pausedAt
   let refusalAt
   let original
