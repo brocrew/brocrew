@@ -39,8 +39,9 @@ jobs:
           cp measure/{install-quit-provider.mjs,fictional-app-server.mjs,codex-protocol.ts,instrument-question-startup.mjs,observe-early-quit.mjs} "$bench/driver/"
           cp apps/desktop/test/zz-startup-fixture.test.ts apps/desktop/test/helpers/fictional-window-workspace.ts "$bench/driver/"
           node "$bench/driver/install-quit-provider.mjs" "$bench/driver/fictional-app-server.mjs" "$bench/results/provider-receipts.jsonl"
-          before=$(git rev-parse d9c0408b)
-          after=$(git rev-parse 0da4b4ac)
+          before=d9c0408bd6d68c4d85f6a8600ecaa25cdc11691e
+          after=0da4b4ace9460dfb2ae1401a0d833bfca200b300
+          git fetch --no-tags --depth=1 origin "$before" "$after"
           for build in after before; do
             git switch --detach "${!build}"
             git rev-parse HEAD
