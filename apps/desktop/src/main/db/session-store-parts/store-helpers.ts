@@ -4,6 +4,7 @@ import type { LedgerWalk, LedgerWalkKind } from '../../../shared/question-contra
 import type { PieceRow } from '../../../shared/task-contracts'
 import type { ForestParent } from '../../../shared/the-whole-forest'
 import type { ChildDescent } from '../../adopt/discover-sessions'
+import { WindowReadUnavailable } from '../../database/window-reads'
 import { FOLD_EVENT_TYPES } from '../fold-index'
 import {
   type RowsUnread,
@@ -77,6 +78,8 @@ export function readOrSkip<T>(
   try {
     return fold()
   } catch (error) {
+    // The cancelled snapshot must unwind instead of skipping the rest of its ledgers.
+    if (error instanceof WindowReadUnavailable && error.reason === 'cancelled') throw error
     skipTheLedger(sessionId, error, noteSkip)
     return nothing
   }
