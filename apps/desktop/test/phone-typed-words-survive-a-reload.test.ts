@@ -178,6 +178,32 @@ withBrowser(
 )
 
 withBrowser(
+  'a whole replacement after reload survives the pending Send and a second reload',
+  async () => {
+    const taking = deferred<void>()
+    const send = vi.fn(() => taking.promise)
+    await withAPhone({ send }, async (phone) => {
+      await open(phone, SESSION)
+      await phone.locator(BOX).fill('Ok')
+      await phone.locator('[data-cy="send-prompt"]').click()
+      await expect.poll(() => send.mock.calls.length).toBe(1)
+      await reload(phone)
+      await open(phone, SESSION)
+      await phone.getByText('Sending…', { exact: true }).waitFor()
+      await phone.locator(BOX).fill('Okay, then continue.')
+      await reload(phone)
+      await open(phone, SESSION)
+      await phone.getByText('Sending…', { exact: true }).waitFor()
+      taking.resolve()
+      await phone.locator('[data-cy="send-prompt"]').waitFor()
+      expect(await inTheBox(phone)).toBe('Okay, then continue.')
+      expect(send).toHaveBeenCalledTimes(1)
+    })
+  },
+  30_000,
+)
+
+withBrowser(
   'a message the reload cut off says it was not sent, and Send again sends it once',
   async () => {
     const send = vi.fn(async () => {})

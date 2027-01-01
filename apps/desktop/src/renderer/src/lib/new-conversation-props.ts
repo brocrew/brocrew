@@ -78,7 +78,7 @@ export interface NewConversationEmits {
   /** Stop waiting for the launch in flight. */
   cancel: []
 
-  'update:draft': [text: string]
+  'update:draft': [text: string, replaced?: boolean]
   /**
    * A sign-in or credential copy for this profile ended, succeeded or not; the screen above
    * re-reads its model lists. Not raised for a check.

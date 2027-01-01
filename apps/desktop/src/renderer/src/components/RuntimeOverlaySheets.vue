@@ -354,8 +354,9 @@ function overlayLabel(overlay: Overlay): string {
               :submit="startPlaced"
               @update:choices="(choices) => (launchChoices = choices)"
               @update:draft="
-                (text) =>
-                  placement && props.drafts.write(newAgentDraftSlot(placement.profileId), text)
+                (text, replaced) =>
+                  placement &&
+                  props.drafts.write(newAgentDraftSlot(placement.profileId), text, replaced)
               "
               @auth-changed="placementAuthChanged"
               @open-providers="openProviders"
