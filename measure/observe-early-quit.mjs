@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { access, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -13,16 +14,15 @@ const results = join(root, 'results')
 const desktop = resolve('apps/desktop')
 const { _electron } = createRequire(join(desktop, 'package.json'))('playwright')
 const electron = join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
-const data = join(root, 'data')
-const home = join(root, 'home')
-const db = join(data, 'brobot2.sqlite')
+const dataFor = (build) => join(root, build === 'before' ? 'data' : 'data-after')
+const homeFor = (build) => join(root, build === 'before' ? 'home' : 'home-after')
+const databaseFor = (build) => join(dataFor(build), 'brobot2.sqlite')
 const sentOwner = 'fictional-scale-0'
-const heldOwner = 'fictional-scale-17'
-const oldDraft = 'Fictional quit probe saved draft'
 const banner = 'fictional conversation checks a recorded implementation'
 let current = 'after'
 
 function sql(statement, read = false) {
+  const db = databaseFor(current)
   if (!read) {
     execFileSync('/usr/bin/sqlite3', [db, statement])
     return
@@ -37,36 +37,17 @@ function sql(statement, read = false) {
   }
 }
 
-function stagedMessages(id) {
-  const now = Date.now()
-  const prefix = 'Fictional quit probe ' + id
-  sql(`
-    BEGIN;
-    INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
-      SELECT '${id}-sent', '${sentOwner}', 0, max(ordinal)+1, 'user_turn',
-        json_object('type','user_turn','text','${prefix} sent','sent','${prefix} sent'), ${now}
-      FROM events WHERE session_id='${sentOwner}' AND generation=0;
-    INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
-      SELECT '${id}-held', '${heldOwner}', 0, max(ordinal)+1, 'message_queued',
-        '{"type":"message_queued","messageId":"${id}-held","text":"${prefix} waiting","kind":"work","forItsNextStart":true}', ${now}
-      FROM events WHERE session_id='${heldOwner}' AND generation=0;
-    INSERT INTO draft (slot,entry) VALUES ('session:${sentOwner}',
-      json_object('slot','session:${sentOwner}','text','${oldDraft}','attached',json('[]')))
-      ON CONFLICT(slot) DO UPDATE SET entry=excluded.entry;
-    COMMIT;`)
-}
-
 const snapshot = (id) => ({
   drafts: sql(`SELECT slot, json_extract(entry,'$.text') AS text FROM draft
     WHERE slot='session:${sentOwner}' OR instr(entry,'Fictional quit probe ' || '${id}')>0`, true),
   words: sql(`WITH marked AS (
       SELECT json_extract(payload, '$.messageId') AS message_id FROM events
-      WHERE session_id IN ('${sentOwner}','${heldOwner}') AND type='message_queued'
+      WHERE session_id='${sentOwner}' AND type='message_queued'
       AND instr(payload,'Fictional quit probe ' || '${id}')>0
     )
     SELECT session_id AS owner,type,ordinal,payload FROM events
-    WHERE session_id IN ('${sentOwner}','${heldOwner}') AND
-    (instr(payload,'Fictional quit probe ' || '${id}')>0 OR instr(payload,'"${id}-held"')>0
+    WHERE session_id='${sentOwner}' AND
+    (instr(payload,'Fictional quit probe ' || '${id}')>0
       OR json_extract(payload,'$.messageId') IN (SELECT message_id FROM marked)
       OR json_extract(payload,'$.messageIds[0]') IN (SELECT message_id FROM marked))
     ORDER BY session_id,ordinal`, true),
@@ -91,6 +72,8 @@ async function exists(path) {
 
 async function launch(id, cold) {
   const trace = join(results, id + '-main.json')
+  const data = dataFor(current)
+  const home = homeFor(current)
   if (cold) {
     execFileSync('sync')
     execFileSync('sudo', ['/usr/sbin/purge'])
@@ -110,7 +93,7 @@ async function launch(id, cold) {
   const ended = new Promise((accept) => owned.once('exit',
     (code, signal) => accept({ at: Date.now(), code, signal })))
   const page = await app.firstWindow({ timeout: 120_000 })
-  return { app, owned, ended, trace, at, page, id }
+  return { app, owned, ended, trace, at, page, id, data }
 }
 
 async function afterListing(run) {
@@ -139,21 +122,13 @@ async function screenshot(run, phase) {
   }
 }
 
-async function quit(run, repeat, capture = true) {
-  const { app, page, ended, id } = run
+async function quit(run, capture = true) {
+  const { app, page, ended, id, data } = run
   const log = join(data, 'logs', 'brocrew.log')
   const logBefore = await readFile(log, 'utf8').catch(() => '')
   const request = () => app.evaluate(({ app }) => { setImmediate(() => app.quit()) }).catch(() => {})
   const at = Date.now()
   const first = request()
-  let secondAt
-  const repeatClock = repeat ? (async () => {
-    const alreadyFinished = await Promise.race([ended.then(() => true), sleep(5000, false, { ref: false })])
-    if (!alreadyFinished) {
-      secondAt = Date.now()
-      await request()
-    }
-  })() : undefined
   const shade = capture ? (async () => {
     try {
       const visible = page.locator('[data-cy=closing-shade]')
@@ -169,43 +144,16 @@ async function quit(run, repeat, capture = true) {
   const result = await Promise.race([ended, sleep(130_000, null, { ref: false })])
   if (result === null && run.owned.exitCode === null && run.owned.signalCode === null)
     run.owned.kill('SIGKILL')
-  await Promise.allSettled([first, repeatClock])
+  await first
   if (result === null) await ended
   return {
     id, commandAt: at - run.at,
-    secondCommandAt: secondAt === undefined ? null : secondAt - at,
     exit: result === null ? null : { ...result, afterCommand: result.at - at },
     shade: await shade,
     lifecycle: (await readFile(log, 'utf8').catch(() => '')).slice(logBefore.length).split('\n')
       .filter((line) => /quit|closing|close its sessions|keep its unsent drafts/i.test(line))
       .slice(0, 70),
   }
-}
-
-async function fixed(build, repeat) {
-  const id = build + (repeat ? '-repeat' : '-single')
-  await use(build)
-  stagedMessages(id)
-  const before = snapshot(id)
-  const run = await launch(id, true)
-  await sleep(Math.max(0, run.at + 22_000 - Date.now()))
-  const picture = screenshot(run, 'before-quit')
-  const beforeQuit = Promise.race([ui(run).catch(() => null), sleep(2500, null, { ref: false })])
-  await sleep(Math.max(0, run.at + 25_000 - Date.now()))
-  const listAnsweredAtQuit = await exists(run.trace + '.listing-complete')
-  const ending = await quit(run, repeat)
-  console.log(JSON.stringify({build, repeat, listAnsweredAtQuit, ending}))
-  const afterQuit = snapshot(id)
-  const next = await launch(id + '-reopen', false)
-  const fullListingOnReopen = await afterListing(next)
-  const reopened = await ui(next).catch(() => null)
-  await screenshot(next, 'reopened')
-  const afterReopen = snapshot(id)
-  await quit(next, false, false)
-  await writeFile(join(results, id + '.json'), JSON.stringify({
-    build, repeat, beforeQuit: await beforeQuit, picturedBeforeQuit: await picture,
-    listAnsweredAtQuit, ending, before, afterQuit, fullListingOnReopen, reopened, afterReopen,
-  }))
 }
 
 async function receipts(id) {
@@ -245,7 +193,7 @@ async function interactive(build) {
     issue = String(e)
   }
   const listAnsweredAtQuit = await exists(run.trace + '.listing-complete')
-  const ending = await quit(run, false)
+  const ending = await quit(run)
   console.log(JSON.stringify({build, live: true, issue, listAnsweredAtQuit, ending}))
   const afterQuit = snapshot(id)
   const next = await launch(id + '-reopen', false)
@@ -260,7 +208,7 @@ async function interactive(build) {
   const reopened = await ui(next).catch(() => null)
   await screenshot(next, 'reopened')
   const afterReopen = snapshot(id)
-  await quit(next, false, false)
+  await quit(next, false)
   const received = await receipts(id)
   await writeFile(join(results, id + '.json'), JSON.stringify({
     stage, issue, listAnsweredAtQuit, ending, reopened, afterQuit, afterReopen, received,
@@ -268,30 +216,37 @@ async function interactive(build) {
   return issue === undefined && stage !== undefined
 }
 
-// Give the measured conversation one resumable thread on the credential-free local provider.
-sql(`UPDATE provider_session
-  SET external_ref=json_object('provider','codex','sessionId','fictional-quit-thread','cwd',cwd,'rotation',0),
-      connection_id='codex:sign-in', model='gpt-5', reasoning_effort='medium',
-      model_or_effort_set_by_a_person_at=1000
-  WHERE id='${sentOwner}';`)
-// A fabricated account identifier only. There is no access or refresh token.
-const account = join(data, 'provider-homes', 'codex-sign-ins', 'workspace')
-await mkdir(account, { recursive: true })
-await writeFile(join(account, 'auth.json'), JSON.stringify({
-  auth_mode: 'chatgpt', tokens: { account_id: 'fictional-quit-account' },
-}))
+async function primeFixture(build) {
+  await use(build)
+  sql(`UPDATE provider_session
+    SET external_ref=json_object('provider','codex','sessionId','fictional-quit-thread','cwd',cwd,'rotation',0),
+        connection_id='codex:sign-in', model='gpt-5', reasoning_effort='medium',
+        model_or_effort_set_by_a_person_at=1000
+    WHERE id='${sentOwner}';`)
+  // A fabricated account identifier only. There is no access or refresh token.
+  const account = join(dataFor(build), 'provider-homes', 'codex-sign-ins', 'workspace')
+  await mkdir(account, { recursive: true })
+  await mkdir(homeFor(build), { recursive: true })
+  await writeFile(join(account, 'auth.json'), JSON.stringify({
+    auth_mode: 'chatgpt', tokens: { account_id: 'fictional-quit-account' },
+  }))
+  const prime = await launch(build + '-prime', false)
+  const row = prime.page.locator('[data-cy="open-session-fictional-scale-0"]').first()
+  await row.click({timeout: 120_000})
+  await prime.page.waitForFunction((phrase) =>
+    document.querySelector('[data-cy=transcript]')?.innerText.includes(phrase),
+    banner, {timeout: 120_000})
+  await afterListing(prime)
+  await quit(prime, false)
+}
+
+// Use independent app homes, so the old build's resumed queue cannot be running in the new one.
+await mkdir(dataFor('after'), { recursive: true })
+await copyFile(databaseFor('before'), databaseFor('after'), constants.COPYFILE_FICLONE_FORCE)
 await rename(join(root, 'after-out'), join(desktop, 'out'))
-const prime = await launch('prime', false)
-await prime.page.locator('[data-cy=setup-close]').first().click({timeout: 1500}).catch(() => {})
-const row = prime.page.locator('[data-cy="open-session-fictional-scale-0"]').first()
-await row.click({timeout: 120_000})
-await prime.page.waitForFunction((phrase) =>
-  document.querySelector('[data-cy=transcript]')?.innerText.includes(phrase),
-  banner, {timeout: 120_000})
-await afterListing(prime)
-await quit(prime, false, false)
 let complete = true
 for (const build of ['before','after']) {
+  await primeFixture(build)
   const exercised = await interactive(build)
   complete &&= exercised
 }

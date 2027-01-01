@@ -69,7 +69,7 @@ jobs:
             2> >(tee "$bench/results/quit-lifecycle-preflight.log" >&2) \
             | tee "$bench/results/times-preflight.jsonl"
           mv "$bench/results" "$bench/preflight-results"
-          rm -rf "$bench/data" "$bench/home"
+          rm -rf "$bench"/{data,home,data-after,home-after}
           mkdir -p "$bench"/{data,home,results}
           available=$(df -Pk "$bench" | awk 'END { print $4 }')
           echo "Free KiB before seeding $shape: $available"
@@ -81,7 +81,7 @@ jobs:
           DEBUG=pw:browser node "$bench/driver/observe-early-quit.mjs" "$bench" \
             2> >(tee "$bench/results/quit-lifecycle-$shape.log" >&2) \
             | tee "$bench/results/times-$shape.jsonl"
-          rm -rf "$bench/data" "$bench/home"
+          rm -rf "$bench"/{data,home,data-after,home-after}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
