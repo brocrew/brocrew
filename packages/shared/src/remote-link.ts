@@ -18,6 +18,7 @@ export class RemoteCallError extends Error {
 /** The existing request/reply envelope, in both directions on one bridge. */
 export class RemoteLink {
   private nextId = 0
+  private answered = false
   private readonly pending = new Map<
     number,
     {
@@ -61,6 +62,11 @@ export class RemoteLink {
     return () => {
       this.closing.delete(listener)
     }
+  }
+
+  /** Whether this connection has returned a reply to one of its calls. */
+  get hasAnswered(): boolean {
+    return this.answered
   }
 
   /** Whether it has ended, so nothing asked on it from now on leaves. */
@@ -139,9 +145,11 @@ export class RemoteLink {
         )
     } else {
       const waiting = this.pending.get(message.id)
+      if (!waiting) return
       this.pending.delete(message.id)
-      if (message.ok) waiting?.resolve(message.value)
-      else waiting?.reject(new RemoteCallError(message.error, message.details))
+      this.answered = true
+      if (message.ok) waiting.resolve(message.value)
+      else waiting.reject(new RemoteCallError(message.error, message.details))
     }
   }
 

@@ -5,6 +5,7 @@ import {
   RemoteSessionDisconnected,
   rowOfEvent,
   rowsOfLife,
+  theKeyAfter,
   wasStored,
   type ForwardedServer,
 } from '@brobot2/runtime/remote'
@@ -904,8 +905,16 @@ export class ServerConversationRecovery {
     if (!held && row.status !== 'ended' && row.status !== 'errored') return false
     // One launched since then is known by the same key, and is not what was left there.
     const isAnother = () => this.host.slot(sessionId) !== undefined
-    const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother)
     try {
+      // On a new SSH bridge, the first lookup also waits for the guest bridge to open.
+      // Give that read the ordinary server-answer limit before timing the cleanup itself.
+      const nextStatus = server.runtime.waitingForFirstAnswer
+        ? await server.runtime.checkStatus(
+            theKeyAfter(launch.serverSessionKey),
+            AbortSignal.timeout(AGENT_HOST_ANSWER_LIMIT_MS),
+          )
+        : undefined
+      const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother, nextStatus)
       await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
       this.host.launches().letGo(sessionId)
       this.askedThisRun.add(sessionId)
