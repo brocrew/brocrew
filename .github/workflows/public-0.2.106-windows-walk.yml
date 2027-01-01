@@ -2,7 +2,7 @@ name: Public 0.2.106 installed-app walks
 
 on:
   push:
-    branches: [tmp/public-02106-windows]
+    branches: [tmp/public-02106-windows-server-recovery]
 
 permissions:
   contents: read
@@ -10,19 +10,18 @@ permissions:
 
 jobs:
   walk:
-    name: ${{ matrix.runner }} · ${{ matrix.walk }}
+    name: Windows · 0.2.82 server · ${{ matrix.probe }}
     strategy:
       fail-fast: false
       matrix:
         runner: [windows-2022]
-        walk: [fresh, '0.2.94', '0.2.82']
-        include:
-          - { runner: windows-2022, walk: known }
-          - { runner: windows-2022, walk: known-codex }
+        walk: ['0.2.82']
+        probe: [restart, upgrade]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
     env:
       PUBLIC_VERSION: ${{ matrix.walk }}
+      WALK_SERVER_PROBE: ${{ matrix.probe }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -167,7 +166,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: public-walk-${{ runner.os }}-${{ matrix.walk }}
+          name: windows-server-082-${{ matrix.probe }}
           path: out.tgz.cms
           if-no-files-found: error
           retention-days: 5
