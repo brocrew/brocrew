@@ -84,6 +84,10 @@ jobs:
           const file = process.env.PAIRED_LISTING_DATABASE
           if (!file) throw new Error('A disposable fixture path is required')
 
+          const preflight = process.env.PAIRED_LISTING_PREFLIGHT === '1'
+          const conversations = preflight ? 2 : 1960
+          const turnsPerConversation = preflight ? 2 : 59
+
           if (process.env.PAIRED_LISTING_MODE === 'seed') {
             it('seeds the release fixture once', () => {
               const db = openDatabase(file)
@@ -91,11 +95,14 @@ jobs:
               try {
                 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
                 applyMigrations(db, migrations)
-                const scale = seedWindowWorkspace(db, dirname(file))
+                const scale = seedWindowWorkspace(db, dirname(file), {
+                  conversations,
+                  turnsPerConversation,
+                })
                 db.pragma('wal_checkpoint(TRUNCATE)')
-                expect(scale.conversations).toBe(1960)
-                expect(scale.turns).toBe(115640)
-                expect(scale.events).toBe(10291960)
+                expect(scale.conversations).toBe(conversations)
+                expect(scale.turns).toBe(conversations * turnsPerConversation)
+                expect(scale.events).toBe(conversations * turnsPerConversation * 89)
                 console.log('Paired fixture', JSON.stringify({
                   ...scale,
                   bytes: statSync(file).size,
@@ -112,7 +119,6 @@ jobs:
               let host: ReturnType<typeof windowMemoryHost>['host'] | undefined
               let worker: Worker | undefined
               try {
-                db.pragma('query_only = ON')
                 const store = createSessionStore(db)
                 const bundle = await bundleAWorker('src/main/db/window-reader.worker.ts', directory, 'window.cjs')
                 worker = new Worker(bundle, {
@@ -145,7 +151,7 @@ jobs:
                 const remainingLegacy = await executeRuntimeCommand(host, sink, { kind: 'listUnresumable' })
                 const remainingMilliseconds = performance.now() - remainingStart
                 expect(recentLegacy).toEqual([])
-                expect(remainingLegacy).toHaveLength(1960)
+                expect(remainingLegacy).toHaveLength(conversations)
                 const pageStart = performance.now()
                 const page = (await executeRuntimeCommand(host, sink, { kind: 'listConversations' })) as ListingAnswer
                 const pageMilliseconds = performance.now() - pageStart
@@ -153,7 +159,7 @@ jobs:
                 if ('refused' in page) throw new Error(page.refused)
                 expect(page.resumable).toEqual([])
                 expect(page.unresumable.map((row) => row.sessionId).sort()).toEqual(
-                  Array.from({ length: 1960 }, (_, n) => `fictional-scale-${n}`).sort(),
+                  Array.from({ length: conversations }, (_, n) => `fictional-scale-${n}`).sort(),
                 )
                 expect(page.unresumable).toEqual(remainingLegacy)
                 expect(page.published.covers).toEqual({ population: 'listing', complete: true })
@@ -185,6 +191,22 @@ jobs:
             git -C "$checkout" diff --exit-code
             cp "$adapter" "$checkout/apps/desktop/gate-only/paired-listing.test.ts"
           done
+      - name: Verify the writer stamp and listing on both versions before the large seed
+        run: |
+          set -euo pipefail
+          export PAIRED_LISTING_PREFLIGHT=1
+          mkdir -p "$RUNNER_TEMP/paired-preflight"
+          export PAIRED_LISTING_DATABASE="$RUNNER_TEMP/paired-preflight/fictional.sqlite"
+          {
+            PAIRED_LISTING_MODE=seed pnpm exec vitest run --no-color --config vitest.gate-only.config.ts \
+              --project gate-only-desktop apps/desktop/gate-only/paired-listing.test.ts --maxWorkers=1
+            identity="$(stat -f '%i %z %m' "$PAIRED_LISTING_DATABASE")"
+            for checkout in "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/comparison-base"; do
+              pnpm --dir "$checkout" exec vitest run --no-color --config vitest.gate-only.config.ts \
+                --project gate-only-desktop apps/desktop/gate-only/paired-listing.test.ts --maxWorkers=1
+              test "$(stat -f '%i %z %m' "$PAIRED_LISTING_DATABASE")" = "$identity"
+            done
+          } 2>&1 | tee "$RUNNER_TEMP/listing-evidence/preflight.log"
       - name: Seed one production-sized fictional database
         run: |
           set -euo pipefail
