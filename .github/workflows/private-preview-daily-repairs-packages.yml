@@ -1,0 +1,338 @@
+name: Private preview builds and packaged checks
+
+on:
+  push:
+    branches: [scratch-preview-daily-repairs-packages]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PREVIEW_SOURCE: 9bea56f24a0043f7affec0777d3edc7ccb98392f
+  WALK_KIT_COMMIT: 9ac82b15964a32c61313c4fa49bda8edd39b8e86
+  PREVIEW_TREE: 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+  BASELINE_SOURCE: 2de95234c7b4aae789771be8ad7e35ed0cee667b
+  BASELINE_TREE: 13d8a3cbc1c7d6332225fad0c3f3563c3057005b
+  PACKAGE_VERSION: '0.2.108'
+  BROCREW_RELEASE_BUILD: '0'
+  WINDOWS_SIGNING_ENABLED: 'false'
+  PYTHONUTF8: '1'
+
+jobs:
+  package:
+    name: Build and check ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - runner: ${{ vars.MAC_RUNNER || 'macos-15' }}
+            target: darwin-arm64
+          - runner: windows-2022
+            target: win32-x64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Use the Windows profile temp folder by its long name
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          if ($temp.Contains('~') -or -not (Test-Path -LiteralPath $temp -PathType Container)) {
+            throw 'No long Windows profile temp path'
+          }
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+      - name: Rebuild and verify the exact private tree
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/join-evidence"
+          cp join/preview-package.sh join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
+          git show HEAD:join/downstream-pause-cases.mjs > "$RUNNER_TEMP/join-evidence/downstream-pause-cases.mjs"
+          git show HEAD:join/short-round-trip.mjs > "$RUNNER_TEMP/join-evidence/short-round-trip.mjs"
+          python join/build_private_preview.py
+          test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: plugins/whatsapp/bridge/go.sum
+      - name: Install locked build dependencies
+        id: dependencies
+        run: pnpm install --frozen-lockfile ${{ runner.os == 'Windows' && '--config.package-import-method=copy' || '' }}
+      - name: Run recovery tests before packaging
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" recovery-tests
+      - name: Package the exact app
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        id: package
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" build
+      - name: Install the tested Claude Code version for a version check
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        id: claude
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./apps/desktop/src/main/providers/claude/claude-code-tested.json').newest")"
+          prefix="${RUNNER_TEMP//\\//}/claude-code"
+          npm install --prefix "$prefix" --no-audit --no-fund "@anthropic-ai/claude-code@$version"
+          program="$prefix/node_modules/.bin/claude"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            program="$prefix/node_modules/@anthropic-ai/claude-code/bin/claude.exe"
+          fi
+          test -f "$program"
+          printf 'program=%s\n' "$program" >> "$GITHUB_OUTPUT"
+      - name: Verify the default profile is fresh before the packaged check on Windows
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.claude.outcome == 'success' }}
+        id: fresh-windows-profile
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath (Join-Path $env:APPDATA '@brobot2')) {
+            throw 'The default-path fixture requires a fresh hosted profile'
+          }
+      - name: Check the built app
+        if: ${{ !cancelled() && steps.claude.outcome == 'success' && (runner.os == 'macOS' || steps.fresh-windows-profile.outcome == 'success') }}
+        env:
+          BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" packaged
+
+      - name: Put the disposable Windows default-path fixture aside
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.fresh-windows-profile.outcome == 'success' }}
+        id: save-default-fixture
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'This fixture may run only on GitHub-hosted Windows'
+          }
+          $appRoot = Join-Path $env:APPDATA '@brobot2'
+          $savedRoot = Join-Path $env:APPDATA 'private-preview-default-check'
+          if (Test-Path -LiteralPath $savedRoot) { throw 'Fixture destination already exists' }
+          if (Test-Path -LiteralPath $appRoot) { Move-Item -LiteralPath $appRoot -Destination $savedRoot }
+      - name: Download the retained Apple silicon comparison image
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.package.outcome == 'success' }}
+        id: mac-baseline
+        uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52894822076
+          name: brobot-macos
+          path: ${{ runner.temp }}/baseline-download
+      - name: Prepare the exact 0.2.107 comparison executable
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && (runner.os == 'Windows' || steps.mac-baseline.outcome == 'success') }}
+        id: baseline
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" rollback-baseline
+          else
+            image="$RUNNER_TEMP/baseline-download/BroCrew-0.2.107-arm64-2de9523.dmg"
+            mounted="$RUNNER_TEMP/baseline-image"
+            baseline="$RUNNER_TEMP/rollback-baseline/BroCrew.app"
+            test -f "$image"
+            mkdir -p "$mounted" "$(dirname "$baseline")"
+            hdiutil attach -nobrowse -readonly -mountpoint "$mounted" "$image" >/dev/null
+            trap 'hdiutil detach "$mounted" >/dev/null' EXIT
+            ditto "$mounted/BroCrew.app" "$baseline"
+            test -x "$baseline/Contents/MacOS/BroCrew"
+            printf 'ROLLBACK_BASELINE_APP=%s\n' "$baseline/Contents/MacOS/BroCrew" >> "$GITHUB_ENV"
+          fi
+      - name: Prepare the pinned walk with sealed evidence
+        if: ${{ !cancelled() && steps.baseline.outcome == 'success' && (runner.os == 'macOS' || steps.save-default-fixture.outcome == 'success') }}
+        id: walk-kit
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$WALK_KIT_COMMIT"
+          mkdir -p .private-walk-action
+          git archive "$WALK_KIT_COMMIT:private-walk" | tar -xf - -C .private-walk-action
+          cp "$RUNNER_TEMP/join-evidence/downstream-pause-cases.mjs" .private-walk-action/auth/cases.mjs
+          test "$(git hash-object --no-filters .private-walk-action/auth/cases.mjs)" = afbd65c0c14c1673197b6e747363779f3c9f8794
+          python -I - <<'PYTHON'
+          from pathlib import Path
+
+          import os
+
+          entry = Path(".private-walk-action/entry.sh")
+          script = entry.read_text()
+          original = {
+              "PRODUCT": "7b791704165c39b791218de7f60aecb0382d799f",
+              "PRODUCT_TREE": "0bea9b80da9e9f4734ac55ee06fa31c203bb5d98",
+          }
+          for label, old in original.items():
+              previous = f"{label}={old}\n"
+              assert script.count(previous) == 1
+              variable = "PREVIEW_SOURCE" if label == "PRODUCT" else "PREVIEW_TREE"
+              script = script.replace(previous, f"{label}={os.environ[variable]}\n")
+          loop = 'for script in Path("private-walk").rglob("*.sh"):\n'
+          assert script.count(loop) == 1
+          script = script.replace(loop, loop + '    if script.name == "entry.sh":\n        continue\n')
+          for check in ('test -f "$candidate"', 'test -x "$candidate"'):
+              assert script.count(check) == 1
+              script = script.replace(check, check + " || return 1")
+          executable = 'APP_EXE=$(absolute_executable "$1")\n'
+          assert script.count(executable) == 1
+          script = script.replace(
+              executable,
+              executable
+              + 'if [ "$RUNNER_OS" = macOS ]; then\n'
+              + '  test -x "$APP_EXE"\n'
+              + '  case "$APP_EXE" in /*.app/Contents/MacOS/BroCrew) ;; *) exit 2 ;; esac\n'
+              + 'fi\n',
+          )
+          entry.write_bytes(script.encode("utf-8"))
+
+          action = Path(".private-walk-action/action.yml")
+          source = action.read_text()
+          day = "    - name: Same-fixture update and return, drafts across Quit, Arabic and Read aloud\n"
+          sign_in = "    - name: Renewed fictional sign-in, Pause and Resume\n"
+          folders = "      uses: Vampire/setup-wsl@v7\n"
+          assert source.count(day) == source.count(sign_in) == source.count(folders) == 1
+          folder_steps = source.rindex("    - if:", 0, source.index(folders))
+          source = source[:folder_steps]
+          source = source.replace(day, "    - name: Open the same fictional workspace in both builds and back\n")
+          day_run = "run: bash private-walk/rehearse.sh day"
+          assert source.count(day_run) == 1
+          source = source.replace(
+              day_run,
+              "env:\n        WALK_WITHOUT_SPEECH: '1'\n      "
+              + day_run + ' >"$RUNNER_TEMP/evidence/round-trip.log" 2>&1',
+          )
+          prepare = '        bash private-walk/entry.sh "$WALK_JOINED_EXE" "$WALK_BASELINE_EXE"'
+          assert source.count(prepare) == 1
+          source = source.replace(
+              prepare,
+              '        mkdir -p "$RUNNER_TEMP/evidence"\n'
+              + prepare + ' >"$RUNNER_TEMP/evidence/prepare.log" 2>&1',
+          )
+          sign_in_run = "run: bash private-walk/rehearse.sh sign-in"
+          assert source.count(sign_in_run) == 1
+          source = source.replace(sign_in_run, sign_in_run + ' >"$RUNNER_TEMP/evidence/sign-in.log" 2>&1')
+          action.write_bytes(source.encode("utf-8"))
+          PYTHON
+          cp "$RUNNER_TEMP/join-evidence/short-round-trip.mjs" .private-walk-action/day.mjs
+          bash -n .private-walk-action/entry.sh
+          node --check .private-walk-action/day.mjs
+      - name: Walk refused sign-in and Resume in the exact packaged app
+        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
+        id: walk
+        uses: ./.private-walk-action
+        with:
+          joined-executable: ${{ env.PREVIEW_APP }}
+          baseline-executable: ${{ env.ROLLBACK_BASELINE_APP }}
+      - name: Seal the walk evidence
+        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" == Windows ]]; then RUNNER_TEMP="$(cygpath -m "$RUNNER_TEMP")"; fi
+          mkdir -p "$RUNNER_TEMP/private-walk-evidence"
+          archive="$RUNNER_TEMP/walk-evidence.tar.gz"
+          python -I - "$RUNNER_TEMP" "$archive" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          temp = Path(sys.argv[1])
+          with tarfile.open(sys.argv[2], "w:gz") as archive:
+              for name in ("evidence", "servers-walk-evidence"):
+                  if (temp / name).is_dir():
+                      archive.add(temp / name, arcname=name)
+          PYTHON
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
+            -in "$archive" -out "$RUNNER_TEMP/private-walk-evidence/walk.cms" "$RUNNER_TEMP/join-evidence/envelope-recipient.pem"
+      - name: Keep the sealed walk evidence
+        if: ${{ !cancelled() && steps.walk-kit.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sealed-walk-${{ matrix.target }}
+          path: ${{ runner.temp }}/private-walk-evidence/*.cms
+          if-no-files-found: error
+          retention-days: 2
+      - name: Restore the disposable Windows default-path fixture
+        if: ${{ always() && runner.os == 'Windows' && steps.save-default-fixture.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'This fixture may run only on GitHub-hosted Windows'
+          }
+          $appRoot = Join-Path $env:APPDATA '@brobot2'
+          $savedRoot = Join-Path $env:APPDATA 'private-preview-default-check'
+          $walkRoot = Join-Path $env:APPDATA 'private-preview-walk-data'
+          if (Test-Path -LiteralPath $walkRoot) { throw 'Walk output destination already exists' }
+          if (Test-Path -LiteralPath $appRoot) { Move-Item -LiteralPath $appRoot -Destination $walkRoot }
+          if (Test-Path -LiteralPath $savedRoot) { Move-Item -LiteralPath $savedRoot -Destination $appRoot }
+      - name: Exercise the packaged app's recovery entry in an isolated fixture
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" recovery-entry
+      - name: Build the Chrome and WhatsApp plugin fixtures
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        id: plugins
+        env:
+          GOCACHE: ${{ runner.temp }}/brocrew-go-cache
+          GOTOOLCHAIN: local
+          GOFLAGS: -mod=readonly
+          CGO_ENABLED: '0'
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" package-plugins
+      - name: Exercise Chrome and WhatsApp in the built service
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && steps.plugins.outcome == 'success' }}
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" plugins
+      - name: Set up NSIS for the failed-install fixture
+        if: ${{ !cancelled() && runner.os == 'Windows' && steps.package.outcome == 'success' }}
+        shell: pwsh
+        id: nsis
+        run: choco install nsis --version=3.11 -y --no-progress
+      - name: Check that a failed silent install is explained on the next start
+        if: ${{ !cancelled() && steps.nsis.outcome == 'success' }}
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" installer-next-start
+      - name: Seal the app for private delivery
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        id: sealed
+        run: bash "$RUNNER_TEMP/join-evidence/preview-package.sh" "${{ matrix.target }}" seal
+      - name: Keep the sealed package only
+        if: ${{ !cancelled() && steps.sealed.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: sealed-private-preview-${{ matrix.target }}
+          path: ${{ runner.temp }}/private-package/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+      - name: Seal diagnostic logs for the owners
+        if: failure()
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/join-evidence"
+          mkdir -p "$RUNNER_TEMP/private-diagnostics"
+          shopt -s nullglob
+          logs=("$evidence"/*.log)
+          test "${#logs[@]}" -gt 0 || exit 0
+          archive="$RUNNER_TEMP/private-diagnostics.tar.gz"
+          python -I - "$archive" "${logs[@]}" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          import tarfile
+
+          with tarfile.open(sys.argv[1], "w:gz") as archive:
+              for name in sys.argv[2:]:
+                  archive.add(name, arcname=Path(name).name)
+          PYTHON
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
+            -in "$archive" -out "$RUNNER_TEMP/private-diagnostics/logs.cms" "$evidence/envelope-recipient.pem"
+      - name: Keep sealed diagnostics when a check fails
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sealed-preview-diagnostics-${{ matrix.target }}
+          path: ${{ runner.temp }}/private-diagnostics/*.cms
+          if-no-files-found: ignore
+          compression-level: 0
+          retention-days: 2
