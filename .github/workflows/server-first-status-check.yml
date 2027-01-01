@@ -22,8 +22,9 @@ jobs:
         run: |
           set -euo pipefail
           test_path=apps/desktop/test/a-message-to-a-server-conversation-still-out-of-reach-is-answered.test.ts
-          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 ad3bc1f053c7381b940d12f83eede6d959befe8c)
-          mapfile -t source_paths < <(printf '%s\n' "${changed_paths[@]}" | grep -vF "$test_path")
+          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 e7f9d6770bc436196458de19733e683ac157bd18)
+          concurrent_test=apps/desktop/test/a-start-cut-by-a-lost-link-is-put-away-before-the-next.test.ts
+          mapfile -t source_paths < <(printf '%s\n' "${changed_paths[@]}" | grep -vF -e "$test_path" -e "$concurrent_test")
           git restore --source=0a95379dfac9e5dbe587c6028884b67cdb689c46 --worktree -- "${source_paths[@]}"
           if pnpm exec vitest run "$test_path" -t 'sends once when a new server link answers after the cleanup time' > "$RUNNER_TEMP/before.log" 2>&1; then
             cat "$RUNNER_TEMP/before.log"
@@ -31,16 +32,23 @@ jobs:
           fi
           cat "$RUNNER_TEMP/before.log"
           grep -q 'expected.*kept.*to be undefined' "$RUNNER_TEMP/before.log"
+          git restore --source=760105e882b164a7f3c75f5849038b6e01b39fcd --worktree -- "${source_paths[@]}"
+          if pnpm exec vitest run "$concurrent_test" -t 'a send joins a cold background check beyond the background deadline' > "$RUNNER_TEMP/concurrent-before.log" 2>&1; then
+            cat "$RUNNER_TEMP/concurrent-before.log"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/concurrent-before.log"
+          grep -q 'expected.*kept.*to be undefined' "$RUNNER_TEMP/concurrent-before.log"
           git restore --source=HEAD --worktree -- "${source_paths[@]}"
           pnpm exec vitest run "$test_path" \
-            apps/desktop/test/a-start-cut-by-a-lost-link-is-put-away-before-the-next.test.ts \
+            "$concurrent_test" \
             packages/runtime/test/remote-server-session-lifetime.test.ts
       - name: Check the changed source and types
         if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 ad3bc1f053c7381b940d12f83eede6d959befe8c)
+          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 e7f9d6770bc436196458de19733e683ac157bd18)
           git restore --source=HEAD --worktree -- "${changed_paths[@]}"
           pnpm exec prettier --write "${changed_paths[@]}"
           git diff --exit-code

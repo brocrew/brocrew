@@ -70,7 +70,9 @@ it('keeps the draft when a new server link never answers within the server limit
     await asked.promise
     expect(deadline).toHaveBeenCalledWith(AGENT_HOST_ANSWER_LIMIT_MS)
     unavailable.abort(new Error('The server did not answer.'))
-    expect(await followUp).toMatchObject({ kept: { why: expect.stringMatching(/can't be reached/) } })
+    expect(await followUp).toMatchObject({
+      kept: { why: expect.stringMatching(/can't be reached/) },
+    })
     expect(f.turns()).toHaveLength(1)
     expect(f.made.resume).not.toHaveBeenCalled()
   } finally {
