@@ -26,5 +26,7 @@ say "== case 4 and 1: the sign-in is refused"
 floor 2
 w 20-refused "await cy('prompt-input').fill('hello two'); await cy('send-prompt').click(); await wait(45); console.log('transcript:', (await flat(cy('transcript'))).slice(-900)); console.log('sign-in buttons:', await page.locator('[data-cy^=\"sign-in\"]:visible').allInnerTexts())"
 w 21-new-conversation-after-refusal "await cy('new-conversation').click(); await wait(5); console.log('launcher text:', (await flat(page.locator('body'))).slice(0, 1200)); console.log('launcher sign-in actions:', await page.getByRole('button', { name: /sign in|provider|set up/i }).locator('visible=true').allInnerTexts())"
+w 22-new-conversation-before-send "await wait(15); console.log('new screen after waiting:', (await flat(page.locator('body'))).slice(0, 950))"
+w 23-send-in-new-conversation "await cy('prompt-input').fill('hello after my sign-in was refused'); const send = cy('send-prompt'); console.log('new send enabled:', await send.isEnabled()); if (await send.isEnabled()) { await send.click(); await wait(35) } console.log('new conversation result:', (await flat(cy('transcript'))).slice(-1000)); console.log('actions after send:', await page.getByRole('button', { name: /sign in|provider|set up/i }).locator('visible=true').allInnerTexts())"
 f after the refusal; log
 stop
