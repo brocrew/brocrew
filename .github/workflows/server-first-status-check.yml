@@ -22,7 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           test_path=apps/desktop/test/a-message-to-a-server-conversation-still-out-of-reach-is-answered.test.ts
-          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 8409c0a415b3d8158a06c5b4190a67d6aa396527)
+          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 ad3bc1f053c7381b940d12f83eede6d959befe8c)
           mapfile -t source_paths < <(printf '%s\n' "${changed_paths[@]}" | grep -vF "$test_path")
           git restore --source=0a95379dfac9e5dbe587c6028884b67cdb689c46 --worktree -- "${source_paths[@]}"
           if pnpm exec vitest run "$test_path" -t 'sends once when a new server link answers after the cleanup time' > "$RUNNER_TEMP/before.log" 2>&1; then
@@ -30,16 +30,18 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/before.log"
-          grep -q 'expected.*to not have property.*kept' "$RUNNER_TEMP/before.log"
+          grep -q 'expected.*kept.*to be undefined' "$RUNNER_TEMP/before.log"
           git restore --source=HEAD --worktree -- "${source_paths[@]}"
           pnpm exec vitest run "$test_path" \
             apps/desktop/test/a-start-cut-by-a-lost-link-is-put-away-before-the-next.test.ts \
             packages/runtime/test/remote-server-session-lifetime.test.ts
       - name: Check the changed source and types
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 8409c0a415b3d8158a06c5b4190a67d6aa396527)
+          mapfile -t changed_paths < <(git diff --name-only 0a95379dfac9e5dbe587c6028884b67cdb689c46 ad3bc1f053c7381b940d12f83eede6d959befe8c)
+          git restore --source=HEAD --worktree -- "${changed_paths[@]}"
           pnpm exec prettier --write "${changed_paths[@]}"
           git diff --exit-code
           pnpm exec eslint "${changed_paths[@]}"

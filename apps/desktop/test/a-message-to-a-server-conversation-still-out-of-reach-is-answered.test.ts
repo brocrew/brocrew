@@ -23,7 +23,6 @@ it('a message to a conversation stopped while out of reach says its server canno
   }
 }, 30_000)
 
-
 it('sends once when a new server link answers after the cleanup time', async () => {
   const f = await stoppedWhileOutOfReach()
   const asked = deferredRelease()
@@ -41,7 +40,7 @@ it('sends once when a new server link answers after the cleanup time', async () 
     expect(f.made.resume).not.toHaveBeenCalled()
     expect(f.turns()).toHaveLength(1)
     reply.release()
-    expect(await followUp).not.toHaveProperty('kept')
+    expect(await followUp).toBeUndefined()
     await vi.waitFor(() => expect(f.turns()).toHaveLength(2))
     expect(f.made.resume).toHaveBeenCalledOnce()
   } finally {
