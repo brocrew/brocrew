@@ -1,0 +1,24 @@
+name: Keep the Windows 0.2.106 close comparison receipt
+on:
+  push:
+    branches: [tmp/public-02106-final-close-receipt]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  receipt:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: '18411865684'
+          run-id: '53163344175'
+          github-token: ${{ github.token }}
+          path: original
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-0.2.106-close-comparison-receipt
+          path: original/out.tgz.cms
+          if-no-files-found: error
+          retention-days: 5
