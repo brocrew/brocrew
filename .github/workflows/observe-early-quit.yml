@@ -1,0 +1,79 @@
+name: Observe Quit during cold startup
+on:
+  push:
+    branches: [scratch/observe-early-quit]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 125
+    env:
+      BROCREW_RELEASE_BUILD: '0'
+      BROCREW_SKIP_UPDATE_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 5
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Isolate the disposable runner
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = arm64
+          echo '127.0.0.1 api.anthropic.com platform.claude.com console.anthropic.com claude.ai claude.com api.openai.com auth.openai.com chatgpt.com openai.com' | sudo tee -a /etc/hosts >/dev/null
+          for host in api.anthropic.com api.openai.com; do
+            test "$(dscacheutil -q host -a name "$host" | awk '/ip_address:/ { print $2; exit }')" = 127.0.0.1
+          done
+      - run: pnpm install --frozen-lockfile
+      - name: Build the two pinned revisions
+        run: |
+          set -euo pipefail
+          bench="$RUNNER_TEMP/early-quit-startup"
+          mkdir -p "$bench"/{driver,results}
+          cp measure/{install-quit-provider.mjs,fictional-app-server.mjs,codex-protocol.ts,instrument-question-startup.mjs,observe-early-quit.mjs} "$bench/driver/"
+          cp apps/desktop/test/zz-startup-fixture.test.ts apps/desktop/test/helpers/fictional-window-workspace.ts "$bench/driver/"
+          node "$bench/driver/install-quit-provider.mjs" "$bench/driver/fictional-app-server.mjs" "$bench/results/provider-receipts.jsonl"
+          before=$(git rev-parse d9c0408b)
+          after=$(git rev-parse 0da4b4ac)
+          for build in after before; do
+            git switch --detach "${!build}"
+            git rev-parse HEAD
+            node "$bench/driver/instrument-question-startup.mjs"
+            pnpm run build
+            mv apps/desktop/out "$bench/$build-out"
+            git restore --worktree apps/desktop/src/main
+          done
+          git switch --detach "$before"
+          cp "$bench/driver/zz-startup-fixture.test.ts" apps/desktop/test/
+          cp "$bench/driver/fictional-window-workspace.ts" apps/desktop/test/helpers/
+      - name: Measure ordinary Quit and reopening in the populated workspace
+        run: |
+          set -euo pipefail
+          bench="$RUNNER_TEMP/early-quit-startup"
+          shape=wide
+          conversations=1960
+          turns=59
+          mkdir -p "$bench"/{data,home}
+          available=$(df -Pk "$bench" | awk 'END { print $4 }')
+          echo "Free KiB before seeding $shape: $available"
+          test "$available" -ge $((6 * 1024 * 1024 + 59 * 410000))
+          STARTUP_FIXTURE="$bench/data/brobot2.sqlite" STARTUP_FIXTURE_CONVERSATIONS="$conversations" STARTUP_FIXTURE_TURNS="$turns" \
+            STARTUP_FIXTURE_GIVEN_PIECES=7840 \
+            pnpm exec vitest run --project desktop apps/desktop/test/zz-startup-fixture.test.ts \
+            | tee "$bench/results/seed-$shape.log"
+          node "$bench/driver/observe-early-quit.mjs" "$bench" \
+            | tee "$bench/results/times-$shape.jsonl"
+          rm -rf "$bench/data" "$bench/home"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: early-quit-startup
+          path: ${{ runner.temp }}/early-quit-startup/results
+          if-no-files-found: ignore
+          retention-days: 3
