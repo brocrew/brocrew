@@ -2,7 +2,7 @@ name: Public 0.2.106 installed-app walks
 
 on:
   push:
-    branches: [tmp/public-02106-windows-fresh]
+    branches: [tmp/public-02106-final-windows]
 
 permissions:
   contents: read
@@ -15,7 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         runner: [windows-2022]
-        walk: [fresh]
+        walk: [fresh, '0.2.94', '0.2.82']
+        include:
+          - { runner: windows-2022, walk: known }
+          - { runner: windows-2022, walk: known-codex }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
     env:
@@ -31,15 +34,15 @@ jobs:
         with:
           name: unsigned-0.2.106-win32-x64
           path: candidate-download
-          run-id: '53152311672'
+          run-id: '53157017734'
           github-token: ${{ github.token }}
       - name: Verify the installer bytes and record provenance
         shell: bash
         env:
-          CANDIDATE_COMMIT: bf17ac6d03555340a88269ca4a357c7a487f5165
-          CANDIDATE_TREE: 71ea99ca23f39bfc8b05b62be8c3afe150421e95
-          CANDIDATE_RUN: '53152311672'
-          CANDIDATE_SHA256: 08176d686935f5a689d755252d8b3acb0519c580ae52f9ff1949d93ae219e224
+          CANDIDATE_COMMIT: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
+          CANDIDATE_TREE: cde602db4d70cb00fe6ad8a33e08b61ebc3410fe
+          CANDIDATE_RUN: '53157017734'
+          CANDIDATE_SHA256: 4c136cda4c9a45b50bee5cedb578990f35fb9235a9676f8d36e021ce596937b6
         run: |
           set -euo pipefail
           mkdir -p public candidate out
@@ -87,7 +90,7 @@ jobs:
       - name: Verify what happens to waiting programs on Windows
         if: runner.os == 'Windows' && startsWith(matrix.walk, 'known')
         env:
-          SOURCE: bf17ac6d03555340a88269ca4a357c7a487f5165
+          SOURCE: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
           CASE: ${{ matrix.walk }}
           SKIP_CRASH: '1'
           UPGRADE_PATH_CLAUDE_PORT: '18765'
