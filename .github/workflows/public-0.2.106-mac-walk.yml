@@ -2,7 +2,7 @@ name: Public 0.2.106 installed-app walks
 
 on:
   push:
-    branches: [tmp/public-02106-mac]
+    branches: [tmp/public-02106-mac-claude-help]
 
 permissions:
   contents: read
@@ -16,10 +16,7 @@ jobs:
       max-parallel: 3
       matrix:
         runner: [macos-15]
-        walk: [fresh, '0.2.94', '0.2.82']
-        include:
-          - { runner: macos-15, walk: known }
-          - { runner: macos-15, walk: signin }
+        walk: [known]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
     env:

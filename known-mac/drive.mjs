@@ -89,54 +89,17 @@ try {
     if (await add.isVisible()) await add.click()
     await byId('connection-add-sign-in').click({ timeout: 15000 })
     await shot('6-claude-sign-in-option')
-    const details = (await page.locator('body').innerText()).slice(0, 3500)
-    await page.keyboard.press('Escape')
-    return { details }
+    await page.getByRole('button', { name: 'Sign in', exact: true }).last().click()
+    await byId('setup-command').waitFor({ timeout: 12000 })
+    const command = await byId('setup-command').innerText()
+    const prompt = await byId('native-setup-progress').innerText()
+    const checkVisible = await page.getByRole('button', { name: /^Check( again)?$/ }).first().isVisible()
+    await shot('6-claude-command-and-check')
+    assert.match(prompt, /Browser didn't open/)
+    assert.match(command, /claude.*login/i)
+    assert.ok(checkVisible)
+    return { command, prompt, checkVisible }
   })
-  for (const provider of ['codex', 'claude']) {
-    await check('key-' + provider, async () => {
-      const saved = await page.evaluate((provider) => window.api.runtime.setApiKey({
-        provider, connectionId: provider + ':api-key',
-        key: (provider === 'claude' ? 'sk-ant-' : 'sk-') + 'made-up-hosted-walk-not-real',
-      }), provider)
-      assert.equal(saved.refused, undefined, saved.refused)
-      return { configured: true }
-    })
-  }
-  await check('2-codex-ask', async () => {
-    const cwd = join(home, 'case-2'), file = join(cwd, 'fixture.txt'), mark = 'codex-asks-file'
-    const id = await make('codex', 'ask', cwd)
-    await show(id)
-    await send(id, mark, 'run printf changed > fixture.txt ;; say done-case-two')
-    await until('Model issued file command', () => receipts(mark).some(({ stage }) => stage === 'tool'))
-    await until('Permission card, file write or final', async () =>
-      existsSync(file) || await byId('permission-card').count() || receipts(mark).some(({ stage }) => stage === 'answer'))
-    const cards = await byId('permission-card').count()
-    await shot('2-ask')
-    return { cards, file: existsSync(file) ? readFileSync(file, 'utf8') : null, receipts: receipts(mark) }
-  })
-  for (const provider of ['codex', 'claude']) {
-    const mark = provider + '-left'
-    await check('3-' + provider + '-stop', async () => {
-      const cwd = join(home, 'case-3-' + provider)
-      const started = join(cwd, 'started'), late = join(cwd, 'late')
-      const id = await make(provider, 'auto', cwd)
-      await show(id)
-      await send(id, mark, 'back printf started > started; sleep 47; printf late > late ;; wait 120 ;; say done-case-three')
-      await until('Command started', () => existsSync(started))
-      assert.equal(existsSync(late), false, 'Command finished before Stop')
-      await byId('interrupt-session').click({ timeout: 10000 })
-      const stoppedAt = Date.now()
-      assert.equal(existsSync(late), false, 'Command finished as Stop was pressed')
-      await pause(6000)
-      await shot('3-' + provider + '-stopped')
-      await pause(75000)
-      const after = receipts(mark).filter(({ at }) => at >= stoppedAt)
-      const transcript = await byId('transcript').textContent()
-      await shot('3-' + provider + '-later')
-      return { stoppedAt, lateFile: existsSync(late), answeredAfterStop: transcript.includes('done-case-three'), receiptsAfterStop: after }
-    })
-  }
 } finally {
   if (browser) {
     const session = await browser.newBrowserCDPSession().catch(() => null)

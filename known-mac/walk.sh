@@ -20,10 +20,24 @@ printf 'subjectAltName=DNS:api.anthropic.com,DNS:platform.claude.com,DNS:console
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$TLS/ca.key" -out "$TLS/ca.pem" -days 2 -subj '/CN=Synthetic walk CA' 2>/dev/null
 openssl req -newkey rsa:2048 -nodes -keyout "$TLS/leaf.key" -out "$TLS/leaf.csr" -subj '/CN=api.anthropic.com' 2>/dev/null
 openssl x509 -req -in "$TLS/leaf.csr" -CA "$TLS/ca.pem" -CAkey "$TLS/ca.key" -CAcreateserial -days 2 -extfile "$TLS/ext.cnf" -out "$TLS/leaf.pem" 2>/dev/null
-for hostname in api.anthropic.com platform.claude.com console.anthropic.com claude.ai auth.anthropic.com statsig.anthropic.com api.openai.com chatgpt.com auth.openai.com; do
+provider_hosts=(api.anthropic.com platform.claude.com console.anthropic.com claude.ai
+                www.claude.ai claude.com www.claude.com auth.anthropic.com
+                auth.claude.ai account.anthropic.com statsig.anthropic.com
+                api.openai.com chatgpt.com auth.openai.com)
+for hostname in "${provider_hosts[@]}"; do
   printf '127.0.0.1 %s\n' "$hostname" | sudo tee -a /etc/hosts >/dev/null
 done
 sudo dscacheutil -flushcache
+node --input-type=module -e '
+  import { lookup } from "node:dns/promises";
+  for (const host of process.argv.slice(1)) {
+    const addresses = await lookup(host, { all: true });
+    if (!addresses.length || addresses.some(({ address }) => address !== "127.0.0.1")) {
+      throw new Error("Provider route is not loopback: " + host);
+    }
+    console.log(host + " is loopback");
+  }
+' "${provider_hosts[@]}" >> "$OUT/loopback.txt"
 node "$KIT/mock.mjs" 19692 "$OUT/model.log" &
 MODEL_PID=$!
 sudo env DIRECT_PORT=443 "$(command -v node)" "$KIT/proxy.mjs" "$TLS" 19691 >"$OUT/proxy.log" 2>&1 &
