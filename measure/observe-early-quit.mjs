@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -9,17 +9,24 @@ if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.arch !== 'arm6
   throw new Error('Use a disposable hosted Apple silicon runner')
 
 const root = process.argv[2]
-const build = process.argv[3]
-if (build !== 'before' && build !== 'after') throw new Error('Name one of the two build pins')
+let current = 'after'
 const results = join(root, 'results')
 const desktop = resolve('apps/desktop')
 const { _electron } = createRequire(join(desktop, 'package.json'))('playwright')
 const electron = join(desktop, 'node_modules/electron/dist/Electron.app/Contents/MacOS/Electron')
 const data = join(root, 'data')
+const log = join(data, 'logs', 'brocrew.log')
 const home = join(root, 'home')
 const db = join(data, 'brobot2.sqlite')
 const sentOwner = 'fictional-scale-0'
 const banner = 'fictional conversation checks a recorded implementation'
+
+async function use(build) {
+  if (current === build) return
+  await rename(join(desktop, 'out'), join(root, current + '-out'))
+  await rename(join(root, build + '-out'), join(desktop, 'out'))
+  current = build
+}
 
 function sql(statement, read = false) {
   if (!read) {
@@ -52,18 +59,7 @@ const snapshot = (id) => ({
     ORDER BY session_id,ordinal`, true),
 })
 
-async function exists(path) {
-  try {
-    await access(path)
-    return true
-  } catch (error) {
-    if (error?.code !== 'ENOENT') throw error
-    return false
-  }
-}
-
 async function launch(id, cold) {
-  const trace = join(results, id + '-main.json')
   if (cold) {
     execFileSync('sync')
     execFileSync('sudo', ['/usr/sbin/purge'])
@@ -75,7 +71,6 @@ async function launch(id, cold) {
     env: {
       HOME: home, CFFIXED_USER_HOME: home, TMPDIR: process.env.RUNNER_TEMP,
       PATH: '/usr/bin:/bin:/usr/sbin:/sbin', BROCREW_SKIP_UPDATE_CHECK: '1',
-      STARTUP_TIMING_TRACE: trace,
     },
     timeout: 120_000,
   })
@@ -83,21 +78,26 @@ async function launch(id, cold) {
   const ended = new Promise((accept) => owned.once('exit',
     (code, signal) => accept({ at: Date.now(), code, signal })))
   const page = await app.firstWindow({ timeout: 120_000 })
-  return { app, owned, ended, trace, at, page, id, data }
+  return { app, owned, ended, at, page, id }
 }
 
 async function afterListing(run) {
-  for (const until = Date.now() + 140_000; Date.now() < until;) {
-    if (await exists(run.trace + '.listing-complete')) return true
-    await sleep(250)
+  try {
+    await run.page.locator('[data-cy=command-palette]').first().waitFor({ state: 'visible', timeout: 120_000 })
+    await run.page.locator('[data-cy=conversations-loading]').first().waitFor({
+      state: 'hidden', timeout: 140_000,
+    })
+    return true
+  } catch {
+    return false
   }
-  return false
 }
 
 function ui(run) {
   return run.page.evaluate((words) => ({
     transcript: document.querySelector('[data-cy=transcript]')?.innerText.includes(words) ?? false,
     composer: document.querySelector('[data-cy=prompt-input]')?.value ?? null,
+    listingPending: !!document.querySelector('[data-cy=conversations-loading]'),
     shade: document.querySelector('[data-cy=closing-shade]')?.innerText ?? null,
     text: document.body.innerText.slice(-650),
   }), banner)
@@ -113,9 +113,7 @@ async function screenshot(run, phase) {
 }
 
 async function quit(run, capture = true) {
-  const { app, page, ended, id, data } = run
-  const log = join(data, 'logs', 'brocrew.log')
-  const logBefore = await readFile(log, 'utf8').catch(() => '')
+  const { app, page, ended, id } = run
   const request = () => app.evaluate(({ app }) => { setImmediate(() => app.quit()) }).catch(() => {})
   const at = Date.now()
   const first = request()
@@ -136,13 +134,15 @@ async function quit(run, capture = true) {
     run.owned.kill('SIGKILL')
   await first
   if (result === null) await ended
+  const logText = await readFile(log, 'utf8').catch(() => '')
+  await rename(log, join(results, id + '-app.log')).catch(() => {})
   return {
     id, commandAt: at - run.at,
     exit: result === null ? null : { ...result, afterCommand: result.at - at },
     shade: await shade,
-    lifecycle: (await readFile(log, 'utf8').catch(() => '')).slice(logBefore.length).split('\n')
+    lifecycle: logText.split('\n')
       .filter((line) => /quit|closing|close its sessions|keep its unsent drafts/i.test(line))
-      .slice(0, 70),
+      .slice(-70),
   }
 }
 
@@ -160,6 +160,7 @@ async function receipts(id) {
 async function interactive(build) {
   const id = build + '-live'
   const run = await launch(id, true)
+  let lastWrittenAt
   const input = run.page.locator('[data-cy=prompt-input]').first()
   const send = run.page.locator('[data-cy=send-prompt]').first()
   let stage
@@ -177,11 +178,12 @@ async function interactive(build) {
     await input.fill('Fictional quit probe ' + id + ' waiting', {timeout: 6_000})
     await run.page.locator('[data-cy=queue-prompt]').first().click({timeout: 6_000})
     await input.fill(draft, {timeout: 6_000})
+    lastWrittenAt = Date.now()
     stage = { elapsed: Date.now() - run.at, beforeQuit: await ui(run), receipts: await receipts(id) }
   } catch (e) {
     issue = String(e)
   }
-  const listAnsweredAtQuit = await exists(run.trace + '.listing-complete')
+  const listAnsweredAtQuit = !(await ui(run).catch(() => ({}))).listingPending
   const ending = await quit(run)
   console.log(JSON.stringify({build, live: true, issue, listAnsweredAtQuit, ending}))
   const afterQuit = snapshot(id)
@@ -194,15 +196,51 @@ async function interactive(build) {
       await sleep(200)
     }
   }
+  await next.page.waitForFunction((phrase) =>
+    document.querySelector('[data-cy=transcript]')?.innerText.includes(phrase),
+    banner, {timeout: 120_000}).catch(() => {})
   const reopened = await ui(next).catch(() => null)
   await screenshot(next, 'reopened')
   const afterReopen = snapshot(id)
   await quit(next, false)
   const received = await receipts(id)
   await writeFile(join(results, id + '.json'), JSON.stringify({
-    stage, issue, listAnsweredAtQuit, ending, reopened, afterQuit, afterReopen, received,
+    stage, issue, listAnsweredAtQuit, ending, lastWrittenAt: lastWrittenAt ? lastWrittenAt - run.at : null, reopened, afterQuit, afterReopen, received,
   }))
-  return issue === undefined && stage !== undefined
+  if (issue !== undefined || stage === undefined) throw new Error('Interactive fixture did not complete: ' + issue)
+  const words = received.flatMap(({ texts }) => texts)
+  const sends = words.filter((word) => word.includes(id + ' sent')).length
+  const queues = words.filter((word) => word.includes(id + ' waiting')).length
+  if (sends !== 1 || queues !== 1 || reopened?.composer !== 'Fictional quit probe ' + id + ' unsent')
+    throw new Error('Check the live send, queue and last draft receipt immediately')
+}
+
+const draftProbe = 'Fictional quit probe last-second words'
+
+async function fixed(build, round) {
+  const id = build + '-single-' + round
+  await use(build)
+  const run = await launch(id, true)
+  await sleep(Math.max(0, run.at + 24_850 - Date.now()))
+  const state = await Promise.race([ui(run).catch(() => null), sleep(350, null, {ref:false})])
+  const text = draftProbe + ' ' + id
+  let writtenAt = null
+  let issue = null
+  const input = run.page.locator('[data-cy=prompt-input]:visible:enabled').first()
+  try {
+    await input.fill(text, {timeout: 850})
+    writtenAt = Date.now()
+  } catch (error) {
+    issue = String(error)
+  }
+  const ending = await quit(run)
+  const drafts = sql("SELECT slot, json_extract(entry,'$.text') AS text FROM draft", true)
+  const exactDraft = drafts.find((one) => one.text === text) ?? null
+  const item = {build, round, state, issue, ending, typedAt: writtenAt === null ? null : writtenAt - run.at, exactDraft}
+  console.log(JSON.stringify(item))
+  await writeFile(join(results, id + '.json'), JSON.stringify(item))
+  if (writtenAt !== null && exactDraft === null)
+    throw new Error('The words just typed could not be found after Quit: ' + id)
 }
 
 async function primeFixture(build) {
@@ -227,10 +265,17 @@ async function primeFixture(build) {
   await quit(prime, false)
 }
 
-await rename(join(root, build + '-out'), join(desktop, 'out'))
+await writeFile(join(data, 'logging.json'), '{"debug":true}\n')
+await rename(join(root, 'after-out'), join(desktop, 'out'))
 try {
-  await primeFixture(build)
-  if (!(await interactive(build))) process.exitCode = 1
+  await primeFixture('prime')
+  for (let round = 1; round <= 8; round++) {
+    for (const build of (round % 2 === 1 ? ['before', 'after'] : ['after', 'before'])) {
+      await fixed(build, round)
+    }
+  }
+  await use('after')
+  await interactive('after')
 } finally {
-  await rename(join(desktop, 'out'), join(root, build + '-out'))
+  await rename(join(desktop, 'out'), join(root, current + '-out'))
 }
