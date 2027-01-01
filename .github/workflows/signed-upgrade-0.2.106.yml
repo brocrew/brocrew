@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 45
     env:
       EXPECTED_RELEASE_COMMIT: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
-      SIGNED_SHA256: ${{ runner.os == 'macOS' && 'fcae73db460a29eac7e294c31a0e5805b88a01d7a8d041abab0a99aa990df570' || 'b5d9061c38b4dd41b3ece042ae19e27717446e6e61f23de829ebd186fd12363f' }}
+      SIGNED_SHA256: ${{ matrix.runner == 'macos-26' && 'fcae73db460a29eac7e294c31a0e5805b88a01d7a8d041abab0a99aa990df570' || 'b5d9061c38b4dd41b3ece042ae19e27717446e6e61f23de829ebd186fd12363f' }}
     steps:
       - uses: actions/checkout@v7
         with:
