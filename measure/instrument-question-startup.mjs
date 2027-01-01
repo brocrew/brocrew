@@ -11,67 +11,35 @@ function edit(file, changes) {
   }
   writeFileSync(path, source)
 }
-writeFileSync(join(main, 'question-startup-probe.ts'), `
-import { writeFileSync } from 'node:fs'
-const timing: { listAcceptedAt?: number; repairFinishedAt?: number; questionStartedAt?: number;
-  questionSelectedAt?: number; questionPath?: string; usableListing?: boolean; writerCalls: number; payloadLedgers: number } = { writerCalls: 0, payloadLedgers: 0 }
-const now = () => performance.timeOrigin + performance.now()
-export function acceptedListing() { timing.listAcceptedAt ??= now() }
-let recordedListingAnswer = false
-export function answeredFullListing() {
-  if (recordedListingAnswer) return
-  recordedListingAnswer = true
+
+writeFileSync(join(main, 'cold-quit-observer.ts'), `
+import { appendFileSync, writeFileSync } from 'node:fs'
+let repair = 'not started'
+let listing = 'not requested'
+export function observeRepair(phase: string) { repair = phase }
+export function observeListing(phase: 'waiting' | 'answered') {
+  if (listing === 'answered') return
+  listing = phase
   const path = process.env.STARTUP_TIMING_TRACE
-  if (path !== undefined) writeFileSync(path + '.listing-complete', '')
+  if (phase === 'answered' && path !== undefined) writeFileSync(path + '.listing-complete', '')
 }
-export function reachedQuestions(path?: string) {
-  timing.questionStartedAt = now()
-  if (path !== undefined) timing.questionPath = path
-}
-export function choseQuestionOwners(usableListing: boolean) {
-  timing.questionSelectedAt = now()
-  timing.usableListing = usableListing
-  timing.questionPath ??= usableListing ? 'already-ready' : 'writer'
-}
-export function repairedOnWriter() { timing.writerCalls++ }
-export function readQuestionPayloads() { timing.payloadLedgers++ }
-export function finishedRepair() { timing.repairFinishedAt = now() }
-export function saveQuestionTrace() {
+export function observeQuit() {
   const path = process.env.STARTUP_TIMING_TRACE
-  if (path !== undefined) writeFileSync(path, JSON.stringify(timing))
+  if (path !== undefined)
+    appendFileSync(path + '.quit-state', JSON.stringify({ at: Date.now(), repair, listing }) + '\\n')
 }
 `)
 edit('index.ts', [
-  ["import { MainThreadWork } from './stall-watch'", "import { MainThreadWork } from './stall-watch'\nimport { acceptedListing, answeredFullListing, saveQuestionTrace } from './question-startup-probe'"],
-  ["              const refused = 'refused' in listing", "              answeredFullListing()\n              const refused = 'refused' in listing"],
-  ['                firstListAcceptedAt ??= performance.now()', '                acceptedListing()\n                firstListAcceptedAt ??= performance.now()'],
-  ["  app.on('will-quit', () => lifetime.noteQuitPhase('will-quit'))", "  app.on('will-quit', () => lifetime.noteQuitPhase('will-quit'))\n  app.once('will-quit', saveQuestionTrace)"],
+  ["import { MainThreadWork } from './stall-watch'", "import { MainThreadWork } from './stall-watch'\nimport { observeListing, observeQuit } from './cold-quit-observer'"],
+  ['          const finishFirstList =', "          if (aListingAsk(kind)) observeListing('waiting')\n          const finishFirstList ="],
+  ['                firstListAcceptedAt ??= performance.now()', "                observeListing('answered')\n                firstListAcceptedAt ??= performance.now()"],
+  ["  app.on('before-quit', (event) => lifetime.beforeQuit(event))", "  app.on('before-quit', observeQuit)\n  app.on('before-quit', (event) => lifetime.beforeQuit(event))"],
 ])
-const host = 'runtime/runtime-host.ts'
-const joinStep = '        yield () => waitForStartupQuestionListing(host.windowReads)\n'
-const candidate = readFileSync(join(main, host), 'utf8').includes(joinStep)
-edit(host, [
-  ["import { errorMessage } from '@brobot2/runtime/wire-values'", "import { errorMessage } from '@brobot2/runtime/wire-values'\nimport { choseQuestionOwners, finishedRepair, reachedQuestions, repairedOnWriter } from '../question-startup-probe'"],
-  ['    const sayRepairs = (): void => {', '    const sayRepairs = (): void => {\n      finishedRepair()'],
-  ['          settled = settledRequestOwners(host.windowReads.currentListing())',
-   (candidate ? '' : '          reachedQuestions()\n') +
-     '          settled = settledRequestOwners(host.windowReads.currentListing())\n          choseQuestionOwners(settled !== undefined)'],
-  ['            asked += host.deps.store.settleStrandedRequests(', '            repairedOnWriter()\n            asked += host.deps.store.settleStrandedRequests('],
-])
-if (candidate) {
-  edit(host, [
-    [joinStep, `        yield () => {
-          const pending = waitForStartupQuestionListing(host.windowReads)
-          reachedQuestions(pending !== undefined ? 'joined' :
-            host.windowReads.currentListing() !== undefined ? 'already-ready' : 'writer')
-          return pending
-        }
-`],
-  ])
-}
-
-edit('db/session-store-parts/ledger-events.ts', [
-  ["import type { SessionStatus } from '@brobot2/shared'", "import type { SessionStatus } from '@brobot2/shared'\nimport { readQuestionPayloads } from '../../question-startup-probe'"],
-  ['          const launched = selectALaunch.get(asker.id, generation) !== undefined',
-   '          const launched = selectALaunch.get(asker.id, generation) !== undefined\n          if (launched) readQuestionPayloads()'],
+edit('runtime/runtime-host.ts', [
+  ["import { errorMessage } from '@brobot2/runtime/wire-values'", "import { errorMessage } from '@brobot2/runtime/wire-values'\nimport { observeRepair } from '../cold-quit-observer'"],
+  ["            selected = host.deps.store.startupRepairOwners(phase)", "            observeRepair(phase)\n            selected = host.deps.store.startupRepairOwners(phase)"],
+  ["        const messages = host.deps.store.settleStrandedMessagesInSteps(", "        observeRepair('held messages')\n        const messages = host.deps.store.settleStrandedMessagesInSteps("],
+  ["        waiting += message.value", "        waiting += message.value\n        observeRepair('questions')"],
+  ["          selected = host.deps.store.startupRepairOwners('work')", "          observeRepair('work and background state')\n          selected = host.deps.store.startupRepairOwners('work')"],
+  ["      this.finishStartup = () => {\n        sayRepairs()", "      this.finishStartup = () => {\n        observeRepair('finished')\n        sayRepairs()"],
 ])

@@ -176,14 +176,16 @@ async function quit(run, repeat, capture = true) {
     secondCommandAt: secondAt === undefined ? null : secondAt - at,
     exit: result === null ? null : { ...result, afterCommand: result.at - at },
     shade: await shade,
+    quitState: (await readFile(run.trace + '.quit-state', 'utf8').catch(() => ''))
+      .trim().split('\n').filter(Boolean).map(JSON.parse),
     lifecycle: (await readFile(log, 'utf8').catch(() => '')).slice(logBefore.length).split('\n')
       .filter((line) => /quit|closing|close its sessions|keep its unsent drafts/i.test(line))
       .slice(0, 70),
   }
 }
 
-async function fixed(build, repeat) {
-  const id = build + (repeat ? '-repeat' : '-single')
+async function fixed(build, repeat, round) {
+  const id = build + (repeat ? '-repeat-' : '-single-') + round
   await use(build)
   stagedMessages(id)
   const before = snapshot(id)
@@ -282,6 +284,54 @@ await prime.page.waitForFunction((phrase) =>
   banner, {timeout: 120_000})
 await afterListing(prime)
 await quit(prime, false, false)
-for (const [build, twice] of [['before',false],['after',false],['after',true],['before',true]])
-  await fixed(build, twice)
-for (const build of ['before','after']) await interactive(build)
+async function palette(build) {
+  await use(build)
+  const run = await launch(build + '-palette', true)
+  const transitions = []
+  let issue = null
+  try {
+    await run.page.keyboard.press('Meta+k')
+    const search = run.page.locator('[data-cy=palette-search]')
+    await search.waitFor({state: 'visible', timeout: 5000})
+    await search.fill('blueindigoprobefiction')
+    const typedAt = Date.now()
+    for (const until = typedAt + 115000; Date.now() < until;) {
+      const view = await run.page.evaluate(() => ({
+        miss: document.querySelector('[data-cy=palette-no-match] strong')?.textContent?.trim() ?? null,
+        hit: document.querySelector('[data-cy=palette-row-fictional-scale-1959]')?.textContent?.trim() ?? null,
+        note: document.querySelector('[data-cy=palette-searched]')?.textContent?.trim() ?? null,
+      }))
+      const listed = await exists(run.trace + '.listing-complete')
+      const previous = transitions.at(-1)
+      if (!previous || previous.miss !== view.miss || previous.hit !== view.hit ||
+        previous.note !== view.note || previous.listed !== listed) {
+        transitions.push({ sinceLaunch: Date.now() - run.at, sinceTyping: Date.now() - typedAt, listed, ...view })
+        if (view.miss?.startsWith('Nothing matches') && !listed)
+          await screenshot(run, 'pending-match')
+      }
+      if (listed && view.hit) {
+        await screenshot(run, 'match-found')
+        break
+      }
+      await sleep(200)
+    }
+  } catch (error) {
+    issue = String(error)
+  }
+  await afterListing(run)
+  await quit(run, false, false)
+  const result = {build, palette: true, issue, transitions}
+  console.log(JSON.stringify(result))
+  await writeFile(join(results, run.id + '.json'), JSON.stringify(result))
+}
+
+for (const [build, twice, round] of [
+  ['before',false,1],['after',false,1],['after',true,1],['before',true,1],
+  ['after',false,2],['before',false,2],['before',true,2],['after',true,2],
+  ['before',false,3],['after',false,3],['after',true,3],['before',true,3],
+]) await fixed(build, twice, round)
+sql(`INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+  SELECT 'palette-result', 'fictional-scale-1959', 0, max(ordinal)+1, 'titled',
+    '{"type":"titled","title":"blueindigoprobefiction","author":{"kind":"person"}}', 65000
+  FROM events WHERE session_id='fictional-scale-1959' AND generation=0;`)
+for (const build of ['after','before']) await palette(build)

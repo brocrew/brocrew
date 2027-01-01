@@ -1,7 +1,7 @@
-name: Observe Quit during cold startup
+name: Compare public 0.2.94 cold startup
 on:
   push:
-    branches: [scratch/observe-early-quit]
+    branches: [scratch/compare-public-094-quit]
 
 permissions:
   contents: read
@@ -38,19 +38,22 @@ jobs:
           mkdir -p "$bench"/{driver,results}
           cp measure/{install-quit-provider.mjs,fictional-app-server.mjs,codex-protocol.ts,instrument-question-startup.mjs,observe-early-quit.mjs} "$bench/driver/"
           cp apps/desktop/test/zz-startup-fixture.test.ts apps/desktop/test/helpers/fictional-window-workspace.ts "$bench/driver/"
-          node "$bench/driver/install-quit-provider.mjs" "$bench/driver/fictional-app-server.mjs" "$bench/results/provider-receipts.jsonl"
-          before=d9c0408bd6d68c4d85f6a8600ecaa25cdc11691e
+          before=8792bb3451726ff17486c8bb73c82949d1054ec6
           after=0da4b4ace9460dfb2ae1401a0d833bfca200b300
           git fetch --no-tags --depth=1 origin "$before" "$after"
           for build in after before; do
             git switch --detach "${!build}"
             git rev-parse HEAD
+            pnpm install --frozen-lockfile
+            node "$bench/driver/install-quit-provider.mjs" "$bench/driver/fictional-app-server.mjs" "$bench/results/provider-receipts.jsonl"
             node "$bench/driver/instrument-question-startup.mjs"
             pnpm run build
             mv apps/desktop/out "$bench/$build-out"
             git restore --worktree apps/desktop/src/main
           done
-          git switch --detach "$before"
+          git switch --detach "$after"
+          pnpm install --frozen-lockfile
+          node "$bench/driver/install-quit-provider.mjs" "$bench/driver/fictional-app-server.mjs" "$bench/results/provider-receipts.jsonl"
           cp "$bench/driver/zz-startup-fixture.test.ts" apps/desktop/test/
           cp "$bench/driver/fictional-window-workspace.ts" apps/desktop/test/helpers/
       - name: Measure ordinary Quit and reopening in the populated workspace
