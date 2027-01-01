@@ -7,8 +7,17 @@ guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
     fatalError("Only run this input helper on the disposable hosted machine.")
 }
 
+func click(_ point: CGPoint) {
+    CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
-if args.count == 3 && ["click", "see"].contains(args[0]) {
+if args == ["switch-menu"] {
+    let bounds = CGDisplayBounds(CGMainDisplayID())
+    guard bounds.width == 1024 else { exit(2) }
+    click(CGPoint(x: bounds.maxX - 217, y: bounds.minY + 11))
+} else if args.count == 3 && ["click", "see"].contains(args[0]) {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     try VNImageRequestHandler(url: URL(fileURLWithPath: args[1])).perform([request])
@@ -21,8 +30,7 @@ if args.count == 3 && ["click", "see"].contains(args[0]) {
     let bounds = CGDisplayBounds(CGMainDisplayID())
     let point = CGPoint(x: bounds.minX + match.boundingBox.midX * bounds.width,
                         y: bounds.minY + (1 - match.boundingBox.midY) * bounds.height)
-    CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
-    CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    click(point)
 } else if args == ["type-login-password"] {
     guard let password = readLine(), !password.isEmpty else { exit(2) }
     let characters = Array(password.utf16)

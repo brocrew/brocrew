@@ -50,6 +50,7 @@ if ! grep -q 'Pressed Add User' out/add-user-ui.txt; then
 fi
 sleep 3
 photo 03-add-user-prompt
+"$RUNNER_TEMP/second-user-input" click out/03-add-user-prompt.png Cancel || true
 record 'The ordinary runner admin password is unavailable. The hosted setup provisions the fresh Standard user with the system administrator tool after photographing the Add User path.'
 trial_password="$(openssl rand -hex 14)"
 created=0
@@ -103,12 +104,18 @@ tell application "System Events"
   end tell
 end tell
 APPLESCRIPT
+sleep 2
+if ! grep -q 'Opened the fast user switching menu' out/switch-request.txt; then
+  "$RUNNER_TEMP/second-user-input" switch-menu || true
+fi
 sleep 3
 photo 04-user-switching-menu
 if test -f out/04-user-switching-menu.png && "$RUNNER_TEMP/second-user-input" click out/04-user-switching-menu.png "$full_name"; then
   sleep 4
   photo 04-login-prompt
-  if test -f out/04-login-prompt.png && "$RUNNER_TEMP/second-user-input" see out/04-login-prompt.png "$full_name"; then
+  if test -f out/04-login-prompt.png &&
+      "$RUNNER_TEMP/second-user-input" see out/04-login-prompt.png "$full_name" &&
+      ! "$RUNNER_TEMP/second-user-input" see out/04-login-prompt.png Unlock; then
     printf '%s\n' "$trial_password" | "$RUNNER_TEMP/second-user-input" type-login-password
   fi
 fi
