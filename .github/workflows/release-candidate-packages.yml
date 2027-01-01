@@ -1,8 +1,8 @@
-name: Public release candidate packages
+name: Public release candidate Mac package retry
 
 on:
   push:
-    branches: [scratch-0.2.106-packages]
+    branches: [scratch-0.2.106-mac-retry]
 
 permissions:
   contents: read
@@ -26,11 +26,6 @@ jobs:
             upgrade_os: mac
             installer: BroCrew-0.2.106-arm64.dmg
             resources: apps/desktop/dist/mac-arm64/BroCrew.app/Contents/Resources
-          - runner: windows-2022
-            target: win32-x64
-            upgrade_os: windows
-            installer: BroCrew-Setup-0.2.106-x64.exe
-            resources: apps/desktop/dist/win-unpacked/resources
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     defaults:
@@ -53,17 +48,12 @@ jobs:
       - uses: ./.github/actions/setup-desktop
         env:
           npm_config_package_import_method: ${{ runner.os == 'Windows' && 'copy' || '' }}
-      - name: Build release-mode app with an unsigned installer on Windows
-        if: runner.os == 'Windows'
-        run: |
-          set -euo pipefail
-          pnpm --filter @brobot2/desktop package:win --publish never \
-            -c.publish.provider=github -c.publish.owner=brocrew -c.publish.repo=brocrew
       - name: Build release-mode Mac app with the ad-hoc test identity
-        if: runner.os == 'macOS'
         run: |
           set -euo pipefail
-          pnpm --filter @brobot2/desktop package:mac-beta dmg zip dir --publish never \
+          pnpm --filter @brobot2/desktop run build
+          pnpm --filter @brobot2/desktop exec electron-builder --mac dmg zip dir --arm64 --config electron-builder.yml \
+            -c.mac.identity=- -c.extraMetadata.version="$VERSION" --publish never \
             -c.publish.provider=github -c.publish.owner=brocrew -c.publish.repo=brocrew
       - name: Record and keep the exact unsigned installer
         env:
@@ -99,11 +89,6 @@ jobs:
           BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
           INSTALLER: ${{ matrix.installer }}
         run: node scripts/macos-packaged-check.mjs apps/desktop/dist/mac-arm64/BroCrew.app "apps/desktop/dist/$INSTALLER"
-      - name: Check the built Windows app
-        if: runner.os == 'Windows'
-        env:
-          BROBOT_CHECK_CLAUDE: ${{ steps.claude.outputs.program }}
-        run: node scripts/windows-packaged-check.mjs apps/desktop/dist/win-unpacked
       - name: Check update metadata bytes
         env:
           RESOURCES: ${{ matrix.resources }}
@@ -168,38 +153,4 @@ jobs:
             ${{ runner.temp }}/recovery-evidence
             upgrade-path-evidence
           if-no-files-found: ignore
-          retention-days: 7
-
-  release-size:
-    name: Full-size fictional workspace under production memory limits
-    runs-on: macos-15
-    timeout-minutes: 50
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.SOURCE }}
-          persist-credentials: false
-      - name: Verify exact release source
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$SOURCE"
-          test "$(git rev-parse HEAD^{tree})" = "$TREE"
-          mkdir -p "$RUNNER_TEMP/release-size"
-          printf '%s %s\n' "$SOURCE" "$TREE" | tee "$RUNNER_TEMP/release-size/source.txt"
-      - uses: ./.github/actions/setup-desktop
-      - name: Run the required standalone full-size workspace qualification
-        run: |
-          set -euo pipefail
-          pnpm exec vitest run --config vitest.gate-only.config.ts \
-            --project gate-only-desktop apps/desktop/gate-only/window-workspace-memory.test.ts \
-            --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/release-size/full-size.log"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: release-size-0.2.106
-          path: ${{ runner.temp }}/release-size
-          if-no-files-found: warn
           retention-days: 7
