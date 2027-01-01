@@ -31,10 +31,10 @@ w 23-send-in-new-conversation "await cy('prompt-input').fill('hello after my sig
 f after the refusal; log
 say "== try signing in again through Providers"
 w 30-recovery-settings "await cy('rail-settings').click(); await cy('provider-tile-codex').click(); await wait(3); const row = page.locator('[data-cy=\"connection-row\"]:visible').filter({ hasText: /ChatGPT/i }).first(); if (await row.isVisible() && !(await cy('native-sign-in-again').isVisible()) && !(await cy('native-sign-in').isVisible())) await row.click(); await wait(5)"
-w 31-recovery-sign-in "const sign = page.getByRole('button', { name: /^(Sign in again|Sign in)$/i }).locator('visible=true').first(); await sign.waitFor({ timeout: 28000 }); console.log('Settings recovery action:', await sign.innerText()); await sign.click(); await wait(10)"
+w 31-recovery-sign-in "const sign = page.getByRole('button', { name: /^(Sign in for all agents|Sign in again|Sign in)$/i }).locator('visible=true').first(); await sign.waitFor({ timeout: 28000 }); console.log('Settings recovery action:', await sign.innerText()); await sign.click(); await wait(10)"
 b last; b finish 2; sleep 15
 w 32-recovery-settings-after-callback "console.log('Settings after callback:', (await flat(page.locator('body'))).slice(0, 1100))"
-w 33-open-after-recovery "const close = page.getByRole('button', { name: /^(Done|Finish|Close)$/ }).locator('visible=true').last(); if (await close.isVisible()) await close.click(); await cy('new-conversation').click(); await wait(6); if (!(await cy('prompt-input').isVisible())) throw Error('No composer after new sign-in')"
+w 33-open-after-recovery "const close = page.getByRole('button', { name: /^(Done|Finish|Close)$/ }).locator('visible=true').last(); if (await close.isVisible()) await close.click(); await cy('rail-conversations').click().catch(()=>{}); const first = page.locator('[data-cy^=\"open-session-\"]:visible').filter({ hasText: 'hello one' }).first(); if (await first.isVisible()) { await first.click(); console.log('Resumed original conversation') } else { await cy('new-conversation').click(); console.log('Opened a new conversation') }; await wait(6); if (!(await cy('prompt-input').isVisible())) throw Error('No composer after new sign-in')"
 w 34-send-after-recovery "await cy('prompt-input').fill('hello after signing in again in Settings'); await cy('send-prompt').click(); await wait(35); console.log('Settings recovery transcript:', (await flat(cy('transcript'))).slice(-1100))"
 f after Settings recovery; log
 stop

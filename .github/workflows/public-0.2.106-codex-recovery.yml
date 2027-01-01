@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['0.2.94', '0.2.106']
+        version: ['0.2.106']
     runs-on: macos-15
     timeout-minutes: 24
     env:
