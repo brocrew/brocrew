@@ -67,7 +67,7 @@ export class ServerConversationRecovery {
    * The put-aways under way: whoever starts a conversation meanwhile waits for the same one, so
    * none is still closing by key once its next program is launched under it.
    */
-  private readonly puttingAway = new Map<string, Promise<boolean>>()
+  private readonly puttingAway = new Map<string, { answer: Promise<boolean>; cold: boolean }>()
   /**
    * What a window showing the record of a conversation says beside "disconnected": its server is
    * being asked, or why it gave no answer.
@@ -882,53 +882,62 @@ export class ServerConversationRecovery {
    * Says whether that word is still owed: the server was asked and could not answer, so nothing
    * may start onto the transcript yet.
    */
-  putAwayWhatItLeftThere(sessionId: string, allowBridgeStartup = false): Promise<boolean> {
-    const already = this.puttingAway.get(sessionId)
-    if (already !== undefined) return already
-    const asked = this.askItsServerToPutItAway(sessionId, allowBridgeStartup).finally(() =>
-      this.puttingAway.delete(sessionId),
-    )
-    this.puttingAway.set(sessionId, asked)
-    return asked
+  async putAwayWhatItLeftThere(sessionId: string, allowBridgeStartup = false): Promise<boolean> {
+    const pending = this.puttingAway.get(sessionId) ?? this.startPuttingItAway(sessionId)
+    if (!pending) return false
+    if (!pending.cold || allowBridgeStartup) return pending.answer
+    // A background check can give up waiting without discarding the cleanup that Send joins.
+    return withDeadline(
+      pending.answer,
+      this.host.closeDrainTimeoutMs() * 2,
+      'the put-away on its server',
+    ).catch(() => true)
   }
 
-  private async askItsServerToPutItAway(
-    sessionId: string,
-    allowBridgeStartup: boolean,
-  ): Promise<boolean> {
-    if (this.host.slot(sessionId)) return false
+  private startPuttingItAway(sessionId: string) {
+    if (this.host.slot(sessionId)) return
     const held = this.host.launches().released(sessionId) !== null
-    if (!held && this.askedThisRun.has(sessionId)) return false
+    if (!held && this.askedThisRun.has(sessionId)) return
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
     const server = row && launch && this.deps.door.serverFor?.(row.provider, launch.connectionId)
-    if (!row || !launch || !server) return false
+    if (!row || !launch || !server) return
     // A conversation still recorded as running is met again, not put away.
-    if (!held && row.status !== 'ended' && row.status !== 'errored') return false
+    if (!held && row.status !== 'ended' && row.status !== 'errored') return
     // One launched since then is known by the same key, and is not what was left there.
     const isAnother = () => this.host.slot(sessionId) !== undefined
-    try {
-      // On a new SSH bridge, the first lookup also waits for the guest bridge to open.
-      // Give that read the ordinary server-answer limit before timing the cleanup itself.
-      const nextStatus =
-        allowBridgeStartup && server.runtime.waitingForFirstAnswer
+    const cold = server.runtime.waitingForFirstAnswer === true
+    const ask = async () => {
+      try {
+        // On a new SSH bridge, the first lookup also waits for the guest bridge to open.
+        const nextStatus = cold
           ? await server.runtime.checkStatus(
               theKeyAfter(launch.serverSessionKey),
               AbortSignal.timeout(AGENT_HOST_ANSWER_LIMIT_MS),
             )
           : undefined
-      const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother, nextStatus)
-      await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
-      this.host.launches().letGo(sessionId)
-      this.askedThisRun.add(sessionId)
-      return false
-    } catch (error) {
-      console.warn(
-        `Could not put away what ${sessionId} left on its server: ${errorMessage(error)}`,
-      )
-      return true
+        const asking = endOnItsServer(
+          server,
+          launch.serverSessionKey,
+          row.cwd,
+          isAnother,
+          nextStatus,
+        )
+        await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
+        this.host.launches().letGo(sessionId)
+        this.askedThisRun.add(sessionId)
+        return false
+      } catch (error) {
+        console.warn(
+          `Could not put away what ${sessionId} left on its server: ${errorMessage(error)}`,
+        )
+        return true
+      }
     }
+    const pending = { answer: ask().finally(() => this.puttingAway.delete(sessionId)), cold }
+    this.puttingAway.set(sessionId, pending)
+    return pending
   }
 
   needsStatus(sessionId: string): boolean {
