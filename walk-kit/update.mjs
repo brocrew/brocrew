@@ -435,7 +435,7 @@ async function verifyServerSend(id, prompt, tag) {
 
 async function focusedServerWalk() {
   const control = process.env.WALK_SERVER_PROBE === 'restart'
-  await install('public')
+  await install(publicVersion === '0.2.106' ? 'candidate' : 'public')
   await start()
   await verifyVersion(publicVersion, 'old')
   await fakeClaude()
