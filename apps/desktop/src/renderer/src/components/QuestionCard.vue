@@ -165,6 +165,14 @@ const state = computed<QuestionState>(() =>
     : reading.value.state,
 )
 /** ⚑ The presses and the box are drawn — answerable here, and not closed. */
+const moveQuote = computed(
+  () => reading.value.move?.handover?.excerpt ?? reading.value.move?.handover?.wholePassage,
+)
+const shownFiles = computed(() => {
+  const { files, move } = reading.value
+  const original = move?.handover?.originalFiles
+  return original?.length ? [...original, ...(files ?? [])] : (files ?? [])
+})
 const live = computed(
   () =>
     reading.value.answerable &&
@@ -456,9 +464,16 @@ watch(
       </div>
       <div v-if="grant.network">network access requested</div>
     </div>
+    <div v-if="reading.move && live" data-cy="move-person-words">
+      <template v-if="moveQuote !== undefined">
+        <p class="aside">Your words that move with it</p>
+        <blockquote class="move-quote">{{ moveQuote }}</blockquote>
+      </template>
+      <p v-else class="aside">Your whole message moves too.</p>
+    </div>
     <FileRows
       v-if="!withoutFiles && !item"
-      :files="reading.files ?? []"
+      :files="shownFiles"
       :can-open="canOpenDocument ?? false"
       :paths="props.paths ?? queuePaths"
       @open-document="emit('openDocument', $event)"

@@ -36,6 +36,38 @@ describe('a move shows the hand-over it sends', () => {
     expect(targetWords()).toHaveLength(0)
   })
 
+  it('lists the whole message attachment once and passes that same path on', async () => {
+    const { world, host, target, targetWords } = move()
+    const source = await world.aPersonOpens(host, 'source')
+    const path = join(realpathSync(world.folder), 'layout.md')
+    writeFileSync(path, 'Fictional layout.')
+    await host.send(source, 'Check the layout.', world.window, [
+      { path, kind: 'file', outsideCwd: false },
+    ])
+    const offered = await throughMoveTool(host, source, {
+      question: 'Please check the layout.',
+      who_answers: 'a-person',
+      move_to: target,
+      resources: [path, path],
+    })
+    expect(offered.structured).toMatchObject({ outcome: 'ok' })
+    const { question: requestId } = offered.structured as { question: string }
+    const card = world.store.questionsRaisedIn(source).get(requestId)
+    expect(card?.move?.handover?.originalFiles).toEqual([{ path }])
+    expect(card?.files).toEqual([])
+    expect(
+      await host.decideMoveRequest(
+        { sessionId: source, requestId, decision: 'move' },
+        world.window,
+      ),
+    ).toMatchObject({ outcome: 'moved' })
+    await expect.poll(targetWords).toHaveLength(1)
+    expect(targetWords()[0]).toMatchObject({
+      attachments: [{ path }],
+      movedFrom: { personRequest: { text: 'Check the layout.', files: [] } },
+    })
+  })
+
   it('refuses an excerpt that changes the person’s words', async () => {
     const { world, host, source, target, targetWords } = move()
     const shape = { who_answers: 'a-person', move_to: target }
@@ -73,7 +105,7 @@ describe('a move shows the hand-over it sends', () => {
       who_answers: 'a-person',
       move_to: target,
       move_excerpt: 'Check these figures (draft).',
-      resources: [chosen],
+      resources: [chosen, chosen],
     })
     expect(offered.structured).toMatchObject({ outcome: 'ok' })
     const { question: requestId } = offered.structured as { question: string }
@@ -143,10 +175,12 @@ describe('a move shows the hand-over it sends', () => {
           rail: 'move-excerpt-not-in-source',
         })
       }
-      const second = await throughMoveTool(host, target, onward)
+      const second = await throughMoveTool(host, target, { ...onward, resources: [chosen] })
       expect(second.structured).toMatchObject({ outcome: 'ok' })
       const { question: onwardId } = second.structured as { question: string }
-      expect(world.store.questionsRaisedIn(target).get(onwardId)?.files).toEqual(card?.files)
+      const onwardCard = world.store.questionsRaisedIn(target).get(onwardId)
+      expect(onwardCard?.files).toEqual(card?.files)
+      expect(onwardCard?.move?.handover?.wholePassage).toBe('Check these\nfigures (draft).')
       expect(
         await host.decideMoveRequest(
           { sessionId: target, requestId: onwardId, decision: 'move' },
@@ -160,7 +194,7 @@ describe('a move shows the hand-over it sends', () => {
       expect(forwarded.text).toContain(
         'Please continue checking the figures.\n\nThe person’s own words:\n\n> Check these\n> figures (draft).',
       )
-      expect(forwarded.text).toContain('Read figures.md with read_document')
+      expect(forwarded.text.match(/Read figures\.md with read_document/g)).toHaveLength(1)
       expect(forwarded.text).not.toContain('Keep the planning here.')
       expect(forwarded.text).not.toContain('The totals are still open.')
       expect(forwarded.text).not.toContain('unrelated.md')

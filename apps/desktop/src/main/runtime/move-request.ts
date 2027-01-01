@@ -25,6 +25,25 @@ export function exactMoveExcerpt(source: string, offered: string): string | unde
   return source.match(new RegExp(literalWords.join('\\s+'), 'u'))?.[0]
 }
 
+export function distinctMoveFiles(
+  store: SessionStore,
+  files: SendReceipt['attachments'],
+): SendReceipt['attachments'] {
+  const seen = new Set<string>()
+  return files.filter((file) => {
+    const kept = 'resource' in file ? store.resource(file.resource) : undefined
+    const key =
+      'path' in file
+        ? file.path
+        : kept == null
+          ? file.resource
+          : JSON.stringify([kept.sha256, kept.name])
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function moveHandoverText(
   prompt: string,
   personText: string,

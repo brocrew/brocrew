@@ -20,6 +20,7 @@ import {
 } from '../../../shared/link-resolution'
 import { LINK_TITLE_CHARS } from '../../../shared/links'
 import {
+  distinctMoveFiles,
   moveHandoverText,
   moveOfferDecisions,
   recordMovedRequest,
@@ -447,7 +448,7 @@ export class MovesAndAnswers {
     const previousRequest = original.event.movedFrom?.personRequest
     const personRequest = {
       text: excerpt ?? previousRequest?.text ?? original.event.text,
-      files: asked.files ?? [],
+      files: distinctMoveFiles(this.deps.store, asked.files ?? []),
     }
     const handover =
       offer.handover === undefined
