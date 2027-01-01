@@ -1,3 +1,4 @@
+import { createRemoteRuntime } from '@brobot2/runtime/remote'
 import { afterEach, expect, it, vi } from 'vitest'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { stoppedWhileOutOfReach } from './lib/a-server-conversation-stopped-while-out-of-reach'
@@ -141,6 +142,13 @@ it('a start cut twice by a lost link is put away before the next one', async () 
   }
 }, 30_000)
 
+const cutStartWords = (f: Stopped) =>
+  f
+    .turns()
+    .map(({ event }) => (event.type === 'user_turn' ? event.text : ''))
+    .join('\n')
+    .match(/Cut\.|Again\./g)
+
 // The words of the cut start wait, so the app's own check of the server starts it for them while a
 // person sends more. The check's answer comes late: it must not close, under the same key, the
 // program the send has started meanwhile.
@@ -165,16 +173,44 @@ it('a check of its server and a send at the same time put it away and start it o
       .catch(() => {})
     reply.release()
     await Promise.all([check, sent])
-    const said = () =>
-      f
-        .turns()
-        .map(({ event }) => (event.type === 'user_turn' ? event.text : ''))
-        .join('\n')
-        .match(/Cut\.|Again\./g)
-    await vi.waitFor(() => expect(said()).toEqual(['Cut.', 'Again.']))
+    await vi.waitFor(() => expect(cutStartWords(f)).toEqual(['Cut.', 'Again.']))
     await f.app.recheckDisconnectedServers()
     expect(f.steps).toEqual(ONE_AT_A_TIME)
   } finally {
+    await f.done()
+  }
+}, 30_000)
+
+it('a send joins a cold background check beyond the background deadline', async () => {
+  const f = await stoppedWhileOutOfReach()
+  const asked = holding()
+  const reply = holding()
+  try {
+    await aProgramLeftByACutStart(f)
+    f.made.nextLink()
+    let statusReads = 0
+    f.made.holdStatusReply(async () => {
+      if ((statusReads += 1) !== 1) return
+      asked.release()
+      await reply.promise
+    })
+    let backgroundDone = false
+    const background = f.app.recheckDisconnectedServers().then(() => {
+      backgroundDone = true
+    })
+    await asked.promise
+    const sent = f.send('Again.')
+    await vi.waitFor(() => expect(backgroundDone).toBe(true), { timeout: 2_000 })
+    expect(statusReads).toBe(1)
+    expect(f.steps).not.toContain('program 3 runs')
+    reply.release()
+    await background
+    expect(await sent).toBeUndefined()
+    await threeRan(f)
+    expect(f.steps).toEqual(ONE_AT_A_TIME)
+    await vi.waitFor(() => expect(cutStartWords(f)).toEqual(['Cut.', 'Again.']))
+  } finally {
+    reply.release()
     await f.done()
   }
 }, 30_000)
@@ -186,7 +222,8 @@ it('a put-away given up on leaves the program started since alone', async () => 
   const reply = holding()
   try {
     await aProgramLeftByACutStart(f)
-    f.made.nextLink()
+    const link = f.made.nextLink()
+    await createRemoteRuntime('claude', link).checkStatus('an-unused-key')
     let replies = 0
     f.made.holdStatusReply(async () => {
       if ((replies += 1) === 1) await reply.promise

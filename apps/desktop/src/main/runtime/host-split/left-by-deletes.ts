@@ -18,9 +18,15 @@ export async function endOnItsServer(
   recorded: string,
   cwd: string,
   isAnother: () => boolean = () => false,
+  nextStatus?: Awaited<ReturnType<Server['runtime']['checkStatus']>>,
 ): Promise<void> {
-  for (const key of [theKeyAfter(recorded), recorded]) {
-    if ((await server.runtime.checkStatus(key)).status === 'gone') continue
+  const keys = [
+    [theKeyAfter(recorded), nextStatus],
+    [recorded, undefined],
+  ] as const
+  for (const [key, known] of keys) {
+    const observed = known ?? (await server.runtime.checkStatus(key))
+    if (observed.status === 'gone') continue
     if (isAnother()) return
     const { status, session } = await server.runtime.reconnect(key, undefined, cwd)
     if (session && !session.released) {

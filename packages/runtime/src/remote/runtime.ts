@@ -178,7 +178,8 @@ interface RemoteSessionHandle extends SessionHandle, RemoteCalls {
 export interface RemoteRuntime extends AgentRuntime {
   start(options: StartOptions): Promise<RemoteSessionHandle>
   resume(ref: SessionRef, options: ResumeOptions): Promise<RemoteSessionHandle>
-  checkStatus(key: string): Promise<RemoteTurnStatus>
+  readonly waitingForFirstAnswer?: boolean
+  checkStatus(key: string, signal?: AbortSignal): Promise<RemoteTurnStatus>
   reconnect(
     key: string,
     agentTools: AgentToolset | undefined,
@@ -949,7 +950,10 @@ export function createRemoteRuntime(
     resume: (ref, options) => launch(options, ref),
     listModels: (context) =>
       onTheAppsMachine ? listModelsThere(context) : link.ask<ModelChoice[]>('models', { provider }),
-    checkStatus: (key) => link.ask<RemoteTurnStatus>('turn.status', { key }),
+    get waitingForFirstAnswer() {
+      return link.hasAnswered === false
+    },
+    checkStatus: (key, signal) => link.ask<RemoteTurnStatus>('turn.status', { key }, signal),
     reconnect,
   }
 }
