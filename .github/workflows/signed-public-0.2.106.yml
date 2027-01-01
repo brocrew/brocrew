@@ -2,7 +2,7 @@ name: Signed public 0.2.106 draft smoke
 
 on:
   push:
-    branches: [tmp/public-02106-signed-smoke, tmp/public-02106-signed-remaining, tmp/public-02106-signed-windows]
+    branches: [tmp/public-02106-signed-smoke, tmp/public-02106-signed-remaining, tmp/public-02106-signed-windows, tmp/public-02106-signed-windows-fresh]
 
 permissions:
   contents: read
@@ -196,10 +196,10 @@ jobs:
           npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
           if ($LASTEXITCODE -ne 0) { throw 'Could not install the hosted driver.' }
           $env:BROCREW_SKIP_UPDATE_CHECK = '1'
-          $homePath = Join-Path $env:RUNNER_TEMP 'signed-walk-home'
-          $env:HOME = $homePath
-          $env:USERPROFILE = $homePath
-          Start-Process $app -ArgumentList '--remote-debugging-port=9222', ('--user-data-dir="' + $homePath + '"')
+          if (!(Test-Path -LiteralPath $env:APPDATA -PathType Container)) { throw 'The hosted Windows profile has no AppData folder.' }
+          $defaultWorkspace = Join-Path $env:APPDATA '@brobot2\desktop'
+          if (Test-Path -LiteralPath $defaultWorkspace) { throw 'The hosted Windows account is not a clean BroCrew profile.' }
+          Start-Process $app -ArgumentList '--remote-debugging-port=9222'
           Start-Sleep -Seconds 10
           & powershell.exe -NoProfile -ExecutionPolicy Bypass -File walk-kit/windows-ui.ps1 -Mode screen -Target unused -Output "$PWD/out/first-open-native.png"
           $env:CHECK_EMPTY_WORKSPACE = '1'
