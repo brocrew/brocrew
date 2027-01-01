@@ -1,0 +1,234 @@
+name: Compare public release listing times
+
+on:
+  push:
+    branches: [scratch-0.2.106-listing-comparison]
+
+permissions:
+  contents: read
+
+env:
+  BASE: 8792bb3451726ff17486c8bb73c82949d1054ec6
+  BASE_TREE: 1ddd000bf6c26b7e76866f48d31a994a16f3bbd3
+  CANDIDATE: 351a3f0ac51d22640cd3e7502d78b9fc02c8e0eb
+  CANDIDATE_TREE: cde602db4d70cb00fe6ad8a33e08b61ebc3410fe
+  BROCREW_RELEASE_BUILD: '1'
+
+jobs:
+  compare:
+    name: macos-15 listing comparison, ${{ matrix.order }}
+    runs-on: macos-15
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        order: [ABBAAB, BAABBA]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Bind the candidate and record the runner
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          test "$(uname -m)" = arm64
+          mkdir -p "$RUNNER_TEMP/listing-evidence"
+          {
+            printf 'B %s %s\n' "$CANDIDATE" "$CANDIDATE_TREE"
+            sw_vers
+            sysctl hw.ncpu hw.memsize
+            df -h "$RUNNER_TEMP"
+          } | tee "$RUNNER_TEMP/listing-evidence/machine.txt"
+      - uses: ./.github/actions/setup-desktop
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.BASE }}
+          path: comparison-base
+          persist-credentials: false
+      - name: Bind and prepare the public 0.2.94 checkout
+        working-directory: comparison-base
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$BASE"
+          test "$(git rev-parse HEAD^{tree})" = "$BASE_TREE"
+          test "$(cat .nvmrc)" = "$(cat ../.nvmrc)"
+          test "$(node -p "require('./package.json').packageManager")" = "$(node -p "require('../package.json').packageManager")"
+          printf 'A %s %s\n' "$BASE" "$(git rev-parse HEAD^{tree})" | tee -a "$RUNNER_TEMP/listing-evidence/machine.txt"
+          pnpm install --frozen-lockfile
+      - name: Add the same timing test to both verified checkouts
+        run: |
+          set -euo pipefail
+          adapter="$RUNNER_TEMP/paired-listing.test.ts"
+          cat > "$adapter" <<'TS'
+          import { mkdtempSync, rmSync, statSync } from 'node:fs'
+          import { tmpdir } from 'node:os'
+          import { dirname, join } from 'node:path'
+          import { fileURLToPath } from 'node:url'
+          import { performance } from 'node:perf_hooks'
+          import { Worker } from 'node:worker_threads'
+          import { expect, it } from 'vitest'
+          import type { ListingAnswer } from '../src/shared/listing-published'
+          import { openDatabase } from '../src/main/db/connection'
+          import { applyMigrations } from '../src/main/db/migrate'
+          import { createSessionStore } from '../src/main/db/session-store'
+          import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+          import { windowMemoryHost } from '../test/helpers/window-memory-host'
+          import { bundleAWorker } from '../test/helpers/bundle-a-worker'
+          import { seedWindowWorkspace } from '../test/helpers/fictional-window-workspace'
+
+          const file = process.env.PAIRED_LISTING_DATABASE
+          if (!file) throw new Error('A disposable fixture path is required')
+
+          if (process.env.PAIRED_LISTING_MODE === 'seed') {
+            it('seeds the release fixture once', () => {
+              const db = openDatabase(file)
+              const start = performance.now()
+              try {
+                const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
+                applyMigrations(db, migrations)
+                const scale = seedWindowWorkspace(db, dirname(file))
+                db.pragma('wal_checkpoint(TRUNCATE)')
+                expect(scale.conversations).toBe(1960)
+                expect(scale.turns).toBe(115640)
+                expect(scale.events).toBe(10291960)
+                console.log('Paired fixture', JSON.stringify({
+                  ...scale,
+                  bytes: statSync(file).size,
+                  milliseconds: performance.now() - start,
+                }))
+              } finally {
+                db.close()
+              }
+            }, 35 * 60_000)
+          } else {
+            it('times the three release listing calls', async () => {
+              const directory = mkdtempSync(join(tmpdir(), 'paired-window-worker-'))
+              const db = openDatabase(file, { fileMustExist: true })
+              let host: ReturnType<typeof windowMemoryHost>['host'] | undefined
+              let worker: Worker | undefined
+              try {
+                db.pragma('query_only = ON')
+                const store = createSessionStore(db)
+                const bundle = await bundleAWorker('src/main/db/window-reader.worker.ts', directory, 'window.cjs')
+                worker = new Worker(bundle, {
+                  workerData: { file },
+                  resourceLimits: {
+                    maxOldGenerationSizeMb: 128,
+                    maxYoungGenerationSizeMb: 16,
+                  },
+                })
+                let oom = 0
+                worker.on('error', (error) => {
+                  if ('code' in error && error.code === 'ERR_WORKER_OUT_OF_MEMORY') oom++
+                  console.log('Paired worker error', error.name, error.message)
+                })
+                const fixture = windowMemoryHost(directory, db, store, worker)
+                const { onMain } = fixture
+                host = fixture.host
+                const sink = {
+                  ownerId: 'fictional-window',
+                  alive: true,
+                  aPersonIsBehindIt: true,
+                  send: () => {},
+                  sendLiveness: () => {},
+                }
+
+                const start = performance.now()
+                const recentLegacy = await executeRuntimeCommand(host, sink, { kind: 'listResumable' })
+                const recentMilliseconds = performance.now() - start
+                const remainingStart = performance.now()
+                const remainingLegacy = await executeRuntimeCommand(host, sink, { kind: 'listUnresumable' })
+                const remainingMilliseconds = performance.now() - remainingStart
+                expect(recentLegacy).toEqual([])
+                expect(remainingLegacy).toHaveLength(1960)
+                const pageStart = performance.now()
+                const page = (await executeRuntimeCommand(host, sink, { kind: 'listConversations' })) as ListingAnswer
+                const pageMilliseconds = performance.now() - pageStart
+                const elapsedMilliseconds = performance.now() - start
+                if ('refused' in page) throw new Error(page.refused)
+                expect(page.resumable).toEqual([])
+                expect(page.unresumable.map((row) => row.sessionId).sort()).toEqual(
+                  Array.from({ length: 1960 }, (_, n) => `fictional-scale-${n}`).sort(),
+                )
+                expect(page.unresumable).toEqual(remainingLegacy)
+                expect(page.published.covers).toEqual({ population: 'listing', complete: true })
+                expect(onMain).not.toHaveBeenCalled()
+                expect(oom).toBe(0)
+                console.log('Paired listing', JSON.stringify({
+                  trial: process.env.PAIRED_LISTING_TRIAL,
+                  source: process.env.PAIRED_LISTING_SOURCE,
+                  listResumable: recentMilliseconds,
+                  listUnresumable: remainingMilliseconds,
+                  listConversations: pageMilliseconds,
+                  elapsedMilliseconds,
+                  budgetMilliseconds: 60_000,
+                  withinBudget: elapsedMilliseconds <= 60_000,
+                  conversations: page.unresumable.length,
+                  oom,
+                  mainHistoryReads: onMain.mock.calls.length,
+                }))
+              } finally {
+                if (host) await host.closeAll()
+                else await worker?.terminate()
+                db.close()
+                rmSync(directory, { recursive: true, force: true })
+              }
+            }, 5 * 60_000)
+          }
+          TS
+          for checkout in "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/comparison-base"; do
+            git -C "$checkout" diff --exit-code
+            cp "$adapter" "$checkout/apps/desktop/gate-only/paired-listing.test.ts"
+          done
+      - name: Seed one production-sized fictional database
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/paired-fixture"
+          export PAIRED_LISTING_DATABASE="$RUNNER_TEMP/paired-fixture/fictional.sqlite"
+          export PAIRED_LISTING_MODE=seed
+          pnpm exec vitest run --no-color --config vitest.gate-only.config.ts \
+            --project gate-only-desktop apps/desktop/gate-only/paired-listing.test.ts \
+            --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/listing-evidence/seed.log"
+          test -s "$PAIRED_LISTING_DATABASE"
+      - name: Measure each version three times with a purged cache on each trial
+        env:
+          ORDER: ${{ matrix.order }}
+        run: |
+          set -euo pipefail
+          export PAIRED_LISTING_DATABASE="$RUNNER_TEMP/paired-fixture/fictional.sqlite"
+          identity="$(stat -f '%i %z %m' "$PAIRED_LISTING_DATABASE")"
+          for ((index=0; index<6; index++)); do
+            letter="${ORDER:$index:1}"
+            if [[ "$letter" == A ]]; then
+              checkout="$GITHUB_WORKSPACE/comparison-base"
+              source="$BASE"
+            else
+              checkout="$GITHUB_WORKSPACE"
+              source="$CANDIDATE"
+            fi
+            export PAIRED_LISTING_TRIAL="$((index+1))-$letter"
+            export PAIRED_LISTING_SOURCE="$source"
+            test "$(git -C "$checkout" rev-parse HEAD)" = "$source"
+            test "$(stat -f '%i %z %m' "$PAIRED_LISTING_DATABASE")" = "$identity"
+            sync
+            sudo -n /usr/sbin/purge
+            pnpm --dir "$checkout" exec vitest run --no-color --config vitest.gate-only.config.ts \
+              --project gate-only-desktop apps/desktop/gate-only/paired-listing.test.ts \
+              --maxWorkers=1 2>&1 | tee "$RUNNER_TEMP/listing-evidence/$PAIRED_LISTING_TRIAL.log"
+            test "$(stat -f '%i %z %m' "$PAIRED_LISTING_DATABASE")" = "$identity"
+          done
+          sed -n 's/^.*Paired listing //p' "$RUNNER_TEMP/listing-evidence/"[1-6]-?.log |
+            tee "$RUNNER_TEMP/listing-evidence/times.jsonl"
+          test "$(wc -l < "$RUNNER_TEMP/listing-evidence/times.jsonl" | tr -d ' ')" = 6
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: public-release-listing-${{ matrix.order }}
+          path: ${{ runner.temp }}/listing-evidence
+          if-no-files-found: error
+          retention-days: 7
