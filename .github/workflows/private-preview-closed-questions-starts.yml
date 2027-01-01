@@ -1,0 +1,124 @@
+name: Compare startup with given work on Apple silicon
+on:
+  push:
+    branches: [scratch-preview-closed-questions-starts]
+
+permissions:
+  contents: read
+
+env:
+  RUNNER_FIXTURE: 14f52f6efe9a60b08f1b03635e78baf0507dd2bf
+  PREVIEW_RESERVE: 9bea56f24a0043f7affec0777d3edc7ccb98392f
+  PREVIEW_RESERVE_TREE: 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+  PREVIEW_SOURCE: 61dbb884e96e9cafe89b01b56252fffdeeae7b95
+  PREVIEW_TREE: b89dbb9e1c25bc517c040e8ad50267bfcbb776a9
+
+jobs:
+  compare:
+    runs-on: macos-15
+    timeout-minutes: 115
+    env:
+      BROCREW_RELEASE_BUILD: '0'
+      BROCREW_SKIP_UPDATE_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Reconstruct and verify both private source pins
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/join-evidence"
+          cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
+          python3 join/build_private_preview.py
+          test "$(git rev-parse HEAD)" = "$PREVIEW_SOURCE"
+          test "$(git rev-parse 'HEAD^{tree}')" = "$PREVIEW_TREE"
+          test "$(git rev-parse 'HEAD^')" = "$PREVIEW_RESERVE"
+          test "$(git rev-parse 'HEAD^^{tree}')" = "$PREVIEW_RESERVE_TREE"
+          git diff --quiet "$PREVIEW_RESERVE" "$PREVIEW_SOURCE" -- pnpm-lock.yaml apps/desktop/package.json
+          git fetch --no-tags origin "$RUNNER_FIXTURE"
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Check the disposable runner and isolate the provider hosts
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(uname -m)" = arm64
+          df -h "$RUNNER_TEMP"
+          echo '127.0.0.1 api.anthropic.com platform.claude.com console.anthropic.com claude.ai claude.com api.openai.com auth.openai.com chatgpt.com openai.com' | sudo tee -a /etc/hosts >/dev/null
+          for host in api.anthropic.com api.openai.com; do
+            test "$(dscacheutil -q host -a name "$host" | awk '/ip_address:/ { print $2; exit }')" = 127.0.0.1
+          done
+      - run: pnpm install --frozen-lockfile
+      - name: Build both sources with the same temporary timing probes
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          comparison="$RUNNER_TEMP/startup-comparison"
+          mkdir -p "$comparison"/{driver,results,data,home}
+          for file in stub-codex.mjs instrument-question-startup.mjs compare-question-startup.mjs instrument-startup.mjs startup-sql-profile.ts; do
+            git show "$RUNNER_FIXTURE:measure/$file" > "$comparison/driver/$file"
+          done
+          node "$comparison/driver/stub-codex.mjs"
+          for build in after before; do
+            if [[ "$build" == after ]]; then pin="$PREVIEW_SOURCE"; else pin="$PREVIEW_RESERVE"; fi
+            git switch --detach "$pin"
+            test "$(git rev-parse HEAD)" = "$pin"
+            node "$comparison/driver/instrument-question-startup.mjs"
+            node "$comparison/driver/instrument-startup.mjs"
+            GITHUB_SHA="$pin" pnpm run build
+            mv apps/desktop/out "$comparison/$build-out"
+            git restore --worktree -- apps/desktop/src/main
+            rm apps/desktop/src/main/question-startup-probe.ts apps/desktop/src/main/startup-measure/profile.ts
+          done
+      - name: Seed 7,840 fictional tasks and measure the five pairs
+        run: |
+          set -euo pipefail
+          comparison="$RUNNER_TEMP/startup-comparison"
+          export STARTUP_FIXTURE="$comparison/data/brobot2.sqlite"
+          export STARTUP_FIXTURE_CONVERSATIONS=1960 STARTUP_FIXTURE_TURNS=59 STARTUP_FIXTURE_GIVEN_PIECES=7840
+          available=$(df -Pk "$comparison" | awk 'END { print $4 }')
+          test "$available" -ge $((6 * 1024 * 1024 + 59 * 410000))
+          seed=apps/desktop/test/zz-startup-fixture.test.ts
+          helper=apps/desktop/test/helpers/fictional-window-workspace.ts
+          git show "$RUNNER_FIXTURE:$seed" > "$seed"
+          git show "$RUNNER_FIXTURE:$helper" > "$helper"
+          pnpm exec vitest run --project desktop "$seed" > "$comparison/results/seed.log" 2>&1
+          {
+            echo "reserve $PREVIEW_RESERVE $PREVIEW_RESERVE_TREE"
+            echo "candidate $PREVIEW_SOURCE $PREVIEW_TREE"
+            echo "fixture $RUNNER_FIXTURE"
+            echo "fictional conversations $STARTUP_FIXTURE_CONVERSATIONS"
+            echo "turns per conversation $STARTUP_FIXTURE_TURNS"
+            echo "given tasks $STARTUP_FIXTURE_GIVEN_PIECES"
+            echo "fixture bytes $(stat -f %z "$STARTUP_FIXTURE")"
+          } > "$comparison/results/pins.txt"
+          python3 -I - "$comparison/driver/compare-question-startup.mjs" <<'PYTHON'
+          from pathlib import Path
+          import sys
+
+          driver = Path(sys.argv[1])
+          source = driver.read_text()
+          diagnostic_tail = "\nif (shape === 'wide') {"
+          assert source.count(diagnostic_tail) == 1
+          driver.write_text(source.split(diagnostic_tail, 1)[0] + "\n")
+          PYTHON
+          node "$comparison/driver/compare-question-startup.mjs" "$comparison" wide > "$comparison/results/times-wide.jsonl" 2>&1
+      - name: Seal the paired timing receipts
+        if: always()
+        run: |
+          set -euo pipefail
+          comparison="$RUNNER_TEMP/startup-comparison"
+          test -d "$comparison/results" || exit 0
+          mkdir -p "$RUNNER_TEMP/sealed-starts"
+          tar -czf "$RUNNER_TEMP/paired-starts.tar.gz" -C "$comparison" results
+          openssl cms -encrypt -binary -stream -aes-256-cbc -outform DER \
+            -in "$RUNNER_TEMP/paired-starts.tar.gz" -out "$RUNNER_TEMP/sealed-starts/paired-starts.cms" \
+            "$RUNNER_TEMP/join-evidence/envelope-recipient.pem"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: sealed-paired-starts
+          path: ${{ runner.temp }}/sealed-starts/paired-starts.cms
+          if-no-files-found: ignore
+          retention-days: 3

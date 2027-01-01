@@ -1,0 +1,8 @@
+tree b89dbb9e1c25bc517c040e8ad50267bfcbb776a9
+parent 9bea56f24a0043f7affec0777d3edc7ccb98392f
+author BroCrew <343827643+brocrew@users.noreply.github.com> 1798810818 +0000
+committer BroCrew <343827643+brocrew@users.noreply.github.com> 1798811040 +0000
+
+Skip closed question bodies during startup repair (#1736)
+
+(cherry picked from commit 0da4b4ace9460dfb2ae1401a0d833bfca200b300)

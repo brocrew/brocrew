@@ -1,15 +1,15 @@
-name: Code health for the two landed repairs
+name: Code health for the closed-question repair
 
 on:
   push:
-    branches: [scratch-preview-daily-repairs-linux]
+    branches: [scratch-preview-closed-questions-linux]
 
 permissions:
   contents: read
 
 env:
-  PREVIEW_SOURCE: 9bea56f24a0043f7affec0777d3edc7ccb98392f
-  PREVIEW_TREE: 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+  PREVIEW_SOURCE: 61dbb884e96e9cafe89b01b56252fffdeeae7b95
+  PREVIEW_TREE: b89dbb9e1c25bc517c040e8ad50267bfcbb776a9
   LANDED_BASE: 8cceba027eede3d9fad049d7b51186f891b5b6fc
   ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'

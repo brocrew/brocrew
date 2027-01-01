@@ -1,4 +1,4 @@
-"""Reconstruct the qualified preview and its two landed repairs."""
+"""Reconstruct the qualified preview and its landed repairs."""
 
 import os
 from pathlib import Path
@@ -25,6 +25,11 @@ CARRIES = (
         "d9c0408bd6d68c4d85f6a8600ecaa25cdc11691e",
         "9bea56f24a0043f7affec0777d3edc7ccb98392f",
         "58665cef9ae2b6c8cd8dfe1cd517cc738a492f33",
+    ),
+    (
+        "0da4b4ace9460dfb2ae1401a0d833bfca200b300",
+        "61dbb884e96e9cafe89b01b56252fffdeeae7b95",
+        "b89dbb9e1c25bc517c040e8ad50267bfcbb776a9",
     ),
 )
 
