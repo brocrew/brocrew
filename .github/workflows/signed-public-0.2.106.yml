@@ -66,22 +66,8 @@ jobs:
           open -a Safari "http://127.0.0.1:8869/$filename" > out/safari-open.txt 2>&1 &
           sleep 6
           screencapture -x out/browser-download-native.png
-          bounded 20 osascript <<'APPLESCRIPT' > out/safari-confirmation.txt 2>&1 || true
-          tell application "System Events"
-            if exists process "Safari" then
-              tell process "Safari"
-                if exists sheet 1 of window 1 then
-                  tell sheet 1 of window 1
-                    if (value of static text of it as text) contains "127.0.0.1" and (exists button "Allow") then
-                      click button "Allow"
-                      return "Allowed the browser to download from the disposable loopback server."
-                    end if
-                  end tell
-                end if
-              end tell
-            end if
-          end tell
-          APPLESCRIPT
+          bounded 20 osascript walk-kit/mac-first-open-dialog.applescript allow-local-safari-download \
+            > out/safari-confirmation.txt 2>&1 || true
           sleep 4
           screencapture -x out/safari-download-prompt.png
           "$RUNNER_TEMP/native-controls" accept-safari-loopback-download out/safari-download-prompt.png             > out/safari-download-prompt-ocr.txt 2>&1 || true

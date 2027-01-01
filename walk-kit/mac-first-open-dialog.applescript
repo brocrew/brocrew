@@ -1,30 +1,56 @@
-on run argv
-  set mode to item 1 of argv
-  set captured to ""
+on readAndAct(processName, promptContainer, actionMode)
+  set promptText to ""
   tell application "System Events"
-    repeat with appName in {"CoreServicesUIAgent", "DiskImageMounter", "SecurityAgent"}
-      if exists process appName then
-        tell process appName
-          repeat with promptWindow in windows
-            set words to ""
-            try
-              repeat with element in (every static text of promptWindow)
-                set words to words & (value of element as text) & linefeed
-              end repeat
-            end try
-            if words is not "" then
-              set captured to captured & (appName as text) & linefeed & words
-              if mode is "open-known-download" and words contains "BroCrew" and ¬
-                (words contains "downloaded from the Internet" or words contains "downloaded from the internet") and ¬
-                (exists button "Open" of promptWindow) then
-                click button "Open" of promptWindow
-              end if
-            end if
-          end repeat
-        end tell
+    repeat with promptLabel in (every static text of promptContainer)
+      try
+        set promptText to promptText & (value of promptLabel as text) & linefeed
+      end try
+    end repeat
+    if promptText is "" then return ""
+    set promptReceipt to processName & linefeed & promptText
+    if actionMode is "open-known-download" and promptText contains "BroCrew" and ¬
+      promptText contains "downloaded from the Internet" and promptText contains "sure you want to open it" and ¬
+      (exists button "Open" of promptContainer) then
+      click button "Open" of promptContainer
+      return promptReceipt & "Button selected: Open" & linefeed
+    end if
+    if actionMode is "allow-local-safari-download" and promptText contains "allow downloads" and ¬
+      promptText contains "127.0.0.1" and (exists button "Allow" of promptContainer) then
+      click button "Allow" of promptContainer
+      return promptReceipt & "Button selected: Allow" & linefeed
+    end if
+  end tell
+  return promptReceipt
+end readAndAct
+
+on run argv
+  set actionMode to item 1 of argv
+  set promptReceipt to ""
+  set processNames to {"CoreServicesUIAgent", "DiskImageMounter", "SecurityAgent"}
+  if actionMode is "allow-local-safari-download" then set processNames to {"Safari"}
+  tell application "System Events"
+    repeat with candidateName in processNames
+      set processName to candidateName as text
+      if exists process processName then
+        set candidateWindows to windows of process processName
+        repeat with candidateWindow in candidateWindows
+          try
+            set resultText to my readAndAct(processName, contents of candidateWindow, actionMode)
+            set promptReceipt to promptReceipt & resultText
+            if resultText contains "Button selected:" then return promptReceipt
+          end try
+          try
+            set candidateSheets to sheets of candidateWindow
+            repeat with candidateSheet in candidateSheets
+              set resultText to my readAndAct(processName, contents of candidateSheet, actionMode)
+              set promptReceipt to promptReceipt & resultText
+              if resultText contains "Button selected:" then return promptReceipt
+            end repeat
+          end try
+        end repeat
       end if
     end repeat
   end tell
-  if captured is "" then return "No matching system dialog was readable at the time of capture."
-  return captured
+  if promptReceipt is "" then return "No matching system dialog was readable at the time of capture."
+  return promptReceipt
 end run
