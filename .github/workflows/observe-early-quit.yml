@@ -1,7 +1,7 @@
-name: Compare public 0.2.94 cold startup
+name: Isolate shutdown during startup
 on:
   push:
-    branches: [scratch/compare-public-094-quit]
+    branches: [scratch/isolate-startup-quit]
 
 permissions:
   contents: read
@@ -31,7 +31,7 @@ jobs:
             test "$(dscacheutil -q host -a name "$host" | awk '/ip_address:/ { print $2; exit }')" = 127.0.0.1
           done
       - run: pnpm install --frozen-lockfile
-      - name: Build the two pinned revisions
+      - name: Build four pinned revisions
         run: |
           set -euo pipefail
           bench="$RUNNER_TEMP/early-quit-startup"
@@ -40,8 +40,10 @@ jobs:
           cp apps/desktop/test/zz-startup-fixture.test.ts apps/desktop/test/helpers/fictional-window-workspace.ts "$bench/driver/"
           before=8792bb3451726ff17486c8bb73c82949d1054ec6
           after=0da4b4ace9460dfb2ae1401a0d833bfca200b300
-          git fetch --no-tags --depth=1 origin "$before" "$after"
-          for build in after before; do
+          beforeFirst=16db6ebc8f553a3fbd48104426ffba90023974ba
+          beforeSecond=d9c0408bd6d68c4d85f6a8600ecaa25cdc11691e
+          git fetch --no-tags --depth=1 origin "$before" "$beforeFirst" "$beforeSecond" "$after"
+          for build in after beforeSecond beforeFirst before; do
             git switch --detach "${!build}"
             git rev-parse HEAD
             pnpm install --frozen-lockfile

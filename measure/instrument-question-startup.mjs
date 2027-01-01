@@ -23,6 +23,16 @@ export function observeListing(phase: 'waiting' | 'answered') {
   const path = process.env.STARTUP_TIMING_TRACE
   if (phase === 'answered' && path !== undefined) writeFileSync(path + '.listing-complete', '')
 }
+export async function timeClose<T>(label: string, action: () => T): Promise<Awaited<T>> {
+  const at = Date.now()
+  try {
+    return await action()
+  } finally {
+    const path = process.env.STARTUP_TIMING_TRACE
+    if (path !== undefined)
+      appendFileSync(path + '.close-spans', JSON.stringify({ at, label, ms: Date.now() - at }) + '\\n')
+  }
+}
 export function observeQuit() {
   const path = process.env.STARTUP_TIMING_TRACE
   if (path !== undefined)
@@ -36,10 +46,14 @@ edit('index.ts', [
   ["  app.on('before-quit', (event) => lifetime.beforeQuit(event))", "  app.on('before-quit', observeQuit)\n  app.on('before-quit', (event) => lifetime.beforeQuit(event))"],
 ])
 edit('runtime/runtime-host.ts', [
-  ["import { errorMessage } from '@brobot2/runtime/wire-values'", "import { errorMessage } from '@brobot2/runtime/wire-values'\nimport { observeRepair } from '../cold-quit-observer'"],
+  ["import { errorMessage } from '@brobot2/runtime/wire-values'", "import { errorMessage } from '@brobot2/runtime/wire-values'\nimport { observeRepair, timeClose } from '../cold-quit-observer'"],
   ["            selected = host.deps.store.startupRepairOwners(phase)", "            observeRepair(phase)\n            selected = host.deps.store.startupRepairOwners(phase)"],
   ["        const messages = host.deps.store.settleStrandedMessagesInSteps(", "        observeRepair('held messages')\n        const messages = host.deps.store.settleStrandedMessagesInSteps("],
   ["        waiting += message.value", "        waiting += message.value\n        observeRepair('questions')"],
   ["          selected = host.deps.store.startupRepairOwners('work')", "          observeRepair('work and background state')\n          selected = host.deps.store.startupRepairOwners('work')"],
   ["      this.finishStartup = () => {\n        sayRepairs()", "      this.finishStartup = () => {\n        observeRepair('finished')\n        sayRepairs()"],
+  ["      ].map((close) => Promise.resolve().then(close)),", "      ].map((close, index) => Promise.resolve().then(() => timeClose('reader ' + index, close))),"],
+  ["      await this.quitClosedRecorded\n      if (this.startupAdvance !== undefined) await Promise.allSettled([this.startupAdvance])",
+    "      await timeClose('record closed sessions', () => this.quitClosedRecorded)\n" +
+    "      if (this.startupAdvance !== undefined) await timeClose('startup advance', () => Promise.allSettled([this.startupAdvance]))"],
 ])

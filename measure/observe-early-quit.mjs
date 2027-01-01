@@ -148,7 +148,7 @@ async function quit(run, repeat, capture = true) {
   const first = request()
   let secondAt
   const repeatClock = repeat ? (async () => {
-    const alreadyFinished = await Promise.race([ended.then(() => true), sleep(5000, false, { ref: false })])
+    const alreadyFinished = await Promise.race([ended.then(() => true), sleep(1000, false, { ref: false })])
     if (!alreadyFinished) {
       secondAt = Date.now()
       await request()
@@ -176,6 +176,8 @@ async function quit(run, repeat, capture = true) {
     secondCommandAt: secondAt === undefined ? null : secondAt - at,
     exit: result === null ? null : { ...result, afterCommand: result.at - at },
     shade: await shade,
+    closeSpans: (await readFile(run.trace + '.close-spans', 'utf8').catch(() => ''))
+      .trim().split('\n').filter(Boolean).map(JSON.parse),
     quitState: (await readFile(run.trace + '.quit-state', 'utf8').catch(() => ''))
       .trim().split('\n').filter(Boolean).map(JSON.parse),
     lifecycle: (await readFile(log, 'utf8').catch(() => '')).slice(logBefore.length).split('\n')
@@ -290,7 +292,7 @@ async function palette(build) {
   const transitions = []
   let issue = null
   try {
-    await run.page.keyboard.press('Meta+k')
+    await run.page.locator('[data-cy=command-palette]').click({ timeout: 45_000 })
     const search = run.page.locator('[data-cy=palette-search]')
     await search.waitFor({state: 'visible', timeout: 5000})
     await search.fill('blueindigoprobefiction')
@@ -298,7 +300,7 @@ async function palette(build) {
     for (const until = typedAt + 115000; Date.now() < until;) {
       const view = await run.page.evaluate(() => ({
         miss: document.querySelector('[data-cy=palette-no-match] strong')?.textContent?.trim() ?? null,
-        hit: document.querySelector('[data-cy=palette-row-fictional-scale-1959]')?.textContent?.trim() ?? null,
+        hit: document.querySelector('[data-cy=palette-row-open-fictional-scale-1959]')?.textContent?.trim() ?? null,
         note: document.querySelector('[data-cy=palette-searched]')?.textContent?.trim() ?? null,
       }))
       const listed = await exists(run.trace + '.listing-complete')
@@ -325,13 +327,14 @@ async function palette(build) {
   await writeFile(join(results, run.id + '.json'), JSON.stringify(result))
 }
 
-for (const [build, twice, round] of [
-  ['before',false,1],['after',false,1],['after',true,1],['before',true,1],
-  ['after',false,2],['before',false,2],['before',true,2],['after',true,2],
-  ['before',false,3],['after',false,3],['after',true,3],['before',true,3],
-]) await fixed(build, twice, round)
 sql(`INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
   SELECT 'palette-result', 'fictional-scale-1959', 0, max(ordinal)+1, 'titled',
     '{"type":"titled","title":"blueindigoprobefiction","author":{"kind":"person"}}', 65000
   FROM events WHERE session_id='fictional-scale-1959' AND generation=0;`)
 for (const build of ['after','before']) await palette(build)
+
+for (const [build, twice, round] of [
+  ['before',false,1],['beforeFirst',false,1],['beforeSecond',false,1],['after',false,1],
+  ['after',false,2],['beforeSecond',false,2],['beforeFirst',false,2],['before',false,2],
+  ['before',true,1],['after',true,1],
+]) await fixed(build, twice, round)
