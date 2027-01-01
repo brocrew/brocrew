@@ -8,7 +8,7 @@ guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true",
 }
 
 let args = Array(CommandLine.arguments.dropFirst())
-if args.count == 3 && args[0] == "click" {
+if args.count == 3 && ["click", "see"].contains(args[0]) {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     try VNImageRequestHandler(url: URL(fileURLWithPath: args[1])).perform([request])
@@ -17,6 +17,7 @@ if args.count == 3 && args[0] == "click" {
         observation.topCandidates(1).first?.string.trimmingCharacters(in: .whitespaces)
             .localizedCaseInsensitiveCompare(label) == .orderedSame
     }) else { exit(2) }
+    if args[0] == "see" { exit(0) }
     let bounds = CGDisplayBounds(CGMainDisplayID())
     let point = CGPoint(x: bounds.minX + match.boundingBox.midX * bounds.width,
                         y: bounds.minY + (1 - match.boundingBox.midY) * bounds.height)

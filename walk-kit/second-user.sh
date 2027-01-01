@@ -78,23 +78,44 @@ sudo -u "$short_name" test -r "$shared"
 sudo -u "$short_name" shasum -a 256 "$shared" > out/shared-dmg-read-as-standard.txt
 record 'The Standard account can read the exact Shared disk image.'
 
-# Use the supported user switch if this macOS image provides it. Wait for a real GUI login before opening anything as the second user.
-switcher='/System/Library/CoreServices/Menu Extras/User.menu/Contents/Resources/CGSession'
-if test -x "$switcher"; then
-  "$switcher" -switchToUserID "$trial_uid" > out/switch-request.txt 2>&1 || true
-  sleep 7
-  photo 04-switch-user
-  if test -f out/04-switch-user.png && "$RUNNER_TEMP/second-user-input" click out/04-switch-user.png "$full_name"; then
-    sleep 2
+# Enable the standard Sequoia menu extra in this disposable runner account.
+open 'x-apple.systempreferences:com.apple.ControlCenter-Settings.extension'
+sleep 4
+photo 04-control-center-settings
+sudo defaults write /Library/Preferences/.GlobalPreferences MultipleSessionEnabled -bool true
+defaults write com.apple.controlcenter 'NSStatusItem VisibleCC UserSwitcher' -int 1
+defaults -currentHost write com.apple.controlcenter UserSwitcher -int 2
+killall ControlCenter || true
+sleep 5
+osascript <<'APPLESCRIPT' > out/switch-request.txt 2>&1 || true
+tell application "System Events"
+  tell process "ControlCenter"
+    repeat with itemRef in menu bar items of menu bar 1
+      try
+        set words to (description of itemRef) as text
+        if words contains "User" or words contains "Account" or words contains "runner" then
+          click itemRef
+          return "Opened the fast user switching menu."
+        end if
+      end try
+    end repeat
+    return "The fast user switching menu was unavailable to System Events."
+  end tell
+end tell
+APPLESCRIPT
+sleep 3
+photo 04-user-switching-menu
+if test -f out/04-user-switching-menu.png && "$RUNNER_TEMP/second-user-input" click out/04-user-switching-menu.png "$full_name"; then
+  sleep 4
+  photo 04-login-prompt
+  if test -f out/04-login-prompt.png && "$RUNNER_TEMP/second-user-input" see out/04-login-prompt.png "$full_name"; then
     printf '%s\n' "$trial_password" | "$RUNNER_TEMP/second-user-input" type-login-password
   fi
-  for attempt in {1..12}; do
-    test "$(stat -f %Su /dev/console)" = "$short_name" && break
-    sleep 3
-  done
-else
-  record 'This hosted macOS image has no CGSession fast-switch driver.'
 fi
+for attempt in {1..12}; do
+  test "$(stat -f %Su /dev/console)" = "$short_name" && break
+  sleep 3
+done
 
 if test "$(stat -f %Su /dev/console)" != "$short_name"; then
   record 'The hosted walk did not enter a second interactive desktop. I can check Shared access and the Desktop copy as the Standard account.'
@@ -111,8 +132,9 @@ fi
 sudo -u "$short_name" hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$shared" > out/standard-dmg-attach.txt
 sudo -u "$short_name" ditto "$mount/BroCrew.app" "$trial_home/Desktop/BroCrew.app"
 sudo -u "$short_name" hdiutil detach "$mount" >> out/standard-dmg-attach.txt
-ls -ld "$trial_home/Desktop/BroCrew.app" > out/desktop-app-owner.txt
+sudo -u "$short_name" ls -ld "$trial_home/Desktop/BroCrew.app" > out/desktop-app-owner.txt
 record 'The Standard account opened the disk image and copied BroCrew.app into its own Desktop.'
+if test ! -r "$trial_home/Desktop/BroCrew.app/Contents/Info.plist"; then record 'The usual account cannot read the trial Desktop app through the trial home.'; fi
 if test "$(stat -f %Su /dev/console)" != "$short_name"; then
   record 'First open and Providers in the second interactive session remain unverified.'
   exit 0
