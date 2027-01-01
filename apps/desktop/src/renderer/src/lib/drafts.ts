@@ -369,7 +369,7 @@ export interface DraftBook {
   /** What is typed in this conversation, or '' — never another conversation's text. */
   read(key: string): string
   /** Remember what is typed here. Empty text is forgotten rather than stored as a blank. */
-  write(key: string, text: string): void
+  write(key: string, text: string, replaced?: boolean): void
   /** Coalesce a submitted gesture for this slot until runtime settles, across composer mounts. */
   send(key: string, send: () => Promise<boolean>, queued?: boolean): Promise<void>
   /** Whether a message from this slot awaits acceptance, one that was queued left out. */
@@ -614,7 +614,7 @@ export function createDraftBook(): DraftBook {
   const sending = shallowReactive(new Map<string, { run: Promise<void>; keepsDraft: boolean }>())
   const queued = shallowReactive(new Map<string, SavedDraft>())
   /** What the box holds once the person writes while its message is on its way, by its slot. */
-  const onTheirWay = new Map<string, (now: string) => string>()
+  const onTheirWay = new Map<string, (now: string, replaced: boolean) => string>()
   /** First messages on their way to the conversation that opened for them, by its slot. */
   const starting = shallowReactive(new Map<string, FirstMessage>())
 
@@ -690,8 +690,8 @@ export function createDraftBook(): DraftBook {
         },
       ),
 
-    write: (key, words) => {
-      const text = onTheirWay.get(key)?.(words) ?? words
+    write: (key, words, replaced = false) => {
+      const text = onTheirWay.get(key)?.(words, replaced) ?? words
       // An empty draft is the absence of one. Storing '' would leave a slot behind for every
       // conversation ever typed in, and make `keys()` a poor answer to "what is unsent".
       if (text === '') drafts.delete(key)
@@ -753,8 +753,8 @@ export function createDraftBook(): DraftBook {
       leave()
       book.write(key, '')
     } else {
-      onTheirWay.set(key, (now) => {
-        const rest = restOnceItLeft(text, now)
+      onTheirWay.set(key, (now, replaced) => {
+        const rest = replaced ? now : restOnceItLeft(text, now)
         if (rest === null) return now
         leave()
         return rest

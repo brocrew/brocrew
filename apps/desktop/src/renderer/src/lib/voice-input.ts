@@ -11,6 +11,7 @@ import {
 export function useVoiceInput(options: {
   bridge: VoiceBridge
   draft: Ref<string>
+  replaceSelection?: () => ((words: string) => boolean) | undefined
   identity: () => object
   allowed: () => boolean
 }) {
@@ -35,6 +36,7 @@ export function useVoiceInput(options: {
     version.value += 1
     failure.value = null
     phase.value = 'permission'
+    const replace = options.replaceSelection?.()
     const request = { id: crypto.randomUUID(), identity: options.identity(), release: () => {} }
     current = request
     request.release = bridge.onState((state) => {
@@ -46,7 +48,8 @@ export function useVoiceInput(options: {
       if (current !== request || options.identity() !== request.identity || !options.allowed())
         return
       if (result.ok) {
-        options.draft.value = appendDictation(options.draft.value, result.text)
+        if (!replace?.(result.text))
+          options.draft.value = appendDictation(options.draft.value, result.text)
         phase.value = 'idle'
       } else {
         failure.value = Object.hasOwn(VOICE_ERRORS, result.error) ? result.error : 'protocol'

@@ -1,5 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { nextTick } from 'vue'
+import { userEvent } from 'vitest/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ChildWorkViewer from '../../src/renderer/src/components/ChildWorkViewer.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -172,6 +173,27 @@ describe('296 · the button is dark for exactly the states that refuse', () => {
       .not.toBeNull()
     expect(box(talk.view).value).toBe('Second message, still a draft')
     expect(talk.sent).toEqual(['First message'])
+  })
+
+  it('restores a refused message next to its whole replacement', async () => {
+    let deliver!: (answer: ChildSendResult) => void
+    const talk = viewer({
+      send: () =>
+        new Promise((resolve) => {
+          deliver = resolve
+        }),
+    })
+    await expect.poll(() => note(talk.view)).toContain('idle')
+    await type(talk.view, 'Ok')
+    button(talk.view).click()
+    const area = box(talk.view)
+    area.focus()
+    area.select()
+    await userEvent.keyboard('Okay, then continue.')
+    expect(area.value).toBe('Okay, then continue.')
+    deliver({ ok: false, reason: 'working', state: working })
+    await expect.poll(() => area.value).toBe('Ok\n\nOkay, then continue.')
+    expect(talk.sent).toEqual(['Ok'])
   })
 
   it('an EMPTY draft cannot be sent to an idle child — the same rule the wire holds', async () => {

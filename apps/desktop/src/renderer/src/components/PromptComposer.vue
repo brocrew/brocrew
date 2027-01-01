@@ -59,6 +59,7 @@ import { createAttachmentBook, type DraftHanding, type DraftAttachmentVerdict } 
 import ErrorDetails from './ErrorDetails.vue'
 import { A_STOP_ASKS_THE_TURN } from '../lib/stop-unanswered'
 import { A_STOP_THEN_THIS_IS_SENT } from '../lib/stop-unanswered'
+import { draftInput, wholeDraftSelected } from '../lib/draft-input'
 import { useVoiceInput } from '../lib/voice-input'
 import { attachedForSend } from '../lib/send-after-attaching'
 import { useClientApi } from '../client-provider/injection'
@@ -137,7 +138,7 @@ const emit = defineEmits<{
   send: [text: string, intent: SendIntent, attachments: HandedPath[]]
   /** Stops the turn when busy or frozen, the launch when starting. */
   interrupt: []
-  'update:draft': [text: string]
+  'update:draft': [text: string, replaced?: boolean]
 }>()
 
 const text = computed({
@@ -146,11 +147,30 @@ const text = computed({
   get: () => props.draft ?? '',
   set: (value: string) => emit('update:draft', value),
 })
+const edits = draftInput()
+let editVersion = 0
+const editedText = computed({
+  get: () => text.value,
+  set: (value: string) => {
+    editVersion += 1
+    emit('update:draft', value, edits.takeReplacement())
+  },
+})
 const canType = computed(() => takesWriting(props.state))
 const composer = useClientApi().composer
 const voice = useVoiceInput({
   bridge: composer.voice,
   draft: text,
+  replaceSelection: () => {
+    if (!props.awaitingSend || !wholeDraftSelected(box.value)) return undefined
+    const selected = text.value
+    const version = editVersion
+    return (words) => {
+      if (text.value !== selected || editVersion !== version) return false
+      if (words.trim()) emit('update:draft', words.trim(), true)
+      return true
+    }
+  },
   identity: () => props.handing,
   allowed: () => canType.value,
 })
@@ -551,7 +571,8 @@ defineExpose({
       </p>
       <textarea
         ref="box"
-        v-model="text"
+        v-model="editedText"
+        @beforeinput="edits.beforeInput"
         dir="auto"
         rows="1"
         :disabled="!canType"

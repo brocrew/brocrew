@@ -62,6 +62,8 @@ function composer(supported = true) {
     },
   })
   const draft = ref('Keep my draft')
+  const awaitingSend = ref(false)
+  const updated = vi.fn()
   const state = ref('idle')
   const identity = ref('first')
   const blocked = ref<{ words: string }[]>([])
@@ -73,12 +75,14 @@ function composer(supported = true) {
       return () =>
         h(PromptComposer as Component, {
           state: state.value,
+          awaitingSend: awaitingSend.value,
           blocked: blocked.value,
           draft: draft.value,
           canAttach: true,
           cwd: '/fictional',
           handing: book.handing(identity.value),
-          'onUpdate:draft': (value: string) => {
+          'onUpdate:draft': (value: string, replaced?: boolean) => {
+            updated(value, replaced)
             draft.value = value
           },
           onSend: send,
@@ -91,6 +95,8 @@ function composer(supported = true) {
     bridge,
     release,
     draft,
+    awaitingSend,
+    updated,
     state,
     identity,
     blocked,
@@ -111,6 +117,20 @@ async function click(el: HTMLElement) {
   el.click()
   await nextTick()
 }
+
+it('uses dictation as a replacement for a selected in-flight draft', async () => {
+  const c = composer()
+  c.draft.value = 'Ok'
+  c.awaitingSend.value = true
+  await nextTick()
+  const area = c.m.q('prompt-input') as HTMLTextAreaElement
+  area.focus()
+  area.select()
+  await click(c.m.q('voice-mic'))
+  await c.finish({ ok: true, text: 'Okay, then continue.' })
+  expect(c.updated).toHaveBeenLastCalledWith('Okay, then continue.', true)
+  expect(area.value).toBe('Okay, then continue.')
+})
 
 it('records, preserves live edits and requires a fresh Send', async () => {
   const c = composer()

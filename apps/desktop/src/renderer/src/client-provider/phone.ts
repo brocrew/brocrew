@@ -50,6 +50,8 @@ export interface PhoneMessageOnItsWay {
   readonly sessionId: string
   readonly text: string
   readonly attachments: readonly HandedPath[]
+  /** This recovered message's draft was replaced before we found out what happened. */
+  readonly replaced?: true
 }
 
 const zoneHeard = new Set<(zone: LocalZone) => void>()
@@ -75,7 +77,9 @@ export function phoneClient() {
   let endLink: (() => void) | null = null
   let pressCount = 0
   const presses = new Map<string, (answer: PhoneAnswer | PhonePressLost) => void>()
-  const messages = shallowReactive(new Map<string, PhoneMessageOnItsWay>())
+  const messages = shallowReactive(
+    new Map<string, { message: PhoneMessageOnItsWay; recovered?: true }>(),
+  )
   // Three beats of the last link's listener; before any link, three of its default 4 s beat.
   let silentFor = 12_000
   const post = (path: string, body: unknown, press?: string) =>
@@ -114,10 +118,12 @@ export function phoneClient() {
     const answer = answerTo<K>(name, SAID_WHEN_LOST[input.kind])
     if ('text' in input)
       messages.set(name, {
-        press: name,
-        sessionId: input.sessionId,
-        text: input.text,
-        attachments: ('attachments' in input && input.attachments) || [],
+        message: {
+          press: name,
+          sessionId: input.sessionId,
+          text: input.text,
+          attachments: ('attachments' in input && input.attachments) || [],
+        },
       })
     void post('/api/command', input, name)
       .then(async (reply) => {
@@ -133,14 +139,28 @@ export function phoneClient() {
   /** What became of a message sent before the page was loaded again, and what there is to say. */
   async function whatBecameOf(
     message: PhoneMessageOnItsWay,
-  ): Promise<{ went: boolean; said: string | null }> {
-    messages.set(message.press, message)
+  ): Promise<{ went: boolean; said: string | null; replaced: boolean }> {
+    const pending = shallowReactive({ message, recovered: true as const })
+    messages.set(message.press, pending)
     try {
       const answer = await answerTo<'send' | 'startAndSend'>(message.press)
-      if (answer && 'notSent' in answer) return { went: false, said: answer.notSent.said }
-      return { went: true, said: answer && 'kept' in answer ? answer.kept.why : null }
+      const replaced = pending.message.replaced === true
+      if (answer && 'notSent' in answer) return { went: false, said: answer.notSent.said, replaced }
+      return { went: true, said: answer && 'kept' in answer ? answer.kept.why : null, replaced }
     } catch (error) {
-      return { went: false, said: (error as Error).message }
+      return {
+        went: false,
+        said: (error as Error).message,
+        replaced: pending.message.replaced === true,
+      }
+    }
+  }
+
+  function replacedRecoveredDraft(sessionId: string): void {
+    for (const pending of messages.values()) {
+      if (pending.recovered && pending.message.sessionId === sessionId) {
+        pending.message = { ...pending.message, replaced: true }
+      }
     }
   }
   /** Asks what became of an earlier link's press, until it is known or this link ends too. */
@@ -359,7 +379,8 @@ export function phoneClient() {
     readTheme,
     themeFileUrl,
     sentPictureUrl,
-    messagesOnTheirWay: () => [...messages.values()],
+    messagesOnTheirWay: () => Array.from(messages.values(), ({ message }) => message),
+    replacedRecoveredDraft,
     whatBecameOf,
     async scan(): Promise<boolean> {
       const code = location.hash.slice(1)

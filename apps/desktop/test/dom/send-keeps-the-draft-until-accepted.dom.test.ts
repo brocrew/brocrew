@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
@@ -9,7 +9,7 @@ import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
 
 afterEach(unmountAll)
 
-async function open() {
+async function open(words = 'Please inspect this') {
   if (import.meta.env.VITE_COMPOSER_CAPTURE) {
     await page.viewport(1400, 900)
     mount(IconSprite, {}, { width: 0, height: 0 })
@@ -19,7 +19,7 @@ async function open() {
   const busy = ref(false)
   const book = createDraftBook()
   const key = draftKey('sess_A')
-  book.write(key, 'Please inspect this')
+  book.write(key, words)
   book.paths.write(key, [{ path: '/fictional/notes.md', kind: 'file', outsideCwd: false }])
   let answer!: (accepted: boolean) => void
   let calls = 0
@@ -47,7 +47,8 @@ async function open() {
               },
               draft: book.read(key),
               handing: book.paths.handing(key),
-              'onUpdate:draft': (text: string) => book.write(key, text),
+              'onUpdate:draft': (text: string, replaced?: boolean) =>
+                book.write(key, text, replaced),
               submit: async (_text: string, intent: SendIntent) => {
                 finished = book.send(
                   key,
@@ -210,6 +211,73 @@ it('acceptance preserves newer typing and attachments, including after leaving t
   expect(book.paths.read(key).map((path) => path.path)).toEqual(['/fictional/new.md'])
   expect(book.paths.handing(key).refusal).toBe('New picker failure')
 })
+
+it('keeps a new sentence typed letter by letter over the in-flight word', async () => {
+  const { view, answer, settled } = await open('Ok')
+  view.q('send-prompt').click()
+  await nextTick()
+  const box = view.q('prompt-input') as HTMLTextAreaElement
+  box.focus()
+  box.select()
+  await userEvent.keyboard('Okay')
+  answer(true)
+  await settled()
+  await nextTick()
+  expect(box.value).toBe('Okay')
+})
+
+function insertInBox(
+  box: HTMLTextAreaElement,
+  start: number,
+  end: number,
+  text: string,
+  inputType: string,
+) {
+  box.focus()
+  box.setSelectionRange(start, end)
+  box.dispatchEvent(new InputEvent('beforeinput', { bubbles: true, inputType, data: text }))
+  box.setRangeText(text, start, end, 'end')
+  box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType, data: text }))
+}
+
+it.each([
+  ['typing over', 0, 'Okay, then continue.', 'insertText', true, 'Okay, then continue.'],
+  ['pasting over', 0, 'Okay, then continue.', 'insertFromPaste', true, 'Okay, then continue.'],
+  [
+    'dictating over',
+    0,
+    'Okay, then continue.',
+    'insertReplacementText',
+    true,
+    'Okay, then continue.',
+  ],
+  ['retyping the same word', 0, 'Ok', 'insertText', true, 'Ok'],
+  ['typing directly behind', 2, 'ay, then continue.', 'insertText', true, 'ay, then continue.'],
+  [
+    'replacing before refusal',
+    0,
+    'Okay, then continue.',
+    'insertText',
+    false,
+    'Ok\n\nOkay, then continue.',
+  ],
+] as const)(
+  'keeps the right words when %s during Send',
+  async (_name, start, typed, inputType, accepted, kept) => {
+    const { view, answer, calls, settled } = await open('Ok')
+    view.q('send-prompt').click()
+    await nextTick()
+    const box = view.q('prompt-input') as HTMLTextAreaElement
+    expect(box.value).toBe('Ok')
+    insertInBox(box, start, 2, typed, inputType)
+    await nextTick()
+    answer(accepted)
+    await settled()
+    await nextTick()
+    expect(box.value).toBe(kept)
+    expect(calls()).toBe(1)
+  },
+)
 
 it('keeps an attachment-only refused draft', async () => {
   const { book, key, view, answer, settled } = await open()
