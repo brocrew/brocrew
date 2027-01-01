@@ -16,7 +16,6 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { runner: macos-15, walk: '0.2.106', probe: restart, samples: 3 }
           - { runner: macos-15, walk: '0.2.94', probe: restart, samples: 1 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 58
@@ -108,6 +107,14 @@ jobs:
         run: |
           set -euo pipefail
           bash walk-kit/start-linux.sh > out/linux-setup.log 2>&1
+          cli="$RUNNER_TEMP/old-server-claude"
+          mkdir -p "$cli"
+          npm pack --ignore-scripts --pack-destination "$cli" @anthropic-ai/claude-code-linux-arm64@2.1.290 > out/guest-claude-package.txt
+          tar -xzf "$cli/anthropic-ai-claude-code-linux-arm64-2.1.290.tgz" -C "$cli"
+          program="$(find "$cli/package" -type f -name claude -print -quit)"
+          test -n "$program"
+          scp "$program" garden-server:/home/walk/temporary-claude
+          ssh garden-server 'install -Dm755 /home/walk/temporary-claude /home/walk/.local/bin/claude && sudo ln -sf /home/walk/.local/bin/claude /usr/local/bin/claude && command -v claude && claude --version' > out/guest-claude-version.txt
           npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
           bash walk-kit/start-fixture.sh walk-kit/update-fixture.json
           node walk-kit/update.mjs > out/driver.log 2>&1

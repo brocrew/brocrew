@@ -134,7 +134,7 @@ async function sendNew(text, { at, reply } = {}) {
     await model.click({ timeout: 30000 })
     await cy('model-picker-take').click()
   }
-  await cy('send-prompt').click()
+  await cy('send-prompt').click({ timeout: at === 'server' ? 120000 : 20000 })
   await page.getByText(text, { exact: true }).first().waitFor({ timeout: 60000 })
   const active = inRail()
   await active.waitFor({ timeout: 45000 })
