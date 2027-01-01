@@ -461,8 +461,11 @@ async function focusedServerWalk() {
   await verifyVersion('0.2.106', 'new')
   await check('direct upgrade recovers the same turn', async () => {
     await openSession(conversation)
-    await waitForServerAnswer(initialPrompt)
-    await remoteEvidence('new-original-answer')
+    try {
+      await serverAnswers(initialPrompt).first().waitFor({ timeout: 170000 })
+    } finally {
+      await remoteEvidence('new-original-answer')
+    }
     asExpected(await serverAnswers(initialPrompt).count() === 1, 'Expected exactly one original answer.')
   })
   await check('direct upgrade sends exactly once', () =>
