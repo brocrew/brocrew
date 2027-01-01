@@ -7,6 +7,7 @@ import type { WindowReadQuery } from '../src/main/database/window-read-protocol'
 import { openDatabase, type AppDatabase, type AppStatement } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
+import { prepareQuestionsRaised } from '../src/main/db/session-store-parts/questions-raised-read'
 import { WORKER_KEEPS_ITS_HINT } from '../src/main/db/optional-indexes'
 import { registeringOnce } from '../src/main/db/statements'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
@@ -133,6 +134,42 @@ it('answers as a fresh reader does after a read is cancelled anywhere in it', ()
     }
     expect(cancelled).toBeGreaterThan(3)
   }
+})
+
+it('stops a cancelled listing at its current ledger and releases its read transaction', () => {
+  const w = world()
+  for (const id of ['alpha', 'beta']) {
+    w.store.append(
+      id,
+      w.store.nextOrdinal(id),
+      { type: 'question_asked', requestId: 'question', prompt: 'Which one?', questions: [] },
+      2,
+    )
+  }
+  const engine = w.reader()
+  const reader = connectionOf(engine)
+  const questions = statementOf(engine, prepareQuestionsRaised(reader).source)
+  const iterate = questions.iterate.bind(questions)
+  const owners: unknown[] = []
+  let cancelled = false
+  vi.spyOn(questions, 'iterate').mockImplementation(function* (...args) {
+    owners.push(args[0])
+    for (const row of iterate(...args)) {
+      if (args[0] === 'alpha') cancelled = true
+      yield row
+    }
+  })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const query = { kind: 'listing' } as const
+  expect(() => engine.read(query, () => cancelled)).toThrow(
+    expect.objectContaining({ reason: 'cancelled' }),
+  )
+  expect(cancelled).toBe(true)
+  expect(owners).toEqual(['alpha'])
+  expect(warn).not.toHaveBeenCalled()
+  expect(reader.inTransaction).toBe(false)
+  expect(w.db.pragma('wal_checkpoint(TRUNCATE)', { simple: true })).toBe(0)
+  expect(withoutTokens(engine.read(query))).toEqual(withoutTokens(w.reader().read(query)))
 })
 
 it('gives a use its own statement while the kept one is being read', () => {
