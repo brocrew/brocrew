@@ -570,7 +570,7 @@ async function focusedServerWalk() {
     asExpected(!afterWait.includes(forwardPrompt) && !await serverAnswers(forwardPrompt).first().isVisible() &&
       (await cy('prompt-input').inputValue()) === forwardPrompt,
       'The first attempt made progress before the retry, or the draft changed.')
-    await cy('send-forwardPrompt').click()
+    await cy('send-prompt').click()
     await serverAnswers(forwardPrompt).first().waitFor({ timeout: 155000 }).catch(() => {})
     await remoteEvidence('forward-retry')
     return readServerSend(forwardPrompt, 'forward-retry')
