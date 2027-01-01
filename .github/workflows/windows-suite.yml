@@ -2,7 +2,7 @@ name: Windows suite
 
 on:
   push:
-    branches: [scratch-private-preview-combined-windows]
+    branches: [scratch-preview-daily-repairs-windows]
 
 permissions:
   contents: read
@@ -59,9 +59,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 13a18b150784f30a9d9028906c4478abe134d694
-          test "$(git rev-parse 'HEAD^{tree}')" = 47178186a090081a9da1786044d7f7246b067e6b
-          printf 'PREVIEW_SOURCE=%s\n' 13a18b150784f30a9d9028906c4478abe134d694 >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 9bea56f24a0043f7affec0777d3edc7ccb98392f
+          test "$(git rev-parse 'HEAD^{tree}')" = 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+          printf 'PREVIEW_SOURCE=%s\n' 9bea56f24a0043f7affec0777d3edc7ccb98392f >> "$GITHUB_ENV"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -235,9 +235,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 13a18b150784f30a9d9028906c4478abe134d694
-          test "$(git rev-parse 'HEAD^{tree}')" = 47178186a090081a9da1786044d7f7246b067e6b
-          printf 'PREVIEW_SOURCE=%s\n' 13a18b150784f30a9d9028906c4478abe134d694 >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 9bea56f24a0043f7affec0777d3edc7ccb98392f
+          test "$(git rev-parse 'HEAD^{tree}')" = 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+          printf 'PREVIEW_SOURCE=%s\n' 9bea56f24a0043f7affec0777d3edc7ccb98392f >> "$GITHUB_ENV"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v6
@@ -363,9 +363,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 13a18b150784f30a9d9028906c4478abe134d694
-          test "$(git rev-parse 'HEAD^{tree}')" = 47178186a090081a9da1786044d7f7246b067e6b
-          printf 'PREVIEW_SOURCE=%s\n' 13a18b150784f30a9d9028906c4478abe134d694 >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 9bea56f24a0043f7affec0777d3edc7ccb98392f
+          test "$(git rev-parse 'HEAD^{tree}')" = 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+          printf 'PREVIEW_SOURCE=%s\n' 9bea56f24a0043f7affec0777d3edc7ccb98392f >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v6
         with:
           version: '10.11.0'
@@ -520,9 +520,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/join-evidence"
           cp join/envelope-recipient.pem "$RUNNER_TEMP/join-evidence/"
           python join/build_private_preview.py
-          test "$(git rev-parse HEAD)" = 13a18b150784f30a9d9028906c4478abe134d694
-          test "$(git rev-parse 'HEAD^{tree}')" = 47178186a090081a9da1786044d7f7246b067e6b
-          printf 'PREVIEW_SOURCE=%s\n' 13a18b150784f30a9d9028906c4478abe134d694 >> "$GITHUB_ENV"
+          test "$(git rev-parse HEAD)" = 9bea56f24a0043f7affec0777d3edc7ccb98392f
+          test "$(git rev-parse 'HEAD^{tree}')" = 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+          printf 'PREVIEW_SOURCE=%s\n' 9bea56f24a0043f7affec0777d3edc7ccb98392f >> "$GITHUB_ENV"
       - name: Install NSIS
         shell: pwsh
         run: choco install nsis --version=3.11 -y --no-progress

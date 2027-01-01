@@ -1,0 +1,18 @@
+tree 15f5a94531ac85a662442ede19bf1327ffa74082
+parent 13a18b150784f30a9d9028906c4478abe134d694
+author BroCrew <343827643+brocrew@users.noreply.github.com> 1798767043 +0000
+committer BroCrew <343827643+brocrew@users.noreply.github.com> 1798770801 +0000
+
+2233: Let a new server link answer before timing send cleanup (#1735)
+
+* 2233: Allow the first server reply before timing send cleanup
+
+* Format server reply recovery and its regression test
+
+* Keep a cold server cleanup shared when a background check gives up
+
+* Count each message in the stored turn after a cut start
+
+* Apply the hosted formatter to server cleanup
+
+(cherry picked from commit 16db6ebc8f553a3fbd48104426ffba90023974ba)

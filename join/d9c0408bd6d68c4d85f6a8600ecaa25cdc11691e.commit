@@ -1,0 +1,8 @@
+tree 58665cef9ae2b6c8cd8dfe1cd517cc738a492f33
+parent e91f4f23418669ee6d0a6cdc1bcae5088b82a154
+author BroCrew <343827643+brocrew@users.noreply.github.com> 1798768930 +0000
+committer BroCrew <343827643+brocrew@users.noreply.github.com> 1798770801 +0000
+
+Read fewer ledger rows while restoring conversations (#1734)
+
+(cherry picked from commit d9c0408bd6d68c4d85f6a8600ecaa25cdc11691e)
