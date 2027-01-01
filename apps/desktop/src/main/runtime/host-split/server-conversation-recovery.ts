@@ -5,6 +5,7 @@ import {
   RemoteSessionDisconnected,
   rowOfEvent,
   rowsOfLife,
+  theKeyAfter,
   wasStored,
   type ForwardedServer,
 } from '@brobot2/runtime/remote'
@@ -881,17 +882,20 @@ export class ServerConversationRecovery {
    * Says whether that word is still owed: the server was asked and could not answer, so nothing
    * may start onto the transcript yet.
    */
-  putAwayWhatItLeftThere(sessionId: string): Promise<boolean> {
+  putAwayWhatItLeftThere(sessionId: string, allowBridgeStartup = false): Promise<boolean> {
     const already = this.puttingAway.get(sessionId)
     if (already !== undefined) return already
-    const asked = this.askItsServerToPutItAway(sessionId).finally(() =>
+    const asked = this.askItsServerToPutItAway(sessionId, allowBridgeStartup).finally(() =>
       this.puttingAway.delete(sessionId),
     )
     this.puttingAway.set(sessionId, asked)
     return asked
   }
 
-  private async askItsServerToPutItAway(sessionId: string): Promise<boolean> {
+  private async askItsServerToPutItAway(
+    sessionId: string,
+    allowBridgeStartup: boolean,
+  ): Promise<boolean> {
     if (this.host.slot(sessionId)) return false
     const held = this.host.launches().released(sessionId) !== null
     if (!held && this.askedThisRun.has(sessionId)) return false
@@ -904,8 +908,16 @@ export class ServerConversationRecovery {
     if (!held && row.status !== 'ended' && row.status !== 'errored') return false
     // One launched since then is known by the same key, and is not what was left there.
     const isAnother = () => this.host.slot(sessionId) !== undefined
-    const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother)
     try {
+      // On a new SSH bridge, the first lookup also waits for the guest bridge to open.
+      // Give that read the ordinary server-answer limit before timing the cleanup itself.
+      const nextStatus = allowBridgeStartup && server.runtime.waitingForFirstAnswer
+        ? await server.runtime.checkStatus(
+            theKeyAfter(launch.serverSessionKey),
+            AbortSignal.timeout(AGENT_HOST_ANSWER_LIMIT_MS),
+          )
+        : undefined
+      const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother, nextStatus)
       await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
       this.host.launches().letGo(sessionId)
       this.askedThisRun.add(sessionId)
