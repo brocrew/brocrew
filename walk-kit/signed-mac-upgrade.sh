@@ -92,7 +92,7 @@ open "$application" --env "HOME=$fixture_home" --env "CFFIXED_USER_HOME=$fixture
   --env "NODE_EXTRA_CA_CERTS=$PWD/certs/ca.pem" --env "SSL_CERT_FILE=$PWD/certs/ca.pem" \
   --env HTTPS_PROXY=http://127.0.0.1:8765 --env HTTP_PROXY=http://127.0.0.1:8765 \
   --env NO_PROXY=127.0.0.1,localhost --args --remote-debugging-port=9222 --use-mock-keychain \
-  "--user-data-dir=$workspace"
+  "--user-data-dir=$workspace" > out/signed-upgrade-open.txt 2>&1 &
 sleep 12
 screencapture -x out/signed-upgrade-first-native.png
 osascript walk-kit/mac-first-open-dialog.applescript open-known-download > out/signed-upgrade-launch-prompt.txt 2>&1 || true

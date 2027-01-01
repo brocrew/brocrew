@@ -23,6 +23,32 @@ case "escape":
 case "control-center":
     let bounds = CGDisplayBounds(CGMainDisplayID())
     click(CGPoint(x: bounds.maxX - 172, y: bounds.minY + 11))
+case "accept-safari-loopback-download", "open-verified-download":
+    guard args.count == 2 else { fatalError("Give the current native screenshot path.") }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    let path = URL(fileURLWithPath: args[1])
+    try VNImageRequestHandler(url: path).perform([request])
+    let observations = request.results ?? []
+    let words = observations.compactMap { $0.topCandidates(1).first?.string }
+    let visible = words.joined(separator: " ").lowercased()
+    let button: String
+    if args.first == "accept-safari-loopback-download" {
+        guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.Safari",
+              visible.contains("allow downloads"), visible.contains("127.0.0.1") else { exit(2) }
+        button = "Allow"
+    } else {
+        guard visible.contains("brocrew"), visible.contains("downloaded from the internet"),
+              visible.contains("are you sure you want to open") else { exit(2) }
+        button = "Open"
+    }
+    let matches = observations.filter { $0.topCandidates(1).first?.string == button }
+    guard matches.count == 1, let match = matches.first else { exit(2) }
+    let bounds = CGDisplayBounds(CGMainDisplayID())
+    let rect = match.boundingBox
+    print(words.joined(separator: "\n"))
+    click(CGPoint(x: bounds.minX + rect.midX * bounds.width,
+                  y: bounds.minY + (1 - rect.midY) * bounds.height))
 case "press-label":
     guard args.count == 3 else { fatalError("Give a screenshot path and the exact visible label.") }
     let path = URL(fileURLWithPath: args[1])

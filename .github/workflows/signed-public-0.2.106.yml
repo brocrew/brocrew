@@ -34,6 +34,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install and open the signed Mac download through Launch Services
         if: runner.os == 'macOS'
+        timeout-minutes: 12
         shell: bash
         run: |
           set -euo pipefail
@@ -43,6 +44,9 @@ jobs:
           test ! -e "$HOME/Library/Application Support/@brobot2/desktop"
           artifact="$(find signed-download -type f -name 'BroCrew-0.2.106-arm64.dmg')"
           filename='BroCrew-0.2.106-arm64.dmg'
+          bounded() {
+            python3 -c 'import subprocess, sys; sys.exit(subprocess.run(sys.argv[2:], timeout=float(sys.argv[1])).returncode)' "$@"
+          }
           test -f "$artifact"
           delivery="$RUNNER_TEMP/browser-delivery"
           mkdir -p "$delivery" "$HOME/Downloads" "$HOME/Desktop"
@@ -57,10 +61,12 @@ jobs:
             if curl -fsSI "http://127.0.0.1:8869/$filename" >/dev/null 2>&1; then break; fi
             sleep 1
           done
-          open -a Safari "http://127.0.0.1:8869/$filename"
+          swiftc walk-kit/screen-controls.swift -o "$RUNNER_TEMP/native-controls"
+          echo "Starting Safari download"
+          open -a Safari "http://127.0.0.1:8869/$filename" > out/safari-open.txt 2>&1 &
           sleep 6
           screencapture -x out/browser-download-native.png
-          osascript <<'APPLESCRIPT' > out/safari-confirmation.txt 2>&1 || true
+          bounded 20 osascript <<'APPLESCRIPT' > out/safari-confirmation.txt 2>&1 || true
           tell application "System Events"
             if exists process "Safari" then
               tell process "Safari"
@@ -76,6 +82,9 @@ jobs:
             end if
           end tell
           APPLESCRIPT
+          sleep 4
+          screencapture -x out/safari-download-prompt.png
+          "$RUNNER_TEMP/native-controls" accept-safari-loopback-download out/safari-download-prompt.png             > out/safari-download-prompt-ocr.txt 2>&1 || true
           for attempt in {1..30}; do
             if [ -f "$image" ] && [ "$(stat -f %z "$image")" = "$(stat -f %z "$artifact")" ]; then break; fi
             sleep 2
@@ -100,10 +109,11 @@ jobs:
           test ! -e "$shared"
           ditto "$image" "$shared"
           test "$(shasum -a 256 "$shared" | awk '{print $1}')" = "$SIGNED_SHA256"
-          open "$shared"
+          echo "Opening the signed disk image from Shared"
+          open "$shared" > out/shared-open.txt 2>&1 &
           sleep 8
           screencapture -x out/shared-disk-image-native.png
-          osascript walk-kit/mac-first-open-dialog.applescript inspect > out/disk-image-prompt.txt 2>&1 || true
+          bounded 20 osascript walk-kit/mac-first-open-dialog.applescript inspect > out/disk-image-prompt.txt 2>&1 || true
           mount=""
           for attempt in {1..20}; do
             mount="$(hdiutil info -plist | python3 walk-kit/disk-image-mount.py "$shared")"
@@ -114,7 +124,7 @@ jobs:
           spctl -a -vv -t open --context context:primary-signature "$shared" 2>&1 | tee out/dmg-gatekeeper.txt
           desktop_app="$HOME/Desktop/BroCrew.app"
           test ! -e "$desktop_app"
-          if osascript - "$mount/BroCrew.app" <<'APPLESCRIPT' > out/desktop-copy.txt 2>&1
+          if bounded 35 osascript - "$mount/BroCrew.app" <<'APPLESCRIPT' > out/desktop-copy.txt 2>&1
           on run argv
             set sourceApp to POSIX file (item 1 of argv) as alias
             tell application "Finder" to duplicate sourceApp to desktop
@@ -137,18 +147,24 @@ jobs:
           xcrun stapler validate "$desktop_app" | tee out/stapler.txt
           npm install --prefix walk-kit --no-audit --no-fund --no-save playwright-core@1.56.1
           open_desktop() {
-            open "$desktop_app" --args --remote-debugging-port=9222
+            open "$desktop_app" --args --remote-debugging-port=9222 >> out/desktop-open.txt 2>&1 &
           }
+          echo "Opening the signed Desktop copy for the first time"
           open_desktop
           sleep 12
           screencapture -x out/first-open-native.png
-          osascript walk-kit/mac-first-open-dialog.applescript open-known-download > out/launch-confirmation.txt 2>&1 || true
+          bounded 20 osascript walk-kit/mac-first-open-dialog.applescript open-known-download > out/launch-confirmation.txt 2>&1 || true
           sleep 4
           screencapture -x out/after-confirmation-native.png
+          if "$RUNNER_TEMP/native-controls" open-verified-download out/after-confirmation-native.png             > out/launch-confirmation-ocr.txt 2>&1; then
+            sleep 4
+            screencapture -x out/after-confirmation-native.png
+          fi
           LOOK_STAGE=first-open CHECK_EMPTY_WORKSPACE=1 node walk-kit/signed-look.mjs
           spctl -a -vv -t exec "$desktop_app" 2>&1 | tee out/app-gatekeeper.txt
           lsof -nP -iTCP:9222 -sTCP:LISTEN -t > out/first-launch-pid.txt || true
-          osascript -e 'tell application id "com.brobot2.desktop" to quit'
+          echo "Quitting before reopening the signed Desktop copy"
+          bounded 30 osascript -e 'tell application id "com.brobot2.desktop" to quit'
           for attempt in {1..20}; do
             if ! lsof -nP -iTCP:9222 -sTCP:LISTEN -t > /dev/null 2>&1; then break; fi
             sleep 1
@@ -157,7 +173,7 @@ jobs:
           open_desktop
           sleep 8
           screencapture -x out/reopen-native.png
-          osascript walk-kit/mac-first-open-dialog.applescript inspect > out/reopen-prompt.txt 2>&1 || true
+          bounded 20 osascript walk-kit/mac-first-open-dialog.applescript inspect > out/reopen-prompt.txt 2>&1 || true
           LOOK_STAGE=reopen CHECK_EMPTY_WORKSPACE=1 node walk-kit/signed-look.mjs
           lsof -nP -iTCP:9222 -sTCP:LISTEN -t > out/reopened-pid.txt || true
           test -s out/first-launch-pid.txt && test -s out/reopened-pid.txt
