@@ -197,9 +197,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     `SELECT type AS held_type, ordinal AS held_ordinal
        FROM events INDEXED BY events_kind_owner_idx
       WHERE type = '${kind}' AND session_id = @session AND ${heldMessageEra}`
-  const selectMessageRowsWithoutWords = inTheSchema(db, 'index', PIECES_COVER_INDEX.name)
-    ? db.prepare(
-        `${WORKER_KEEPS_ITS_HINT}SELECT held_type AS type, held_ordinal AS ordinal, created_at,
+  const messageRowsWithoutWords = (limit: '' | 'LIMIT @limit') =>
+    db.prepare(
+      `${WORKER_KEEPS_ITS_HINT}SELECT ${limit === '' ? 'events.rowid AS row,' : ''}
+                held_type AS type, held_ordinal AS ordinal, created_at,
                 json_valid(${PIECE_ROW_PAYLOAD}) AS valid,
                 CASE WHEN json_valid(${PIECE_ROW_PAYLOAD})
                      THEN json_extract(${PIECE_ROW_PAYLOAD}, '$.messageId') END AS message_id,
@@ -208,13 +209,17 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
                    ${heldOrdinals('message_queued')}
                    UNION ALL
                    ${heldOrdinals('message_unqueued')}
-                 ) ORDER BY held_ordinal LIMIT @limit)
+                 ) ORDER BY held_ordinal ${limit})
            CROSS JOIN events INDEXED BY ${PIECES_COVER_INDEX.name}
              ON session_id = @session AND ${heldMessageEra}
             AND ordinal = held_ordinal AND type = held_type AND ${PIECE_ROW_TERM}
           ORDER BY held_ordinal`,
-      )
+    )
+  const hasPiecesCover = inTheSchema(db, 'index', PIECES_COVER_INDEX.name)
+  const selectMessageRowsWithoutWords = hasPiecesCover
+    ? messageRowsWithoutWords('LIMIT @limit')
     : undefined
+  const selectStartupMessageKeys = hasPiecesCover ? messageRowsWithoutWords('') : undefined
   const selectHeldMessageWords = db.prepare(
     `SELECT payload FROM events
       WHERE session_id = @session AND ${heldMessageEra} AND ordinal = @ordinal`,
@@ -265,6 +270,16 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       ORDER BY ordinal`,
   )
   theFoldIndexHolds(selectHeldMessageRowsOf)
+  const selectStartupMessage = db.prepare(
+    `SELECT json_extract(payload, '$.forItsNextStart') AS for_its_next_start,
+            json_extract(payload, '$.text') AS text, payload FROM events WHERE rowid = ?`,
+  )
+  const selectNewestLaunchOrdinal = db.prepare(
+    `SELECT ordinal FROM events INDEXED BY events_kind_owner_idx
+      WHERE ${FOLD_TERM} AND type = 'launched' AND session_id = @session AND ${heldMessageEra}
+      ORDER BY ordinal DESC LIMIT 1`,
+  )
+  theFoldIndexHolds(selectNewestLaunchOrdinal)
 
   function* strandedMessageSteps(
     owners?: ReadonlySet<string>,
@@ -278,16 +293,18 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       payload: string
     }[] = []
     const torn: { row: number; session_id: string; ordinal: number }[] = []
+    const inSnapshot = db.transaction((read: () => void) => read())
     let conversations: { id: string; status: string }[] = []
     yield () => {
       conversations = selectEveryConversationAndStatus.all() as typeof conversations
     }
     for (const conversation of conversations) {
       if (owners !== undefined && !owners.has(conversation.id)) continue
-      yield () => {
+      const readConversation = () => {
         const heldHere: typeof stranded = []
         const tornHere: typeof torn = []
-        const rows = selectHeldMessageRowsOf.all({ session: conversation.id }) as {
+        const session = conversation.id
+        const rows = (selectStartupMessageKeys ?? selectHeldMessageRowsOf).all({ session }) as {
           row: number
           type: string
           ordinal: number
@@ -300,9 +317,9 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         const ended = new Map<unknown, number>()
         const lastQueued = new Map<unknown, (typeof rows)[number]>()
         let lastTornEnding = -Infinity
-        let lastStart = -Infinity
+        let lastStart = selectStartupMessageKeys === undefined ? -Infinity : undefined
         for (const one of rows) {
-          if (one.type === 'launched') lastStart = Math.max(lastStart, one.ordinal)
+          if (one.type === 'launched') lastStart = Math.max(lastStart ?? -Infinity, one.ordinal)
           else if (one.valid !== 1) {
             tornHere.push({ row: one.row, session_id: conversation.id, ordinal: one.ordinal })
             if (one.type === 'message_unqueued')
@@ -316,10 +333,27 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           torn.push(...tornHere)
           return
         }
+        if (selectStartupMessageKeys !== undefined) {
+          // An ending after the newest row rules out every row for that id. Otherwise the
+          // original fold needs all its payloads, including any later change to Send ownership.
+          for (const one of rows) {
+            if (one.type !== 'message_queued' || one.valid !== 1 || one.message_id === null)
+              continue
+            const newest = lastQueued.get(one.message_id)!.ordinal
+            const ending = ended.get(one.message_id)
+            if ((ending !== undefined && ending >= newest) || lastTornEnding > newest) continue
+            Object.assign(one, selectStartupMessage.get(one.row))
+          }
+        }
         for (const one of rows) {
           if (one.type !== 'message_queued' || one.valid !== 1 || one.message_id === null) continue
           if (one.payload === null) continue
-          if (one.for_its_next_start === 1 && lastStart <= one.ordinal) continue
+          if (one.for_its_next_start === 1) {
+            lastStart ??=
+              (selectNewestLaunchOrdinal.get({ session }) as { ordinal: number } | undefined)
+                ?.ordinal ?? -Infinity
+            if (lastStart <= one.ordinal) continue
+          }
           const latest = lastQueued.get(one.message_id)
           if (
             latest !== undefined &&
@@ -359,6 +393,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         }
         stranded.push(...heldHere)
         torn.push(...tornHere)
+      }
+      yield () => {
+        if (selectStartupMessageKeys === undefined || db.inTransaction) readConversation()
+        else inSnapshot(readConversation)
       }
     }
     const byRow = (a: { row: number }, b: { row: number }): number => a.row - b.row

@@ -435,7 +435,6 @@ import type {
   WhatAConversationIsWaitingOn,
   WhatEachConversationIsWaitingOn,
 } from '../../shared/task-contracts'
-import { REQUEST_IS_OPEN } from '../../shared/questions'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -627,7 +626,10 @@ import { WakeUpRuns } from './host-split/wake-up-runs'
 import { Resuming } from './host-split/resuming'
 import { HeldQueue } from './host-split/held-queue'
 import { EverythingPaused, NOT_KEPT } from './host-split/everything-paused'
-import { ListingsAndWindowReads } from './host-split/listings-and-window-reads'
+import {
+  ListingsAndWindowReads,
+  settledRequestOwners,
+} from './host-split/listings-and-window-reads'
 
 export class RuntimeHost implements LiveHost {
   /**
@@ -1505,28 +1507,18 @@ export class RuntimeHost implements LiveHost {
           message = messages.next()
         }
         waiting += message.value
+        let settled: ReadonlySet<string> | undefined
         yield () => {
-          const routed = host.deps.store.startupRepairOwners('requests')
-          const listing = host.windowReads.currentListing()
-          // The listing carries both folds, including unread rows. Missing or unread evidence
-          // leaves an owner in the writer's repair so it can check and report the ledger itself.
-          const raisedRead = new Set(
-            listing?.work.raised.filter(([, fact]) => fact.skipped.length === 0).map(([id]) => id),
-          )
-          const settled = new Set(
-            listing?.routes
-              .filter(
-                (route) =>
-                  raisedRead.has(route.sessionId) &&
-                  route.skipped.length === 0 &&
-                  route.requests.every((request) => !REQUEST_IS_OPEN[request.state]),
-              )
-              .map((route) => route.sessionId),
-          )
-          selected = routed.filter((one) => owners.has(one) && !settled.has(one))
+          settled = settledRequestOwners(host.windowReads.currentListing())
+          selected = host.deps.store
+            .startupRepairOwners('requests')
+            .filter((one) => owners.has(one) && settled?.has(one) !== true)
         }
         for (const owner of selected) {
           yield () => {
+            // The listing may finish while this pass is underway.
+            settled ??= settledRequestOwners(host.windowReads.currentListing())
+            if (settled?.has(owner)) return
             asked += host.deps.store.settleStrandedRequests(
               repairTime(),
               openNow(),

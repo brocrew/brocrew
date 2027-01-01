@@ -82,6 +82,27 @@ import {
   type CountedWaiting,
 } from '../waiting-count'
 
+export function settledRequestOwners(
+  listing: ReturnType<WindowReadCache['currentListing']>,
+): ReadonlySet<string> | undefined {
+  if (listing === undefined) return undefined
+  // The listing carries both folds, including unread rows. Missing or unread evidence
+  // leaves an owner in the writer's repair so it can check and report the ledger itself.
+  const raisedRead = new Set(
+    listing.work.raised.filter(([, fact]) => fact.skipped.length === 0).map(([id]) => id),
+  )
+  return new Set(
+    listing.routes
+      .filter(
+        (route) =>
+          raisedRead.has(route.sessionId) &&
+          route.skipped.length === 0 &&
+          route.requests.every((request) => !REQUEST_IS_OPEN[request.state]),
+      )
+      .map((route) => route.sessionId),
+  )
+}
+
 /** An incidents reading, with what it is exact at. */
 interface StampedIncidents {
   readonly walk: LedgerWalk<WorkIncident>
