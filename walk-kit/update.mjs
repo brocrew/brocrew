@@ -370,7 +370,7 @@ async function remoteEvidence(tag) {
   if (existsSync(internal)) copyFileSync(internal, join(out, tag + '-desktop-log.txt'))
   const diagnostic = 'for unit in $(systemctl --user list-units --all --plain "brocrew*" --no-legend | awk \'{print $1}\'); do systemctl --user show "$unit" -p Id -p MainPID -p ActiveState; journalctl --user -u "$unit" --no-pager -n 24; done; find "$HOME/.brocrew/c" -name server.sock -type s -print'
   writeFileSync(join(out, tag + '-service.txt'), ssh(diagnostic) + '\n')
-  await shot(tag)
+  if (page) await shot(tag)
   return modelReceipt
 }
 
@@ -450,7 +450,11 @@ async function focusedServerWalk() {
   }
   asExpected(remote.includes(prompt) && remote.includes('holding 120 s') && !remote.includes('claude turn 1: answered'),
     'The model was not observed holding a live turn when the older app quit.')
-  recordBoundary('before-quitting-public', id)
+  try {
+    recordBoundary('before-quitting-public', id)
+  } catch (error) {
+    note('Optional desktop process census failed; the guest turn receipt is saved. ' + error.message.split('\n')[0])
+  }
   await openSession(id)
   await shot('old-server-turn-active')
 
@@ -462,7 +466,11 @@ async function focusedServerWalk() {
   await openSession(id)
   const returned = await serverAnswers(prompt).first().waitFor({ timeout: 155000 }).then(() => true, () => false)
   const model = await remoteEvidence('after-watching-for-recovery')
-  recordBoundary('after-watching-for-recovery', id)
+  try {
+    recordBoundary('after-watching-for-recovery', id)
+  } catch (error) {
+    note('Optional desktop process census failed; the guest turn receipt is saved. ' + error.message.split('\n')[0])
+  }
   await shot('answer-after-reopen')
   const outcome = {
     initialAnswerOnServer: /claude turn 1: answered/.test(model),
