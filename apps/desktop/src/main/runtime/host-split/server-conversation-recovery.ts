@@ -911,12 +911,13 @@ export class ServerConversationRecovery {
     try {
       // On a new SSH bridge, the first lookup also waits for the guest bridge to open.
       // Give that read the ordinary server-answer limit before timing the cleanup itself.
-      const nextStatus = allowBridgeStartup && server.runtime.waitingForFirstAnswer
-        ? await server.runtime.checkStatus(
-            theKeyAfter(launch.serverSessionKey),
-            AbortSignal.timeout(AGENT_HOST_ANSWER_LIMIT_MS),
-          )
-        : undefined
+      const nextStatus =
+        allowBridgeStartup && server.runtime.waitingForFirstAnswer
+          ? await server.runtime.checkStatus(
+              theKeyAfter(launch.serverSessionKey),
+              AbortSignal.timeout(AGENT_HOST_ANSWER_LIMIT_MS),
+            )
+          : undefined
       const asking = endOnItsServer(server, launch.serverSessionKey, row.cwd, isAnother, nextStatus)
       await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
       this.host.launches().letGo(sessionId)
